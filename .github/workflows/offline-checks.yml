@@ -2,7 +2,7 @@ name: Offline regression checks
 
 on:
   push:
-    branches: [master]
+    branches: [main, master]
   pull_request:
   workflow_dispatch:
 

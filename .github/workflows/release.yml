@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Resolve tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Publishing release for $TAG"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Extract release notes
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          BODY="$(git log -1 --format=%b "$TAG")"
+          if [ -n "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
+            printf '%s\n' "$BODY" > release-notes.md
+          else
+            git log -1 --format=%B "$TAG" > release-notes.md
+          fi
+          cat release-notes.md
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          EXTRA_ARGS=()
+          if printf '%s' "$TAG" | grep -Eq -- '-(alpha|beta|rc|dev)'; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Aogs $TAG" --notes-file release-notes.md "${EXTRA_ARGS[@]}"
+          else
+            gh release create "$TAG" --verify-tag --title "Aogs $TAG" --notes-file release-notes.md "${EXTRA_ARGS[@]}"
+          fi
