@@ -44,13 +44,31 @@ SNOW_STAMINA = DigitCounter(  # alas-lint: allow - OCR region without template
     threshold=128,
 )
 
-# Stamina / cost ratio printed on the white 「开始」 button (`68/25`).
-SNOW_DETAIL_COST = Ocr(
-    Button(area=(985, 558, 1075, 598), color=(), button=(985, 558, 1075, 598),  # alas-lint: allow - OCR region without template
+# Stamina / cost ratio printed on the white 「开始」 button (`68/25`, or red `24/25`).
+SNOW_DETAIL_COST_AREA = (985, 558, 1075, 598)
+SNOW_DETAIL_STAMINA_RED = 0.015
+SWEEP_OPEN_ATTEMPTS = 3
+SWEEP_OPEN_TIMEOUT = 10
+
+
+class SnowCostOcr(Ocr):
+    """Read `current/cost` on the white 「开始」 button whether `current` is dark or red."""
+
+    def pre_process(self, image):
+        # Green channel keeps white background (~245) and yellow icon highlights (>140)
+        # bright while turning both dark (~30) and red (~220, 40, 40) digits dark.
+        return image[:, :, 1].astype(np.uint8)
+
+    def after_process(self, result):
+        result = super().after_process(result)
+        return result.replace('I', '1').replace('D', '0').replace('S', '5').replace('B', '8')
+
+
+SNOW_DETAIL_COST = SnowCostOcr(
+    Button(area=SNOW_DETAIL_COST_AREA, color=(), button=SNOW_DETAIL_COST_AREA,  # alas-lint: allow - OCR region without template
            name='SNOW_DETAIL_COST'),
     lang='azur_lane',
-    letter=(30, 30, 30),
-    threshold=128,
+    alphabet='0123456789/IDSB',
     name='SNOW_DETAIL_COST',
 )
 
@@ -160,17 +178,24 @@ class HazeworldSnowstorm(HazeworldUI):
         """Read `(current, cost)` from the 「开始 XX/YY」 button on `page_snow_detail`."""
         text = str(SNOW_DETAIL_COST.ocr(self.device.image))
         match = re.search(r'(\d+)\s*/\s*(\d+)', text)
-        if not match:
-            return None, None
-        return int(match.group(1)), int(match.group(2))
+        if match:
+            return int(match.group(1)), int(match.group(2))
+        cost_match = re.search(r'/\s*(\d+)', text)
+        if cost_match:
+            return None, int(cost_match.group(1))
+        return None, None
 
     def snow_detail_stamina(self, fallback=None):
         """Read `(current, cost)` with retry; take the higher reading if truncated."""
         current, cost = None, None
         for _ in range(STAMINA_READS):
             left, price = self.snow_ocr_detail_stamina()
+            if price is not None and cost is None:
+                cost = price
             if left is not None and (current is None or left > current):
-                current, cost = left, price
+                current = left
+                if price is not None:
+                    cost = price
             if current is not None and cost is not None and current >= cost:
                 break
             self.device.screenshot()
@@ -195,6 +220,13 @@ class HazeworldSnowstorm(HazeworldUI):
             logger.info(f'配置扫荡次数 {count} 超出体力上限，改为扫荡 {runs} 次')
             return runs
         return count
+
+    def _detail_stamina_short(self):
+        """Check whether the detail card painted current stamina red on the 「开始」 button."""
+        image = self.image_crop(SNOW_DETAIL_COST_AREA).astype(int)
+        r, g, b = image[:, :, 0], image[:, :, 1], image[:, :, 2]
+        red = (r > 140) & (r - g > 60) & (r - b > 60) & (g < 150)
+        return float(np.count_nonzero(red)) / r.size > SNOW_DETAIL_STAMINA_RED
 
     def _sweep_stamina_short(self):
         """Check whether the sweep dialog painted remaining stamina red."""
@@ -228,6 +260,9 @@ class HazeworldSnowstorm(HazeworldUI):
         for _ in range(SWEEP_TRIES):
             if self.appear(SNOW_BTN_SWEEP, offset=(20, 20)):
                 before, cost = self.snow_detail_stamina(fallback=fallback_stamina)
+                if (before is None or cost is None or cost <= 0) and self._detail_stamina_short():
+                    logger.info('风雪薄明开始按钮体力标红，体力不足，跳过扫荡')
+                    return False
                 count = self.snow_run_count(before, cost)
                 if count is None:
                     return False
@@ -259,7 +294,9 @@ class HazeworldSnowstorm(HazeworldUI):
 
     def snow_sweep_start(self, count):
         """Open sweep dialog, pick MAX or `+`, and start sweeping."""
-        timeout = Timer(15).start()
+        timeout = Timer(SWEEP_OPEN_TIMEOUT).start()
+        open_clicks = 0
+        open_wait = Timer(2)
         interval = Timer(COUNT_INTERVAL)
         clicked = 0
         prepared = False
@@ -267,6 +304,7 @@ class HazeworldSnowstorm(HazeworldUI):
 
         for _ in self.loop(timeout=30):
             if self.handle_joint_raid():
+                timeout.reset()
                 continue
             if self.appear(CORE_DIALOG_TITLE, offset=(20, 20)):
                 if not prepared:
@@ -301,11 +339,17 @@ class HazeworldSnowstorm(HazeworldUI):
                     return 'started'
                 continue
 
-            if self.appear_then_click(SNOW_BTN_SWEEP, offset=(20, 20), interval=2):
-                timeout.reset()
+            if open_clicks >= SWEEP_OPEN_ATTEMPTS and open_wait.reached():
+                logger.warning('未弹出扫荡窗口（该难度可能尚未通关或体力不足），退出扫荡')
+                return 'failed'
+            if open_clicks < SWEEP_OPEN_ATTEMPTS and self.appear_then_click(
+                SNOW_BTN_SWEEP, offset=(20, 20), interval=2
+            ):
+                open_clicks += 1
+                open_wait.reset()
                 continue
             if timeout.reached():
-                logger.warning('未弹出扫荡窗口（该难度可能尚未通关或体力不足）')
+                logger.warning('未弹出扫荡窗口（该难度可能尚未通关或体力不足），退出扫荡')
                 return 'failed'
 
         return 'failed'

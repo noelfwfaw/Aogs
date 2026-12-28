@@ -908,3 +908,54 @@ class TestRecoveryPriorityAndActions:
                     pass
         finally:
             server.set_server(original)
+
+
+class TestSkipFirstTasks:
+    def test_no_pending_tasks_with_waiting_restart_enters_wait_without_spinning(self):
+        sched = AogsScheduler('template')
+        future = getnow() + timedelta(hours=3)
+        waiting = [SimpleNamespace(TaskName='RestartDevice', NextRun=future)]
+        sched.config = Mock()
+        sched.config.get_next_task.return_value = ([], waiting, waiting[0])
+        sched._wait_future = Mock(return_value=False)
+
+        fake_backend = Mock()
+        fake_backend.scheduler_stopping.is_set.return_value = False
+        with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend):
+            res = sched._task_loop()
+
+        assert res is False
+        assert not sched.skip_first_tasks
+        sched._wait_future.assert_called_once_with(task='RestartDevice', future=future)
+        sched.config.task_delay.assert_not_called()
+
+    def test_leading_archived_task_before_restart_skips_restart_cleanly(self):
+        sched = AogsScheduler('template')
+        sched.config = Mock()
+        sched.config.batch_set.return_value.__enter__ = Mock(return_value=None)
+        sched.config.batch_set.return_value.__exit__ = Mock(return_value=False)
+        pending = [
+            SimpleNamespace(TaskName='Hazeworldevent'),
+            SimpleNamespace(TaskName='RestartDevice'),
+            SimpleNamespace(TaskName='HazeworldMail'),
+        ]
+        assert sched._skip_first_tasks(pending, pending[1]) is True
+        sched.config.task_delay.assert_called_once_with(server_update=True, task='RestartDevice')
+        assert 'RestartDevice' not in sched.skip_first_tasks
+
+    def test_normal_startup_pending_restarts_delayed_and_discarded(self):
+        sched = AogsScheduler('template')
+        sched.config = Mock()
+        sched.config.batch_set.return_value.__enter__ = Mock(return_value=None)
+        sched.config.batch_set.return_value.__exit__ = Mock(return_value=False)
+        pending = [
+            SimpleNamespace(TaskName='RestartDevice'),
+            SimpleNamespace(TaskName='RestartGame'),
+            SimpleNamespace(TaskName='HazeworldMail'),
+        ]
+        assert sched._skip_first_tasks(pending, pending[0]) is True
+        assert sched.config.task_delay.call_count == 2
+        sched.config.task_delay.assert_any_call(server_update=True, task='RestartDevice')
+        sched.config.task_delay.assert_any_call(server_update=True, task='RestartGame')
+        assert 'RestartDevice' not in sched.skip_first_tasks
+        assert 'RestartGame' not in sched.skip_first_tasks

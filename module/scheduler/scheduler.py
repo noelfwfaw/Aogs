@@ -877,6 +877,37 @@ class AogsScheduler(AlasioScheduler):
                 self.game = None
                 self.game_in_foreground = False
 
+    def _skip_first_tasks(self, pending_tasks, next_task):
+        """Skip startup pending restart tasks without spinning when nothing is pending."""
+        if not pending_tasks:
+            # Startup found no pending tasks; do not treat future waiting restart
+            # tasks as startup skips, and stop skipping once entering idle wait.
+            self.skip_first_tasks.clear()
+            return False
+        if next_task.TaskName not in self.skip_first_tasks:
+            return False
+
+        restart_tasks = []
+        for task in pending_tasks:
+            name = getattr(task, 'TaskName', getattr(task, 'command', ''))
+            if self.is_archived_task(name):
+                continue
+            if name in self.skip_first_tasks:
+                restart_tasks.append(name)
+            else:
+                break
+
+        if not restart_tasks:
+            return False
+
+        logger.info(f'Skip first tasks: {restart_tasks}')
+        with self.config.batch_set():
+            for name in restart_tasks:
+                self.config.task_delay(server_update=True, task=name)
+        for name in restart_tasks:
+            self.skip_first_tasks.discard(name)
+        return True
+
     def _task_loop(self):
         backend = BackendBridge()
         if backend.scheduler_stopping.is_set():

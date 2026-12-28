@@ -27,6 +27,9 @@ try:
                                             SNOW_ACTIVITY_TAB_OFFSET,
                                             SNOW_BLUE_MIN_RATIO,
                                             SNOW_CLAIM_BTN_AREA,
+                                            SNOW_DETAIL_COST_AREA,
+                                            SWEEP_OPEN_ATTEMPTS,
+                                            SnowCostOcr,
                                             _blue_ratio)
 finally:
     server.set_server(_IMPORT_SERVER)
@@ -275,6 +278,54 @@ class HazeworldSnowstormTest(unittest.TestCase):
 
         self.assertEqual([c[0][0].name for c in task.device.click.call_args_list], ['BACK_ARROW'])
         task.config.task_delay.assert_called_once_with(server_update=True)
+
+    def test_red_detail_stamina_ocr_preprocess_and_partial_cost_fallback(self):
+        # Verify green-channel preprocessing keeps white & yellow bright, dark & red dark.
+        ocr = SnowCostOcr(SNOW_DETAIL_COST_AREA, lang='azur_lane', name='TEST_COST')
+        sample = np.zeros((2, 2, 3), dtype=np.uint8)
+        sample[0, 0] = (30, 30, 30)     # dark text
+        sample[0, 1] = (220, 40, 40)    # red low-stamina text
+        sample[1, 0] = (245, 245, 245)  # white button background
+        sample[1, 1] = (230, 200, 60)   # yellow stamina icon highlight
+        proc = ocr.pre_process(sample)
+        self.assertLess(int(proc[0, 0]), 60)
+        self.assertLess(int(proc[0, 1]), 60)
+        self.assertGreater(int(proc[1, 0]), 200)
+        self.assertGreater(int(proc[1, 1]), 140)
+
+        # Partial '/25' OCR keeps cost=25 so fallback stamina=24 stops before clicking.
+        detail = _blank_with(assets.SNOW_TRIAL_TITLE, assets.SNOW_BTN_SWEEP)
+        task = _new_task(difficulty='Hell', sweep_count=0)
+        task.device.image = detail
+        with patch('module.hazeworld.snowstorm.SNOW_DETAIL_COST.ocr', return_value='/25'):
+            self.assertEqual(task.snow_ocr_detail_stamina(), (None, 25))
+            self.assertEqual(task.snow_detail_stamina(fallback=24), (24, 25))
+            self.assertFalse(task.snow_sweep_all(fallback_stamina=24))
+        task.device.click.assert_not_called()
+
+        # Unreadable OCR + red pixels on the detail card still exits cleanly without clicking.
+        red_detail = detail.copy()
+        x1, y1, x2, y2 = SNOW_DETAIL_COST_AREA
+        red_detail[y1 + 10:y1 + 26, x1 + 16:x1 + 38] = (220, 40, 40)
+        task_red = _new_task(difficulty='Hell', sweep_count=0)
+        task_red.device.image = red_detail
+        self.assertTrue(task_red._detail_stamina_short())
+        with patch('module.hazeworld.snowstorm.SNOW_DETAIL_COST.ocr', return_value=''):
+            self.assertFalse(task_red.snow_sweep_all(fallback_stamina=None))
+        task_red.device.click.assert_not_called()
+
+    def test_sweep_start_exits_after_bounded_clicks_when_dialog_never_opens(self):
+        detail = _blank_with(assets.SNOW_TRIAL_TITLE, assets.SNOW_BTN_SWEEP)
+        task = _new_task(difficulty='Hell', sweep_count=0)
+        task.device.image = detail
+        task.handle_joint_raid = Mock(return_value=False)
+
+        with patch('module.base.timer.time', side_effect=count(100, 1.0)):
+            result = task.snow_sweep_start(0)
+
+        self.assertEqual(result, 'failed')
+        self.assertEqual(len(task.device.click.call_args_list), SWEEP_OPEN_ATTEMPTS)
+        self.assertTrue(all(c[0][0].name == 'SNOW_BTN_SWEEP' for c in task.device.click.call_args_list))
 
 
 if __name__ == '__main__':
