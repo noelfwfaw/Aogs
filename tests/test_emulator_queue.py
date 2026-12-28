@@ -427,3 +427,16 @@ class SharedEmulatorProtectionTest(unittest.TestCase):
         ok, failed = self.queue.close_idle_member_emulators(exclude_instance='c')
         self.assertEqual((ok, failed), (True, ''))
         self.assertEqual(self.stopped, [])
+
+    def test_unmark_holder_closing_restores_holding_state(self):
+        self.queue.save_config({'enabled': True, 'max_emulators': 1, 'members': ['a']})
+        # No-op when not holding
+        self.queue.unmark_holder_closing('a')
+        self.assertFalse(self.queue.is_holding('a'))
+
+        self.assertEqual(self.queue.try_acquire('a', 'TaskA', pid=301), (True, 'acquired'))
+        self.assertTrue(self.queue.is_holding('a'))
+        self.queue.mark_holder_closing('a')
+        self.assertFalse(self.queue.is_holding('a'))
+        self.queue.unmark_holder_closing('a')
+        self.assertTrue(self.queue.is_holding('a'))

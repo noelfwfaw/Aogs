@@ -738,6 +738,15 @@ class EmulatorQueue:
             holder['closing'] = True
             self._save_runtime_locked(runtime)
 
+    def unmark_holder_closing(self, instance: str) -> None:
+        with self._lock():
+            runtime = self._load_runtime_locked()
+            holder = runtime['holders'].get(instance)
+            if holder is None or not holder.get('closing', False):
+                return
+            holder['closing'] = False
+            self._save_runtime_locked(runtime)
+
     def release(
         self,
         instance: str,

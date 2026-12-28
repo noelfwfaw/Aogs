@@ -68,16 +68,45 @@
       serialHaltedTitle: '串行调度已暂停',
       serialResumeBtn: '恢复调度',
       serialEnabled: '启用多实例串行调度',
-      serialCloseOnManual: '手动停止时关闭模拟器',
+      serialCloseOnManual: '手动停止运行中实例时',
+      serialManualKeep: '保留模拟器（暂停调度）',
+      serialManualClose: '关闭模拟器并让出名额',
       serialMaxEmulators: '最大并发模拟器数',
       serialMembers: '纳管实例（不勾则管理全部）',
-      serialSaveBtn: '保存配置',
+      serialSaveBtn: '保存设置',
       serialSaved: '串行队列配置已保存',
       serialHolders: '正在占用名额',
       serialWaiters: '正在排队等待',
       serialFailures: '已记录失败实例',
-      serialClearFailBtn: '清除失败',
+      serialClearFailBtn: '清除',
       serialNone: '暂无',
+      serialHeaderIdle: '串行调度',
+      serialHeaderHalted: '串行已暂停',
+      serialStartSelected: '启动已纳管',
+      serialStartAll: '全部启动',
+      serialStopSelected: '停止已纳管',
+      serialStopAll: '全部停止',
+      serialBtnStart: '启动',
+      serialBtnStop: '停止',
+      serialMemberOn: '已加入',
+      serialMemberOff: '未加入',
+      serialColIndex: '#',
+      serialColName: '实例',
+      serialColMember: '串行纳管',
+      serialColState: '状态',
+      serialColTask: '当前任务',
+      serialColAction: '操作',
+      serialStateHolding: '占用名额',
+      serialStateClosing: '正在关机',
+      serialStateWaiting: '排队中',
+      serialStateHaltedWaiting: '暂停等待',
+      serialStateRunning: '运行中',
+      serialStateFailed: '失败',
+      serialStateError: '错误',
+      serialStateIdle: '空闲',
+      serialStartedMsg: (n) => `已启动 ${n} 个实例`,
+      serialStoppedMsg: (n) => `已停止 ${n} 个实例`,
+      serialNoInstances: '暂无实例配置',
       runGameBtn: (g) => `立即运行${g}`,
       runGameTriggered: (n, started) => (n > 0 ? `已将 ${n} 项已启用任务排入立即执行${started ? '并启动' : ''}` : '该游戏暂无已启用的任务'),
       runGameRunning: '正在触发…',
@@ -138,7 +167,9 @@
       serialHaltedTitle: 'Serial queue is halted',
       serialResumeBtn: 'Resume Queue',
       serialEnabled: 'Enable multi-instance serial queue',
-      serialCloseOnManual: 'Close emulator on manual stop',
+      serialCloseOnManual: 'When manually stopping a running instance',
+      serialManualKeep: 'Keep emulator (halt queue)',
+      serialManualClose: 'Close emulator & release slot',
       serialMaxEmulators: 'Max concurrent emulators',
       serialMembers: 'Managed instances (empty = all)',
       serialSaveBtn: 'Save Settings',
@@ -148,6 +179,33 @@
       serialFailures: 'Recorded failures',
       serialClearFailBtn: 'Clear',
       serialNone: 'None',
+      serialHeaderIdle: 'Serial Queue',
+      serialHeaderHalted: 'Serial Halted',
+      serialStartSelected: 'Start Managed',
+      serialStartAll: 'Start All',
+      serialStopSelected: 'Stop Managed',
+      serialStopAll: 'Stop All',
+      serialBtnStart: 'Start',
+      serialBtnStop: 'Stop',
+      serialMemberOn: 'Managed',
+      serialMemberOff: 'Off',
+      serialColIndex: '#',
+      serialColName: 'Instance',
+      serialColMember: 'Serial',
+      serialColState: 'State',
+      serialColTask: 'Task',
+      serialColAction: 'Actions',
+      serialStateHolding: 'Holding',
+      serialStateClosing: 'Closing',
+      serialStateWaiting: 'Waiting',
+      serialStateHaltedWaiting: 'Halted',
+      serialStateRunning: 'Running',
+      serialStateFailed: 'Failed',
+      serialStateError: 'Error',
+      serialStateIdle: 'Idle',
+      serialStartedMsg: (n) => `Started ${n} instance(s)`,
+      serialStoppedMsg: (n) => `Stopped ${n} instance(s)`,
+      serialNoInstances: 'No instances found',
       runGameBtn: (g) => `Run ${g} now`,
       runGameTriggered: (n, started) => (n > 0 ? `Queued ${n} enabled task(s)${started ? ' and started worker' : ''}` : 'No enabled tasks for this game'),
       runGameRunning: 'Triggering…',
@@ -193,11 +251,14 @@
   let serialData = null;
   let serialStatusMsg = '';
   let serialDraft = null;
+  let serialDraftDirty = false;
   let serialLoading = false;
+  let serialBusy = false;
   let toolsData = null;
   let toolsStatusMsg = '';
   let toolsLoading = false;
   let pollTimer = null;
+  let serialBgPollTimer = null;
   let scrollingUntil = 0;
   let scrollDeferTimer = null;
   let domTickTimer = null;
@@ -478,16 +539,71 @@
     }
     footer.appendChild(counts);
 
+    const footerBtns = el('div', 'aogs-q-footer-btns');
     const moreBtn = el('button', 'aogs-q-more-btn', total > 0 ? labels.viewAll(total) : labels.more);
     moreBtn.type = 'button';
     moreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      openModal();
+      openModal('schedule');
     });
-    footer.appendChild(moreBtn);
+    footerBtns.appendChild(moreBtn);
+
+    const serialQuickBtn = el('button', 'aogs-q-serial-quick-btn', labels.modalTabSerial);
+    serialQuickBtn.type = 'button';
+    serialQuickBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openModal('serial');
+    });
+    footerBtns.appendChild(serialQuickBtn);
+
+    footer.appendChild(footerBtns);
 
     box.appendChild(footer);
     return box;
+  }
+
+  function renderHeaderSerialButton() {
+    const actionsInner = document.querySelector('[data-slot="header-actions"] > div');
+    if (!actionsInner) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+
+    const st = (serialData && serialData.status) || {};
+    const sqSummary = (latestData && latestData.serial_queue) || {};
+    const cfg = st.config || {};
+    const enabled = st.config ? !!cfg.enabled : !!sqSummary.enabled;
+    const halted = st.halted !== undefined ? !!st.halted : !!sqSummary.halted;
+    const holderCount = st.holders && typeof st.holders === 'object' ? Object.keys(st.holders).length : 0;
+
+    let btn = actionsInner.querySelector('.aogs-header-serial-btn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'aogs-header-serial-btn';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openModal('serial');
+      });
+      actionsInner.insertBefore(btn, actionsInner.firstChild);
+    }
+
+    const mode = halted ? 'halted' : (enabled ? 'enabled' : 'idle');
+    btn.dataset.mode = mode;
+    btn.title = halted && (st.halt_reason || sqSummary.halt_reason)
+      ? (st.halt_reason || sqSummary.halt_reason)
+      : labels.modalTabSerial;
+
+    const labelText = halted ? labels.serialHeaderHalted : labels.serialHeaderIdle;
+    const sig = `${mode}|${labelText}|${enabled ? holderCount : 0}`;
+    if (btn.dataset.sig === sig) return;
+    btn.dataset.sig = sig;
+
+    btn.innerHTML = '';
+    btn.appendChild(el('span', 'aogs-header-serial-dot'));
+    btn.appendChild(el('span', 'aogs-header-serial-text', labelText));
+    if (enabled && holderCount > 0 && !halted) {
+      btn.appendChild(el('span', 'aogs-header-serial-badge', String(holderCount)));
+    }
   }
 
   function renderSidebar() {
@@ -603,63 +719,86 @@
     }
   }
 
-  async function loadSerialQueue() {
+  function syncSerialDraftFromData(data, force) {
+    const st = (data && data.status) || {};
+    const cfg = st.config || {};
+    const ordered = Array.isArray(data && data.ordered_instances)
+      ? data.ordered_instances.slice()
+      : (Array.isArray(cfg.order) ? cfg.order.slice() : []);
+    if (!serialDraft || force || !serialDraftDirty) {
+      serialDraft = {
+        enabled: !!cfg.enabled,
+        close_emulator_on_manual_stop: !!cfg.close_emulator_on_manual_stop,
+        max_emulators: Number(cfg.max_emulators || 1),
+        order: ordered,
+        members: Array.isArray(cfg.members) ? cfg.members.slice() : null,
+      };
+      if (force) serialDraftDirty = false;
+    }
+  }
+
+  function applySerialPayload(data, options) {
+    const opts = options || {};
+    serialData = data;
+    syncSerialDraftFromData(data, !!opts.forceDraft);
+    renderHeaderSerialButton();
+    if (modalOpen && activeModalTab === 'serial') renderModalContent();
+  }
+
+  async function loadSerialQueue(silent) {
     if (serialLoading) return;
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
     serialLoading = true;
-    serialStatusMsg = '';
-    if (modalOpen && activeModalTab === 'serial') renderModalContent();
+    if (!silent) {
+      serialStatusMsg = '';
+      if (modalOpen && activeModalTab === 'serial') renderModalContent();
+    }
     try {
-      const res = await fetch('/api/aogs/serial-queue', { credentials: 'same-origin', cache: 'no-store' });
+      const res = await fetch(`/api/aogs/serial-queue?lang=${encodeURIComponent(lang)}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      serialData = data;
-      const st = data.status || {};
-      const cfg = st.config || {};
-      serialDraft = {
-        enabled: !!cfg.enabled,
-        close_emulator_on_manual_stop: !!cfg.close_emulator_on_manual_stop,
-        max_emulators: Number(cfg.max_emulators || 1),
-        members: Array.isArray(cfg.members) ? cfg.members.slice() : null,
-      };
+      applySerialPayload(data, { forceDraft: false });
     } catch (err) {
-      serialStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+      if (!silent) {
+        serialStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+      }
     } finally {
       serialLoading = false;
-      if (modalOpen && activeModalTab === 'serial') renderModalContent();
+      if (modalOpen && activeModalTab === 'serial' && !silent) renderModalContent();
     }
   }
 
-  async function postSerialAction(url, bodyObj, successMsg) {
+  async function postSerialAction(url, bodyObj, successMsg, options) {
+    const opts = options || {};
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
+    serialBusy = true;
     serialStatusMsg = '';
+    if (modalOpen && activeModalTab === 'serial') renderModalContent();
     try {
+      const payload = Object.assign({ lang }, bodyObj || {});
       const res = await fetch(url, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyObj || {}),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      if (serialData) serialData.status = data.status;
-      else serialData = { ok: true, status: data.status, instances: [] };
-      const st = data.status || {};
-      const cfg = st.config || {};
-      serialDraft = {
-        enabled: !!cfg.enabled,
-        close_emulator_on_manual_stop: !!cfg.close_emulator_on_manual_stop,
-        max_emulators: Number(cfg.max_emulators || 1),
-        members: Array.isArray(cfg.members) ? cfg.members.slice() : null,
-      };
-      serialStatusMsg = successMsg || '';
-      fetchQueue(true);
+      const msg = typeof successMsg === 'function' ? successMsg(data) : (successMsg || '');
+      serialStatusMsg = msg;
+      applySerialPayload(data, { forceDraft: opts.forceDraft !== false });
+      if (parseConfigName()) fetchQueue(true);
     } catch (err) {
       serialStatusMsg = `${labels.saveFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      serialBusy = false;
+      if (modalOpen && activeModalTab === 'serial') renderModalContent();
     }
-    if (modalOpen && activeModalTab === 'serial') renderModalContent();
   }
 
   async function loadResonanceStatus() {
@@ -686,17 +825,21 @@
     }
   }
 
+  function getSerialStateLabel(queueState, labels) {
+    switch (queueState) {
+      case 'holding': return labels.serialStateHolding;
+      case 'closing': return labels.serialStateClosing;
+      case 'waiting': return labels.serialStateWaiting;
+      case 'halted_waiting': return labels.serialStateHaltedWaiting;
+      case 'running': return labels.serialStateRunning;
+      case 'failed': return labels.serialStateFailed;
+      case 'error': return labels.serialStateError;
+      default: return labels.serialStateIdle;
+    }
+  }
+
   function renderSerialPanel(body, labels) {
     const wrap = el('div', 'aogs-q-panel');
-    const topActions = el('div', 'aogs-q-panel-actions');
-    const refreshBtn = el('button', 'aogs-q-action-btn', labels.refreshBtn);
-    refreshBtn.type = 'button';
-    refreshBtn.addEventListener('click', () => loadSerialQueue());
-    topActions.appendChild(refreshBtn);
-    if (serialStatusMsg) {
-      topActions.appendChild(el('span', 'aogs-q-status-note', serialStatusMsg));
-    }
-    wrap.appendChild(topActions);
 
     if (serialLoading && !serialData) {
       wrap.appendChild(el('div', 'aogs-q-modal-empty', labels.loading));
@@ -706,14 +849,12 @@
 
     const st = (serialData && serialData.status) || {};
     const cfg = st.config || {};
-    const instances = (serialData && serialData.instances) || [];
-    const draft = serialDraft || {
-      enabled: !!cfg.enabled,
-      close_emulator_on_manual_stop: !!cfg.close_emulator_on_manual_stop,
-      max_emulators: Number(cfg.max_emulators || 1),
-      members: Array.isArray(cfg.members) ? cfg.members.slice() : null,
-    };
-    serialDraft = draft;
+    const ordered = Array.isArray(serialData && serialData.ordered_instances)
+      ? serialData.ordered_instances.slice()
+      : (Array.isArray(serialData && serialData.instances) ? serialData.instances.slice() : []);
+    const rows = Array.isArray(serialData && serialData.rows) ? serialData.rows : [];
+    if (!serialDraft) syncSerialDraftFromData(serialData, true);
+    const draft = serialDraft;
 
     if (st.halted) {
       const alertCard = el('div', 'aogs-q-alert-card');
@@ -723,100 +864,250 @@
       alertCard.appendChild(info);
       const resumeBtn = el('button', 'aogs-q-primary-btn', labels.serialResumeBtn);
       resumeBtn.type = 'button';
+      resumeBtn.disabled = serialBusy;
       resumeBtn.addEventListener('click', () => postSerialAction('/api/aogs/serial-queue/resume', {}, ''));
       alertCard.appendChild(resumeBtn);
       wrap.appendChild(alertCard);
     }
 
-    const runtimeCard = el('div', 'aogs-q-card');
-    const holders = st.holders && typeof st.holders === 'object' ? Object.entries(st.holders) : [];
-    const waiters = st.waiters && typeof st.waiters === 'object' ? Object.entries(st.waiters) : [];
-    const failures = st.failures && typeof st.failures === 'object' ? Object.entries(st.failures) : [];
-
-    const addKvSection = (title, rows, isFailure) => {
-      runtimeCard.appendChild(el('div', 'aogs-q-card-subhead', title));
-      if (!rows.length) {
-        runtimeCard.appendChild(el('div', 'aogs-q-muted', labels.serialNone));
-        return;
-      }
-      for (const [inst, detail] of rows) {
-        const line = el('div', 'aogs-q-kv-row');
-        const text = typeof detail === 'object' && detail
-          ? `${inst} · ${detail.task || detail.reason || detail.state || ''}`
-          : `${inst} · ${detail}`;
-        line.appendChild(el('span', 'aogs-q-kv-text', text));
-        if (isFailure) {
-          const clr = el('button', 'aogs-q-mini-btn', labels.serialClearFailBtn);
-          clr.type = 'button';
-          clr.addEventListener('click', () => postSerialAction('/api/aogs/serial-queue/clear-failure', { instance: inst }, ''));
-          line.appendChild(clr);
-        }
-        runtimeCard.appendChild(line);
-      }
-    };
-    addKvSection(labels.serialHolders, holders, false);
-    addKvSection(labels.serialWaiters, waiters, false);
-    addKvSection(labels.serialFailures, failures, true);
-    wrap.appendChild(runtimeCard);
-
     const cfgCard = el('div', 'aogs-q-card');
-    const mkCheckbox = (labelText, checked, onChange) => {
-      const lbl = el('label', 'aogs-q-check-row');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = !!checked;
-      cb.addEventListener('change', () => onChange(cb.checked));
-      lbl.appendChild(cb);
-      lbl.appendChild(el('span', '', labelText));
-      return lbl;
-    };
+    const enabledRow = el('label', 'aogs-q-check-row');
+    const enabledCb = document.createElement('input');
+    enabledCb.type = 'checkbox';
+    enabledCb.checked = !!draft.enabled;
+    enabledCb.addEventListener('change', () => {
+      draft.enabled = enabledCb.checked;
+      serialDraftDirty = true;
+    });
+    enabledRow.appendChild(enabledCb);
+    enabledRow.appendChild(el('span', 'aogs-q-card-subhead', labels.serialEnabled));
+    cfgCard.appendChild(enabledRow);
 
-    cfgCard.appendChild(mkCheckbox(labels.serialEnabled, draft.enabled, (v) => { draft.enabled = v; }));
-    cfgCard.appendChild(mkCheckbox(labels.serialCloseOnManual, draft.close_emulator_on_manual_stop, (v) => { draft.close_emulator_on_manual_stop = v; }));
-
-    const numRow = el('label', 'aogs-q-num-row');
-    numRow.appendChild(el('span', '', labels.serialMaxEmulators));
+    const maxRow = el('div', 'aogs-sq-setting-row');
+    maxRow.appendChild(el('span', 'aogs-sq-setting-label', labels.serialMaxEmulators));
+    const maxPills = el('div', 'aogs-sq-pills');
     const numInput = document.createElement('input');
     numInput.type = 'number';
     numInput.min = '1';
     numInput.step = '1';
     numInput.className = 'aogs-q-num-input';
     numInput.value = String(draft.max_emulators || 1);
+    const maxBtns = [];
+    const syncMaxPills = () => {
+      const cur = Number(draft.max_emulators || 1);
+      maxBtns.forEach(({ n, b }) => b.classList.toggle('active', cur === n));
+      numInput.value = String(cur);
+    };
+    [1, 2, 3, 4].forEach((n) => {
+      const pb = el('button', 'aogs-sq-pill' + (Number(draft.max_emulators || 1) === n ? ' active' : ''), String(n));
+      pb.type = 'button';
+      pb.addEventListener('click', () => {
+        draft.max_emulators = n;
+        serialDraftDirty = true;
+        syncMaxPills();
+      });
+      maxBtns.push({ n, b: pb });
+      maxPills.appendChild(pb);
+    });
     numInput.addEventListener('input', () => {
       const parsed = parseInt(numInput.value, 10);
       draft.max_emulators = Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+      serialDraftDirty = true;
+      maxBtns.forEach(({ n, b }) => b.classList.toggle('active', draft.max_emulators === n));
     });
-    numRow.appendChild(numInput);
-    cfgCard.appendChild(numRow);
+    maxPills.appendChild(numInput);
+    maxRow.appendChild(maxPills);
+    cfgCard.appendChild(maxRow);
 
-    if (instances.length > 0) {
-      cfgCard.appendChild(el('div', 'aogs-q-card-subhead', labels.serialMembers));
-      const chips = el('div', 'aogs-q-member-grid');
-      const selected = new Set(Array.isArray(draft.members) ? draft.members : []);
-      for (const name of instances) {
-        const chip = mkCheckbox(name, selected.has(name), (checked) => {
-          if (checked) selected.add(name);
-          else selected.delete(name);
-          draft.members = selected.size > 0 ? Array.from(selected) : null;
-        });
-        chip.className = 'aogs-q-member-chip';
-        chips.appendChild(chip);
-      }
-      cfgCard.appendChild(chips);
-    }
+    const manualRow = el('div', 'aogs-sq-setting-row');
+    manualRow.appendChild(el('span', 'aogs-sq-setting-label', labels.serialCloseOnManual));
+    const manualPills = el('div', 'aogs-sq-pills');
+    const keepBtn = el('button', 'aogs-sq-pill' + (!draft.close_emulator_on_manual_stop ? ' active' : ''), labels.serialManualKeep);
+    keepBtn.type = 'button';
+    const closeBtn = el('button', 'aogs-sq-pill' + (draft.close_emulator_on_manual_stop ? ' active' : ''), labels.serialManualClose);
+    closeBtn.type = 'button';
+    const setManual = (val) => {
+      draft.close_emulator_on_manual_stop = val;
+      serialDraftDirty = true;
+      keepBtn.classList.toggle('active', !val);
+      closeBtn.classList.toggle('active', val);
+    };
+    keepBtn.addEventListener('click', () => setManual(false));
+    closeBtn.addEventListener('click', () => setManual(true));
+    manualPills.appendChild(keepBtn);
+    manualPills.appendChild(closeBtn);
+    manualRow.appendChild(manualPills);
+    cfgCard.appendChild(manualRow);
 
+    const cfgFooter = el('div', 'aogs-q-panel-actions');
     const saveBtn = el('button', 'aogs-q-primary-btn', labels.serialSaveBtn);
     saveBtn.type = 'button';
+    saveBtn.disabled = serialBusy;
     saveBtn.addEventListener('click', () => {
+      const orderToSave = (draft.order && draft.order.length ? draft.order : ordered).slice();
       postSerialAction('/api/aogs/serial-queue/config', {
         enabled: !!draft.enabled,
         close_emulator_on_manual_stop: !!draft.close_emulator_on_manual_stop,
         max_emulators: Math.max(1, parseInt(String(draft.max_emulators || 1), 10) || 1),
+        order: orderToSave,
         members: draft.members && draft.members.length ? draft.members : null,
-      }, labels.serialSaved);
+      }, labels.serialSaved, { forceDraft: true });
     });
-    cfgCard.appendChild(saveBtn);
+    cfgFooter.appendChild(saveBtn);
+    cfgCard.appendChild(cfgFooter);
     wrap.appendChild(cfgCard);
+
+    const batchRow = el('div', 'aogs-q-panel-actions aogs-sq-batch-row');
+    const startAllBtn = el('button', 'aogs-q-action-btn aogs-sq-btn-success', cfg.enabled ? labels.serialStartSelected : labels.serialStartAll);
+    startAllBtn.type = 'button';
+    startAllBtn.disabled = serialBusy;
+    startAllBtn.addEventListener('click', () => {
+      postSerialAction(
+        '/api/aogs/serial-queue/start',
+        { all: true },
+        (d) => labels.serialStartedMsg(Array.isArray(d.started) ? d.started.length : 0),
+        { forceDraft: false },
+      );
+    });
+    const stopAllBtn = el('button', 'aogs-q-action-btn aogs-sq-btn-danger', cfg.enabled ? labels.serialStopSelected : labels.serialStopAll);
+    stopAllBtn.type = 'button';
+    stopAllBtn.disabled = serialBusy;
+    stopAllBtn.addEventListener('click', () => {
+      postSerialAction(
+        '/api/aogs/serial-queue/stop',
+        { all: true },
+        (d) => labels.serialStoppedMsg(Array.isArray(d.stopped) ? d.stopped.length : 0),
+        { forceDraft: false },
+      );
+    });
+    const refreshBtn = el('button', 'aogs-q-action-btn', labels.refreshBtn);
+    refreshBtn.type = 'button';
+    refreshBtn.disabled = serialLoading;
+    refreshBtn.addEventListener('click', () => loadSerialQueue(false));
+    batchRow.appendChild(startAllBtn);
+    batchRow.appendChild(stopAllBtn);
+    batchRow.appendChild(refreshBtn);
+    if (serialStatusMsg) {
+      batchRow.appendChild(el('span', 'aogs-q-status-note', serialStatusMsg));
+    }
+    wrap.appendChild(batchRow);
+
+    const tableCard = el('div', 'aogs-q-card aogs-sq-table-wrap');
+    if (!rows.length) {
+      tableCard.appendChild(el('div', 'aogs-q-muted', labels.serialNoInstances));
+    } else {
+      const table = el('table', 'aogs-sq-table');
+      const thead = document.createElement('thead');
+      const headTr = document.createElement('tr');
+      [
+        labels.serialColIndex,
+        labels.serialColName,
+        labels.serialColMember,
+        labels.serialColState,
+        labels.serialColTask,
+        labels.serialColAction,
+      ].forEach((h) => headTr.appendChild(el('th', '', h)));
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      const curOrder = rows.map((r) => r.name);
+      const saveTableOrderMembers = (nextOrder, nextMembers) => {
+        postSerialAction(
+          '/api/aogs/serial-queue/config',
+          { order: nextOrder, members: nextMembers },
+          labels.serialSaved,
+          { forceDraft: true },
+        );
+      };
+
+      rows.forEach((row, idx) => {
+        const tr = document.createElement('tr');
+        tr.appendChild(el('td', 'aogs-sq-col-idx', String(idx + 1)));
+        tr.appendChild(el('td', 'aogs-sq-col-name', row.name));
+
+        const memberTd = el('td', 'aogs-sq-col-member');
+        const memberBtn = el(
+          'button',
+          'aogs-sq-member-btn' + (row.is_member ? ' active' : ''),
+          row.is_member ? labels.serialMemberOn : labels.serialMemberOff,
+        );
+        memberBtn.type = 'button';
+        memberBtn.disabled = serialBusy;
+        memberBtn.addEventListener('click', () => {
+          const currentSet = new Set(rows.filter((r) => r.is_member).map((r) => r.name));
+          if (currentSet.has(row.name)) currentSet.delete(row.name);
+          else currentSet.add(row.name);
+          const nextMembers = curOrder.filter((n) => currentSet.has(n));
+          saveTableOrderMembers(curOrder, nextMembers);
+        });
+        memberTd.appendChild(memberBtn);
+        tr.appendChild(memberTd);
+
+        const stateTd = el('td', 'aogs-sq-col-state');
+        const badge = el('span', `aogs-sq-state-badge`, getSerialStateLabel(row.queue_state, labels));
+        badge.dataset.state = row.queue_state || 'idle';
+        stateTd.appendChild(badge);
+        if (row.queue_state === 'failed') {
+          if (row.failure_reason) {
+            stateTd.appendChild(el('div', 'aogs-sq-fail-reason', row.failure_reason));
+          }
+          const clrBtn = el('button', 'aogs-q-mini-btn aogs-sq-clr-btn', labels.serialClearFailBtn);
+          clrBtn.type = 'button';
+          clrBtn.disabled = serialBusy;
+          clrBtn.addEventListener('click', () => {
+            postSerialAction('/api/aogs/serial-queue/clear-failure', { instance: row.name }, '', { forceDraft: false });
+          });
+          stateTd.appendChild(clrBtn);
+        }
+        tr.appendChild(stateTd);
+
+        tr.appendChild(el('td', 'aogs-sq-col-task', row.task_name || '-'));
+
+        const actTd = el('td', 'aogs-sq-col-action');
+        const actWrap = el('div', 'aogs-sq-row-actions');
+        const upBtn = el('button', 'aogs-q-mini-btn', '↑');
+        upBtn.type = 'button';
+        upBtn.disabled = serialBusy || idx === 0;
+        upBtn.addEventListener('click', () => {
+          const nextOrder = curOrder.slice();
+          [nextOrder[idx - 1], nextOrder[idx]] = [nextOrder[idx], nextOrder[idx - 1]];
+          saveTableOrderMembers(nextOrder, cfg.members === null ? null : (cfg.members || []));
+        });
+        const downBtn = el('button', 'aogs-q-mini-btn', '↓');
+        downBtn.type = 'button';
+        downBtn.disabled = serialBusy || idx === rows.length - 1;
+        downBtn.addEventListener('click', () => {
+          const nextOrder = curOrder.slice();
+          [nextOrder[idx], nextOrder[idx + 1]] = [nextOrder[idx + 1], nextOrder[idx]];
+          saveTableOrderMembers(nextOrder, cfg.members === null ? null : (cfg.members || []));
+        });
+        const runBtn = el(
+          'button',
+          row.alive ? 'aogs-q-mini-btn aogs-sq-btn-danger' : 'aogs-q-mini-btn aogs-sq-btn-success',
+          row.alive ? labels.serialBtnStop : labels.serialBtnStart,
+        );
+        runBtn.type = 'button';
+        runBtn.disabled = serialBusy;
+        runBtn.addEventListener('click', () => {
+          if (row.alive) {
+            postSerialAction('/api/aogs/serial-queue/stop', { instance: row.name }, '', { forceDraft: false });
+          } else {
+            postSerialAction('/api/aogs/serial-queue/start', { instance: row.name }, '', { forceDraft: false });
+          }
+        });
+        actWrap.appendChild(upBtn);
+        actWrap.appendChild(downBtn);
+        actWrap.appendChild(runBtn);
+        actTd.appendChild(actWrap);
+        tr.appendChild(actTd);
+
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      tableCard.appendChild(table);
+    }
+    wrap.appendChild(tableCard);
     body.appendChild(wrap);
   }
 
@@ -964,39 +1255,58 @@
   }
 
   function renderModalContent() {
-    if (!modalBackdrop || !latestData) return;
-    const data = latestData;
-    const lang = data.lang || detectLang();
+    if (!modalBackdrop) return;
+    const onConfigPage = !!parseConfigName() && !!latestData;
+    const data = onConfigPage ? latestData : null;
+    const lang = (data && data.lang) || detectLang();
     const labels = getLabels(lang);
 
-    const running = data.running || null;
-    const pending = data.pending || [];
-    const waiting = data.waiting || [];
+    const running = data ? (data.running || null) : null;
+    const pending = data ? (data.pending || []) : [];
+    const waiting = data ? (data.waiting || []) : [];
     const allItems = [...(running ? [running] : []), ...pending, ...waiting];
 
     const runCount = running ? 1 : 0;
     const total = runCount + pending.length + waiting.length;
 
     const headerTitle = modalBackdrop.querySelector('.aogs-q-modal-title');
-    if (headerTitle) headerTitle.textContent = `${data.config} · ${labels.modalTitle}`;
+    if (headerTitle) {
+      headerTitle.textContent = onConfigPage
+        ? `${data.config} · ${labels.modalTitle}`
+        : labels.modalTabSerial;
+    }
 
     const badge = modalBackdrop.querySelector('.aogs-q-state-badge');
     if (badge) {
-      badge.textContent = getStateLabel(data.worker_state, lang);
-      badge.dataset.state = data.worker_state || 'idle';
+      if (onConfigPage) {
+        badge.style.display = '';
+        badge.textContent = getStateLabel(data.worker_state, lang);
+        badge.dataset.state = data.worker_state || 'idle';
+      } else {
+        badge.style.display = 'none';
+      }
     }
 
     const meta = modalBackdrop.querySelector('.aogs-q-modal-meta');
-    if (meta) meta.textContent = labels.totalSuffix(total);
+    if (meta) {
+      if (onConfigPage) {
+        meta.style.display = '';
+        meta.textContent = labels.totalSuffix(total);
+      } else {
+        meta.style.display = 'none';
+      }
+    }
 
     const modeTabsWrap = modalBackdrop.querySelector('.aogs-q-mode-tabs');
     if (modeTabsWrap) {
       modeTabsWrap.innerHTML = '';
-      const modes = [
-        { key: 'schedule', label: labels.modalTabSchedule },
-        { key: 'serial', label: labels.modalTabSerial },
-        { key: 'tools', label: labels.modalTabTools },
-      ];
+      const modes = onConfigPage
+        ? [
+          { key: 'schedule', label: labels.modalTabSchedule },
+          { key: 'serial', label: labels.modalTabSerial },
+          { key: 'tools', label: labels.modalTabTools },
+        ]
+        : [{ key: 'serial', label: labels.modalTabSerial }];
       for (const m of modes) {
         const mbtn = el('button', activeModalTab === m.key ? 'aogs-q-mode-tab active' : 'aogs-q-mode-tab', m.label);
         mbtn.type = 'button';
@@ -1006,16 +1316,16 @@
     }
 
     const toolbar = modalBackdrop.querySelector('.aogs-q-toolbar');
-    if (toolbar) toolbar.style.display = activeModalTab === 'schedule' ? '' : 'none';
+    if (toolbar) toolbar.style.display = activeModalTab === 'schedule' && onConfigPage ? '' : 'none';
 
     const body = modalBackdrop.querySelector('.aogs-q-body');
     if (!body) return;
     const prevScrollTop = body.scrollTop;
     body.innerHTML = '';
 
-    if (activeModalTab === 'serial') {
+    if (activeModalTab === 'serial' || !onConfigPage) {
       renderSerialPanel(body, labels);
-      body.scrollTop = 0;
+      body.scrollTop = prevScrollTop;
       return;
     }
     if (activeModalTab === 'tools') {
@@ -1170,26 +1480,29 @@
   }
 
   function openModal(initialTab) {
-    if (!latestData) {
+    const onConfigPage = !!parseConfigName();
+    const targetTab = initialTab || (onConfigPage ? 'schedule' : 'serial');
+    if (targetTab !== 'serial' && !latestData) {
       fetchQueue(true).then(() => {
-        if (latestData) openModal(initialTab);
+        if (latestData) openModal(targetTab);
       });
       return;
     }
     if (modalOpen) {
-      if (initialTab && initialTab !== activeModalTab) switchModalTab(initialTab);
+      if (targetTab !== activeModalTab) switchModalTab(targetTab);
       return;
     }
     modalOpen = true;
-    activeModalTab = initialTab || 'schedule';
+    activeModalTab = onConfigPage ? targetTab : 'serial';
     activeTab = 'all';
     activeGame = 'all';
     searchQuery = '';
     runGameStatus = '';
     serialStatusMsg = '';
+    serialDraftDirty = false;
     toolsStatusMsg = '';
 
-    const lang = latestData.lang || detectLang();
+    const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
 
     const backdrop = el('div', 'aogs-q-backdrop');
@@ -1246,7 +1559,7 @@
 
     document.body.appendChild(backdrop);
     modalBackdrop = backdrop;
-    if (activeModalTab === 'serial') loadSerialQueue();
+    if (activeModalTab === 'serial') loadSerialQueue(false);
     if (activeModalTab === 'tools') loadResonanceStatus();
     renderModalContent();
     schedulePoll();
@@ -1285,9 +1598,6 @@
     latestSig = '';
     toolsData = null;
     toolsStatusMsg = '';
-    serialData = null;
-    serialStatusMsg = '';
-    serialDraft = null;
     runGameStatus = '';
     runGamePending = false;
     rogueIframeOpen = false;
@@ -1329,6 +1639,7 @@
       latestSig = sig;
       if (changed || !document.querySelector('[data-slot="scheduler"].aogs-q-enhanced')) {
         renderSidebar();
+        renderHeaderSerialButton();
         if (modalOpen && activeModalTab === 'schedule') {
           if (Date.now() < scrollingUntil) {
             scheduleDeferredModalRender();
@@ -1356,10 +1667,22 @@
     const interval = modalOpen ? 2500 : 4000;
     pollTimer = setInterval(() => {
       if (document.hidden) return;
+      if (modalOpen && activeModalTab === 'serial') {
+        loadSerialQueue(true);
+        return;
+      }
       if (parseConfigName() && (document.querySelector('[data-slot="scheduler"]') || modalOpen)) {
         fetchQueue(false);
       }
     }, interval);
+
+    if (!serialBgPollTimer) {
+      serialBgPollTimer = setInterval(() => {
+        if (document.hidden) return;
+        if (modalOpen && activeModalTab === 'serial') return;
+        if (!parseConfigName()) loadSerialQueue(true);
+      }, 5000);
+    }
   }
 
   function onDomTick() {
@@ -1369,6 +1692,7 @@
     } else if (cfg && latestData && document.querySelector('[data-slot="scheduler"]') && !document.querySelector('[data-slot="scheduler"] > .aogs-q-box')) {
       renderSidebar();
     }
+    renderHeaderSerialButton();
     enhanceOverviewProgress();
   }
 
@@ -1378,13 +1702,16 @@
 
   window.addEventListener('popstate', () => onDomTick());
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && parseConfigName()) fetchQueue(true);
+    if (!document.hidden) {
+      if (parseConfigName()) fetchQueue(true);
+      else loadSerialQueue(true);
+    }
   });
 
   function isOwnOverlayNode(node) {
     if (!node) return false;
     const target = node.nodeType === 1 ? node : node.parentElement;
-    return !!(target && target.closest && target.closest('.aogs-q-backdrop, .aogs-q-box'));
+    return !!(target && target.closest && target.closest('.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn'));
   }
 
   function scheduleDomTick() {

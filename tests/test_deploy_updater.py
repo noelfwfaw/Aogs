@@ -1022,6 +1022,8 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
             '/api/aogs/serial-queue/config',
             '/api/aogs/serial-queue/resume',
             '/api/aogs/serial-queue/clear-failure',
+            '/api/aogs/serial-queue/start',
+            '/api/aogs/serial-queue/stop',
             '/api/aogs/rogue-events',
             '/api/aogs/rogue-events/',
             '/api/aogs/rogue-events/index.html',
@@ -1117,26 +1119,46 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
             tmp_q = EmulatorQueue(
                 config_path=str(tmp_path / 'eq.json'),
                 runtime_path=str(tmp_path / 'eq_rt.json'),
+                pid_alive_fn=lambda _pid: True,
+                stop_emulator_fn=lambda _name: True,
+                probe_running_fn=lambda _t, _c: False,
             )
-            tmp_q.save_config({'enabled': True, 'max_emulators': 1})
+            tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['苍雾']})
             tmp_q.halt('instA', kind='shutdown', reason='test halt')
             tmp_q.fail('instB', 'test fail')
             with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q):
-                status, _, body = await _dispatch_json('GET', '/api/aogs/serial-queue')
+                status, _, body = await _dispatch_json(
+                    'GET', '/api/aogs/serial-queue', query_string=b'lang=zh-CN'
+                )
                 assert status == 200
                 data = json.loads(body.decode('utf-8'))
                 assert data['ok'] is True
                 assert data['status']['halted'] is True
+                assert data['ordered_instances'] == ['苍雾']
+                assert len(data['rows']) == 1
+                assert data['rows'][0]['name'] == '苍雾'
+                assert data['rows'][0]['queue_state'] in ('running', 'idle', 'holding', 'waiting', 'failed', 'error', 'closing', 'halted_waiting')
 
                 status, _, body = await _dispatch_json(
                     'POST', '/api/aogs/serial-queue/config',
-                    payload={'enabled': True, 'max_emulators': 2, 'members': ['苍雾']},
+                    payload={
+                        'enabled': True,
+                        'max_emulators': 2,
+                        'close_emulator_on_manual_stop': True,
+                        'order': ['苍雾'],
+                        'members': ['苍雾'],
+                    },
                 )
                 assert status == 200
-                st_cfg = json.loads(body.decode('utf-8'))['status']['config']
+                cfg_resp = json.loads(body.decode('utf-8'))
+                st_cfg = cfg_resp['status']['config']
                 assert st_cfg['enabled'] is True
                 assert st_cfg['max_emulators'] == 2
+                assert st_cfg['close_emulator_on_manual_stop'] is True
+                assert st_cfg['order'] == ['苍雾']
                 assert st_cfg['members'] == ['苍雾']
+                assert cfg_resp['ordered_instances'] == ['苍雾']
+                assert len(cfg_resp['rows']) == 1
 
                 status, _, _ = await _dispatch_json(
                     'POST', '/api/aogs/serial-queue/config',
@@ -1146,7 +1168,9 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
 
                 status, _, body = await _dispatch_json('POST', '/api/aogs/serial-queue/resume', payload={})
                 assert status == 200
-                assert json.loads(body.decode('utf-8'))['status']['halted'] is False
+                resume_resp = json.loads(body.decode('utf-8'))
+                assert resume_resp['status']['halted'] is False
+                assert 'rows' in resume_resp
 
                 status, _, body = await _dispatch_json(
                     'POST', '/api/aogs/serial-queue/clear-failure',
@@ -1154,6 +1178,52 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                 )
                 assert status == 200
                 assert 'instB' not in json.loads(body.decode('utf-8'))['status']['failures']
+
+                # Start/stop endpoints (single + all, all-stop clears halt)
+                fake_sq_mgr = mock.Mock()
+                fake_sq_mgr.worker_start.return_value = (True, 'ok')
+                fake_sq_mgr.worker_kill.return_value = (True, 'ok')
+                fake_sq_mgr.worker_scheduler_stop.return_value = (True, 'ok')
+                with mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', fake_sq_mgr), \
+                        mock.patch('deploy.alasio_patches._cleanup_idle_emulators_async'):
+                    status, _, body = await _dispatch_json(
+                        'POST', '/api/aogs/serial-queue/start',
+                        payload={'instance': '苍雾'},
+                    )
+                    assert status == 200
+                    assert json.loads(body.decode('utf-8'))['started'] == ['苍雾']
+                    fake_sq_mgr.worker_start.assert_called_once()
+
+                    fake_sq_mgr.worker_start.reset_mock()
+                    status, _, body = await _dispatch_json(
+                        'POST', '/api/aogs/serial-queue/start',
+                        payload={'all': True},
+                    )
+                    assert status == 200
+                    assert json.loads(body.decode('utf-8'))['started'] == ['苍雾']
+
+                    # Simulate halted state and running worker for stop-all
+                    tmp_q.halt('苍雾', kind='manual_stop', reason='paused')
+                    worker_src.data['苍雾'] = 'running'
+                    status, _, body = await _dispatch_json(
+                        'POST', '/api/aogs/serial-queue/stop',
+                        payload={'all': True},
+                    )
+                    assert status == 200
+                    stop_resp = json.loads(body.decode('utf-8'))
+                    assert stop_resp['stopped'] == ['苍雾']
+                    assert stop_resp['status']['halted'] is False
+                    fake_sq_mgr.worker_kill.assert_called_once_with('苍雾')
+
+                    fake_sq_mgr.worker_kill.reset_mock()
+                    status, _, body = await _dispatch_json(
+                        'POST', '/api/aogs/serial-queue/stop',
+                        payload={'instance': '苍雾'},
+                    )
+                    assert status == 200
+                    assert json.loads(body.decode('utf-8'))['stopped'] == ['苍雾']
+                    fake_sq_mgr.worker_kill.assert_called_once_with('苍雾')
+                    worker_src.data['苍雾'] = 'idle'
 
             # Rogue event selector redirect, static serving, and picks GET/POST round-trip
             status, headers, _ = await _dispatch_json('GET', '/api/aogs/rogue-events')
@@ -1257,9 +1327,264 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
         assert 'runGamePending' in js_src
         assert "document.createElement('iframe')" in js_src
         assert "frame.src = '/api/aogs/rogue-events/';" in js_src
+        assert 'aogs-header-serial-btn' in js_src
+        assert '/api/aogs/serial-queue/start' in js_src
+        assert '/api/aogs/serial-queue/stop' in js_src
     finally:
         scan_src.data = saved_scan
         worker_src.data = saved_worker
         q_src.data = saved_q_data
         r_src.data = saved_r_data
         MOD_LOADER.root = saved_mod_loader_root
+
+
+def test_alasio_worker_serial_hooks(tmp_path):
+    """Verify WorkerManager & lifespan hooks installed by alasio_patches."""
+    import contextlib
+    import threading
+    import time
+    import trio
+    from alasio.backend.app import app as app_mod
+    from alasio.backend.worker.manager import WorkerManager
+    from deploy import alasio_patches
+    from module.scheduler.emulator_queue import EmulatorQueue
+
+    class _DummyState:
+        def __init__(self, config, state='running', pending_restart=False):
+            self.config = config
+            self.state = state
+            self.pending_restart = pending_restart
+
+    class _DummyManager:
+        def __init__(self):
+            self._lock = threading.Lock()
+            self.state = {}
+            self.infos = []
+
+        def on_worker_info(self, config, msg):
+            self.infos.append((config, msg))
+
+    stopped = []
+    targets = {
+        'a': {'serial': '127.0.0.1:5555'},
+        'b': {'serial': '127.0.0.1:5557'},
+    }
+    stop_result = {'ok': True}
+    tmp_q = EmulatorQueue(
+        config_path=str(tmp_path / 'eq_hooks.json'),
+        runtime_path=str(tmp_path / 'eq_hooks_rt.json'),
+        pid_alive_fn=lambda _pid: True,
+        target_reader_fn=lambda name: targets.get(name, {}),
+        stop_emulator_fn=lambda name: (stopped.append(name), stop_result['ok'])[1],
+    )
+
+    saved_lifespan = app_mod.lifespan
+    saved_methods = {
+        name: getattr(WorkerManager, name)
+        for name in (
+            'worker_start',
+            'worker_scheduler_stop',
+            'worker_scheduler_continue',
+            'worker_kill',
+            'worker_force_kill',
+            '_handle_disconnect',
+        )
+    }
+
+    started_calls = []
+    disconnect_target_state = {'val': 'idle'}
+    force_kill_calls = []
+
+    @contextlib.asynccontextmanager
+    async def _fake_orig_lifespan(_app):
+        yield
+
+    def _fake_worker_start(self, mod, config, project_root='', mod_root='', path_main=''):
+        started_calls.append(config)
+        self.state[config] = _DummyState(config, state='starting')
+        return True, 'ok'
+
+    def _fake_sched_stop(self, config, restart_resume=False):
+        self.state[config].state = 'scheduler-stopping'
+        return True, 'ok'
+
+    def _fake_sched_continue(self, config):
+        self.state[config].state = 'running'
+        return True, 'ok'
+
+    def _fake_worker_kill(self, config, restart_resume=False):
+        # Simulate escalation into worker_force_kill on config 'esc'
+        if config == 'esc':
+            return WorkerManager.worker_force_kill(self, config, restart_resume=restart_resume)
+        self.state[config].state = 'idle'
+        return True, 'ok'
+
+    def _fake_worker_force_kill(self, config, restart_resume=False):
+        force_kill_calls.append(config)
+        self.state[config].state = 'idle'
+        return True, 'ok'
+
+    def _fake_handle_disconnect(self, state):
+        state.state = disconnect_target_state['val']
+
+    try:
+        app_mod.lifespan = _fake_orig_lifespan
+        WorkerManager.worker_start = _fake_worker_start
+        WorkerManager.worker_scheduler_stop = _fake_sched_stop
+        WorkerManager.worker_scheduler_continue = _fake_sched_continue
+        WorkerManager.worker_kill = _fake_worker_kill
+        WorkerManager.worker_force_kill = _fake_worker_force_kill
+        WorkerManager._handle_disconnect = _fake_handle_disconnect
+
+        alasio_patches._install_worker_serial_hooks()
+        # Idempotent
+        assert alasio_patches._install_worker_serial_hooks() is False
+
+        with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q):
+            # 1) Lifespan resets stale runtime failures & halts
+            tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'members': ['a', 'b', 'esc']})
+            tmp_q.fail('a', 'old failure')
+            tmp_q.halt('a', kind='error', reason='old halt')
+
+            async def _run_lifespan():
+                async with app_mod.lifespan(None):
+                    pass
+
+            trio.run(_run_lifespan)
+            assert tmp_q.get_status()['halted'] is False
+            assert tmp_q.get_status()['failures'] == {}
+
+            mgr = _DummyManager()
+
+            # 2) worker_start clears failure and self-inflicted halt
+            tmp_q.fail('a', 'stale')
+            tmp_q.halt('a', kind='manual_stop', reason='manual')
+            ok, _ = WorkerManager.worker_start(mgr, 'aogs', 'a')
+            assert ok is True
+            assert tmp_q.is_halted() is False
+            assert 'a' not in tmp_q.get_status()['failures']
+
+            # 3a) worker_kill with close_emulator_on_manual_stop=False -> halts, no failure
+            tmp_q.save_config({
+                'enabled': True, 'max_emulators': 1, 'members': ['a', 'b', 'esc'],
+                'close_emulator_on_manual_stop': False,
+            })
+            assert tmp_q.try_acquire('a', 'TaskA', pid=101)[0] is True
+            mgr.state['a'] = _DummyState('a', state='running')
+            ok, _ = WorkerManager.worker_kill(mgr, 'a')
+            assert ok is True
+            st = tmp_q.get_status()
+            assert st['halted'] is True
+            assert st['halt_kind'] == 'manual_stop'
+            assert st['halt_instance'] == 'a'
+            assert 'a' not in st['failures']
+            assert stopped == []
+
+            # 3b) worker_kill with close_emulator_on_manual_stop=True -> stops emulator and releases
+            tmp_q.resume()
+            tmp_q.save_config({
+                'enabled': True, 'max_emulators': 1, 'members': ['a', 'b', 'esc'],
+                'close_emulator_on_manual_stop': True,
+            })
+            assert tmp_q.try_acquire('a', 'TaskA', pid=101)[0] is True
+            mgr.state['a'] = _DummyState('a', state='running')
+            ok, _ = WorkerManager.worker_kill(mgr, 'a')
+            assert ok is True
+            deadline = time.time() + 2.0
+            while tmp_q.get_status()['holders'] and time.time() < deadline:
+                time.sleep(0.02)
+            assert stopped == ['a']
+            assert tmp_q.get_status()['holders'] == {}
+            assert tmp_q.is_halted() is False
+
+            # 3c) close_emulator_on_manual_stop=True when stop fails -> halts
+            stopped.clear()
+            stop_result['ok'] = False
+            assert tmp_q.try_acquire('a', 'TaskA', pid=101)[0] is True
+            mgr.state['a'] = _DummyState('a', state='running')
+            WorkerManager.worker_kill(mgr, 'a')
+            deadline = time.time() + 2.0
+            while not tmp_q.is_halted() and time.time() < deadline:
+                time.sleep(0.02)
+            assert tmp_q.is_halted() is True
+            assert tmp_q.get_status()['halt_kind'] == 'manual_stop'
+            tmp_q.resume()
+            tmp_q.release('a')
+            stop_result['ok'] = True
+
+            # 3d) Shared emulator skips closing and releases slot cleanly
+            stopped.clear()
+            tmp_q.save_config({
+                'enabled': True, 'max_emulators': 2, 'members': ['a', 'b', 'esc'],
+                'close_emulator_on_manual_stop': True,
+            })
+            targets['b'] = {'serial': '127.0.0.1:5555'}  # share with 'a'
+            tmp_q._save_runtime_locked({
+                'holders': {
+                    'a': {'pid': 101, 'task': 'T1', 'is_long_task': False, 'closing': False},
+                    'b': {'pid': 102, 'task': 'T2', 'is_long_task': False, 'closing': False},
+                },
+                'waiters': {}, 'failures': {}, 'last_yield_until': {},
+                'halted': False, 'halt_kind': '', 'halt_instance': '', 'halt_reason': '', 'halt_at': 0.0,
+            })
+            mgr.state['a'] = _DummyState('a', state='running')
+            WorkerManager.worker_kill(mgr, 'a')
+            deadline = time.time() + 2.0
+            while 'a' in tmp_q.get_status()['holders'] and time.time() < deadline:
+                time.sleep(0.02)
+            assert stopped == []
+            assert 'a' not in tmp_q.get_status()['holders']
+            assert 'b' in tmp_q.get_status()['holders']
+            tmp_q.release('b')
+            targets['b'] = {'serial': '127.0.0.1:5557'}
+
+            # 3e) worker_kill escalating to worker_force_kill finalizes exactly once
+            tmp_q.save_config({
+                'enabled': True, 'max_emulators': 1, 'members': ['a', 'b', 'esc'],
+                'close_emulator_on_manual_stop': False,
+            })
+            assert tmp_q.try_acquire('esc', 'TaskE', pid=103)[0] is True
+            mgr.state['esc'] = _DummyState('esc', state='running')
+            mgr.infos.clear()
+            WorkerManager.worker_kill(mgr, 'esc')
+            assert force_kill_calls == ['esc']
+            assert len([m for c, m in mgr.infos if c == 'esc']) == 1
+            assert tmp_q.is_halted() is True
+            tmp_q.resume()
+
+            # 4a) worker_scheduler_stop + worker_scheduler_continue restores holder
+            assert tmp_q.try_acquire('a', 'TaskA', pid=101)[0] is True
+            mgr.state['a'] = _DummyState('a', state='running')
+            WorkerManager.worker_scheduler_stop(mgr, 'a')
+            assert tmp_q.is_holding('a') is False
+            WorkerManager.worker_scheduler_continue(mgr, 'a')
+            assert tmp_q.is_holding('a') is True
+
+            # 4b) worker_scheduler_stop finishing via _handle_disconnect triggers finalizer
+            WorkerManager.worker_scheduler_stop(mgr, 'a')
+            disconnect_target_state['val'] = 'idle'
+            WorkerManager._handle_disconnect(mgr, mgr.state['a'])
+            assert tmp_q.is_halted() is True
+            assert tmp_q.get_status()['halt_kind'] == 'manual_stop'
+            tmp_q.resume()
+
+            # 5) worker_kill with restart_resume=True does NOT halt queue
+            assert tmp_q.try_acquire('a', 'TaskA', pid=101)[0] is True
+            mgr.state['a'] = _DummyState('a', state='running')
+            WorkerManager.worker_kill(mgr, 'a', restart_resume=True)
+            assert tmp_q.is_halted() is False
+            tmp_q.release('a')
+
+            # 6) Unexpected non-zero exit records failure in _handle_disconnect
+            assert tmp_q.try_acquire('b', 'TaskB', pid=102)[0] is True
+            mgr.state['b'] = _DummyState('b', state='running')
+            disconnect_target_state['val'] = 'error'
+            WorkerManager._handle_disconnect(mgr, mgr.state['b'])
+            assert 'b' in tmp_q.get_status()['failures']
+    finally:
+        alasio_patches._PENDING_MANUAL_STOP_HOLDERS.clear()
+        alasio_patches._MANUAL_STOP_CONFIGS.clear()
+        alasio_patches._KILLING_IN_PROGRESS.clear()
+        app_mod.lifespan = saved_lifespan
+        for name, fn in saved_methods.items():
+            setattr(WorkerManager, name, fn)

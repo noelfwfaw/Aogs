@@ -22,11 +22,13 @@ Fixes covered:
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import hashlib
 import os
 import stat
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -45,6 +47,11 @@ _TASK_NAV_CACHE: dict[str, dict[str, dict[str, str]]] = {}
 _STOPPED_WORKER_STATES = frozenset({'idle', 'error'})
 # 6 attempts on Windows (total sleep 1.15s), strictly below frontend 5.0s RPC timeout.
 _FILE_OP_RETRY_DELAYS = (0.05, 0.1, 0.2, 0.3, 0.5)
+
+_SERIAL_HOOK_LOCK = threading.Lock()
+_PENDING_MANUAL_STOP_HOLDERS: set[str] = set()
+_MANUAL_STOP_CONFIGS: set[str] = set()
+_KILLING_IN_PROGRESS: set[str] = set()
 
 
 def _is_entry_process_alive(entry) -> bool:
@@ -497,19 +504,420 @@ async def _aogs_queue_endpoint(request):
     )
 
 
-async def _aogs_serial_queue_get(request):
-    import trio
-    from starlette.responses import JSONResponse
+def _cleanup_idle_emulators_async(queue, all_instances: list[str] | None = None) -> None:
+    from alasio.logger import logger
 
+    def _worker() -> None:
+        try:
+            ok, failed = queue.close_idle_member_emulators(all_instances=all_instances)
+            if not ok:
+                queue.halt(
+                    failed,
+                    kind='shutdown',
+                    reason=f'关闭未排期串行实例 [{failed}] 的模拟器失败，已暂停串行调度以避免多开',
+                )
+                logger.warning(f'Serial queue halted: failed to stop unscheduled emulator [{failed}]')
+        except Exception as e:
+            logger.warning(f'Serial queue idle emulator cleanup failed: {e}')
+
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def _finalize_manual_stop_holder(manager, config_name: str, queue=None) -> None:
+    if queue is None:
+        from module.scheduler.emulator_queue import emulator_queue as queue
+
+    close_on_stop = bool(queue.load_config().get('close_emulator_on_manual_stop', False))
+    if close_on_stop:
+        def _close_and_release() -> None:
+            try:
+                if queue.has_active_holder_on_same_emulator(config_name):
+                    queue.release(config_name)
+                    manager.on_worker_info(
+                        config_name,
+                        f'[{config_name}] 与其他运行实例共用模拟器，已跳过关闭并释放串行队列名额',
+                    )
+                    return
+                stopped = bool(queue._stop_emulator(config_name))
+            except Exception as e:
+                queue.halt(
+                    config_name,
+                    kind='manual_stop',
+                    reason=f'手动停止时关闭模拟器失败（{e}），已暂停串行调度',
+                )
+                manager.on_worker_info(
+                    config_name,
+                    f'[{config_name}] 手动停止关闭模拟器失败，已暂停串行调度：{e}',
+                )
+                return
+            if stopped:
+                queue.release(config_name)
+                manager.on_worker_info(
+                    config_name,
+                    f'[{config_name}] 手动停止已关闭模拟器，释放串行队列名额',
+                )
+            else:
+                queue.halt(
+                    config_name,
+                    kind='manual_stop',
+                    reason='手动停止时关闭模拟器失败，已暂停串行调度',
+                )
+                manager.on_worker_info(
+                    config_name,
+                    f'[{config_name}] 手动停止未能确认模拟器已关闭，已暂停串行调度',
+                )
+
+        threading.Thread(target=_close_and_release, daemon=True).start()
+    else:
+        queue.halt(
+            config_name,
+            kind='manual_stop',
+            reason='手动停止运行中的实例（保留模拟器），已暂停串行调度',
+        )
+        manager.on_worker_info(
+            config_name,
+            f'[{config_name}] 手动停止运行中的实例（保留模拟器），已暂停串行调度',
+        )
+
+
+def _install_worker_serial_hooks() -> bool:
+    import trio
+    from alasio.backend.app import app as app_mod
+    from alasio.backend.worker.manager import WorkerManager
+    from alasio.logger import logger
+
+    changed = False
+
+    if not getattr(app_mod.lifespan, '_aogs_serial_patched', False):
+        orig_lifespan = app_mod.lifespan
+
+        @contextlib.asynccontextmanager
+        async def _lifespan_with_serial_reset(app):
+            try:
+                from module.scheduler.emulator_queue import emulator_queue
+
+                await trio.to_thread.run_sync(emulator_queue.reset_runtime_on_startup)
+            except Exception as e:
+                logger.warning(f'[AlasioPatch] Serial queue startup reset failed: {e}')
+            async with orig_lifespan(app):
+                yield
+
+        _lifespan_with_serial_reset._aogs_serial_patched = True
+        app_mod.lifespan = _lifespan_with_serial_reset
+        changed = True
+
+    if not getattr(WorkerManager.worker_start, '_aogs_serial_patched', False):
+        orig_worker_start = WorkerManager.worker_start
+        orig_scheduler_stop = WorkerManager.worker_scheduler_stop
+        orig_scheduler_continue = WorkerManager.worker_scheduler_continue
+        orig_worker_kill = WorkerManager.worker_kill
+        orig_worker_force_kill = WorkerManager.worker_force_kill
+        orig_handle_disconnect = WorkerManager._handle_disconnect
+
+        def _worker_is_active_for_manual_stop(manager, config: str) -> bool:
+            with manager._lock:
+                state = manager.state.get(config, None)
+                return bool(
+                    state is not None
+                    and state.state not in ('idle', 'error', 'disconnected')
+                    and not state.pending_restart
+                )
+
+        def _patched_worker_start(self, mod, config, project_root='', mod_root='', path_main=''):
+            from module.scheduler.emulator_queue import emulator_queue
+
+            with self._lock:
+                state = self.state.get(config, None)
+                inactive = state is None or state.state in _STOPPED_WORKER_STATES
+            if inactive:
+                with _SERIAL_HOOK_LOCK:
+                    _PENDING_MANUAL_STOP_HOLDERS.discard(config)
+                    _MANUAL_STOP_CONFIGS.discard(config)
+                try:
+                    emulator_queue.clear_failure(config)
+                    if emulator_queue.is_managed(config) and emulator_queue.is_halted_by(config):
+                        emulator_queue.resume()
+                except Exception as e:
+                    logger.warning(f'[AlasioPatch] Serial queue start hook failed for "{config}": {e}')
+            return orig_worker_start(self, mod, config, project_root, mod_root, path_main)
+
+        def _patched_worker_scheduler_stop(self, config, restart_resume=False):
+            from module.scheduler.emulator_queue import emulator_queue
+
+            ok, msg = orig_scheduler_stop(self, config, restart_resume=restart_resume)
+            if ok and not restart_resume:
+                try:
+                    emulator_queue.clear_failure(config)
+                    serial_managed = emulator_queue.is_managed(config)
+                    is_holder = False
+                    if serial_managed:
+                        emulator_queue.cancel_wait(config)
+                        if emulator_queue.is_holding(config):
+                            emulator_queue.mark_holder_closing(config)
+                            is_holder = True
+                    with _SERIAL_HOOK_LOCK:
+                        _MANUAL_STOP_CONFIGS.add(config)
+                        if is_holder:
+                            _PENDING_MANUAL_STOP_HOLDERS.add(config)
+                except Exception as e:
+                    logger.warning(f'[AlasioPatch] Serial queue scheduler_stop hook failed for "{config}": {e}')
+            return ok, msg
+
+        def _patched_worker_scheduler_continue(self, config):
+            from module.scheduler.emulator_queue import emulator_queue
+
+            ok, msg = orig_scheduler_continue(self, config)
+            if ok:
+                with _SERIAL_HOOK_LOCK:
+                    was_pending_holder = config in _PENDING_MANUAL_STOP_HOLDERS
+                    _PENDING_MANUAL_STOP_HOLDERS.discard(config)
+                    _MANUAL_STOP_CONFIGS.discard(config)
+                if was_pending_holder:
+                    try:
+                        emulator_queue.unmark_holder_closing(config)
+                    except Exception as e:
+                        logger.warning(
+                            f'[AlasioPatch] Serial queue scheduler_continue hook failed for "{config}": {e}'
+                        )
+            return ok, msg
+
+        def _prepare_manual_kill(manager, config: str) -> bool:
+            from module.scheduler.emulator_queue import emulator_queue
+
+            if not _worker_is_active_for_manual_stop(manager, config):
+                return False
+            with _SERIAL_HOOK_LOCK:
+                pending_holder = config in _PENDING_MANUAL_STOP_HOLDERS
+                _PENDING_MANUAL_STOP_HOLDERS.discard(config)
+                _MANUAL_STOP_CONFIGS.add(config)
+                _KILLING_IN_PROGRESS.add(config)
+            try:
+                serial_managed = emulator_queue.is_managed(config)
+                was_holding = pending_holder or (serial_managed and emulator_queue.is_holding(config))
+                emulator_queue.clear_failure(config)
+                if serial_managed:
+                    emulator_queue.cancel_wait(config)
+                if was_holding:
+                    emulator_queue.mark_holder_closing(config)
+                return was_holding
+            except Exception as e:
+                logger.warning(f'[AlasioPatch] Serial queue kill prep failed for "{config}": {e}')
+                return pending_holder
+
+        def _patched_worker_kill(self, config, restart_resume=False):
+            if restart_resume:
+                return orig_worker_kill(self, config, restart_resume=True)
+            was_holding = _prepare_manual_kill(self, config)
+            try:
+                ok, msg = orig_worker_kill(self, config, restart_resume=False)
+            finally:
+                with _SERIAL_HOOK_LOCK:
+                    _KILLING_IN_PROGRESS.discard(config)
+            if ok and was_holding:
+                _finalize_manual_stop_holder(self, config)
+            elif not ok and was_holding:
+                with _SERIAL_HOOK_LOCK:
+                    _MANUAL_STOP_CONFIGS.discard(config)
+                try:
+                    from module.scheduler.emulator_queue import emulator_queue
+
+                    emulator_queue.unmark_holder_closing(config)
+                except Exception:
+                    pass
+            return ok, msg
+
+        def _patched_worker_force_kill(self, config, restart_resume=False):
+            with _SERIAL_HOOK_LOCK:
+                nested_kill = config in _KILLING_IN_PROGRESS
+            if restart_resume or nested_kill:
+                return orig_worker_force_kill(self, config, restart_resume=restart_resume)
+            was_holding = _prepare_manual_kill(self, config)
+            try:
+                ok, msg = orig_worker_force_kill(self, config, restart_resume=False)
+            finally:
+                with _SERIAL_HOOK_LOCK:
+                    _KILLING_IN_PROGRESS.discard(config)
+            if ok and was_holding:
+                _finalize_manual_stop_holder(self, config)
+            elif not ok and was_holding:
+                with _SERIAL_HOOK_LOCK:
+                    _MANUAL_STOP_CONFIGS.discard(config)
+                try:
+                    from module.scheduler.emulator_queue import emulator_queue
+
+                    emulator_queue.unmark_holder_closing(config)
+                except Exception:
+                    pass
+            return ok, msg
+
+        def _patched_handle_disconnect(self, state):
+            from module.scheduler.emulator_queue import emulator_queue
+
+            orig_handle_disconnect(self, state)
+            config = state.config
+            pending_restart = bool(state.pending_restart)
+            final_state = state.state
+            with _SERIAL_HOOK_LOCK:
+                was_pending_holder = config in _PENDING_MANUAL_STOP_HOLDERS
+                _PENDING_MANUAL_STOP_HOLDERS.discard(config)
+                was_manual = config in _MANUAL_STOP_CONFIGS
+                _MANUAL_STOP_CONFIGS.discard(config)
+            if pending_restart:
+                return
+            if was_pending_holder:
+                _finalize_manual_stop_holder(self, config)
+                return
+            if not was_manual:
+                try:
+                    if emulator_queue.is_managed(config):
+                        if final_state == 'error':
+                            emulator_queue.fail(config, '实例进程异常退出')
+                        else:
+                            emulator_queue.cancel_wait(config)
+                except Exception as e:
+                    logger.warning(f'[AlasioPatch] Serial queue disconnect hook failed for "{config}": {e}')
+
+        _patched_worker_start._aogs_serial_patched = True
+        _patched_worker_scheduler_stop._aogs_serial_patched = True
+        _patched_worker_scheduler_continue._aogs_serial_patched = True
+        _patched_worker_kill._aogs_serial_patched = True
+        _patched_worker_force_kill._aogs_serial_patched = True
+        _patched_handle_disconnect._aogs_serial_patched = True
+
+        WorkerManager.worker_start = _patched_worker_start
+        WorkerManager.worker_scheduler_stop = _patched_worker_scheduler_stop
+        WorkerManager.worker_scheduler_continue = _patched_worker_scheduler_continue
+        WorkerManager.worker_kill = _patched_worker_kill
+        WorkerManager.worker_force_kill = _patched_worker_force_kill
+        WorkerManager._handle_disconnect = _patched_handle_disconnect
+        changed = True
+
+    return changed
+
+
+def _ordered_serial_instances(instances: list[str], order: list[str]) -> list[str]:
+    inst_set = set(instances)
+    ordered = [name for name in order if name in inst_set]
+    seen = set(ordered)
+    for name in sorted(instances):
+        if name not in seen:
+            ordered.append(name)
+            seen.add(name)
+    return ordered
+
+
+def _effective_serial_members(cfg: dict, ordered: list[str]) -> list[str]:
+    members = cfg.get('members')
+    if members is None:
+        return list(ordered)
+    allowed = set(members)
+    return [name for name in ordered if name in allowed]
+
+
+def _resolve_task_display_name(info, task_key: str, lang: str) -> str:
+    if not task_key:
+        return ''
+    if info is None:
+        return task_key
+    try:
+        from alasio.config.entry.loader import MOD_LOADER
+
+        mod = MOD_LOADER.dict_mod.get(info.mod)
+        if mod is None:
+            return task_key
+        resolved = mod.resolve_gui_lang(lang)
+        i18n_map = MOD_LOADER.get_queue_i18n(info.mod, resolved)
+        return str(i18n_map.get(task_key, task_key) or task_key)
+    except Exception:
+        return task_key
+
+
+def _build_serial_queue_payload(status: dict, scan_data: dict, worker_states: dict, lang: str = 'zh-CN') -> dict:
+    from alasio.backend.topic.que import TaskRunningSource
+
+    cfg = status.get('config') if isinstance(status.get('config'), dict) else {}
+    enabled = bool(cfg.get('enabled', False))
+    halted = bool(status.get('halted', False))
+    holders = status.get('holders') if isinstance(status.get('holders'), dict) else {}
+    waiters = status.get('waiters') if isinstance(status.get('waiters'), dict) else {}
+    failures = status.get('failures') if isinstance(status.get('failures'), dict) else {}
+
+    instances = sorted(str(name) for name in (scan_data or {}).keys())
+    ordered = _ordered_serial_instances(instances, list(cfg.get('order') or []))
+    member_set = set(_effective_serial_members(cfg, ordered))
+
+    rows = []
+    for name in ordered:
+        wstate = str((worker_states or {}).get(name, 'idle') or 'idle')
+        alive = wstate not in _STOPPED_WORKER_STATES
+        is_member = name in member_set
+        holder = holders.get(name) if is_member else None
+        waiter = waiters.get(name) if is_member else None
+        failure = failures.get(name) if (enabled and is_member) else None
+
+        if holder is not None:
+            queue_state = 'closing' if holder.get('closing', False) else 'holding'
+            task = str(holder.get('task', '') or '')
+        elif waiter is not None:
+            queue_state = 'halted_waiting' if halted else 'waiting'
+            task = str(waiter.get('task', '') or '')
+        elif failure is not None:
+            queue_state = 'failed'
+            task = str(failure.get('task', '') or '')
+        elif alive:
+            queue_state = 'running'
+            task = str(TaskRunningSource(name).data or '')
+        elif wstate == 'error':
+            queue_state = 'error'
+            task = ''
+        else:
+            queue_state = 'idle'
+            task = ''
+
+        if not task and alive:
+            task = str(TaskRunningSource(name).data or '')
+
+        rows.append({
+            'name': name,
+            'worker_state': wstate,
+            'alive': alive,
+            'is_member': is_member,
+            'queue_state': queue_state,
+            'task': task,
+            'task_name': _resolve_task_display_name((scan_data or {}).get(name), task, lang),
+            'failure_reason': str(failure.get('reason', '') or '') if failure else '',
+        })
+
+    return {
+        'ok': True,
+        'status': status,
+        'instances': instances,
+        'ordered_instances': ordered,
+        'rows': rows,
+    }
+
+
+async def _load_scan_and_worker_states():
+    from alasio.backend.topic._worker import WorkerSource
     from alasio.backend.topic.scan import ConfigScanSource
-    from module.scheduler.emulator_queue import emulator_queue
 
     scan = ConfigScanSource()
     if not scan.data:
         await scan.reinit()
-    instances = sorted(str(name) for name in (scan.data or {}).keys())
+    return dict(scan.data or {}), dict(WorkerSource().data or {})
+
+
+async def _aogs_serial_queue_get(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from module.scheduler.emulator_queue import emulator_queue
+
+    lang = request.query_params.get('lang', '').strip() or 'zh-CN'
+    scan_data, worker_states = await _load_scan_and_worker_states()
     status = await trio.to_thread.run_sync(emulator_queue.get_status)
-    return JSONResponse({'ok': True, 'status': status, 'instances': instances}, headers=_NO_CACHE_HEADERS)
+    payload = _build_serial_queue_payload(status, scan_data, worker_states, lang=lang)
+    return JSONResponse(payload, headers=_NO_CACHE_HEADERS)
 
 
 async def _aogs_serial_queue_config(request):
@@ -521,6 +929,7 @@ async def _aogs_serial_queue_config(request):
     body, err = await _read_json_body(request)
     if err:
         return JSONResponse({'ok': False, 'error': err}, status_code=400)
+    lang = str(body.get('lang') or '').strip() or 'zh-CN'
 
     def _update():
         cfg = dict(emulator_queue.load_config())
@@ -557,7 +966,9 @@ async def _aogs_serial_queue_config(request):
         status = await trio.to_thread.run_sync(_update)
     except ValueError as e:
         return JSONResponse({'ok': False, 'error': str(e)}, status_code=400)
-    return JSONResponse({'ok': True, 'status': status}, headers=_NO_CACHE_HEADERS)
+    scan_data, worker_states = await _load_scan_and_worker_states()
+    payload = _build_serial_queue_payload(status, scan_data, worker_states, lang=lang)
+    return JSONResponse(payload, headers=_NO_CACHE_HEADERS)
 
 
 async def _aogs_serial_queue_resume(request):
@@ -566,12 +977,19 @@ async def _aogs_serial_queue_resume(request):
 
     from module.scheduler.emulator_queue import emulator_queue
 
+    scan_data, worker_states = await _load_scan_and_worker_states()
+    instances = sorted(str(name) for name in scan_data.keys())
+
     def _do_resume():
         emulator_queue.resume()
-        return emulator_queue.get_status()
+        st = emulator_queue.get_status()
+        if st.get('config', {}).get('enabled'):
+            _cleanup_idle_emulators_async(emulator_queue, instances)
+        return st
 
     status = await trio.to_thread.run_sync(_do_resume)
-    return JSONResponse({'ok': True, 'status': status}, headers=_NO_CACHE_HEADERS)
+    payload = _build_serial_queue_payload(status, scan_data, worker_states)
+    return JSONResponse(payload, headers=_NO_CACHE_HEADERS)
 
 
 async def _aogs_serial_queue_clear_failure(request):
@@ -586,13 +1004,134 @@ async def _aogs_serial_queue_clear_failure(request):
     instance = str(body.get('instance') or '').strip()
     if not instance:
         return JSONResponse({'ok': False, 'error': 'Missing `instance`'}, status_code=400)
+    lang = str(body.get('lang') or '').strip() or 'zh-CN'
 
     def _do_clear():
         emulator_queue.clear_failure(instance)
         return emulator_queue.get_status()
 
     status = await trio.to_thread.run_sync(_do_clear)
-    return JSONResponse({'ok': True, 'status': status}, headers=_NO_CACHE_HEADERS)
+    scan_data, worker_states = await _load_scan_and_worker_states()
+    payload = _build_serial_queue_payload(status, scan_data, worker_states, lang=lang)
+    return JSONResponse(payload, headers=_NO_CACHE_HEADERS)
+
+
+async def _aogs_serial_queue_start(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER, WorkerSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from module.scheduler.emulator_queue import emulator_queue
+
+    body, err = await _read_json_body(request)
+    if err:
+        return JSONResponse({'ok': False, 'error': err}, status_code=400)
+    lang = str(body.get('lang') or '').strip() or 'zh-CN'
+    start_all = bool(body.get('all', False))
+    single = str(body.get('instance') or '').strip()
+    if not start_all and not single:
+        return JSONResponse({'ok': False, 'error': 'Missing `instance` or `all`'}, status_code=400)
+
+    scan_data, _ = await _load_scan_and_worker_states()
+    instances = sorted(str(name) for name in scan_data.keys())
+
+    def _do_start():
+        cfg = dict(emulator_queue.load_config())
+        ordered = _ordered_serial_instances(instances, list(cfg.get('order') or []))
+        if start_all:
+            if cfg.get('enabled'):
+                if cfg.get('order') != ordered:
+                    cfg['order'] = ordered
+                    emulator_queue.save_config(cfg)
+                _cleanup_idle_emulators_async(emulator_queue, instances)
+                targets = _effective_serial_members(cfg, ordered)
+            else:
+                targets = ordered
+        else:
+            targets = [single]
+
+        started = []
+        skipped = []
+        for name in targets:
+            info = scan_data.get(name)
+            if info is None:
+                skipped.append({'instance': name, 'reason': 'Config not found'})
+                continue
+            mod = MOD_LOADER.dict_mod.get(info.mod)
+            if mod is None:
+                skipped.append({'instance': name, 'reason': 'Mod not found'})
+                continue
+            ok, msg = BACKEND_WORKER_MANAGER.worker_start(mod, name)
+            if ok:
+                started.append(name)
+            else:
+                skipped.append({'instance': name, 'reason': msg})
+        return started, skipped, emulator_queue.get_status()
+
+    started, skipped, status = await trio.to_thread.run_sync(_do_start)
+    worker_states = dict(WorkerSource().data or {})
+    payload = _build_serial_queue_payload(status, scan_data, worker_states, lang=lang)
+    payload['started'] = started
+    payload['skipped'] = skipped
+    return JSONResponse(payload, headers=_NO_CACHE_HEADERS)
+
+
+async def _aogs_serial_queue_stop(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER, WorkerSource
+    from module.scheduler.emulator_queue import emulator_queue
+
+    body, err = await _read_json_body(request)
+    if err:
+        return JSONResponse({'ok': False, 'error': err}, status_code=400)
+    lang = str(body.get('lang') or '').strip() or 'zh-CN'
+    stop_all = bool(body.get('all', False))
+    single = str(body.get('instance') or '').strip()
+    use_kill = bool(body.get('kill', True))
+    if not stop_all and not single:
+        return JSONResponse({'ok': False, 'error': 'Missing `instance` or `all`'}, status_code=400)
+
+    scan_data, cur_worker_states = await _load_scan_and_worker_states()
+    instances = sorted(str(name) for name in scan_data.keys())
+
+    def _do_stop():
+        cfg = dict(emulator_queue.load_config())
+        ordered = _ordered_serial_instances(instances, list(cfg.get('order') or []))
+        if stop_all:
+            if cfg.get('enabled'):
+                targets = _effective_serial_members(cfg, ordered)
+            else:
+                targets = list(ordered)
+        else:
+            targets = [single]
+
+        stopped = []
+        skipped = []
+        for name in targets:
+            if stop_all and cur_worker_states.get(name, 'idle') in _STOPPED_WORKER_STATES:
+                continue
+            if use_kill:
+                ok, msg = BACKEND_WORKER_MANAGER.worker_kill(name)
+            else:
+                ok, msg = BACKEND_WORKER_MANAGER.worker_scheduler_stop(name)
+            if ok:
+                stopped.append(name)
+            else:
+                skipped.append({'instance': name, 'reason': msg})
+
+        if stop_all and emulator_queue.is_halted():
+            emulator_queue.resume()
+        return stopped, skipped, emulator_queue.get_status()
+
+    stopped, skipped, status = await trio.to_thread.run_sync(_do_stop)
+    worker_states = dict(WorkerSource().data or {})
+    payload = _build_serial_queue_payload(status, scan_data, worker_states, lang=lang)
+    payload['stopped'] = stopped
+    payload['skipped'] = skipped
+    return JSONResponse(payload, headers=_NO_CACHE_HEADERS)
 
 
 def _rogue_events_dir() -> Path:
@@ -1002,6 +1541,8 @@ def _install_frontend_overlay_patches() -> bool:
                 Route('/api/aogs/serial-queue/config', _aogs_serial_queue_config, methods=['POST']),
                 Route('/api/aogs/serial-queue/resume', _aogs_serial_queue_resume, methods=['POST']),
                 Route('/api/aogs/serial-queue/clear-failure', _aogs_serial_queue_clear_failure, methods=['POST']),
+                Route('/api/aogs/serial-queue/start', _aogs_serial_queue_start, methods=['POST']),
+                Route('/api/aogs/serial-queue/stop', _aogs_serial_queue_stop, methods=['POST']),
                 Route('/api/aogs/rogue-events', _aogs_rogue_events_redirect, methods=['GET']),
                 Route('/api/aogs/rogue-events/', _aogs_rogue_events_asset, methods=['GET', 'HEAD']),
                 Route('/api/aogs/rogue-events/index.html', _aogs_rogue_events_asset, methods=['GET', 'HEAD']),
@@ -1053,6 +1594,10 @@ def install_alasio_patches() -> bool:
         ScanTable.config_rename = _patched_config_rename
         ScanTable.config_del = _patched_config_del
         logger.info('[AlasioPatch] Installed ScanTable config_rename/config_del patches')
+        changed = True
+
+    if _install_worker_serial_hooks():
+        logger.info('[AlasioPatch] Installed WorkerManager serial queue hooks')
         changed = True
 
     if _install_frontend_overlay_patches():
