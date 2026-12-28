@@ -1,0 +1,1124 @@
+{
+  "card-ResonanceMail-ResonanceMail": {
+    "_info": {"group": "ResonanceMail", "arg": "_info", "card": "card-ResonanceMail-ResonanceMail"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceMail",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceMail",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceDispatch-ResonanceDispatch": {
+    "_info": {"group": "ResonanceDispatch", "arg": "_info", "card": "card-ResonanceDispatch-ResonanceDispatch"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceDispatch",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceDispatch",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceDispatch-ResonanceDispatch2": {
+    "_info": {"group": "ResonanceDispatch", "arg": "_info", "card": "card-ResonanceDispatch-ResonanceDispatch2"},
+    "ResonanceDispatch": {
+      "SmartBalance": {
+        "task": "ResonanceDispatch",
+        "group": "ResonanceDispatch",
+        "arg": "SmartBalance",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Task1": {
+        "task": "ResonanceDispatch",
+        "group": "ResonanceDispatch",
+        "arg": "Task1",
+        "dt": "select",
+        "value": "patrol",
+        "option": ["patrol", "drill", "collect", "materialize", "enhance"]
+      },
+      "Task2": {
+        "task": "ResonanceDispatch",
+        "group": "ResonanceDispatch",
+        "arg": "Task2",
+        "dt": "select",
+        "value": "drill",
+        "option": ["none", "patrol", "drill", "collect", "materialize", "enhance"]
+      },
+      "Duration": {
+        "task": "ResonanceDispatch",
+        "group": "ResonanceDispatch",
+        "arg": "Duration",
+        "dt": "select",
+        "value": "12h",
+        "option": ["4h", "8h", "12h", "20h"]
+      }
+    }
+  },
+  "card-ResonanceDaily-ResonanceDaily": {
+    "_info": {"group": "ResonanceDaily", "arg": "_info", "card": "card-ResonanceDaily-ResonanceDaily"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceDaily",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceDaily",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceDailyLike-ResonanceDailyLike": {
+    "_info": {"group": "ResonanceDailyLike", "arg": "_info", "card": "card-ResonanceDailyLike-ResonanceDailyLike"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceDailyLike",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceDailyLike",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner": {
+    "_info": {"group": "ResonanceMaterialPlanner", "arg": "_info", "card": "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceMaterialPlanner",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceMaterialPlanner",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner2": {
+    "_info": {"group": "ResonanceMaterialPlanner", "arg": "_info", "card": "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner2"},
+    "ResonanceMaterialPlanner": {
+      "Targets": {
+        "task": "ResonanceMaterialPlanner",
+        "group": "ResonanceMaterialPlanner",
+        "arg": "Targets",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "UseClarityItem": {
+        "task": "ResonanceMaterialPlanner",
+        "group": "ResonanceMaterialPlanner",
+        "arg": "UseClarityItem",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "lollipop", "lollipop_gum", "all"]
+      }
+    }
+  },
+  "card-ResonanceOperations-ResonanceOperations": {
+    "_info": {"group": "ResonanceOperations", "arg": "_info", "card": "card-ResonanceOperations-ResonanceOperations"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceOperations",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceOperations",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceOperations-ResonanceOperations2": {
+    "_info": {"group": "ResonanceOperations", "arg": "_info", "card": "card-ResonanceOperations-ResonanceOperations2"},
+    "ResonanceOperations": {
+      "ArrestPrisoners": {
+        "task": "ResonanceOperations",
+        "group": "ResonanceOperations",
+        "arg": "ArrestPrisoners",
+        "dt": "checkbox",
+        "value": false
+      },
+      "SiegeRuns": {
+        "task": "ResonanceOperations",
+        "group": "ResonanceOperations",
+        "arg": "SiegeRuns",
+        "dt": "select",
+        "value": 0,
+        "option": [0, 1, 2, 3]
+      },
+      "SiegeStage": {
+        "task": "ResonanceOperations",
+        "group": "ResonanceOperations",
+        "arg": "SiegeStage",
+        "dt": "select",
+        "value": "Order",
+        "option": ["Order", "Blade", "Lantern", "Material", "Knight", "Think", "Report", "Large", "Total"]
+      },
+      "SupplyRuns": {
+        "task": "ResonanceOperations",
+        "group": "ResonanceOperations",
+        "arg": "SupplyRuns",
+        "dt": "select",
+        "value": 0,
+        "option": [0, 1, 2, 3]
+      },
+      "SupplyStage": {
+        "task": "ResonanceOperations",
+        "group": "ResonanceOperations",
+        "arg": "SupplyStage",
+        "dt": "select",
+        "value": "Auto",
+        "option": ["Auto", "Elegant", "Standard", "Salvation", "Advanced", "Chaos", "Magic"]
+      },
+      "WeeklyRuns": {
+        "task": "ResonanceOperations",
+        "group": "ResonanceOperations",
+        "arg": "WeeklyRuns",
+        "dt": "select",
+        "value": 0,
+        "option": [0, 1, 2, 3]
+      },
+      "UseClarityItem": {
+        "task": "ResonanceOperations",
+        "group": "ResonanceOperations",
+        "arg": "UseClarityItem",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "lollipop", "lollipop_gum", "all"]
+      }
+    }
+  },
+  "card-ResonancePreparation-ResonancePreparation": {
+    "_info": {"group": "ResonancePreparation", "arg": "_info", "card": "card-ResonancePreparation-ResonancePreparation"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonancePreparation",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonancePreparation",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonancePreparation-ResonancePreparation2": {
+    "_info": {"group": "ResonancePreparation", "arg": "_info", "card": "card-ResonancePreparation-ResonancePreparation2"},
+    "ResonancePreparation": {
+      "FightPurple": {
+        "task": "ResonancePreparation",
+        "group": "ResonancePreparation",
+        "arg": "FightPurple",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FightRainbow": {
+        "task": "ResonancePreparation",
+        "group": "ResonancePreparation",
+        "arg": "FightRainbow",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FightWhite": {
+        "task": "ResonancePreparation",
+        "group": "ResonancePreparation",
+        "arg": "FightWhite",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FightRed": {
+        "task": "ResonancePreparation",
+        "group": "ResonancePreparation",
+        "arg": "FightRed",
+        "dt": "checkbox",
+        "value": true
+      },
+      "UseClarityItem": {
+        "task": "ResonancePreparation",
+        "group": "ResonancePreparation",
+        "arg": "UseClarityItem",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "lollipop", "lollipop_gum", "all"]
+      }
+    }
+  },
+  "card-ResonanceIsland-ResonanceIsland": {
+    "_info": {"group": "ResonanceIsland", "arg": "_info", "card": "card-ResonanceIsland-ResonanceIsland"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceIsland",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceIsland",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceIsland-ResonanceIsland2": {
+    "_info": {"group": "ResonanceIsland", "arg": "_info", "card": "card-ResonanceIsland-ResonanceIsland2"},
+    "ResonanceIsland": {
+      "PromotionType": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "PromotionType",
+        "dt": "select",
+        "value": "promotion",
+        "option": ["promotion", "theme", "celebrity", "none"]
+      },
+      "PromotionMethod": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "PromotionMethod",
+        "dt": "select",
+        "value": "flyer",
+        "option": ["flyer", "ad_ticket"]
+      },
+      "PlayVolleyball": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "PlayVolleyball",
+        "dt": "checkbox",
+        "value": true
+      },
+      "VolleyballMatchesPerDay": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "VolleyballMatchesPerDay",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", 1, 2, 3, 4, 5, 6, 7, 8]
+      },
+      "BuyVolleyballBall": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "BuyVolleyballBall",
+        "dt": "checkbox",
+        "value": false
+      },
+      "VolleyballBallsPerDay": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "VolleyballBallsPerDay",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3, 4, 5]
+      },
+      "CollectOwnGarbage": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "CollectOwnGarbage",
+        "dt": "checkbox",
+        "value": true
+      },
+      "CollectIncome": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "CollectIncome",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FriendFight": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "FriendFight",
+        "dt": "checkbox",
+        "value": true
+      },
+      "FriendArrest": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "FriendArrest",
+        "dt": "checkbox",
+        "value": false
+      },
+      "FriendClean": {
+        "task": "ResonanceIsland",
+        "group": "ResonanceIsland",
+        "arg": "FriendClean",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-ResonancePrison-ResonancePrison": {
+    "_info": {"group": "ResonancePrison", "arg": "_info", "card": "card-ResonancePrison-ResonancePrison"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonancePrison",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonancePrison",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonancePrison-ResonancePrison2": {
+    "_info": {"group": "ResonancePrison", "arg": "_info", "card": "card-ResonancePrison-ResonancePrison2"},
+    "ResonancePrison": {
+      "WeeklyOrder": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "WeeklyOrder",
+        "dt": "checkbox",
+        "value": true
+      },
+      "DailyOrder": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "DailyOrder",
+        "dt": "checkbox",
+        "value": true
+      },
+      "DeleteBadDailyOrder": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "DeleteBadDailyOrder",
+        "dt": "checkbox",
+        "value": true
+      },
+      "OrderFilter": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "OrderFilter",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "OrderOnlyProduction": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "OrderOnlyProduction",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Procure": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "Procure",
+        "dt": "checkbox",
+        "value": true
+      },
+      "TransferStorage": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "TransferStorage",
+        "dt": "checkbox",
+        "value": true
+      },
+      "AutoStaff": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "AutoStaff",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RearrangeWorkshop": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "RearrangeWorkshop",
+        "dt": "checkbox",
+        "value": true
+      },
+      "LeaderRole": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "LeaderRole",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "foreman", "quality", "safety", "hr", "none"]
+      },
+      "BatchDuration": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "BatchDuration",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "short", "medium", "long"]
+      },
+      "StartRaw": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "StartRaw",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RawBackupStaff": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "RawBackupStaff",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RawDeposit": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "RawDeposit",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "needed", "max"]
+      },
+      "TransportPrisoners": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "TransportPrisoners",
+        "dt": "checkbox",
+        "value": true
+      },
+      "PrisonerFilter": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "PrisonerFilter",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "blue"]
+      },
+      "TransportSell": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "TransportSell",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "cape", "lanxin", "auto"]
+      },
+      "TransportOverflowSell": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "TransportOverflowSell",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Admit": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "Admit",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Graduate": {
+        "task": "ResonancePrison",
+        "group": "ResonancePrison",
+        "arg": "Graduate",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
+  "card-ResonanceBookMaze-ResonanceBookMaze": {
+    "_info": {"group": "ResonanceBookMaze", "arg": "_info", "card": "card-ResonanceBookMaze-ResonanceBookMaze"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceBookMaze",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceBookMaze",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceBookMaze-ResonanceBookMaze2": {
+    "_info": {"group": "ResonanceBookMaze", "arg": "_info", "card": "card-ResonanceBookMaze-ResonanceBookMaze2"},
+    "ResonanceBookMaze": {
+      "ArrestPrisoners": {
+        "task": "ResonanceBookMaze",
+        "group": "ResonanceBookMaze",
+        "arg": "ArrestPrisoners",
+        "dt": "checkbox",
+        "value": false
+      },
+      "UseClarityItem": {
+        "task": "ResonanceBookMaze",
+        "group": "ResonanceBookMaze",
+        "arg": "UseClarityItem",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "lollipop", "lollipop_gum", "all"]
+      }
+    }
+  },
+  "card-ResonanceWinterTower-ResonanceWinterTower": {
+    "_info": {"group": "ResonanceWinterTower", "arg": "_info", "card": "card-ResonanceWinterTower-ResonanceWinterTower"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceWinterTower",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceWinterTower",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceWinterTower-ResonanceWinterTower2": {
+    "_info": {"group": "ResonanceWinterTower", "arg": "_info", "card": "card-ResonanceWinterTower-ResonanceWinterTower2"},
+    "ResonanceWinterTower": {
+      "Difficulty": {
+        "task": "ResonanceWinterTower",
+        "group": "ResonanceWinterTower",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "mengmei",
+        "option": ["mengmei", "mizui", "emeng", "chiyu"]
+      },
+      "UseClarityItem": {
+        "task": "ResonanceWinterTower",
+        "group": "ResonanceWinterTower",
+        "arg": "UseClarityItem",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "lollipop", "lollipop_gum", "all"]
+      },
+      "DailyRuns": {
+        "task": "ResonanceWinterTower",
+        "group": "ResonanceWinterTower",
+        "arg": "DailyRuns",
+        "dt": "input-int",
+        "value": 1
+      },
+      "RestartNewRun": {
+        "task": "ResonanceWinterTower",
+        "group": "ResonanceWinterTower",
+        "arg": "RestartNewRun",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
+  "card-ResonanceDeepDive-ResonanceDeepDive": {
+    "_info": {"group": "ResonanceDeepDive", "arg": "_info", "card": "card-ResonanceDeepDive-ResonanceDeepDive"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceDeepDive",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceDeepDive",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceDeepDive-ResonanceDeepDive2": {
+    "_info": {"group": "ResonanceDeepDive", "arg": "_info", "card": "card-ResonanceDeepDive-ResonanceDeepDive2"},
+    "ResonanceDeepDive": {
+      "TargetPoints": {
+        "task": "ResonanceDeepDive",
+        "group": "ResonanceDeepDive",
+        "arg": "TargetPoints",
+        "dt": "input-int",
+        "value": 2400
+      },
+      "IgnorePoints": {
+        "task": "ResonanceDeepDive",
+        "group": "ResonanceDeepDive",
+        "arg": "IgnorePoints",
+        "dt": "checkbox",
+        "value": false
+      },
+      "Depth": {
+        "task": "ResonanceDeepDive",
+        "group": "ResonanceDeepDive",
+        "arg": "Depth",
+        "dt": "select",
+        "value": "I",
+        "option": ["I", "II", "III", "IV", "V", "VI", "VII"]
+      },
+      "Strategy": {
+        "task": "ResonanceDeepDive",
+        "group": "ResonanceDeepDive",
+        "arg": "Strategy",
+        "dt": "select",
+        "value": "guard",
+        "option": ["guard", "revive", "lunar", "source"]
+      },
+      "Formation": {
+        "task": "ResonanceDeepDive",
+        "group": "ResonanceDeepDive",
+        "arg": "Formation",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3, 4]
+      }
+    }
+  },
+  "card-ResonancePass-ResonancePass": {
+    "_info": {"group": "ResonancePass", "arg": "_info", "card": "card-ResonancePass-ResonancePass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonancePass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonancePass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceShop-ResonanceShop": {
+    "_info": {"group": "ResonanceShop", "arg": "_info", "card": "card-ResonanceShop-ResonanceShop"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceShop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceShop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceShop-ResonanceShop2": {
+    "_info": {"group": "ResonanceShop", "arg": "_info", "card": "card-ResonanceShop-ResonanceShop2"},
+    "ResonanceShop": {
+      "Include": {
+        "task": "ResonanceShop",
+        "group": "ResonanceShop",
+        "arg": "Include",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "Exclude": {
+        "task": "ResonanceShop",
+        "group": "ResonanceShop",
+        "arg": "Exclude",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      }
+    }
+  },
+  "card-ResonanceExchange-ResonanceExchange": {
+    "_info": {"group": "ResonanceExchange", "arg": "_info", "card": "card-ResonanceExchange-ResonanceExchange"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceExchange",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceExchange",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceExchange-ResonanceExchange2": {
+    "_info": {"group": "ResonanceExchange", "arg": "_info", "card": "card-ResonanceExchange-ResonanceExchange2"},
+    "ResonanceExchange": {
+      "Include": {
+        "task": "ResonanceExchange",
+        "group": "ResonanceExchange",
+        "arg": "Include",
+        "dt": "textarea",
+        "value": "进货采买书, 追加注资申请书",
+        "layout": "vert"
+      }
+    }
+  },
+  "card-ResonanceLocalShop-ResonanceLocalShop": {
+    "_info": {"group": "ResonanceLocalShop", "arg": "_info", "card": "card-ResonanceLocalShop-ResonanceLocalShop"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceLocalShop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceLocalShop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceLocalShop-ResonanceLocalShop2": {
+    "_info": {"group": "ResonanceLocalShop", "arg": "_info", "card": "card-ResonanceLocalShop-ResonanceLocalShop2"},
+    "ResonanceLocalShop": {
+      "Rescan": {
+        "task": "ResonanceLocalShop",
+        "group": "ResonanceLocalShop",
+        "arg": "Rescan",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
+  "card-ResonanceTrade-ResonanceTrade": {
+    "_info": {"group": "ResonanceTrade", "arg": "_info", "card": "card-ResonanceTrade-ResonanceTrade"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ResonanceTrade",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ResonanceTrade",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ResonanceTrade-ResonanceTrade2": {
+    "_info": {"group": "ResonanceTrade", "arg": "_info", "card": "card-ResonanceTrade-ResonanceTrade2"},
+    "ResonanceTrade": {
+      "Passenger": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "Passenger",
+        "dt": "checkbox",
+        "value": false
+      },
+      "PassengerReprint": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "PassengerReprint",
+        "dt": "checkbox",
+        "value": true
+      },
+      "PassengerAllowEmpty": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "PassengerAllowEmpty",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RouteMode": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "RouteMode",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "smart_cycle", "manual"]
+      },
+      "ManualCityA": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "ManualCityA",
+        "dt": "select",
+        "value": "阿妮塔发射中心",
+        "option": ["修格里城", "澄明数据中心", "七号自由港", "曼德矿场", "阿妮塔发射中心", "云岫桥基地", "铁盟哨站", "阿妮塔战备工厂", "黑月游乐城", "淘金乐园", "阿妮塔能源研究所", "荒原站", "栖羽站", "岚心城", "远星大桥", "贡露城", "维蒂林场", "塔图站", "海角城", "汇流塔"]
+      },
+      "ManualCityB": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "ManualCityB",
+        "dt": "select",
+        "value": "阿妮塔战备工厂",
+        "option": ["修格里城", "澄明数据中心", "七号自由港", "曼德矿场", "阿妮塔发射中心", "云岫桥基地", "铁盟哨站", "阿妮塔战备工厂", "黑月游乐城", "淘金乐园", "阿妮塔能源研究所", "荒原站", "栖羽站", "岚心城", "远星大桥", "贡露城", "维蒂林场", "塔图站", "海角城", "汇流塔"]
+      },
+      "SortBy": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "SortBy",
+        "dt": "select",
+        "value": "profit_per_fatigue",
+        "option": ["profit", "profit_per_fatigue", "general_profit_index"]
+      },
+      "MarketFilter": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "MarketFilter",
+        "dt": "select",
+        "value": "all",
+        "option": ["all", "normal", "good", "great"]
+      },
+      "MarketOverflowProtect": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "MarketOverflowProtect",
+        "dt": "checkbox",
+        "value": true
+      },
+      "MarketWaitMinutes": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "MarketWaitMinutes",
+        "dt": "input-int",
+        "value": 30
+      },
+      "RoundTrip": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "RoundTrip",
+        "dt": "checkbox",
+        "value": false
+      },
+      "RestockBooks": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "RestockBooks",
+        "dt": "input-int",
+        "value": 2
+      },
+      "RestockReserveBooks": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "RestockReserveBooks",
+        "dt": "input-int",
+        "value": 0
+      },
+      "BargainPercent": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "BargainPercent",
+        "dt": "input-int",
+        "value": 20
+      },
+      "RaisePercent": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "RaisePercent",
+        "dt": "input-int",
+        "value": 20
+      },
+      "ReturnBargain": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "ReturnBargain",
+        "dt": "checkbox",
+        "value": false
+      },
+      "AutoInvest": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "AutoInvest",
+        "dt": "checkbox",
+        "value": false
+      },
+      "UseRamming": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "UseRamming",
+        "dt": "checkbox",
+        "value": false
+      },
+      "UseRestArea": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "UseRestArea",
+        "dt": "checkbox",
+        "value": true
+      },
+      "UseSilverBranch": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "UseSilverBranch",
+        "dt": "checkbox",
+        "value": false
+      },
+      "UseBento": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "UseBento",
+        "dt": "checkbox",
+        "value": true
+      },
+      "UseFatigueItem": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "UseFatigueItem",
+        "dt": "select",
+        "value": "none",
+        "option": ["none", "lollipop", "lollipop_gum", "all"]
+      },
+      "ExcludedCities": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "ExcludedCities",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "RefreshProfile": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "RefreshProfile",
+        "dt": "checkbox",
+        "value": false
+      },
+      "RecycleAtWilderness": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "RecycleAtWilderness",
+        "dt": "checkbox",
+        "value": false
+      },
+      "InvestIslandAtCape": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "InvestIslandAtCape",
+        "dt": "checkbox",
+        "value": false
+      },
+      "BuyFishAtCape": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "BuyFishAtCape",
+        "dt": "checkbox",
+        "value": false
+      },
+      "SellWarehouseCities": {
+        "task": "ResonanceTrade",
+        "group": "ResonanceTrade",
+        "arg": "SellWarehouseCities",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      }
+    }
+  }
+}

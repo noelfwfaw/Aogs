@@ -1,0 +1,232 @@
+Storage:
+  args:
+    Storage:
+      dt: input
+      hide: true
+      value: '{}'
+
+ChaoszeroArk:
+  args:
+    PolicyEnable: true
+    PolicyTimes: 0
+    PolicySide:
+      value: auto
+      option: [ auto, left, right ]
+    CafeOrder: true
+    ShopPurchase: true
+
+ChaoszeroSimulation:
+  args:
+    TrainingTarget:
+      value: 單元幣
+      option:
+        - 不刷
+        - 單元幣
+        - 戰鬥員升級材料
+        - 夥伴升級材料
+        - 戰鬥員升階材料—決鬥家
+        - 戰鬥員升階材料—先鋒
+        - 戰鬥員升階材料—遊俠
+        - 戰鬥員升階材料—獵人
+        - 戰鬥員升階材料—心靈術士
+        - 戰鬥員升階材料—控制師
+        - 夥伴升階材料—決鬥家
+        - 夥伴升階材料—先鋒
+        - 夥伴升階材料—遊俠
+        - 夥伴升階材料—獵人
+        - 夥伴升階材料—心靈術士
+        - 夥伴升階材料—控制師
+        - 潛力材料—熱情
+        - 潛力材料—秩序
+        - 潛力材料—本能
+        - 潛力材料—虛無
+        - 潛力材料—正義
+        - 光輝與雪花
+        - 進化與荊棘
+        - 序曲與夢境
+        - 夙願與君臨
+        - 火焰與寶珠
+        - 地位與事跡
+        - 榮譽與權位
+        - 循環與命運
+        - 貪婪與執念
+        - 跟聖甲蟲的約定
+        - 屍體與工具
+    TrainingChallenge:
+      value: 不刷
+      option: [ 不刷, 嚎叫浪子, 面對的恐懼 ]
+    TrainingDifficulty:
+      value: 6
+      option: [ 0, 1, 2, 3, 4, 5, 6 ]
+    TrainingEfficiency:
+      value: 6
+      option: [ 0, 1, 2, 3, 4, 5, 6 ]
+    TrainingTimes:
+      value: 0
+      option: [ 0, 1, 2, 3, 4, 5, 6, 8, 10 ]
+
+ChaoszeroWeekly:
+  args:
+    Dungeon:
+      value: 嚎叫浪子
+      option: [ 嚎叫浪子, 面對的恐懼 ]
+    Difficulty:
+      value: 10
+      option: [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ]
+
+ChaoszeroRogue:
+  args:
+    RogueWorld:
+      value: 霧之城市
+      option:
+        - 霧之城市
+        - 雙星之影
+        - 審判之沼
+        - 藍壺
+        - 降臨的混沌
+        - 賽季卡厄思
+    RogueSeasonDifficulty:
+      value: 9
+      option: [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 災害 ]
+    RogueSeasonSavePt:
+      value: 關閉
+      option: [ 關閉, 170pt, 160pt, 150pt, 140pt, 130pt, 120pt ]
+    RogueDreamMode:
+      value: 開啟
+      option: [ 開啟, 關閉, 保持不變 ]
+    RogueDistortionAdapt: true
+    RogueCookingDish1:
+      value: 自動
+      option: &rogue_dishes
+        - 自動
+        - 播種之籽沙拉
+        - 清蒸百歲蘭
+        - 播種之籽三明治
+        - 不死鳥之卵歐姆蛋
+        - 火蜥蜴布丁
+        - 凱福克斯漢堡排
+        - 火蜥蜴生肉
+        - 杜拉漢角跳牆
+        - 暗星式早午餐
+        - 凱福克斯香辣熱炒
+        - 暗星式烤飯糰
+        - 酥炸深淵蟲
+        - 阿比圖姆烤串
+        - 侵略者能量棒
+        - 甲蟲拌飯
+    RogueCookingDish2:
+      value: 自動
+      option:
+        - 自動
+        - 無
+        - 播種之籽沙拉
+        - 清蒸百歲蘭
+        - 播種之籽三明治
+        - 不死鳥之卵歐姆蛋
+        - 火蜥蜴布丁
+        - 凱福克斯漢堡排
+        - 火蜥蜴生肉
+        - 杜拉漢角跳牆
+        - 暗星式早午餐
+        - 凱福克斯香辣熱炒
+        - 暗星式烤飯糰
+        - 酥炸深淵蟲
+        - 阿比圖姆烤串
+        - 侵略者能量棒
+        - 甲蟲拌飯
+    RogueCookingPriority:
+      value: "1 > 2 > 3"
+      option:
+        - "1 > 2 > 3"
+        - "1 > 3 > 2"
+        - "2 > 1 > 3"
+        - "2 > 3 > 1"
+        - "3 > 1 > 2"
+        - "3 > 2 > 1"
+    RogueCookingSlot1:
+      value: 兩者都要
+      option: &rogue_cooking_slots [ 兩者都要, 料理1, 料理2, 不要 ]
+    RogueCookingSlot2:
+      value: 兩者都要
+      option: *rogue_cooking_slots
+    RogueCookingSlot3:
+      value: 兩者都要
+      option: *rogue_cooking_slots
+    RoguePick: 1
+    RogueFateMainFilter:
+      dt: input
+      value: "回想 > 靈感 > 虐待 > 友情 > 感應"
+    RogueFateCoreFilter:
+      dt: input
+      value: "開朗 > 共情 > 擁有 > 嫉妒"
+    RogueFateCapture: false
+    RogueHerald: 1
+    RogueRoute:
+      value: 均衡
+      option: [ 均衡, 优先进攻, 优先事件 ]
+    RogueAvoidElite: true
+    RogueMeditate: true
+    RogueCure: true
+    RogueMember: 1
+    RogueSlot1Member:
+      dt: input
+      value: ''
+    RogueSlot2Member:
+      dt: input
+      value: ''
+    RogueSlot3Member:
+      dt: input
+      value: ''
+    RogueRemoveMember: 1
+    RogueDelete: 3
+    RogueDeleteFilter:
+      dt: textarea
+      value: ''
+    RogueSparkFilter:
+      dt: textarea
+      value: ''
+    RogueGodSparkFilter:
+      dt: textarea
+      value: ''
+    RogueGodSparkFirst: false
+    RogueSparkCheck: false
+    RogueSparkCheckCard:
+      dt: input
+      value: ''
+    RogueCopyMember: 0
+    RogueCopyCard:
+      dt: input
+      value: 劍之雨
+    RogueSeasonMemoryCard:
+      value: 記憶：壓抑
+      option:
+        - 記憶：壓抑
+        - 記憶：渴望
+        - 記憶：王國
+        - 記憶：金光
+        - 記憶：怨懟
+        - 記憶：女子
+        - 記憶：貪婪
+        - 記憶：萬花筒
+        - 記憶：喪失
+    RogueSeasonMemoryMember: 1
+    RogueSeasonMemoryFallbackMember: 1
+    RogueEquipFilter:
+      dt: textarea
+      value: ''
+    RogueEventPick: true
+    RogueEventCapture: false
+    RogueSaveKeep: 0
+    RogueLoop: true
+    RogueRuns: 1
+    RogueStopBeacon: 0
+
+ChaoszeroTwilight:
+
+ChaoszeroDaily:
+
+ChaoszeroPass:
+
+ChaoszeroRedeem:
+
+ChaoszeroMain:

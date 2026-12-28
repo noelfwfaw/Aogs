@@ -1,0 +1,63 @@
+ChaoszeroArk:
+  groups:
+    Scheduler: SchedulerU05
+    ChaoszeroArk:
+    Storage:
+  displays:
+    - [{ info: ChaoszeroArk }, Scheduler]
+    - ChaoszeroArk
+
+ChaoszeroSimulation:
+  groups:
+    Scheduler: SchedulerU05
+    ChaoszeroSimulation:
+  displays:
+    - [{ info: ChaoszeroSimulation }, Scheduler]
+    - ChaoszeroSimulation
+
+ChaoszeroWeekly:
+  groups:
+    Scheduler: SchedulerU05
+    ChaoszeroWeekly:
+  displays:
+    - [{ info: ChaoszeroWeekly }, Scheduler]
+    - ChaoszeroWeekly
+
+ChaoszeroTwilight:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: ChaoszeroTwilight }, Scheduler]
+
+ChaoszeroDaily:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: ChaoszeroDaily }, Scheduler]
+
+ChaoszeroPass:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: ChaoszeroPass }, Scheduler]
+
+ChaoszeroRedeem:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: ChaoszeroRedeem }, Scheduler]
+    - [{ task: Alas, group: Coupon }]
+
+ChaoszeroMain:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: ChaoszeroMain }, Scheduler]
+
+ChaoszeroRogue:
+  groups:
+    Scheduler: SchedulerU05
+    ChaoszeroRogue:
+  displays:
+    - [{ info: ChaoszeroRogue }, Scheduler]
+    - ChaoszeroRogue

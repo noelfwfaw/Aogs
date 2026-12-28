@@ -1,0 +1,1098 @@
+{
+  "Storage": {
+    "_info": {
+      "zh-CN": {
+        "name": "任务状态",
+        "help": "存放任务内部状态，任务异常时可以手动清除"
+      },
+      "en-US": {
+        "name": "Task status",
+        "help": "Store internal status of the task. Clear manually when the task is abnormal"
+      }
+    }
+  },
+  "ChaoszeroArk": {
+    "_info": {
+      "zh-CN": {
+        "name": "方舟都市设置",
+        "help": "政策室批几份、盖哪一份；咖啡廳要不要点餐；諾諾商店买不买"
+      },
+      "en-US": {
+        "name": "Ark City",
+        "help": "How many policies to approve, which side, whether to order at the cafe, and whether to buy from the shop"
+      }
+    },
+    "PolicyEnable": {
+      "zh-CN": {
+        "name": "政策室",
+        "help": "要不要去政策室批政策"
+      },
+      "en-US": {
+        "name": "Policy room",
+        "help": "Whether to approve policies at all"
+      }
+    },
+    "PolicyTimes": {
+      "zh-CN": {
+        "name": "批几份",
+        "help": "0 = 能批多少批多少（批到卡叠空为止），N = 最多 N 份。注意每批一份会消耗一天，左上「倒數」会减 1，批光很快烧天数"
+      },
+      "en-US": {
+        "name": "How many",
+        "help": "0 = approve every proposal the deck offers, N = at most N. Each approval spends one day (the 倒數 counter drops), so approving everything burns the season fast"
+      }
+    },
+    "PolicySide": {
+      "zh-CN": {
+        "name": "盖哪一份",
+        "help": "auto = 按奖励挑：额外奖励多的优先，政策點數不算数（两份一样多就盖左边）。left / right = 固定盖那一份",
+        "option_i18n": {
+          "auto": "auto",
+          "left": "left",
+          "right": "right"
+        }
+      },
+      "en-US": {
+        "name": "Which proposal",
+        "help": "auto = pick by reward: the one with more extra rewards wins, and 政策點數 does not count (tie goes to the left). left / right = always that one",
+        "option_i18n": {
+          "auto": "auto",
+          "left": "left",
+          "right": "right"
+        }
+      }
+    },
+    "CafeOrder": {
+      "zh-CN": {
+        "name": "咖啡廳点餐",
+        "help": "每天一次：选「內用」立刻 +120 体力。今天点过了菜单就不再弹出，任务正常结束"
+      },
+      "en-US": {
+        "name": "Order at the cafe",
+        "help": "Once a day: 內用 restores 120 stamina right away. After that the menu stops opening and the task ends normally"
+      }
+    },
+    "ShopPurchase": {
+      "zh-CN": {
+        "name": "諾諾商店",
+        "help": "从上往下买，每件按 MAX 买满限量。不买「單元幣」；「購買」灰掉的（持有量超上限、钱不够）直接跳过"
+      },
+      "en-US": {
+        "name": "諾諾商店",
+        "help": "Buys the shelf out from the top, pressing MAX on each product. 單元幣 is never bought; products whose 購買 button is grey (holding cap reached, not enough coins) are skipped"
+      }
+    }
+  },
+  "ChaoszeroSimulation": {
+    "_info": {
+      "zh-CN": {
+        "name": "战斗训练设置",
+        "help": "所有项均为下拉选择：体力副本只能单选一个（成長/戰鬥員/夥伴/潛力/記憶碎片 五选一）；「挑戰」每周 3 次、不耗体力，可同时选择并会优先打完"
+      },
+      "en-US": {
+        "name": "Battle training",
+        "help": "Every option is a dropdown: pick one stamina stage across the five stamina tabs (Off skips stamina farming); weekly Challenge is independent and runs first"
+      }
+    },
+    "TrainingTarget": {
+      "zh-CN": {
+        "name": "体力训练关卡（单选）",
+        "help": "从 成長 / 戰鬥員 / 夥伴 / 潛力 / 記憶碎片 中单选一个要刷的关卡（選「不刷」则不刷体力本）；記憶碎片 单场 60 体力，其余 20 体力",
+        "option_i18n": {
+          "不刷": "不刷",
+          "單元幣": "[成長] 單元幣",
+          "戰鬥員升級材料": "[成長] 戰鬥員升級材料",
+          "夥伴升級材料": "[成長] 夥伴升級材料",
+          "戰鬥員升階材料—決鬥家": "[戰鬥員] 戰鬥員升階材料—決鬥家",
+          "戰鬥員升階材料—先鋒": "[戰鬥員] 戰鬥員升階材料—先鋒",
+          "戰鬥員升階材料—遊俠": "[戰鬥員] 戰鬥員升階材料—遊俠",
+          "戰鬥員升階材料—獵人": "[戰鬥員] 戰鬥員升階材料—獵人",
+          "戰鬥員升階材料—心靈術士": "[戰鬥員] 戰鬥員升階材料—心靈術士",
+          "戰鬥員升階材料—控制師": "[戰鬥員] 戰鬥員升階材料—控制師",
+          "夥伴升階材料—決鬥家": "[夥伴] 夥伴升階材料—決鬥家",
+          "夥伴升階材料—先鋒": "[夥伴] 夥伴升階材料—先鋒",
+          "夥伴升階材料—遊俠": "[夥伴] 夥伴升階材料—遊俠",
+          "夥伴升階材料—獵人": "[夥伴] 夥伴升階材料—獵人",
+          "夥伴升階材料—心靈術士": "[夥伴] 夥伴升階材料—心靈術士",
+          "夥伴升階材料—控制師": "[夥伴] 夥伴升階材料—控制師",
+          "潛力材料—熱情": "[潛力] 潛力材料—熱情",
+          "潛力材料—秩序": "[潛力] 潛力材料—秩序",
+          "潛力材料—本能": "[潛力] 潛力材料—本能",
+          "潛力材料—虛無": "[潛力] 潛力材料—虛無",
+          "潛力材料—正義": "[潛力] 潛力材料—正義",
+          "光輝與雪花": "[記憶碎片] 光輝與雪花",
+          "進化與荊棘": "[記憶碎片] 進化與荊棘",
+          "序曲與夢境": "[記憶碎片] 序曲與夢境",
+          "夙願與君臨": "[記憶碎片] 夙願與君臨",
+          "火焰與寶珠": "[記憶碎片] 火焰與寶珠",
+          "地位與事跡": "[記憶碎片] 地位與事跡",
+          "榮譽與權位": "[記憶碎片] 榮譽與權位",
+          "循環與命運": "[記憶碎片] 循環與命運",
+          "貪婪與執念": "[記憶碎片] 貪婪與執念",
+          "跟聖甲蟲的約定": "[記憶碎片] 跟聖甲蟲的約定",
+          "屍體與工具": "[記憶碎片] 屍體與工具"
+        }
+      },
+      "en-US": {
+        "name": "Stamina stage",
+        "help": "Pick a single stage from Growth / Fighters / Partners / Potential / Memory shards (Memory costs 60 stamina, others 20)",
+        "option_i18n": {
+          "不刷": "Off",
+          "單元幣": "[Growth] 單元幣",
+          "戰鬥員升級材料": "[Growth] 戰鬥員升級材料",
+          "夥伴升級材料": "[Growth] 夥伴升級材料",
+          "戰鬥員升階材料—決鬥家": "[Fighters] 戰鬥員升階材料—決鬥家",
+          "戰鬥員升階材料—先鋒": "[Fighters] 戰鬥員升階材料—先鋒",
+          "戰鬥員升階材料—遊俠": "[Fighters] 戰鬥員升階材料—遊俠",
+          "戰鬥員升階材料—獵人": "[Fighters] 戰鬥員升階材料—獵人",
+          "戰鬥員升階材料—心靈術士": "[Fighters] 戰鬥員升階材料—心靈術士",
+          "戰鬥員升階材料—控制師": "[Fighters] 戰鬥員升階材料—控制師",
+          "夥伴升階材料—決鬥家": "[Partners] 夥伴升階材料—決鬥家",
+          "夥伴升階材料—先鋒": "[Partners] 夥伴升階材料—先鋒",
+          "夥伴升階材料—遊俠": "[Partners] 夥伴升階材料—遊俠",
+          "夥伴升階材料—獵人": "[Partners] 夥伴升階材料—獵人",
+          "夥伴升階材料—心靈術士": "[Partners] 夥伴升階材料—心靈術士",
+          "夥伴升階材料—控制師": "[Partners] 夥伴升階材料—控制師",
+          "潛力材料—熱情": "[Potential] 潛力材料—熱情",
+          "潛力材料—秩序": "[Potential] 潛力材料—秩序",
+          "潛力材料—本能": "[Potential] 潛力材料—本能",
+          "潛力材料—虛無": "[Potential] 潛力材料—虛無",
+          "潛力材料—正義": "[Potential] 潛力材料—正義",
+          "光輝與雪花": "[Memory] 光輝與雪花",
+          "進化與荊棘": "[Memory] 進化與荊棘",
+          "序曲與夢境": "[Memory] 序曲與夢境",
+          "夙願與君臨": "[Memory] 夙願與君臨",
+          "火焰與寶珠": "[Memory] 火焰與寶珠",
+          "地位與事跡": "[Memory] 地位與事跡",
+          "榮譽與權位": "[Memory] 榮譽與權位",
+          "循環與命運": "[Memory] 循環與命運",
+          "貪婪與執念": "[Memory] 貪婪與執念",
+          "跟聖甲蟲的約定": "[Memory] 跟聖甲蟲的約定",
+          "屍體與工具": "[Memory] 屍體與工具"
+        }
+      }
+    },
+    "TrainingChallenge": {
+      "zh-CN": {
+        "name": "挑戰（周常 3 次）",
+        "help": "选择「挑戰」页签的 Boss 关卡：每周 3 次、不消耗体力，可与体力关卡同时选择并会优先打完；本周次数用完后自动跳过",
+        "option_i18n": {
+          "不刷": "不刷",
+          "嚎叫浪子": "嚎叫浪子",
+          "面對的恐懼": "面對的恐懼"
+        }
+      },
+      "en-US": {
+        "name": "Challenge (weekly x3)",
+        "help": "Pick a weekly Challenge boss stage (3 attempts per week, 0 stamina; runs first before the stamina stage and skips if 0/3)",
+        "option_i18n": {
+          "不刷": "Off",
+          "嚎叫浪子": "嚎叫浪子",
+          "面對的恐懼": "面對的恐懼"
+        }
+      }
+    },
+    "TrainingDifficulty": {
+      "zh-CN": {
+        "name": "难度",
+        "help": "选择 1-6 难度；选「保持不变」则使用游戏里当前选中的难度",
+        "option_i18n": {
+          "0": "保持不变",
+          "1": "难度 1",
+          "2": "难度 2",
+          "3": "难度 3",
+          "4": "难度 4",
+          "5": "难度 5",
+          "6": "难度 6"
+        }
+      },
+      "en-US": {
+        "name": "Difficulty",
+        "help": "1-6; Keep current leaves whatever the game has selected",
+        "option_i18n": {
+          "0": "Keep current",
+          "1": "Difficulty 1",
+          "2": "Difficulty 2",
+          "3": "Difficulty 3",
+          "4": "Difficulty 4",
+          "5": "Difficulty 5",
+          "6": "Difficulty 6"
+        }
+      }
+    },
+    "TrainingEfficiency": {
+      "zh-CN": {
+        "name": "战斗效率",
+        "help": "单次进入最多连打几场（这是上限：脚本每轮按当前体力自动降档，避免差一点体力时点不动；記憶碎片与挑戰无效率滑条，会自动跳过）",
+        "option_i18n": {
+          "0": "保持不变",
+          "1": "1 场",
+          "2": "2 场",
+          "3": "3 场",
+          "4": "4 场",
+          "5": "5 场",
+          "6": "6 场（上限）"
+        }
+      },
+      "en-US": {
+        "name": "Battle efficiency",
+        "help": "Max runs per entry (capped automatically each round by current stamina; skipped automatically for Memory shards and Challenge)",
+        "option_i18n": {
+          "0": "Keep current",
+          "1": "1 run",
+          "2": "2 runs",
+          "3": "3 runs",
+          "4": "4 runs",
+          "5": "5 runs",
+          "6": "6 runs (max)"
+        }
+      }
+    },
+    "TrainingTimes": {
+      "zh-CN": {
+        "name": "打几轮",
+        "help": "选「不限」会一直打到体力不够（或本周挑戰次数用完）为止",
+        "option_i18n": {
+          "0": "不限（刷空体力/次数）",
+          "1": "1 轮",
+          "2": "2 轮",
+          "3": "3 轮",
+          "4": "4 轮",
+          "5": "5 轮",
+          "6": "6 轮",
+          "8": "8 轮",
+          "10": "10 轮"
+        }
+      },
+      "en-US": {
+        "name": "Rounds",
+        "help": "Unlimited keeps going until stamina or weekly Challenge attempts run out",
+        "option_i18n": {
+          "0": "Unlimited (until empty)",
+          "1": "1 round",
+          "2": "2 rounds",
+          "3": "3 rounds",
+          "4": "4 rounds",
+          "5": "5 rounds",
+          "6": "6 rounds",
+          "8": "8 rounds",
+          "10": "10 rounds"
+        }
+      }
+    }
+  },
+  "ChaoszeroWeekly": {
+    "_info": {
+      "zh-CN": {
+        "name": "卡厄思周本设置",
+        "help": "两个副本共用每周 3 次免费次数，按配置的副本与难度逐场打完，剩余次数为 0 后自动排到下周重置后；脚本不配队，请先在游戏里配置好能打过所选难度的队伍"
+      },
+      "en-US": {
+        "name": "Chaos Zero Weekly",
+        "help": "Both dungeons share 3 free weekly attempts. Runs the configured dungeon at the configured difficulty until attempts hit 0, then schedules after the weekly reset. No team building: make sure the current in-game team can clear the chosen difficulty"
+      }
+    },
+    "Dungeon": {
+      "zh-CN": {
+        "name": "副本",
+        "help": "选择要打的挑战副本：嚎叫浪子 / 面對的恐懼（两者共用每周 3 次次数）",
+        "option_i18n": {
+          "嚎叫浪子": "嚎叫浪子",
+          "面對的恐懼": "面對的恐懼"
+        }
+      },
+      "en-US": {
+        "name": "Dungeon",
+        "help": "Challenge dungeon to run: 嚎叫浪子 or 面對的恐懼 (both share the 3 weekly attempts)",
+        "option_i18n": {
+          "嚎叫浪子": "嚎叫浪子",
+          "面對的恐懼": "面對的恐懼"
+        }
+      }
+    },
+    "Difficulty": {
+      "zh-CN": {
+        "name": "难度",
+        "help": "选择 1-10 难度（默认 10）；脚本只负责把转盘转到该难度，不配队",
+        "option_i18n": {
+          "1": "难度 1",
+          "2": "难度 2",
+          "3": "难度 3",
+          "4": "难度 4",
+          "5": "难度 5",
+          "6": "难度 6",
+          "7": "难度 7",
+          "8": "难度 8",
+          "9": "难度 9",
+          "10": "难度 10"
+        }
+      },
+      "en-US": {
+        "name": "Difficulty",
+        "help": "Difficulty 1-10 (default 10); the task only turns the difficulty carousel, it does not build a team",
+        "option_i18n": {
+          "1": "Difficulty 1",
+          "2": "Difficulty 2",
+          "3": "Difficulty 3",
+          "4": "Difficulty 4",
+          "5": "Difficulty 5",
+          "6": "Difficulty 6",
+          "7": "Difficulty 7",
+          "8": "Difficulty 8",
+          "9": "Difficulty 9",
+          "10": "Difficulty 10"
+        }
+      }
+    }
+  },
+  "ChaoszeroRogue": {
+    "_info": {
+      "zh-CN": {"name": "卡厄思肉鸽", "help": ""},
+      "en-US": {"name": "Chaos Zero Roguelike", "help": ""}
+    },
+    "RogueWorld": {
+      "zh-CN": {
+        "name": "目标世界",
+        "help": "脚本按世界名称寻找入口。",
+        "option_i18n": {
+          "霧之城市": "霧之城市",
+          "雙星之影": "雙星之影",
+          "審判之沼": "審判之沼",
+          "藍壺": "藍壺",
+          "降臨的混沌": "降臨的混沌",
+          "賽季卡厄思": "赛季卡厄思"
+        }
+      },
+      "en-US": {
+        "name": "World",
+        "help": "The script finds the entrance by its in-game name.",
+        "option_i18n": {
+          "霧之城市": "霧之城市",
+          "雙星之影": "雙星之影",
+          "審判之沼": "審判之沼",
+          "藍壺": "藍壺",
+          "降臨的混沌": "降臨的混沌",
+          "賽季卡厄思": "Season Chaos"
+        }
+      }
+    },
+    "RogueSeasonDifficulty": {
+      "zh-CN": {
+        "name": "赛季卡厄思难度",
+        "help": "仅在选择「赛季卡厄思」时生效。1~11 档为一般模式；选择「灾厄模式」会切换到灾害标签（固定 180pt、无需再次观测、强制梦境模式且无扭曲适应）。",
+        "option_i18n": {
+          "1": "难度 1",
+          "2": "难度 2",
+          "3": "难度 3",
+          "4": "难度 4",
+          "5": "难度 5",
+          "6": "难度 6",
+          "7": "难度 7",
+          "8": "难度 8",
+          "9": "难度 9",
+          "10": "难度 10",
+          "11": "难度 11",
+          "災害": "灾厄模式（固定 180pt）"
+        }
+      },
+      "en-US": {
+        "name": "Season Chaos difficulty",
+        "help": "Applies only to Season Chaos. Tiers 1-11 enter Normal mode; Disaster Mode switches to the Disaster tab (fixed 180pt, no reroll, forced Dream Mode, no Distortion Adaptation).",
+        "option_i18n": {
+          "1": "Tier 1",
+          "2": "Tier 2",
+          "3": "Tier 3",
+          "4": "Tier 4",
+          "5": "Tier 5",
+          "6": "Tier 6",
+          "7": "Tier 7",
+          "8": "Tier 8",
+          "9": "Tier 9",
+          "10": "Tier 10",
+          "11": "Tier 11",
+          "災害": "Disaster Mode (Fixed 180pt)"
+        }
+      }
+    },
+    "RogueSeasonSavePt": {
+      "zh-CN": {
+        "name": "赛季存档上限再次观测",
+        "help": "仅在选择「赛季卡厄思」时生效。只看存档资料储存上限（不看具体词条，不做向下兼容）：低于设定值时自动点击「再次观测」，达到或超过设定值后直接进入；关闭则不观测直接进入。",
+        "option_i18n": {
+          "關閉": "关闭",
+          "170pt": "170pt",
+          "160pt": "160pt",
+          "150pt": "150pt",
+          "140pt": "140pt",
+          "130pt": "130pt",
+          "120pt": "120pt"
+        }
+      },
+      "en-US": {
+        "name": "Season save cap reroll",
+        "help": "Used only when RogueWorld is Season Chaos. Checks only the save data cap threshold (no downward fallback) and clicks reroll until reached, or disable to enter directly.",
+        "option_i18n": {
+          "關閉": "Disabled",
+          "170pt": "170pt",
+          "160pt": "160pt",
+          "150pt": "150pt",
+          "140pt": "140pt",
+          "130pt": "130pt",
+          "120pt": "120pt"
+        }
+      }
+    },
+    "RogueDreamMode": {
+      "zh-CN": {
+        "name": "梦境模式",
+        "help": "进入前在队伍页设置。开启时存档上限为 110 点，关闭时为 100 点。",
+        "option_i18n": {
+          "開啟": "开启",
+          "關閉": "关闭",
+          "保持不變": "保持当前状态"
+        }
+      },
+      "en-US": {
+        "name": "Dream mode",
+        "help": "Set on the team screen before entering. The save limit is 110 points with Dream mode on and 100 with it off.",
+        "option_i18n": {
+          "開啟": "On",
+          "關閉": "Off",
+          "保持不變": "Keep current state"
+        }
+      }
+    },
+    "RogueDistortionAdapt": {
+      "zh-CN": {
+        "name": "扭曲适应",
+        "help": "仅在选择「赛季卡厄思」时于队伍页面生效，默认开启。"
+      },
+      "en-US": {
+        "name": "Distortion Adaptation",
+        "help": "Used only on the Season Chaos team page, enabled by default."
+      }
+    },
+    "RogueCookingDish1": {
+      "zh-CN": {
+        "name": "目标料理 1（书签 1）",
+        "help": "开局自动加入书签 1，采集与派遣支援会优先寻找带「1」标记的食材，并在休息点一直刷到最高稀有度（神话/紫）。设为「自动」时沿用或自动选择已解锁料理。",
+        "option_i18n": {
+          "自動": "自动",
+          "播種之籽沙拉": "播种之籽沙拉",
+          "清蒸百歲蘭": "清蒸百岁兰",
+          "播種之籽三明治": "播种之籽三明治",
+          "不死鳥之卵歐姆蛋": "不死鸟之卵欧姆蛋",
+          "火蜥蜴布丁": "火蜥蜴布丁",
+          "凱福克斯漢堡排": "凯福克斯汉堡排",
+          "火蜥蜴生肉": "火蜥蜴生肉",
+          "杜拉漢角跳牆": "杜拉汉角跳墙",
+          "暗星式早午餐": "暗星式早午餐",
+          "凱福克斯香辣熱炒": "凯福克斯香辣热炒",
+          "暗星式烤飯糰": "暗星式烤饭团",
+          "酥炸深淵蟲": "酥炸深渊虫",
+          "阿比圖姆烤串": "阿比图姆烤串",
+          "侵略者能量棒": "侵略者能量棒",
+          "甲蟲拌飯": "甲虫拌饭"
+        }
+      },
+      "en-US": {
+        "name": "Target Dish 1 (Bookmark 1)",
+        "help": "Bookmarked in Slot 1 at run start and crafted up to Mythic (purple) rarity. Auto keeps or selects an unlocked dish.",
+        "option_i18n": {
+          "自動": "Auto",
+          "播種之籽沙拉": "Sowing Seed Salad",
+          "清蒸百歲蘭": "Steamed Welwitschia",
+          "播種之籽三明治": "Sowing Seed Sandwich",
+          "不死鳥之卵歐姆蛋": "Phoenix Egg Omelette",
+          "火蜥蜴布丁": "Salamander Pudding",
+          "凱福克斯漢堡排": "Kefox Hamburger Steak",
+          "火蜥蜴生肉": "Raw Salamander Meat",
+          "杜拉漢角跳牆": "Dullahan Horn Stew",
+          "暗星式早午餐": "Darkstar Brunch",
+          "凱福克斯香辣熱炒": "Spicy Stir-Fried Kefox",
+          "暗星式烤飯糰": "Darkstar Grilled Rice Ball",
+          "酥炸深淵蟲": "Crispy Fried Abyss Worm",
+          "阿比圖姆烤串": "Abitum Skewers",
+          "侵略者能量棒": "Invader Energy Bar",
+          "甲蟲拌飯": "Beetle Bibimbap"
+        }
+      }
+    },
+    "RogueCookingDish2": {
+      "zh-CN": {
+        "name": "目标料理 2（书签 2）",
+        "help": "开局自动加入书签 2，采集与派遣支援会优先寻找带「2」标记的食材，并一直刷到最高稀有度（神话/紫）。设为「无」则只用书签 1。",
+        "option_i18n": {
+          "自動": "自动",
+          "無": "无",
+          "播種之籽沙拉": "播种之籽沙拉",
+          "清蒸百歲蘭": "清蒸百岁兰",
+          "播種之籽三明治": "播种之籽三明治",
+          "不死鳥之卵歐姆蛋": "不死鸟之卵欧姆蛋",
+          "火蜥蜴布丁": "火蜥蜴布丁",
+          "凱福克斯漢堡排": "凯福克斯汉堡排",
+          "火蜥蜴生肉": "火蜥蜴生肉",
+          "杜拉漢角跳牆": "杜拉汉角跳墙",
+          "暗星式早午餐": "暗星式早午餐",
+          "凱福克斯香辣熱炒": "凯福克斯香辣热炒",
+          "暗星式烤飯糰": "暗星式烤饭团",
+          "酥炸深淵蟲": "酥炸深渊虫",
+          "阿比圖姆烤串": "阿比图姆烤串",
+          "侵略者能量棒": "侵略者能量棒",
+          "甲蟲拌飯": "甲虫拌饭"
+        }
+      },
+      "en-US": {
+        "name": "Target Dish 2 (Bookmark 2)",
+        "help": "Bookmarked in Slot 2 at run start and crafted up to Mythic (purple) rarity. Set to None to use only Bookmark 1.",
+        "option_i18n": {
+          "自動": "Auto",
+          "無": "None",
+          "播種之籽沙拉": "Sowing Seed Salad",
+          "清蒸百歲蘭": "Steamed Welwitschia",
+          "播種之籽三明治": "Sowing Seed Sandwich",
+          "不死鳥之卵歐姆蛋": "Phoenix Egg Omelette",
+          "火蜥蜴布丁": "Salamander Pudding",
+          "凱福克斯漢堡排": "Kefox Hamburger Steak",
+          "火蜥蜴生肉": "Raw Salamander Meat",
+          "杜拉漢角跳牆": "Dullahan Horn Stew",
+          "暗星式早午餐": "Darkstar Brunch",
+          "凱福克斯香辣熱炒": "Spicy Stir-Fried Kefox",
+          "暗星式烤飯糰": "Darkstar Grilled Rice Ball",
+          "酥炸深淵蟲": "Crispy Fried Abyss Worm",
+          "阿比圖姆烤串": "Abitum Skewers",
+          "侵略者能量棒": "Invader Energy Bar",
+          "甲蟲拌飯": "Beetle Bibimbap"
+        }
+      }
+    },
+    "RogueCookingPriority": {
+      "zh-CN": {
+        "name": "料理优先顺序",
+        "help": "同时控制「先给谁刷料理」与「高稀有度（神话/传说）料理卡先给谁」。脚本会按此顺位先把顺位靠前角色需要的料理刷到神话，再刷下一顺位；升级料理卡页面同样按此顺位优先。",
+        "option_i18n": {
+          "1 > 2 > 3": "1号位 > 2号位 > 3号位",
+          "1 > 3 > 2": "1号位 > 3号位 > 2号位",
+          "2 > 1 > 3": "2号位 > 1号位 > 3号位",
+          "2 > 3 > 1": "2号位 > 3号位 > 1号位",
+          "3 > 1 > 2": "3号位 > 1号位 > 2号位",
+          "3 > 2 > 1": "3号位 > 2号位 > 1号位"
+        }
+      },
+      "en-US": {
+        "name": "Cooking Priority Order",
+        "help": "Controls both which combatant gets crafted first and who receives higher-rarity (Mythic/Legendary) dish cards and upgrades first.",
+        "option_i18n": {
+          "1 > 2 > 3": "Slot 1 > Slot 2 > Slot 3",
+          "1 > 3 > 2": "Slot 1 > Slot 3 > Slot 2",
+          "2 > 1 > 3": "Slot 2 > Slot 1 > Slot 3",
+          "2 > 3 > 1": "Slot 2 > Slot 3 > Slot 1",
+          "3 > 1 > 2": "Slot 3 > Slot 1 > Slot 2",
+          "3 > 2 > 1": "Slot 3 > Slot 2 > Slot 1"
+        }
+      }
+    },
+    "RogueCookingSlot1": {
+      "zh-CN": {
+        "name": "1号位料理需求",
+        "help": "每名战斗员最多可装备 2 张不同料理卡（同名卡仅 1 张，高稀有度自动覆盖低稀有度）。设为「不要料理卡」时绝不把料理卡分配给该号位。",
+        "option_i18n": {
+          "兩者都要": "两者都要（2 张）",
+          "料理1": "仅要目标料理 1",
+          "料理2": "仅要目标料理 2",
+          "不要": "不要料理卡"
+        }
+      },
+      "en-US": {
+        "name": "Slot 1 Dish Preference",
+        "help": "Each combatant can hold up to 2 different dish cards (higher rarity replaces lower). Select No Dish Cards to never assign dish cards to this slot.",
+        "option_i18n": {
+          "兩者都要": "Both Dishes (2 cards)",
+          "料理1": "Target Dish 1 Only",
+          "料理2": "Target Dish 2 Only",
+          "不要": "No Dish Cards"
+        }
+      }
+    },
+    "RogueCookingSlot2": {
+      "zh-CN": {
+        "name": "2号位料理需求",
+        "help": "设置队伍 2号位战斗员需要目标料理 1、目标料理 2、两者都要或不要料理卡。",
+        "option_i18n": {
+          "兩者都要": "两者都要（2 张）",
+          "料理1": "仅要目标料理 1",
+          "料理2": "仅要目标料理 2",
+          "不要": "不要料理卡"
+        }
+      },
+      "en-US": {
+        "name": "Slot 2 Dish Preference",
+        "help": "Choose whether Slot 2 wants Target Dish 1, Target Dish 2, Both Dishes, or No Dish Cards.",
+        "option_i18n": {
+          "兩者都要": "Both Dishes (2 cards)",
+          "料理1": "Target Dish 1 Only",
+          "料理2": "Target Dish 2 Only",
+          "不要": "No Dish Cards"
+        }
+      }
+    },
+    "RogueCookingSlot3": {
+      "zh-CN": {
+        "name": "3号位料理需求",
+        "help": "设置队伍 3号位战斗员需要目标料理 1、目标料理 2、两者都要或不要料理卡。",
+        "option_i18n": {
+          "兩者都要": "两者都要（2 张）",
+          "料理1": "仅要目标料理 1",
+          "料理2": "仅要目标料理 2",
+          "不要": "不要料理卡"
+        }
+      },
+      "en-US": {
+        "name": "Slot 3 Dish Preference",
+        "help": "Choose whether Slot 3 wants Target Dish 1, Target Dish 2, Both Dishes, or No Dish Cards.",
+        "option_i18n": {
+          "兩者都要": "Both Dishes (2 cards)",
+          "料理1": "Target Dish 1 Only",
+          "料理2": "Target Dish 2 Only",
+          "不要": "No Dish Cards"
+        }
+      }
+    },
+    "RoguePick": {
+      "zh-CN": {
+        "name": "默认选卡位置",
+        "help": "用于按位置选卡的页面，以及灵光无法匹配形态时的默认位置。命运和事件各有独立规则。"
+      },
+      "en-US": {
+        "name": "Default card position",
+        "help": "Used for position-based card choices and when a flash form cannot be matched. Fates and events have separate rules."
+      }
+    },
+    "RogueFateMainFilter": {
+      "zh-CN": {
+        "name": "第一面命运",
+        "help": "用 > 隔开命运名称，越靠左优先级越高（例如：回想 > 靈感 > 虐待 > 友情 > 感應）。未命中时随机选一张；填 - 可设为全随机。普通卡厄思各世界共用。"
+      },
+      "en-US": {
+        "name": "First map fates",
+        "help": "Separate fate names with >, leftmost is highest priority (e.g. 回想 > 靈感 > 虐待 > 友情 > 感應). Picks randomly if none match, or enter - for always random."
+      }
+    },
+    "RogueFateCoreFilter": {
+      "zh-CN": {
+        "name": "第二面（核心）命运",
+        "help": "用 > 隔开命运名称，越靠左优先级越高（例如：開朗 > 共情 > 擁有 > 嫉妒）。未命中时随机选一张；填 - 可设为全随机。普通卡厄思各世界共用。"
+      },
+      "en-US": {
+        "name": "Core map fates",
+        "help": "Separate fate names with >, leftmost is highest priority (e.g. 開朗 > 共情 > 擁有 > 嫉妒). Picks randomly if none match, or enter - for always random."
+      }
+    },
+    "RogueFateCapture": {
+      "zh-CN": {
+        "name": "收集命运截图（调试）",
+        "help": "开启后保存命运整页、标题识别结果和三张效果图，用于补充卡池资料。日常刷档建议关闭。"
+      },
+      "en-US": {
+        "name": "Capture fate screenshots (debug)",
+        "help": "Save the full fate screen, recognized titles and three effect crops for cataloging. Leave off for regular runs."
+      }
+    },
+    "RogueHerald": {
+      "zh-CN": {
+        "name": "传令兵祝福位置",
+        "help": "祝福内容每局随机，按所选位置领取。"
+      },
+      "en-US": {
+        "name": "Herald blessing position",
+        "help": "Blessings are random each run. Select a card by position."
+      }
+    },
+    "RogueRoute": {
+      "zh-CN": {
+        "name": "路线偏好",
+        "help": "从可达节点中优先选择对应类型。",
+        "option_i18n": {
+          "均衡": "均衡",
+          "优先进攻": "战斗优先",
+          "优先事件": "事件优先"
+        }
+      },
+      "en-US": {
+        "name": "Route preference",
+        "help": "Prioritize this type among reachable nodes.",
+        "option_i18n": {
+          "均衡": "Balanced",
+          "优先进攻": "Prefer battles",
+          "优先事件": "Prefer events"
+        }
+      }
+    },
+    "RogueAvoidElite": {
+      "zh-CN": {
+        "name": "避开精英",
+        "help": "降低精英节点的路线优先级。"
+      },
+      "en-US": {
+        "name": "Avoid elites",
+        "help": "Lower the route priority of elite encounters."
+      }
+    },
+    "RogueMeditate": {
+      "zh-CN": {
+        "name": "冥想重掷",
+        "help": "仅针对「人物灵光优先位」所选角色的卡牌：确认没闪到指定形态时会排队，在可用休息点按顺序重掷，每个休息点冥想一次。"
+      },
+      "en-US": {
+        "name": "Meditation rerolls",
+        "help": "Applies only to cards of the character selected by the preferred flash slot (RogueMember). Missed forms join a queue and reroll once per available rest point."
+      }
+    },
+    "RogueCure": {
+      "zh-CN": {
+        "name": "崩溃后治疗",
+        "help": "游戏提示精神异常时，按治疗流程消除记忆。"
+      },
+      "en-US": {
+        "name": "Treat mental breakdowns",
+        "help": "Follow treatment when the game reports a mental breakdown."
+      }
+    },
+    "RogueMember": {
+      "zh-CN": {
+        "name": "人物灵光优先位",
+        "help": "优先点该队伍位次。目标不可选时，尝试其他可用角色。"
+      },
+      "en-US": {
+        "name": "Preferred slot for character flash",
+        "help": "Try this party slot first. If it is unavailable, try another eligible character."
+      }
+    },
+    "RogueSlot1Member": {
+      "zh-CN": {
+        "name": "一号位角色",
+        "help": "仅用于在界面下方展开该角色的可闪卡牌，不影响脚本运行。"
+      },
+      "en-US": {
+        "name": "Slot 1 character",
+        "help": "UI helper only: lists this character's sparkable cards below. Does not affect runtime detection."
+      }
+    },
+    "RogueSlot2Member": {
+      "zh-CN": {
+        "name": "二号位角色",
+        "help": "仅用于在界面下方展开该角色的可闪卡牌，不影响脚本运行。"
+      },
+      "en-US": {
+        "name": "Slot 2 character",
+        "help": "UI helper only: lists this character's sparkable cards below. Does not affect runtime detection."
+      }
+    },
+    "RogueSlot3Member": {
+      "zh-CN": {
+        "name": "三号位角色",
+        "help": "仅用于在界面下方展开该角色的可闪卡牌，不影响脚本运行。"
+      },
+      "en-US": {
+        "name": "Slot 3 character",
+        "help": "UI helper only: lists this character's sparkable cards below. Does not affect runtime detection."
+      }
+    },
+    "RogueRemoveMember": {
+      "zh-CN": {
+        "name": "优先移除卡牌位",
+        "help": "在删卡页优先移除该队伍位次角色的已选卡牌；该角色已无待删目标时顺延到其他号位。"
+      },
+      "en-US": {
+        "name": "Preferred slot for card removal",
+        "help": "Remove selected cards of this party slot first; once none remain, fall through to the other slots."
+      }
+    },
+    "RogueDelete": {
+      "zh-CN": {
+        "name": "每局移除卡牌上限",
+        "help": "0 为跳过。只移除识别到的「劍幕」和「劍光」，优先移除「劍幕」。"
+      },
+      "en-US": {
+        "name": "Card removal limit per run",
+        "help": "0 skips removal. Removes only recognized 劍幕 and 劍光, with 劍幕 first."
+      }
+    },
+    "RogueDeleteFilter": {
+      "zh-CN": {
+        "name": "指定移除卡牌",
+        "help": "按角色卡牌配置每局要移除的卡牌与张数。"
+      },
+      "en-US": {
+        "name": "Cards to remove",
+        "help": "Configured removal targets and copy counts per run."
+      }
+    },
+    "RogueSparkFilter": {
+      "zh-CN": {
+        "name": "指定灵光形态",
+        "help": "每行一张卡。可写「劍之雨 = 2」选择游戏卡牌详情的第 2 种形态，「= 6」或「= 中立」选择第 6 种中立闪，或用繁体效果词匹配。"
+      },
+      "en-US": {
+        "name": "Preferred flash forms",
+        "help": "One card per line. Use 劍之雨 = 2 to select form 2 in card details, = 6 (or = neutral) for the 6th neutral spark, or supply Traditional Chinese effect keywords."
+      }
+    },
+    "RogueGodSparkFilter": {
+      "zh-CN": {
+        "name": "指定神闪词条",
+        "help": "每行一张卡，用 > 按优先级排序，例如「劍之雨 = 獲得AP1 > 此卡牌費用減少1」。由上方角色灵光面板自动维护。"
+      },
+      "en-US": {
+        "name": "Preferred god sparks",
+        "help": "One card per line ordered with >, e.g. 劍之雨 = 獲得AP1 > 此卡牌費用減少1. Managed by the party spark picker above."
+      }
+    },
+    "RogueGodSparkFirst": {
+      "zh-CN": {
+        "name": "神闪页优先按神闪词条选列",
+        "help": "关闭时（默认）：指定灵光形态 > 指定神闪 > 一般神闪优先级（未指定形态的卡牌在神闪页同样直接优先按神闪词条选列）；开启后在神闪三选一页直接按 指定神闪 > 一般神闪优先级 > 指定灵光形态 选列。普通灵光页不受影响。"
+      },
+      "en-US": {
+        "name": "Prioritize god sparks over flash form",
+        "help": "When off (default): configured flash form > preferred god spark > general god-spark priority (cards without a configured flash form still prioritize god sparks on god-flash pages). When on, god-flash pages pick by preferred god spark > general priority > flash form. Normal flash pages are unaffected."
+      }
+    },
+    "RogueSparkCheck": {
+      "zh-CN": {
+        "name": "第一层缺目标灵闪时重刷",
+        "help": "第一层 Boss 奖励领完后，检查下方所选卡牌是否拿到了指定形态。没拿到就撤退，分解本局的三份存档，并按现有局数设置重开。人物灵闪、卡牌灵闪和冥想拿到的目标形态均有效。接管已开始的局时跳过检查。"
+      },
+      "en-US": {
+        "name": "Retry if first-floor target flash is missing",
+        "help": "After collecting the first boss rewards, check whether the card selected below has its specified flash form. If it is missing, retreat, decompose all three saves from this run, and retry within the run limit. Character flash, card flash, and meditation all count. Resumed runs skip the check."
+      }
+    },
+    "RogueSparkCheckCard": {
+      "zh-CN": {
+        "name": "重刷目标卡牌",
+        "help": "从已指定灵光形态的队伍卡牌中选一张。留空时跳过检查。"
+      },
+      "en-US": {
+        "name": "Target card for retry",
+        "help": "Select one party card with a specified flash form. Leave blank to skip the check."
+      }
+    },
+    "RogueCopyMember": {
+      "zh-CN": {
+        "name": "复制来源位次",
+        "help": "选择复制时优先尝试的队伍位次。该位次不可选时会尝试其他角色。"
+      },
+      "en-US": {
+        "name": "Copy source slot",
+        "help": "Choose which party slot to try first when copying. If that slot is unavailable, other combatants are tried."
+      }
+    },
+    "RogueCopyCard": {
+      "zh-CN": {
+        "name": "复制目标卡牌",
+        "help": "填写游戏中显示的卡名，例如「劍之雨」。重试后仍无法确认目标时，会复制列表中的第一张。"
+      },
+      "en-US": {
+        "name": "Card to copy",
+        "help": "Enter the card name shown in the game. If the target cannot be confirmed after retries, the first card in the list is copied."
+      }
+    },
+    "RogueSeasonMemoryCard": {
+      "zh-CN": {
+        "name": "赛季第二层刻印记忆卡牌",
+        "help": "选择进入核心层时要刷出的目标刻印记忆卡牌。三张卡各有 4 次重新搜索（共 12 次），直到找到目标或次数耗尽。",
+        "option_i18n": {
+          "記憶：壓抑": "记忆：压抑（打击次数≥3 攻击）",
+          "記憶：渴望": "记忆：渴望（韧性伤害增加攻击）",
+          "記憶：王國": "记忆：王国（原始费用≥3 攻击）",
+          "記憶：金光": "记忆：金光（费用总和≥8 攻击）",
+          "記憶：怨懟": "记忆：怨怼（丢弃 3 张攻击）",
+          "記憶：女子": "记忆：女子（3 次快速攻击）",
+          "記憶：貪婪": "记忆：贪婪（3 次全体攻击）",
+          "記憶：萬花筒": "记忆：万花筒（3 次持续伤害）",
+          "記憶：喪失": "记忆：丧失（技能卡牌叠加）"
+        }
+      },
+      "en-US": {
+        "name": "Season floor-2 engraved memory card",
+        "help": "Target memory card to look for on entering Core. Each of the 3 slots rerolls up to 4 times (12 total) until found or exhausted.",
+        "option_i18n": {
+          "記憶：壓抑": "Memory: Suppression",
+          "記憶：渴望": "Memory: Craving",
+          "記憶：王國": "Memory: Kingdom",
+          "記憶：金光": "Memory: Golden Light",
+          "記憶：怨懟": "Memory: Resentment",
+          "記憶：女子": "Memory: Maiden",
+          "記憶：貪婪": "Memory: Greed",
+          "記憶：萬花筒": "Memory: Kaleidoscope",
+          "記憶：喪失": "Memory: Loss"
+        }
+      }
+    },
+    "RogueSeasonMemoryMember": {
+      "zh-CN": {
+        "name": "记忆卡牌优先分配位",
+        "help": "成功刷出目标记忆卡牌时，优先领取该卡牌的队伍位次。"
+      },
+      "en-US": {
+        "name": "Memory card combatant slot",
+        "help": "Party slot to assign when the target memory card is obtained."
+      }
+    },
+    "RogueSeasonMemoryFallbackMember": {
+      "zh-CN": {
+        "name": "记忆卡牌未命中时分配位",
+        "help": "12 次重新搜索均未出现目标卡牌时，用于兜底领取任意一张记忆卡牌的队伍位次。"
+      },
+      "en-US": {
+        "name": "Memory card fallback combatant slot",
+        "help": "Party slot to assign the fallback memory card when all 12 rerolls miss the target."
+      }
+    },
+    "RogueEquipFilter": {
+      "zh-CN": {
+        "name": "装备分配与优先级",
+        "help": [
+          "按「角色(或1~3号位) 部位: 装备1 > 装备2」填写，用 > 隔开，越靠左优先级越高；部位需写「武器 / 护甲 / 饰品」，例如：",
+          "1号位 武器: 混沌指控 > 混沌觸手 > 迷霧水晶球",
+          "1号位 护甲: 加強型戰鬥強化服",
+          "1号位 饰品: 亡魂之花 > 非典型方塊",
+          "維若妮卡 饰品: 調節時間器",
+          "也兼容旧写法「装备 = 角色」。同角色同部位按从左到右优先替换；其他装备先补空槽再按稀有度升级；商店只找带商店标签且仍需要的指定装备并仅用免费刷新；无法分配的事件装备会提炼。"
+        ]
+      },
+      "en-US": {
+        "name": "Equipment assignment and priority",
+        "help": [
+          "Format each line as \"recipient slot: item1 > item2\" separated by > (leftmost is highest priority), distinguishing slot type (武器/weapon, 护甲/armor, 饰品/accessory), e.g.:",
+          "1号位 weapon: 混沌指控 > 混沌觸手 > 迷霧水晶球",
+          "1号位 armor: 加強型戰鬥強化服",
+          "1号位 accessory: 亡魂之花 > 非典型方塊",
+          "Veronica accessory: Time Regulator",
+          "Legacy \"item = recipient\" lines still work. Higher-priority gear replaces lower-priority gear in the same slot; unassigned gear fills empty slots first then upgrades by rarity."
+        ]
+      }
+    },
+    "RogueEventPick": {
+      "zh-CN": {
+        "name": "按配置自动选择事件",
+        "help": "开启后按事件规则选择。识别失败、规则缺失、目标未出现，或关闭此开关时，任务会停下。"
+      },
+      "en-US": {
+        "name": "Choose events from rules",
+        "help": "Use configured event choices when enabled. The task stops if this is off or an event, rule or target option cannot be matched."
+      }
+    },
+    "RogueEventCapture": {
+      "zh-CN": {
+        "name": "未识别事件保存截图（调试）",
+        "help": "仅作调试工具：开启后在事件识别失败、规则缺失、目标未出现或关闭自动选择事件时保存截图。日常建议关闭。"
+      },
+      "en-US": {
+        "name": "Save unrecognized event screenshots (debug)",
+        "help": "Debug tool only: save a screenshot when an event, rule or target option cannot be matched, or when automatic event selection is off. Leave off for regular runs."
+      }
+    },
+    "RogueSaveKeep": {
+      "zh-CN": {
+        "name": "结算保留的存档",
+        "help": "选择队伍位次会保留该角色的存档，其余分解。分解三份时，本局三份角色存档都会分解。"
+      },
+      "en-US": {
+        "name": "Save to keep at settlement",
+        "help": "Choosing a party slot keeps that character's save and dismantles the other two. The dismantle-all option removes all three saves from this run."
+      }
+    },
+    "RogueLoop": {
+      "zh-CN": {
+        "name": "每轮调度结束后尽快再刷",
+        "help": "开关控制本轮结束后的调度间隔：开启约 1 分钟，关闭约 30 分钟。"
+      },
+      "en-US": {
+        "name": "Schedule the next batch sooner",
+        "help": "After the current batch, schedule the next one in about 1 minute when on, or 30 minutes when off."
+      }
+    },
+    "RogueRuns": {
+      "zh-CN": {
+        "name": "每轮调度局数",
+        "help": "1 为打一局后交还调度器。0 为不限局数，直到任务中断或触发停止。"
+      },
+      "en-US": {
+        "name": "Runs per scheduled batch",
+        "help": "1 returns to the scheduler after one run. 0 continues until the task stops."
+      }
+    },
+    "RogueStopBeacon": {
+      "zh-CN": {
+        "name": "提前撤退航点",
+        "help": "0 为正常打到结算。填 N 会在第 N 个航点主动撤退，适合短测。"
+      },
+      "en-US": {
+        "name": "Retreat at waypoint",
+        "help": "0 plays to normal settlement. N retreats at waypoint N for a shorter run."
+      }
+    }
+  },
+  "ChaoszeroTwilight": {
+    "_info": {
+      "zh-CN": {
+        "name": "卡厄思次元黄昏（超空間的流域）",
+        "help": "从模擬 → 超空間的流域 → 次元黃昏进入，按顺序自动挑战已解锁且未通关的关卡，打完 8 关或首次战败即停止，随后打开「超空間的產物」滚动领取所有已解锁奖励，最后按倒计时排期到下次刷新后（读不到倒计时按下周一 05:00）。不配队、不改存档配置、不选支援效果"
+      },
+      "en-US": {
+        "name": "Chaos Zero: Dimensional Twilight",
+        "help": "Walks 模擬 → 超空間的流域 → 次元黃昏, automatically fights unlocked and uncleared stages in order, stops after clearing all 8 stages or on the first defeat, claims unlocked milestone rewards from 超空間的產物, and schedules itself after the next reset countdown (falls back to next Monday 05:00). Does not edit teams, save data, or support effects"
+      }
+    }
+  },
+  "ChaoszeroDaily": {
+    "_info": {
+      "zh-CN": {
+        "name": "卡厄思日常领取（日常任务 + 信箱）",
+        "help": "点主界面右上角菜单，做两件事：① 日常任務 →「當日行程」把能领的奖励一次领完；② 菜单打开后最右侧那列竖排按钮里的信封 →「信箱」，把有附件的信全部领掉。两处都是橙色没领完、灰白表示今天领完了。只领不做：清单里的任务由 模擬 / 方舟都市 去完成"
+      },
+      "en-US": {
+        "name": "Chaos Zero: Daily claim (missions + mailbox)",
+        "help": "Opens the top-right menu and does two things: (1) 日常任務 → the 全部領取 button of 當日行程; (2) the envelope in the vertical column that appears on the right edge once the menu is open → 信箱, then 全部領取 there. Both buttons are orange while something is left and grey once done. It only claims - the missions themselves are done by the 模擬 and 方舟都市 tasks"
+      }
+    }
+  },
+  "ChaoszeroPass": {
+    "_info": {
+      "zh-CN": {
+        "name": "卡厄思通行证（阿爾基亞農補給）",
+        "help": "从右上角菜单进「阿爾基亞農補給」：先在「任務」视图把 每日 / 每週 / 賽季 的任务奖励领掉（领取直接生效、不弹窗），再切到「獎勵」视图领等级奖励（会弹「獲得道具」）。两处底部同一位置都有「全部領取」：橙色圆形箭头＝还有得领，灰白＝领完了。只领不做：任务本身由 模擬 / 方舟都市 完成"
+      },
+      "en-US": {
+        "name": "Chaos Zero: Pass (阿爾基亞農補給)",
+        "help": "Opens 阿爾基亞農補給 from the top-right menu: claims the 每日 / 每週 / 賽季 mission rewards in the 任務 view (they apply on the spot, no popup), then switches to the 獎勵 view and claims the level rewards (those pop the generic 獲得道具 window). Both views have a 全部領取 button at the bottom: an orange round arrow means something is left, grey means done. It only claims - the missions themselves are done by the 模擬 and 方舟都市 tasks"
+      }
+    }
+  },
+  "ChaoszeroRedeem": {
+    "_info": {
+      "zh-CN": {
+        "name": "卡厄思兑换码",
+        "help": "每天从 GameKee 抓一次兑换码，国服码跳过，新的在游戏里兑换掉；已兑换和过期的跳过"
+      },
+      "en-US": {
+        "name": "Chaos Zero: Coupon codes",
+        "help": "Fetch the coupon codes from GameKee once a day, skip the codes of the CN server, and redeem the new ones in the game; used and expired codes are skipped"
+      }
+    }
+  },
+  "ChaoszeroMain": {
+    "_info": {
+      "zh-CN": {
+        "name": "卡厄思唤起游戏",
+        "help": "把客户端从冷启动、标题屏或闲置立绘带到主界面，不领取任何奖励。后面所有任务都从这一屏开始"
+      },
+      "en-US": {
+        "name": "Chaos Zero: Launch game",
+        "help": "Bring the client from a cold start, the title screen or the idle artwork to the main page, claiming nothing. Every other task of this game starts from there"
+      }
+    }
+  }
+}

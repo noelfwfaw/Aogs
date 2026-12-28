@@ -359,7 +359,7 @@ class AogsScheduler(AlasioScheduler):
         if boot:
             try:
                 self.start()
-            except (GameBugError, GameStuckError, GameNotRunningError, GameTooManyClickError) as e:
+            except (GameStuckError, GameNotRunningError, GameTooManyClickError) as e:
                 logger.warning(f'Game `{self.game}` did not come up: {e}')
         return True
 
@@ -605,17 +605,18 @@ class AogsScheduler(AlasioScheduler):
                         self._serial_queue().halt(self.config_name, kind='shutdown', reason=reason)
                         return False
 
-            game = self.task_game(task)
-            if game is not None:
-                self.switch_game(game)
-            elif task in ('Restart', 'RestartGame'):
-                self.switch_game(self.peek_next_game(), boot=False)
-            if self.boot_declined:
-                self.boot_declined = False
-                logger.info(f'Skip task `{task}`, the game declined to boot')
-                return True
-
         try:
+            if not is_lifecycle:
+                game = self.task_game(task)
+                if game is not None:
+                    self.switch_game(game)
+                elif task in ('Restart', 'RestartGame'):
+                    self.switch_game(self.peek_next_game(), boot=False)
+                if self.boot_declined:
+                    self.boot_declined = False
+                    logger.info(f'Skip task `{task}`, the game declined to boot')
+                    return True
+
             self.config._serial_yielded = False
             func()
             self._yielded_last_task = bool(getattr(self.config, '_serial_yielded', False))

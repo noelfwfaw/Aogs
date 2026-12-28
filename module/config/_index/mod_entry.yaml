@@ -50,6 +50,8 @@ Scheduler:
     > CrosscoreMain > CrosscoreRedeem > CrosscoreMail > CrosscoreEvent > CrosscoreExplore > CrosscoreChip > CrosscoreExercise > CrosscoreWeekly > CrosscoreBase > CrosscoreTask > CrosscorePass
     > TrickcalLogin > TrickcalMail > TrickcalFriend > TrickcalOrder > TrickcalDoll > TrickcalEvent > TrickcalDungeon > TrickcalClass > TrickcalPvp > TrickcalTask > TrickcalShop > TrickcalNormalShop > TrickcalPass
     > PromiliaActivity
+    > ChaoszeroArk > ChaoszeroSimulation > ChaoszeroWeekly > ChaoszeroTwilight > ChaoszeroDaily > ChaoszeroPass > ChaoszeroRedeem > ChaoszeroMain > ChaoszeroRogue
+    > ResonanceMail > ResonanceDailyLike > ResonanceDispatch > ResonanceMaterialPlanner > ResonanceOperations > ResonancePreparation > ResonanceIsland > ResonancePrison > ResonanceBookMaze > ResonanceWinterTower > ResonanceDeepDive > ResonanceDaily > ResonancePass > ResonanceShop > ResonanceExchange > ResonanceLocalShop > ResonanceTrade
 # Where the mod comes from and how its dependencies are installed
 Update:
   # Update source of the mod, the mirrors of its update server

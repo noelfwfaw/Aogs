@@ -1,0 +1,236 @@
+ResonanceMaterialPlanner:
+  args:
+    Targets:
+      dt: textarea
+      value: ''
+    UseClarityItem:
+      value: none
+      option: &clarity_options [ none, lollipop, lollipop_gum, all ]
+
+ResonanceOperations:
+  args:
+    ArrestPrisoners: false
+    SiegeRuns:
+      value: 0
+      option: [ 0, 1, 2, 3 ]
+    SiegeStage:
+      value: Order
+      option: [ Order, Blade, Lantern, Material, Knight, Think, Report, Large, Total ]
+    SupplyRuns:
+      value: 0
+      option: [ 0, 1, 2, 3 ]
+    SupplyStage:
+      value: Auto
+      option: [ Auto, Elegant, Standard, Salvation, Advanced, Chaos, Magic ]
+    WeeklyRuns:
+      value: 0
+      option: [ 0, 1, 2, 3 ]
+    UseClarityItem:
+      value: none
+      option: *clarity_options
+
+ResonancePreparation:
+  args:
+    FightPurple: true
+    FightRainbow: true
+    FightWhite: true
+    FightRed: true
+    UseClarityItem:
+      value: none
+      option: *clarity_options
+
+ResonanceIsland:
+  args:
+    PromotionType:
+      value: promotion
+      option: [ promotion, theme, celebrity, none ]
+    PromotionMethod:
+      value: flyer
+      option: [ flyer, ad_ticket ]
+    PlayVolleyball: true
+    VolleyballMatchesPerDay:
+      value: auto
+      option: [ auto, 1, 2, 3, 4, 5, 6, 7, 8 ]
+    BuyVolleyballBall: false
+    VolleyballBallsPerDay:
+      value: 1
+      option: [ 1, 2, 3, 4, 5 ]
+    CollectOwnGarbage: true
+    CollectIncome: true
+    FriendFight: true
+    FriendArrest: false
+    FriendClean: true
+
+ResonancePrison:
+  args:
+    WeeklyOrder: true
+    DailyOrder: true
+    DeleteBadDailyOrder: true
+    OrderFilter:
+      dt: textarea
+      value: ''
+    OrderOnlyProduction: false
+    Procure: true
+    TransferStorage: true
+    AutoStaff: true
+    RearrangeWorkshop: true
+    LeaderRole:
+      value: auto
+      option: [ auto, foreman, quality, safety, hr, none ]
+    BatchDuration:
+      value: auto
+      option: [ auto, short, medium, long ]
+    StartRaw: true
+    RawBackupStaff: true
+    RawDeposit:
+      value: none
+      option: [ none, needed, max ]
+    TransportPrisoners: true
+    PrisonerFilter:
+      value: none
+      option: [ none, blue ]
+    TransportSell:
+      value: none
+      option: [ none, cape, lanxin, auto ]
+    TransportOverflowSell: false
+    Admit: false
+    Graduate: false
+
+ResonanceBookMaze:
+  args:
+    ArrestPrisoners: false
+    UseClarityItem:
+      value: none
+      option: *clarity_options
+
+ResonanceWinterTower:
+  args:
+    Difficulty:
+      value: mengmei
+      option: [ mengmei, mizui, emeng, chiyu ]
+    UseClarityItem:
+      value: none
+      option: *clarity_options
+    DailyRuns: 1
+    RestartNewRun: false
+
+ResonanceDeepDive:
+  args:
+    TargetPoints: 2400
+    IgnorePoints: false
+    Depth:
+      value: I
+      option: [ I, II, III, IV, V, VI, VII ]
+    Strategy:
+      value: guard
+      option: [ guard, revive, lunar, source ]
+    Formation:
+      value: 1
+      option: [ 1, 2, 3, 4 ]
+
+ResonanceDispatch:
+  args:
+    SmartBalance: false
+    Task1:
+      value: patrol
+      option: [ patrol, drill, collect, materialize, enhance ]
+    Task2:
+      value: drill
+      option: [ none, patrol, drill, collect, materialize, enhance ]
+    Duration:
+      value: 12h
+      option: [ 4h, 8h, 12h, 20h ]
+
+ResonanceShop:
+  args:
+    Include:
+      dt: textarea
+      value: ''
+    Exclude:
+      dt: textarea
+      value: ''
+
+ResonanceExchange:
+  args:
+    Include:
+      dt: textarea
+      value: 进货采买书, 追加注资申请书
+
+ResonanceLocalShop:
+  args:
+    Rescan: false
+
+ResonanceTrade:
+  args:
+    Passenger: false
+    PassengerReprint: true
+    PassengerAllowEmpty: true
+    RouteMode:
+      value: auto
+      option: [ auto, smart_cycle, manual ]
+    ManualCityA:
+      value: 阿妮塔发射中心
+      option: &resonance_cities
+        - 修格里城
+        - 澄明数据中心
+        - 七号自由港
+        - 曼德矿场
+        - 阿妮塔发射中心
+        - 云岫桥基地
+        - 铁盟哨站
+        - 阿妮塔战备工厂
+        - 黑月游乐城
+        - 淘金乐园
+        - 阿妮塔能源研究所
+        - 荒原站
+        - 栖羽站
+        - 岚心城
+        - 远星大桥
+        - 贡露城
+        - 维蒂林场
+        - 塔图站
+        - 海角城
+        - 汇流塔
+    ManualCityB:
+      value: 阿妮塔战备工厂
+      option: *resonance_cities
+    SortBy:
+      value: profit_per_fatigue
+      option: [ profit, profit_per_fatigue, general_profit_index ]
+    MarketFilter:
+      value: all
+      option: [ all, normal, good, great ]
+    MarketOverflowProtect: true
+    MarketWaitMinutes: 30
+    RoundTrip: false
+    RestockBooks: 2
+    RestockReserveBooks: 0
+    BargainPercent: 20
+    RaisePercent: 20
+    ReturnBargain: false
+    AutoInvest: false
+    UseRamming: false
+    UseRestArea: true
+    UseSilverBranch: false
+    UseBento: true
+    UseFatigueItem:
+      value: none
+      option: *clarity_options
+    ExcludedCities:
+      dt: textarea
+      value: ''
+    RefreshProfile: false
+    RecycleAtWilderness: false
+    InvestIslandAtCape: false
+    BuyFishAtCape: false
+    SellWarehouseCities:
+      dt: textarea
+      value: ''
+
+ResonanceMail:
+
+ResonanceDaily:
+
+ResonanceDailyLike:
+
+ResonancePass:

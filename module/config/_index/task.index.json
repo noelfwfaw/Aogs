@@ -79,6 +79,65 @@
     },
     "config": {"task": ["BrowndustRedeem"], "group": []}
   },
+  "ChaoszeroArk": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroArk"},
+      "ChaoszeroArk": {"file": "chaoszero/chaoszero_model.py", "cls": "ChaoszeroArk", "task": "ChaoszeroArk"},
+      "Storage": {"file": "chaoszero/chaoszero_model.py", "cls": "Storage", "task": "ChaoszeroArk"}
+    },
+    "config": {"task": ["ChaoszeroArk"], "group": []}
+  },
+  "ChaoszeroSimulation": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroSimulation"},
+      "ChaoszeroSimulation": {"file": "chaoszero/chaoszero_model.py", "cls": "ChaoszeroSimulation", "task": "ChaoszeroSimulation"}
+    },
+    "config": {"task": ["ChaoszeroSimulation"], "group": []}
+  },
+  "ChaoszeroWeekly": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroWeekly"},
+      "ChaoszeroWeekly": {"file": "chaoszero/chaoszero_model.py", "cls": "ChaoszeroWeekly", "task": "ChaoszeroWeekly"}
+    },
+    "config": {"task": ["ChaoszeroWeekly"], "group": []}
+  },
+  "ChaoszeroTwilight": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroTwilight"}
+    },
+    "config": {"task": ["ChaoszeroTwilight"], "group": []}
+  },
+  "ChaoszeroDaily": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroDaily"}
+    },
+    "config": {"task": ["ChaoszeroDaily"], "group": []}
+  },
+  "ChaoszeroPass": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroPass"}
+    },
+    "config": {"task": ["ChaoszeroPass"], "group": []}
+  },
+  "ChaoszeroRedeem": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroRedeem"}
+    },
+    "config": {"task": ["ChaoszeroRedeem"], "group": []}
+  },
+  "ChaoszeroMain": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroMain"}
+    },
+    "config": {"task": ["ChaoszeroMain"], "group": []}
+  },
+  "ChaoszeroRogue": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroRogue"},
+      "ChaoszeroRogue": {"file": "chaoszero/chaoszero_model.py", "cls": "ChaoszeroRogue", "task": "ChaoszeroRogue"}
+    },
+    "config": {"task": ["ChaoszeroRogue"], "group": []}
+  },
   "CrosscoreMain": {
     "group": {
       "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreMain"}
@@ -391,6 +450,121 @@
       "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "PromiliaActivity"}
     },
     "config": {"task": ["PromiliaActivity"], "group": []}
+  },
+  "ResonanceMail": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonanceMail"}
+    },
+    "config": {"task": ["ResonanceMail"], "group": []}
+  },
+  "ResonanceDispatch": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonanceDispatch"},
+      "ResonanceDispatch": {"file": "resonance/resonance_model.py", "cls": "ResonanceDispatch", "task": "ResonanceDispatch"}
+    },
+    "config": {"task": ["ResonanceDispatch"], "group": []}
+  },
+  "ResonanceDaily": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonanceDaily"}
+    },
+    "config": {"task": ["ResonanceDaily"], "group": []}
+  },
+  "ResonanceDailyLike": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ResonanceDailyLike"}
+    },
+    "config": {"task": ["ResonanceDailyLike"], "group": []}
+  },
+  "ResonanceMaterialPlanner": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ResonanceMaterialPlanner"},
+      "ResonanceMaterialPlanner": {"file": "resonance/resonance_model.py", "cls": "ResonanceMaterialPlanner", "task": "ResonanceMaterialPlanner"}
+    },
+    "config": {"task": ["ResonanceMaterialPlanner"], "group": []}
+  },
+  "ResonanceOperations": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ResonanceOperations"},
+      "ResonanceOperations": {"file": "resonance/resonance_model.py", "cls": "ResonanceOperations", "task": "ResonanceOperations"}
+    },
+    "config": {"task": ["ResonanceOperations"], "group": []}
+  },
+  "ResonancePreparation": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonancePreparation"},
+      "ResonancePreparation": {"file": "resonance/resonance_model.py", "cls": "ResonancePreparation", "task": "ResonancePreparation"}
+    },
+    "config": {"task": ["ResonancePreparation"], "group": []}
+  },
+  "ResonanceIsland": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonanceIsland"},
+      "ResonanceIsland": {"file": "resonance/resonance_model.py", "cls": "ResonanceIsland", "task": "ResonanceIsland"}
+    },
+    "config": {"task": ["ResonanceIsland"], "group": []}
+  },
+  "ResonancePrison": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonancePrison"},
+      "ResonancePrison": {"file": "resonance/resonance_model.py", "cls": "ResonancePrison", "task": "ResonancePrison"}
+    },
+    "config": {"task": ["ResonancePrison"], "group": []}
+  },
+  "ResonanceBookMaze": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonanceBookMaze"},
+      "ResonanceBookMaze": {"file": "resonance/resonance_model.py", "cls": "ResonanceBookMaze", "task": "ResonanceBookMaze"}
+    },
+    "config": {"task": ["ResonanceBookMaze"], "group": []}
+  },
+  "ResonanceWinterTower": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonanceWinterTower"},
+      "ResonanceWinterTower": {"file": "resonance/resonance_model.py", "cls": "ResonanceWinterTower", "task": "ResonanceWinterTower"}
+    },
+    "config": {"task": ["ResonanceWinterTower"], "group": []}
+  },
+  "ResonanceDeepDive": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ResonanceDeepDive"},
+      "ResonanceDeepDive": {"file": "resonance/resonance_model.py", "cls": "ResonanceDeepDive", "task": "ResonanceDeepDive"}
+    },
+    "config": {"task": ["ResonanceDeepDive"], "group": []}
+  },
+  "ResonancePass": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonancePass"}
+    },
+    "config": {"task": ["ResonancePass"], "group": []}
+  },
+  "ResonanceShop": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ResonanceShop"},
+      "ResonanceShop": {"file": "resonance/resonance_model.py", "cls": "ResonanceShop", "task": "ResonanceShop"}
+    },
+    "config": {"task": ["ResonanceShop"], "group": []}
+  },
+  "ResonanceExchange": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ResonanceExchange"},
+      "ResonanceExchange": {"file": "resonance/resonance_model.py", "cls": "ResonanceExchange", "task": "ResonanceExchange"}
+    },
+    "config": {"task": ["ResonanceExchange"], "group": []}
+  },
+  "ResonanceLocalShop": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ResonanceLocalShop"},
+      "ResonanceLocalShop": {"file": "resonance/resonance_model.py", "cls": "ResonanceLocalShop", "task": "ResonanceLocalShop"}
+    },
+    "config": {"task": ["ResonanceLocalShop"], "group": []}
+  },
+  "ResonanceTrade": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ResonanceTrade"},
+      "ResonanceTrade": {"file": "resonance/resonance_model.py", "cls": "ResonanceTrade", "task": "ResonanceTrade"}
+    },
+    "config": {"task": ["ResonanceTrade"], "group": []}
   },
   "Starsavior2": {
     "group": {

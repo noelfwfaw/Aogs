@@ -39,6 +39,42 @@
     "zh-CN": "BrowndustRedeem",
     "en-US": "BrowndustRedeem"
   },
+  "ChaoszeroArk": {
+    "zh-CN": "ChaoszeroArk",
+    "en-US": "ChaoszeroArk"
+  },
+  "ChaoszeroSimulation": {
+    "zh-CN": "ChaoszeroSimulation",
+    "en-US": "ChaoszeroSimulation"
+  },
+  "ChaoszeroWeekly": {
+    "zh-CN": "ChaoszeroWeekly",
+    "en-US": "ChaoszeroWeekly"
+  },
+  "ChaoszeroTwilight": {
+    "zh-CN": "ChaoszeroTwilight",
+    "en-US": "ChaoszeroTwilight"
+  },
+  "ChaoszeroDaily": {
+    "zh-CN": "ChaoszeroDaily",
+    "en-US": "ChaoszeroDaily"
+  },
+  "ChaoszeroPass": {
+    "zh-CN": "ChaoszeroPass",
+    "en-US": "ChaoszeroPass"
+  },
+  "ChaoszeroRedeem": {
+    "zh-CN": "ChaoszeroRedeem",
+    "en-US": "ChaoszeroRedeem"
+  },
+  "ChaoszeroMain": {
+    "zh-CN": "ChaoszeroMain",
+    "en-US": "ChaoszeroMain"
+  },
+  "ChaoszeroRogue": {
+    "zh-CN": "ChaoszeroRogue",
+    "en-US": "ChaoszeroRogue"
+  },
   "CrosscoreMain": {
     "zh-CN": "CrosscoreMain",
     "en-US": "CrosscoreMain"
@@ -230,6 +266,74 @@
   "PromiliaActivity": {
     "zh-CN": "PromiliaActivity",
     "en-US": "PromiliaActivity"
+  },
+  "ResonanceMail": {
+    "zh-CN": "ResonanceMail",
+    "en-US": "ResonanceMail"
+  },
+  "ResonanceDispatch": {
+    "zh-CN": "ResonanceDispatch",
+    "en-US": "ResonanceDispatch"
+  },
+  "ResonanceDaily": {
+    "zh-CN": "ResonanceDaily",
+    "en-US": "ResonanceDaily"
+  },
+  "ResonanceDailyLike": {
+    "zh-CN": "ResonanceDailyLike",
+    "en-US": "ResonanceDailyLike"
+  },
+  "ResonanceMaterialPlanner": {
+    "zh-CN": "ResonanceMaterialPlanner",
+    "en-US": "ResonanceMaterialPlanner"
+  },
+  "ResonanceOperations": {
+    "zh-CN": "ResonanceOperations",
+    "en-US": "ResonanceOperations"
+  },
+  "ResonancePreparation": {
+    "zh-CN": "ResonancePreparation",
+    "en-US": "ResonancePreparation"
+  },
+  "ResonanceIsland": {
+    "zh-CN": "ResonanceIsland",
+    "en-US": "ResonanceIsland"
+  },
+  "ResonancePrison": {
+    "zh-CN": "ResonancePrison",
+    "en-US": "ResonancePrison"
+  },
+  "ResonanceBookMaze": {
+    "zh-CN": "ResonanceBookMaze",
+    "en-US": "ResonanceBookMaze"
+  },
+  "ResonanceWinterTower": {
+    "zh-CN": "ResonanceWinterTower",
+    "en-US": "ResonanceWinterTower"
+  },
+  "ResonanceDeepDive": {
+    "zh-CN": "ResonanceDeepDive",
+    "en-US": "ResonanceDeepDive"
+  },
+  "ResonancePass": {
+    "zh-CN": "ResonancePass",
+    "en-US": "ResonancePass"
+  },
+  "ResonanceShop": {
+    "zh-CN": "ResonanceShop",
+    "en-US": "ResonanceShop"
+  },
+  "ResonanceExchange": {
+    "zh-CN": "ResonanceExchange",
+    "en-US": "ResonanceExchange"
+  },
+  "ResonanceLocalShop": {
+    "zh-CN": "ResonanceLocalShop",
+    "en-US": "ResonanceLocalShop"
+  },
+  "ResonanceTrade": {
+    "zh-CN": "ResonanceTrade",
+    "en-US": "ResonanceTrade"
   },
   "TrickcalLogin": {
     "zh-CN": "TrickcalLogin",

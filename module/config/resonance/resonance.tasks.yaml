@@ -1,0 +1,127 @@
+ResonanceMail:
+  groups:
+    Scheduler: SchedulerU0518
+  displays:
+    - [{ info: ResonanceMail }, Scheduler]
+
+ResonanceDispatch:
+  groups:
+    Scheduler: SchedulerU0518
+    ResonanceDispatch:
+  displays:
+    - [{ info: ResonanceDispatch }, Scheduler]
+    - ResonanceDispatch
+
+ResonanceDaily:
+  groups:
+    Scheduler: SchedulerU0518
+  displays:
+    - [{ info: ResonanceDaily }, Scheduler]
+
+ResonanceDailyLike:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: ResonanceDailyLike }, Scheduler]
+
+ResonanceMaterialPlanner:
+  groups:
+    Scheduler: SchedulerU05
+    ResonanceMaterialPlanner:
+  displays:
+    - [{ info: ResonanceMaterialPlanner }, Scheduler]
+    - ResonanceMaterialPlanner
+
+ResonanceOperations:
+  groups:
+    Scheduler: SchedulerU05
+    ResonanceOperations:
+  displays:
+    - [{ info: ResonanceOperations }, Scheduler]
+    - ResonanceOperations
+
+ResonancePreparation:
+  groups:
+    Scheduler: SchedulerU0518
+    ResonancePreparation:
+  displays:
+    - [{ info: ResonancePreparation }, Scheduler]
+    - ResonancePreparation
+
+ResonanceIsland:
+  groups:
+    Scheduler: SchedulerU0518
+    ResonanceIsland:
+  displays:
+    - [{ info: ResonanceIsland }, Scheduler]
+    - ResonanceIsland
+
+ResonancePrison:
+  groups:
+    Scheduler: SchedulerU0518
+    ResonancePrison:
+  displays:
+    - [{ info: ResonancePrison }, Scheduler]
+    - ResonancePrison
+
+ResonanceBookMaze:
+  groups:
+    Scheduler: SchedulerU0518
+    ResonanceBookMaze:
+  displays:
+    - [{ info: ResonanceBookMaze }, Scheduler]
+    - ResonanceBookMaze
+
+ResonanceWinterTower:
+  groups:
+    Scheduler: SchedulerU0518
+    ResonanceWinterTower:
+  displays:
+    - [{ info: ResonanceWinterTower }, Scheduler]
+    - ResonanceWinterTower
+
+ResonanceDeepDive:
+  groups:
+    Scheduler: SchedulerU05
+    ResonanceDeepDive:
+  displays:
+    - [{ info: ResonanceDeepDive }, Scheduler]
+    - ResonanceDeepDive
+
+ResonancePass:
+  groups:
+    Scheduler: SchedulerU0518
+  displays:
+    - [{ info: ResonancePass }, Scheduler]
+
+ResonanceShop:
+  groups:
+    Scheduler: SchedulerU05
+    ResonanceShop:
+  displays:
+    - [{ info: ResonanceShop }, Scheduler]
+    - ResonanceShop
+
+ResonanceExchange:
+  groups:
+    Scheduler: SchedulerU05
+    ResonanceExchange:
+  displays:
+    - [{ info: ResonanceExchange }, Scheduler]
+    - ResonanceExchange
+
+ResonanceLocalShop:
+  groups:
+    Scheduler: SchedulerU05
+    ResonanceLocalShop:
+  displays:
+    - [{ info: ResonanceLocalShop }, Scheduler]
+    - ResonanceLocalShop
+
+ResonanceTrade:
+  groups:
+    Scheduler: SchedulerU05
+    ResonanceTrade:
+  displays:
+    - [{ info: ResonanceTrade }, Scheduler]
+    - ResonanceTrade

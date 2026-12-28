@@ -1,6 +1,9 @@
+import json
 from datetime import datetime, timedelta
 
+import msgspec
 from alasio.base.servertime import nearest_future as alasio_nearest_future
+from msgspec import NODEFAULT
 
 from module.config import server
 from module.config._index.config_generated import ConfigGenerated
@@ -34,8 +37,11 @@ def _normalize_legacy_key(keys):
         parts = list(keys)
     else:
         raise ValueError(f'Unsupported config key format: {keys!r}')
+    if len(parts) == 2:
+        task, arg = parts
+        return (task, task, arg)
     if len(parts) != 3:
-        raise ValueError(f'Expected 3-part config key (task.group.arg), got: {keys!r}')
+        raise ValueError(f'Expected 2- or 3-part config key (task.arg or task.group.arg), got: {keys!r}')
     task, group, arg = parts
     mapped = _LEGACY_TASK_GROUP_MAP.get((task, group, arg))
     if mapped is not None:
@@ -63,6 +69,46 @@ def _normalize_target_datetime(target):
     if isinstance(target, datetime) and target.tzinfo is None:
         target = target.astimezone()
     return target
+
+
+class _TaskDataView:
+    """Read-only dict-like view exposing a task's groups as dicts for ALGS compatibility."""
+
+    def __init__(self, config, task):
+        self._config = config
+        self._task = task
+
+    def get(self, group, default=None):
+        obj = self._config._cross_get_group(self._task, group)
+        if obj is NODEFAULT:
+            if default is None:
+                return None
+            return default
+        if hasattr(obj, '_obj'):
+            obj = obj._obj
+        try:
+            return msgspec.structs.asdict(obj)
+        except TypeError:
+            return default
+
+    def __getitem__(self, group):
+        res = self.get(group, default=NODEFAULT)
+        if res is NODEFAULT:
+            raise KeyError(group)
+        return res
+
+
+class _ConfigDataView:
+    """Read-only dict-like view exposing `config.data.get(task, {}).get(group, {})`."""
+
+    def __init__(self, config):
+        self._config = config
+
+    def get(self, task, default=None):
+        return _TaskDataView(self._config, task)
+
+    def __getitem__(self, task):
+        return _TaskDataView(self._config, task)
 
 
 class ConfigCompatMixin:
@@ -118,10 +164,19 @@ class ConfigCompatMixin:
         return server.server
 
     @property
+    def SCHEDULER_PRIORITY(self):
+        from module.config._index.mod_entry import MOD_ENTRY
+        return MOD_ENTRY.scheduler_priority
+
+    @property
     def is_actual_task(self):
         return bool(self.task) and not self.is_template_config
 
     def __getattr__(self, item):
+        if item == 'data':
+            return _ConfigDataView(self)
+        if item.startswith('_') and '_lock' not in self.__dict__:
+            raise AttributeError(item)
         if item:
             alias = _LEGACY_ALIAS.get(item)
             if alias is not None:
@@ -183,7 +238,23 @@ class ConfigCompatMixin:
         else:
             raise TypeError('cross_get() requires either (task, group, arg) or (keys)')
         task, group, arg = _normalize_legacy_key(keys)
-        return super().cross_get(task, group, arg, default=default)
+        raw_data = self.__dict__.get('data')
+        if isinstance(raw_data, dict):
+            grp_data = (raw_data.get(task) or {}).get(group)
+            if isinstance(grp_data, dict) and arg in grp_data:
+                val = grp_data[arg]
+            else:
+                return default
+        else:
+            val = super().cross_get(task, group, arg, default=default)
+        if group == 'Storage' and arg == 'Storage' and isinstance(val, str):
+            if not val.strip():
+                return default
+            try:
+                return json.loads(val)
+            except (ValueError, TypeError):
+                return default
+        return val
 
     def cross_set(self, *args, **kwargs):
         """Support both Alasio (task, group, arg, value) and ALGS (keys, value)."""
@@ -197,6 +268,8 @@ class ConfigCompatMixin:
         else:
             raise TypeError('cross_set() requires either (task, group, arg, value) or (keys, value)')
         task, group, arg = _normalize_legacy_key(keys)
+        if group == 'Storage' and arg == 'Storage' and isinstance(value, (dict, list)):
+            value = json.dumps(value, ensure_ascii=False)
         return super().cross_set(task, group, arg, value)
 
     def task_delay(self, success=None, server_update=None, target=None, minute=None, task=None):

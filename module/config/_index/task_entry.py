@@ -65,6 +65,42 @@ class TaskEntryGenerated(AlasioScheduler):
         from module.browndust.task import BrowndustTask
         BrowndustTask(config=self.config, device=self.device).run()
 
+    def ChaoszeroArk(self):
+        from module.chaoszero.ark import ChaoszeroArk
+        ChaoszeroArk(config=self.config, device=self.device).run()
+
+    def ChaoszeroDaily(self):
+        from module.chaoszero.daily import ChaoszeroDaily
+        ChaoszeroDaily(config=self.config, device=self.device).run()
+
+    def ChaoszeroMain(self):
+        from module.chaoszero.main import ChaoszeroMain
+        ChaoszeroMain(config=self.config, device=self.device).run()
+
+    def ChaoszeroPass(self):
+        from module.chaoszero.battle_pass import ChaoszeroPass
+        ChaoszeroPass(config=self.config, device=self.device).run()
+
+    def ChaoszeroRedeem(self):
+        from module.chaoszero.redeem import ChaoszeroRedeem
+        ChaoszeroRedeem(config=self.config, device=self.device).run()
+
+    def ChaoszeroRogue(self):
+        from module.chaoszero.rogue.task import ChaoszeroRogue
+        ChaoszeroRogue(config=self.config, device=self.device).run()
+
+    def ChaoszeroSimulation(self):
+        from module.chaoszero.simulation import ChaoszeroSimulation
+        ChaoszeroSimulation(config=self.config, device=self.device).run()
+
+    def ChaoszeroTwilight(self):
+        from module.chaoszero.twilight import ChaoszeroTwilight
+        ChaoszeroTwilight(config=self.config, device=self.device).run()
+
+    def ChaoszeroWeekly(self):
+        from module.chaoszero.weekly import ChaoszeroWeekly
+        ChaoszeroWeekly(config=self.config, device=self.device).run()
+
     def CrosscoreBase(self):
         from module.crosscore.base import CrosscoreBase
         CrosscoreBase(config=self.config, device=self.device).run()
@@ -264,6 +300,74 @@ class TaskEntryGenerated(AlasioScheduler):
     def PromiliaActivity(self):
         from module.promilia.activity import PromiliaActivity
         PromiliaActivity(config=self.config, device=self.device).run()
+
+    def ResonanceBookMaze(self):
+        from module.resonance.book_maze import ResonanceBookMaze
+        ResonanceBookMaze(config=self.config, device=self.device).run()
+
+    def ResonanceDaily(self):
+        from module.resonance.daily import ResonanceDaily
+        ResonanceDaily(config=self.config, device=self.device).run()
+
+    def ResonanceDailyLike(self):
+        from module.resonance.daily_like import ResonanceDailyLike
+        ResonanceDailyLike(config=self.config, device=self.device).run()
+
+    def ResonanceDeepDive(self):
+        from module.resonance.deep_dive import ResonanceDeepDive
+        ResonanceDeepDive(config=self.config, device=self.device).run()
+
+    def ResonanceDispatch(self):
+        from module.resonance.dispatch import ResonanceDispatch
+        ResonanceDispatch(config=self.config, device=self.device).run()
+
+    def ResonanceExchange(self):
+        from module.resonance.exchange import ResonanceExchange
+        ResonanceExchange(config=self.config, device=self.device).run()
+
+    def ResonanceIsland(self):
+        from module.resonance.island import ResonanceIsland
+        ResonanceIsland(config=self.config, device=self.device).run()
+
+    def ResonanceLocalShop(self):
+        from module.resonance.local_shop import ResonanceLocalShop
+        ResonanceLocalShop(config=self.config, device=self.device).run()
+
+    def ResonanceMail(self):
+        from module.resonance.mail import ResonanceMail
+        ResonanceMail(config=self.config, device=self.device).run()
+
+    def ResonanceMaterialPlanner(self):
+        from module.resonance.material_planner import ResonanceMaterialPlanner
+        ResonanceMaterialPlanner(config=self.config, device=self.device).run()
+
+    def ResonanceOperations(self):
+        from module.resonance.operations import ResonanceOperations
+        ResonanceOperations(config=self.config, device=self.device).run()
+
+    def ResonancePass(self):
+        from module.resonance.battle_pass import ResonancePass
+        ResonancePass(config=self.config, device=self.device).run()
+
+    def ResonancePreparation(self):
+        from module.resonance.preparation import ResonancePreparation
+        ResonancePreparation(config=self.config, device=self.device).run()
+
+    def ResonancePrison(self):
+        from module.resonance.prison import ResonancePrison
+        ResonancePrison(config=self.config, device=self.device).run()
+
+    def ResonanceShop(self):
+        from module.resonance.shop import ResonanceShop
+        ResonanceShop(config=self.config, device=self.device).run()
+
+    def ResonanceTrade(self):
+        from module.resonance.caravan import ResonanceCaravan
+        ResonanceCaravan(config=self.config, device=self.device).run()
+
+    def ResonanceWinterTower(self):
+        from module.resonance.winter_tower import ResonanceWinterTower
+        ResonanceWinterTower(config=self.config, device=self.device).run()
 
     def Starsavior2(self):
         from module.starsavior.reroll.task import Starsavior2

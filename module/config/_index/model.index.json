@@ -1,9 +1,11 @@
 {
   "alas/alas_model.py": {},
   "browndust/browndust_model.py": {},
+  "chaoszero/chaoszero_model.py": {},
   "crosscore/crosscore_model.py": {},
   "hazeworld/hazeworld_model.py": {},
   "lostsword/lostsword_model.py": {},
+  "resonance/resonance_model.py": {},
   "starsavior/starsavior_model.py": {},
   "trickcal/trickcal_model.py": {}
 }

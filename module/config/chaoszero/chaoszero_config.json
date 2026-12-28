@@ -1,0 +1,648 @@
+{
+  "card-ChaoszeroArk-ChaoszeroArk": {
+    "_info": {"group": "ChaoszeroArk", "arg": "_info", "card": "card-ChaoszeroArk-ChaoszeroArk"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroArk",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroArk",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroArk-ChaoszeroArk2": {
+    "_info": {"group": "ChaoszeroArk", "arg": "_info", "card": "card-ChaoszeroArk-ChaoszeroArk2"},
+    "ChaoszeroArk": {
+      "PolicyEnable": {
+        "task": "ChaoszeroArk",
+        "group": "ChaoszeroArk",
+        "arg": "PolicyEnable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "PolicyTimes": {
+        "task": "ChaoszeroArk",
+        "group": "ChaoszeroArk",
+        "arg": "PolicyTimes",
+        "dt": "input-int",
+        "value": 0
+      },
+      "PolicySide": {
+        "task": "ChaoszeroArk",
+        "group": "ChaoszeroArk",
+        "arg": "PolicySide",
+        "dt": "select",
+        "value": "auto",
+        "option": ["auto", "left", "right"]
+      },
+      "CafeOrder": {
+        "task": "ChaoszeroArk",
+        "group": "ChaoszeroArk",
+        "arg": "CafeOrder",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ShopPurchase": {
+        "task": "ChaoszeroArk",
+        "group": "ChaoszeroArk",
+        "arg": "ShopPurchase",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-ChaoszeroSimulation-ChaoszeroSimulation": {
+    "_info": {"group": "ChaoszeroSimulation", "arg": "_info", "card": "card-ChaoszeroSimulation-ChaoszeroSimulation"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroSimulation",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroSimulation",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroSimulation-ChaoszeroSimulation2": {
+    "_info": {"group": "ChaoszeroSimulation", "arg": "_info", "card": "card-ChaoszeroSimulation-ChaoszeroSimulation2"},
+    "ChaoszeroSimulation": {
+      "TrainingTarget": {
+        "task": "ChaoszeroSimulation",
+        "group": "ChaoszeroSimulation",
+        "arg": "TrainingTarget",
+        "dt": "select",
+        "value": "單元幣",
+        "option": ["不刷", "單元幣", "戰鬥員升級材料", "夥伴升級材料", "戰鬥員升階材料—決鬥家", "戰鬥員升階材料—先鋒", "戰鬥員升階材料—遊俠", "戰鬥員升階材料—獵人", "戰鬥員升階材料—心靈術士", "戰鬥員升階材料—控制師", "夥伴升階材料—決鬥家", "夥伴升階材料—先鋒", "夥伴升階材料—遊俠", "夥伴升階材料—獵人", "夥伴升階材料—心靈術士", "夥伴升階材料—控制師", "潛力材料—熱情", "潛力材料—秩序", "潛力材料—本能", "潛力材料—虛無", "潛力材料—正義", "光輝與雪花", "進化與荊棘", "序曲與夢境", "夙願與君臨", "火焰與寶珠", "地位與事跡", "榮譽與權位", "循環與命運", "貪婪與執念", "跟聖甲蟲的約定", "屍體與工具"]
+      },
+      "TrainingChallenge": {
+        "task": "ChaoszeroSimulation",
+        "group": "ChaoszeroSimulation",
+        "arg": "TrainingChallenge",
+        "dt": "select",
+        "value": "不刷",
+        "option": ["不刷", "嚎叫浪子", "面對的恐懼"]
+      },
+      "TrainingDifficulty": {
+        "task": "ChaoszeroSimulation",
+        "group": "ChaoszeroSimulation",
+        "arg": "TrainingDifficulty",
+        "dt": "select",
+        "value": 6,
+        "option": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "TrainingEfficiency": {
+        "task": "ChaoszeroSimulation",
+        "group": "ChaoszeroSimulation",
+        "arg": "TrainingEfficiency",
+        "dt": "select",
+        "value": 6,
+        "option": [0, 1, 2, 3, 4, 5, 6]
+      },
+      "TrainingTimes": {
+        "task": "ChaoszeroSimulation",
+        "group": "ChaoszeroSimulation",
+        "arg": "TrainingTimes",
+        "dt": "select",
+        "value": 0,
+        "option": [0, 1, 2, 3, 4, 5, 6, 8, 10]
+      }
+    }
+  },
+  "card-ChaoszeroWeekly-ChaoszeroWeekly": {
+    "_info": {"group": "ChaoszeroWeekly", "arg": "_info", "card": "card-ChaoszeroWeekly-ChaoszeroWeekly"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroWeekly",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroWeekly",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroWeekly-ChaoszeroWeekly2": {
+    "_info": {"group": "ChaoszeroWeekly", "arg": "_info", "card": "card-ChaoszeroWeekly-ChaoszeroWeekly2"},
+    "ChaoszeroWeekly": {
+      "Dungeon": {
+        "task": "ChaoszeroWeekly",
+        "group": "ChaoszeroWeekly",
+        "arg": "Dungeon",
+        "dt": "select",
+        "value": "嚎叫浪子",
+        "option": ["嚎叫浪子", "面對的恐懼"]
+      },
+      "Difficulty": {
+        "task": "ChaoszeroWeekly",
+        "group": "ChaoszeroWeekly",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": 10,
+        "option": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      }
+    }
+  },
+  "card-ChaoszeroTwilight-ChaoszeroTwilight": {
+    "_info": {"group": "ChaoszeroTwilight", "arg": "_info", "card": "card-ChaoszeroTwilight-ChaoszeroTwilight"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroTwilight",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroTwilight",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroDaily-ChaoszeroDaily": {
+    "_info": {"group": "ChaoszeroDaily", "arg": "_info", "card": "card-ChaoszeroDaily-ChaoszeroDaily"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroDaily",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroDaily",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroPass-ChaoszeroPass": {
+    "_info": {"group": "ChaoszeroPass", "arg": "_info", "card": "card-ChaoszeroPass-ChaoszeroPass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroPass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroPass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroRedeem-ChaoszeroRedeem": {
+    "_info": {"group": "ChaoszeroRedeem", "arg": "_info", "card": "card-ChaoszeroRedeem-ChaoszeroRedeem"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroRedeem",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroRedeem",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroRedeem-Coupon": {
+    "_info": {"group": "Coupon", "arg": "_info", "card": "card-ChaoszeroRedeem-Coupon"},
+    "Coupon": {
+      "ClearRecord": {
+        "task": "Alas",
+        "group": "Coupon",
+        "arg": "ClearRecord",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
+  "card-ChaoszeroMain-ChaoszeroMain": {
+    "_info": {"group": "ChaoszeroMain", "arg": "_info", "card": "card-ChaoszeroMain-ChaoszeroMain"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroMain",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroMain",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroRogue-ChaoszeroRogue": {
+    "_info": {"group": "ChaoszeroRogue", "arg": "_info", "card": "card-ChaoszeroRogue-ChaoszeroRogue"},
+    "Scheduler": {
+      "Enable": {
+        "task": "ChaoszeroRogue",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "ChaoszeroRogue",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-ChaoszeroRogue-ChaoszeroRogue2": {
+    "_info": {"group": "ChaoszeroRogue", "arg": "_info", "card": "card-ChaoszeroRogue-ChaoszeroRogue2"},
+    "ChaoszeroRogue": {
+      "RogueWorld": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueWorld",
+        "dt": "select",
+        "value": "霧之城市",
+        "option": ["霧之城市", "雙星之影", "審判之沼", "藍壺", "降臨的混沌", "賽季卡厄思"]
+      },
+      "RogueSeasonDifficulty": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSeasonDifficulty",
+        "dt": "select",
+        "value": 9,
+        "option": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, "災害"]
+      },
+      "RogueSeasonSavePt": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSeasonSavePt",
+        "dt": "select",
+        "value": "關閉",
+        "option": ["關閉", "170pt", "160pt", "150pt", "140pt", "130pt", "120pt"]
+      },
+      "RogueDreamMode": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueDreamMode",
+        "dt": "select",
+        "value": "開啟",
+        "option": ["開啟", "關閉", "保持不變"]
+      },
+      "RogueDistortionAdapt": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueDistortionAdapt",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueCookingDish1": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCookingDish1",
+        "dt": "select",
+        "value": "自動",
+        "option": ["自動", "播種之籽沙拉", "清蒸百歲蘭", "播種之籽三明治", "不死鳥之卵歐姆蛋", "火蜥蜴布丁", "凱福克斯漢堡排", "火蜥蜴生肉", "杜拉漢角跳牆", "暗星式早午餐", "凱福克斯香辣熱炒", "暗星式烤飯糰", "酥炸深淵蟲", "阿比圖姆烤串", "侵略者能量棒", "甲蟲拌飯"]
+      },
+      "RogueCookingDish2": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCookingDish2",
+        "dt": "select",
+        "value": "自動",
+        "option": ["自動", "無", "播種之籽沙拉", "清蒸百歲蘭", "播種之籽三明治", "不死鳥之卵歐姆蛋", "火蜥蜴布丁", "凱福克斯漢堡排", "火蜥蜴生肉", "杜拉漢角跳牆", "暗星式早午餐", "凱福克斯香辣熱炒", "暗星式烤飯糰", "酥炸深淵蟲", "阿比圖姆烤串", "侵略者能量棒", "甲蟲拌飯"]
+      },
+      "RogueCookingPriority": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCookingPriority",
+        "dt": "select",
+        "value": "1 > 2 > 3",
+        "option": ["1 > 2 > 3", "1 > 3 > 2", "2 > 1 > 3", "2 > 3 > 1", "3 > 1 > 2", "3 > 2 > 1"]
+      },
+      "RogueCookingSlot1": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCookingSlot1",
+        "dt": "select",
+        "value": "兩者都要",
+        "option": ["兩者都要", "料理1", "料理2", "不要"]
+      },
+      "RogueCookingSlot2": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCookingSlot2",
+        "dt": "select",
+        "value": "兩者都要",
+        "option": ["兩者都要", "料理1", "料理2", "不要"]
+      },
+      "RogueCookingSlot3": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCookingSlot3",
+        "dt": "select",
+        "value": "兩者都要",
+        "option": ["兩者都要", "料理1", "料理2", "不要"]
+      },
+      "RoguePick": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RoguePick",
+        "dt": "input-int",
+        "value": 1
+      },
+      "RogueFateMainFilter": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueFateMainFilter",
+        "dt": "input",
+        "value": "回想 > 靈感 > 虐待 > 友情 > 感應"
+      },
+      "RogueFateCoreFilter": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueFateCoreFilter",
+        "dt": "input",
+        "value": "開朗 > 共情 > 擁有 > 嫉妒"
+      },
+      "RogueFateCapture": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueFateCapture",
+        "dt": "checkbox",
+        "value": false
+      },
+      "RogueHerald": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueHerald",
+        "dt": "input-int",
+        "value": 1
+      },
+      "RogueRoute": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueRoute",
+        "dt": "select",
+        "value": "均衡",
+        "option": ["均衡", "优先进攻", "优先事件"]
+      },
+      "RogueAvoidElite": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueAvoidElite",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueMeditate": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueMeditate",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueCure": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCure",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueMember",
+        "dt": "input-int",
+        "value": 1
+      },
+      "RogueSlot1Member": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSlot1Member",
+        "dt": "input",
+        "value": ""
+      },
+      "RogueSlot2Member": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSlot2Member",
+        "dt": "input",
+        "value": ""
+      },
+      "RogueSlot3Member": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSlot3Member",
+        "dt": "input",
+        "value": ""
+      },
+      "RogueRemoveMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueRemoveMember",
+        "dt": "input-int",
+        "value": 1
+      },
+      "RogueDelete": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueDelete",
+        "dt": "input-int",
+        "value": 3
+      },
+      "RogueDeleteFilter": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueDeleteFilter",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "RogueSparkFilter": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSparkFilter",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "RogueGodSparkFilter": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueGodSparkFilter",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "RogueGodSparkFirst": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueGodSparkFirst",
+        "dt": "checkbox",
+        "value": false
+      },
+      "RogueSparkCheck": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSparkCheck",
+        "dt": "checkbox",
+        "value": false
+      },
+      "RogueSparkCheckCard": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSparkCheckCard",
+        "dt": "input",
+        "value": ""
+      },
+      "RogueCopyMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCopyMember",
+        "dt": "input-int",
+        "value": 0
+      },
+      "RogueCopyCard": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCopyCard",
+        "dt": "input",
+        "value": "劍之雨"
+      },
+      "RogueSeasonMemoryCard": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSeasonMemoryCard",
+        "dt": "select",
+        "value": "記憶：壓抑",
+        "option": ["記憶：壓抑", "記憶：渴望", "記憶：王國", "記憶：金光", "記憶：怨懟", "記憶：女子", "記憶：貪婪", "記憶：萬花筒", "記憶：喪失"]
+      },
+      "RogueSeasonMemoryMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSeasonMemoryMember",
+        "dt": "input-int",
+        "value": 1
+      },
+      "RogueSeasonMemoryFallbackMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSeasonMemoryFallbackMember",
+        "dt": "input-int",
+        "value": 1
+      },
+      "RogueEquipFilter": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueEquipFilter",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
+      "RogueEventPick": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueEventPick",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueEventCapture": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueEventCapture",
+        "dt": "checkbox",
+        "value": false
+      },
+      "RogueSaveKeep": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSaveKeep",
+        "dt": "input-int",
+        "value": 0
+      },
+      "RogueLoop": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueLoop",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueRuns": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueRuns",
+        "dt": "input-int",
+        "value": 1
+      },
+      "RogueStopBeacon": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueStopBeacon",
+        "dt": "input-int",
+        "value": 0
+      }
+    }
+  }
+}

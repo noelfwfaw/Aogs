@@ -7,9 +7,11 @@ from .mod_entry import MOD_ENTRY
 if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..browndust import browndust_model as browndust
+    from ..chaoszero import chaoszero_model as chaoszero
     from ..crosscore import crosscore_model as crosscore
     from ..hazeworld import hazeworld_model as hazeworld
     from ..lostsword import lostsword_model as lostsword
+    from ..resonance import resonance_model as resonance
     from ..starsavior import starsavior_model as starsavior
     from ..trickcal import trickcal_model as trickcal
 
@@ -294,3 +296,105 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- LostswordRedeem -----
     # Scheduler: "alas.SchedulerU23"
+
+    """
+    ========== nav: chaoszero ==========
+    """
+    # ----- ChaoszeroArk -----
+    # Scheduler: "alas.SchedulerU05"
+    ChaoszeroArk: "chaoszero.ChaoszeroArk"
+    Storage: "chaoszero.Storage"
+
+    # ----- ChaoszeroSimulation -----
+    # Scheduler: "alas.SchedulerU05"
+    ChaoszeroSimulation: "chaoszero.ChaoszeroSimulation"
+
+    # ----- ChaoszeroWeekly -----
+    # Scheduler: "alas.SchedulerU05"
+    ChaoszeroWeekly: "chaoszero.ChaoszeroWeekly"
+
+    # ----- ChaoszeroTwilight -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- ChaoszeroDaily -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- ChaoszeroPass -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- ChaoszeroRedeem -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- ChaoszeroMain -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- ChaoszeroRogue -----
+    # Scheduler: "alas.SchedulerU05"
+    ChaoszeroRogue: "chaoszero.ChaoszeroRogue"
+
+    """
+    ========== nav: resonance ==========
+    """
+    # ----- ResonanceMail -----
+    # Scheduler: "alas.SchedulerU0518"
+
+    # ----- ResonanceDispatch -----
+    # Scheduler: "alas.SchedulerU0518"
+    ResonanceDispatch: "resonance.ResonanceDispatch"
+
+    # ----- ResonanceDaily -----
+    # Scheduler: "alas.SchedulerU0518"
+
+    # ----- ResonanceDailyLike -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- ResonanceMaterialPlanner -----
+    # Scheduler: "alas.SchedulerU05"
+    ResonanceMaterialPlanner: "resonance.ResonanceMaterialPlanner"
+
+    # ----- ResonanceOperations -----
+    # Scheduler: "alas.SchedulerU05"
+    ResonanceOperations: "resonance.ResonanceOperations"
+
+    # ----- ResonancePreparation -----
+    # Scheduler: "alas.SchedulerU0518"
+    ResonancePreparation: "resonance.ResonancePreparation"
+
+    # ----- ResonanceIsland -----
+    # Scheduler: "alas.SchedulerU0518"
+    ResonanceIsland: "resonance.ResonanceIsland"
+
+    # ----- ResonancePrison -----
+    # Scheduler: "alas.SchedulerU0518"
+    ResonancePrison: "resonance.ResonancePrison"
+
+    # ----- ResonanceBookMaze -----
+    # Scheduler: "alas.SchedulerU0518"
+    ResonanceBookMaze: "resonance.ResonanceBookMaze"
+
+    # ----- ResonanceWinterTower -----
+    # Scheduler: "alas.SchedulerU0518"
+    ResonanceWinterTower: "resonance.ResonanceWinterTower"
+
+    # ----- ResonanceDeepDive -----
+    # Scheduler: "alas.SchedulerU05"
+    ResonanceDeepDive: "resonance.ResonanceDeepDive"
+
+    # ----- ResonancePass -----
+    # Scheduler: "alas.SchedulerU0518"
+
+    # ----- ResonanceShop -----
+    # Scheduler: "alas.SchedulerU05"
+    ResonanceShop: "resonance.ResonanceShop"
+
+    # ----- ResonanceExchange -----
+    # Scheduler: "alas.SchedulerU05"
+    ResonanceExchange: "resonance.ResonanceExchange"
+
+    # ----- ResonanceLocalShop -----
+    # Scheduler: "alas.SchedulerU05"
+    ResonanceLocalShop: "resonance.ResonanceLocalShop"
+
+    # ----- ResonanceTrade -----
+    # Scheduler: "alas.SchedulerU05"
+    ResonanceTrade: "resonance.ResonanceTrade"

@@ -21,6 +21,8 @@ def _infer_game_from_node(node_name: str):
     stem = node_name.lower()
     if stem.startswith('test_'):
         stem = stem[5:]
+    if stem.startswith('rogue_') or stem == 'rogue':
+        return 'chaoszero'
     for game in _GAME_PREFIXES:
         if stem.startswith(game + '_') or stem == game:
             return game

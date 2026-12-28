@@ -823,5 +823,311 @@
         "en-US": "Coupon"
       }
     }
+  },
+  "chaoszero": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "卡厄思梦境",
+        "en-US": "Chaos Zero Nightmare"
+      }
+    },
+    "card-ChaoszeroArk-ChaoszeroArk": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "方舟都市设置",
+        "en-US": "Ark City"
+      }
+    },
+    "card-ChaoszeroArk-ChaoszeroArk2": {
+      "i18n": {
+        "zh-CN": "方舟都市设置",
+        "en-US": "Ark City"
+      }
+    },
+    "card-ChaoszeroSimulation-ChaoszeroSimulation": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "战斗训练设置",
+        "en-US": "Battle training"
+      }
+    },
+    "card-ChaoszeroSimulation-ChaoszeroSimulation2": {
+      "i18n": {
+        "zh-CN": "战斗训练设置",
+        "en-US": "Battle training"
+      }
+    },
+    "card-ChaoszeroWeekly-ChaoszeroWeekly": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "卡厄思周本设置",
+        "en-US": "Chaos Zero Weekly"
+      }
+    },
+    "card-ChaoszeroWeekly-ChaoszeroWeekly2": {
+      "i18n": {
+        "zh-CN": "卡厄思周本设置",
+        "en-US": "Chaos Zero Weekly"
+      }
+    },
+    "card-ChaoszeroTwilight-ChaoszeroTwilight": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "卡厄思次元黄昏（超空間的流域）",
+        "en-US": "Chaos Zero: Dimensional Twilight"
+      }
+    },
+    "card-ChaoszeroDaily-ChaoszeroDaily": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "卡厄思日常领取（日常任务 + 信箱）",
+        "en-US": "Chaos Zero: Daily claim (missions + mailbox)"
+      }
+    },
+    "card-ChaoszeroPass-ChaoszeroPass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "卡厄思通行证（阿爾基亞農補給）",
+        "en-US": "Chaos Zero: Pass (阿爾基亞農補給)"
+      }
+    },
+    "card-ChaoszeroRedeem-ChaoszeroRedeem": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "卡厄思兑换码",
+        "en-US": "Chaos Zero: Coupon codes"
+      }
+    },
+    "card-ChaoszeroRedeem-Coupon": {
+      "i18n": {
+        "zh-CN": "兑换码",
+        "en-US": "Coupon"
+      }
+    },
+    "card-ChaoszeroMain-ChaoszeroMain": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "卡厄思唤起游戏",
+        "en-US": "Chaos Zero: Launch game"
+      }
+    },
+    "card-ChaoszeroRogue-ChaoszeroRogue": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "卡厄思肉鸽",
+        "en-US": "Chaos Zero Roguelike"
+      }
+    },
+    "card-ChaoszeroRogue-ChaoszeroRogue2": {
+      "i18n": {
+        "zh-CN": "卡厄思肉鸽",
+        "en-US": "Chaos Zero Roguelike"
+      }
+    }
+  },
+  "resonance": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "雷索纳斯",
+        "en-US": "Resonance Solstice"
+      }
+    },
+    "card-ResonanceMail-ResonanceMail": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "琐呐邮件领取",
+        "en-US": "Resonance Mail"
+      }
+    },
+    "card-ResonanceDispatch-ResonanceDispatch": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "派遣委托设置",
+        "en-US": "Dispatch settings"
+      }
+    },
+    "card-ResonanceDispatch-ResonanceDispatch2": {
+      "i18n": {
+        "zh-CN": "派遣委托设置",
+        "en-US": "Dispatch settings"
+      }
+    },
+    "card-ResonanceDaily-ResonanceDaily": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "琐呐每日活跃领取",
+        "en-US": "Resonance: Daily Activity Rewards"
+      }
+    },
+    "card-ResonanceDailyLike-ResonanceDailyLike": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "雷索纳斯每日点赞",
+        "en-US": "Resonance Daily Likes"
+      }
+    },
+    "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "雷索纳斯材料规划",
+        "en-US": "Resonance Material Planner"
+      }
+    },
+    "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner2": {
+      "i18n": {
+        "zh-CN": "雷索纳斯材料规划",
+        "en-US": "Resonance Material Planner"
+      }
+    },
+    "card-ResonanceOperations-ResonanceOperations": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "行动汇总设置",
+        "en-US": "Operations settings"
+      }
+    },
+    "card-ResonanceOperations-ResonanceOperations2": {
+      "i18n": {
+        "zh-CN": "行动汇总设置",
+        "en-US": "Operations settings"
+      }
+    },
+    "card-ResonancePreparation-ResonancePreparation": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "全域整备设置",
+        "en-US": "Regional Preparation settings"
+      }
+    },
+    "card-ResonancePreparation-ResonancePreparation2": {
+      "i18n": {
+        "zh-CN": "全域整备设置",
+        "en-US": "Regional Preparation settings"
+      }
+    },
+    "card-ResonanceIsland-ResonanceIsland": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "海岛物语设置",
+        "en-US": "Island Story settings"
+      }
+    },
+    "card-ResonanceIsland-ResonanceIsland2": {
+      "i18n": {
+        "zh-CN": "海岛物语设置",
+        "en-US": "Island Story settings"
+      }
+    },
+    "card-ResonancePrison-ResonancePrison": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "整顿中心设置",
+        "en-US": "Reforming Center settings"
+      }
+    },
+    "card-ResonancePrison-ResonancePrison2": {
+      "i18n": {
+        "zh-CN": "整顿中心设置",
+        "en-US": "Reforming Center settings"
+      }
+    },
+    "card-ResonanceBookMaze-ResonanceBookMaze": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "书林迷津设置",
+        "en-US": "Book Maze Settings"
+      }
+    },
+    "card-ResonanceBookMaze-ResonanceBookMaze2": {
+      "i18n": {
+        "zh-CN": "书林迷津设置",
+        "en-US": "Book Maze Settings"
+      }
+    },
+    "card-ResonanceWinterTower-ResonanceWinterTower": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "冬之塔设置",
+        "en-US": "Winter Tower Settings"
+      }
+    },
+    "card-ResonanceWinterTower-ResonanceWinterTower2": {
+      "i18n": {
+        "zh-CN": "冬之塔设置",
+        "en-US": "Winter Tower Settings"
+      }
+    },
+    "card-ResonanceDeepDive-ResonanceDeepDive": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "琐呐识海深潜",
+        "en-US": "Resonance Unbewusstes Diver"
+      }
+    },
+    "card-ResonanceDeepDive-ResonanceDeepDive2": {
+      "i18n": {
+        "zh-CN": "琐呐识海深潜",
+        "en-US": "Resonance Unbewusstes Diver"
+      }
+    },
+    "card-ResonancePass-ResonancePass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "琐呐通行证领取",
+        "en-US": "Resonance: Pass Rewards"
+      }
+    },
+    "card-ResonanceShop-ResonanceShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "总部商店扫货设置",
+        "en-US": "HQ Shop settings"
+      }
+    },
+    "card-ResonanceShop-ResonanceShop2": {
+      "i18n": {
+        "zh-CN": "总部商店扫货设置",
+        "en-US": "HQ Shop settings"
+      }
+    },
+    "card-ResonanceExchange-ResonanceExchange": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "赴命商店兑换设置",
+        "en-US": "Exchange settings"
+      }
+    },
+    "card-ResonanceExchange-ResonanceExchange2": {
+      "i18n": {
+        "zh-CN": "赴命商店兑换设置",
+        "en-US": "Exchange settings"
+      }
+    },
+    "card-ResonanceLocalShop-ResonanceLocalShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "扫货设置",
+        "en-US": "Shopping Settings"
+      }
+    },
+    "card-ResonanceLocalShop-ResonanceLocalShop2": {
+      "i18n": {
+        "zh-CN": "扫货设置",
+        "en-US": "Shopping Settings"
+      }
+    },
+    "card-ResonanceTrade-ResonanceTrade": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "跑商设置",
+        "en-US": "Trading settings"
+      }
+    },
+    "card-ResonanceTrade-ResonanceTrade2": {
+      "i18n": {
+        "zh-CN": "跑商设置",
+        "en-US": "Trading settings"
+      }
+    }
   }
 }

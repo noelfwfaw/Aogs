@@ -8,7 +8,27 @@ import yaml
 import module.config.server as server_
 import os
 
-from alasio.ext.path.atomic import atomic_read_bytes, atomic_read_text, atomic_write
+from alasio.ext.path.atomic import (
+    atomic_read_bytes as _alasio_atomic_read_bytes,
+    atomic_read_text,
+    atomic_write as _alasio_atomic_write,
+)
+
+
+def atomic_read_bytes(file):
+    """ALGS-compatible atomic_read_bytes returning b'' when file is missing."""
+    try:
+        return _alasio_atomic_read_bytes(file)
+    except FileNotFoundError:
+        return b''
+
+
+def atomic_write(file, data):
+    """ALGS-compatible atomic_write ensuring parent directory exists."""
+    parent = os.path.dirname(os.fspath(file))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    return _alasio_atomic_write(file, data)
 
 
 def get_mod_filepath(mod_name):

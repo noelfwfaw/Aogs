@@ -1,0 +1,1582 @@
+{
+  "ResonanceMaterialPlanner": {
+    "_info": {
+      "zh-CN": {
+        "name": "雷索纳斯材料规划",
+        "help": "按填写顺序规划利刃围剿，未达标时接管行动汇总的利刃围剿。北京时间 05:00 日切，每个游戏日运行一次。"
+      },
+      "en-US": {
+        "name": "Resonance Material Planner",
+        "help": "Plan Siege rewards in list order. Takes over Siege in Operations while targets are pending. Runs once per game day, which resets at 05:00 China time."
+      }
+    },
+    "Targets": {
+      "zh-CN": {
+        "name": "材料与目标数量",
+        "help": "每行填写 材料名=数量 或 ID=数量，例如 笃学灯芯=200。使用正整数，靠前的目标优先。"
+      },
+      "en-US": {
+        "name": "Materials and quantities",
+        "help": "Enter one material name=quantity or ID=quantity per line, such as StudyWick=200. Use positive integers. Earlier targets take priority."
+      }
+    },
+    "UseClarityItem": {
+      "zh-CN": {
+        "name": "使用道具恢复澄明度",
+        "help": "澄明度不足时按选择使用恢复道具。无法恢复时等到日切。",
+        "option_i18n": {
+          "none": "不使用恢复道具",
+          "lollipop": "仅使用仙人掌能量棒棒糖",
+          "lollipop_gum": "棒棒糖 + 仙人掌跳跳卷",
+          "all": "棒棒糖 + 跳跳卷 + 能量跳糖"
+        }
+      },
+      "en-US": {
+        "name": "Use Clarity Recovery Items",
+        "help": "Use the allowed recovery items when clarity is low. If recovery is unavailable, wait for the daily reset.",
+        "option_i18n": {
+          "none": "Do not use items",
+          "lollipop": "Lollipop only",
+          "lollipop_gum": "Lollipop + Gum",
+          "all": "Lollipop + Gum + Candy"
+        }
+      }
+    }
+  },
+  "ResonanceOperations": {
+    "_info": {
+      "zh-CN": {
+        "name": "行动汇总设置",
+        "help": "按游戏剩余奖励次数进行实战，并在开战后开启自动战斗。次数从本周期已用次数累计。"
+      },
+      "en-US": {
+        "name": "Operations settings",
+        "help": "Play battles using the game's remaining reward attempts and enable auto combat in battle. Counts include attempts already used in the period."
+      }
+    },
+    "ArrestPrisoners": {
+      "zh-CN": {
+        "name": "战后顺便抓囚犯",
+        "help": "战斗胜利且出现逮捕入口时，按海岛的方式选最大数量并确认。没有入口时照常结算。"
+      },
+      "en-US": {
+        "name": "Arrest prisoners after battles",
+        "help": "If Arrest is available after a victory, select the maximum and confirm as on the island. Otherwise continue normally."
+      }
+    },
+    "SiegeRuns": {
+      "zh-CN": {
+        "name": "利刃围剿每日次数",
+        "help": "按游戏剩余奖励次数进行实战，并在开战后开启自动战斗。次数从本周期已用次数累计。",
+        "option_i18n": {
+          "0": "跳过",
+          "1": "1",
+          "2": "2",
+          "3": "3"
+        }
+      },
+      "en-US": {
+        "name": "Operation Siege daily attempts",
+        "help": "Play battles using the game's remaining reward attempts and enable auto combat in battle. Counts include attempts already used in the period.",
+        "option_i18n": {
+          "0": "Skip",
+          "1": "1",
+          "2": "2",
+          "3": "3"
+        }
+      }
+    },
+    "SiegeStage": {
+      "zh-CN": {
+        "name": "利刃围剿关卡",
+        "help": "利刃围剿关卡",
+        "option_i18n": {
+          "Order": "特殊订单",
+          "Blade": "利刃行动",
+          "Lantern": "挑灯看剑",
+          "Material": "武器材质分析",
+          "Knight": "骑士小说",
+          "Think": "我思我在",
+          "Report": "所知所闻",
+          "Large": "“大的！”",
+          "Total": "总体围剿"
+        }
+      },
+      "en-US": {
+        "name": "Operation Siege stage",
+        "help": "Operation Siege stage",
+        "option_i18n": {
+          "Order": "Special Order",
+          "Blade": "Blade Operation",
+          "Lantern": "Lantern and Sword",
+          "Material": "Weapon Material Analysis",
+          "Knight": "Knight's Tale",
+          "Think": "I Think, I Am",
+          "Report": "What We Know",
+          "Large": "The Big One!",
+          "Total": "Total Siege"
+        }
+      }
+    },
+    "SupplyRuns": {
+      "zh-CN": {
+        "name": "全境特供每日次数",
+        "help": "按游戏剩余奖励次数进行实战，并在开战后开启自动战斗。次数从本周期已用次数累计。",
+        "option_i18n": {
+          "0": "跳过",
+          "1": "1",
+          "2": "2",
+          "3": "3"
+        }
+      },
+      "en-US": {
+        "name": "All Armed daily attempts",
+        "help": "Play battles using the game's remaining reward attempts and enable auto combat in battle. Counts include attempts already used in the period.",
+        "option_i18n": {
+          "0": "Skip",
+          "1": "1",
+          "2": "2",
+          "3": "3"
+        }
+      }
+    },
+    "SupplyStage": {
+      "zh-CN": {
+        "name": "全境特供关卡偏好",
+        "help": "当天只有一个关卡开放时自动打该关。多个关卡开放时按此选项。",
+        "option_i18n": {
+          "Auto": "自动选择开放关卡",
+          "Elegant": "特供·雅致",
+          "Standard": "特供·制式",
+          "Salvation": "特供·救世",
+          "Advanced": "特供·尖端",
+          "Chaos": "特供·混沌",
+          "Magic": "特供·魔力"
+        }
+      },
+      "en-US": {
+        "name": "All Armed stage preference",
+        "help": "Runs the sole open stage when there is only one. Use this choice when multiple stages are open.",
+        "option_i18n": {
+          "Auto": "Automatically select an open stage",
+          "Elegant": "Elegant Supply",
+          "Standard": "Standard Supply",
+          "Salvation": "Salvation Supply",
+          "Advanced": "Advanced Supply",
+          "Chaos": "Chaos Supply",
+          "Magic": "Magic Supply"
+        }
+      }
+    },
+    "WeeklyRuns": {
+      "zh-CN": {
+        "name": "私贩追缴每周次数",
+        "help": "按游戏剩余奖励次数进行实战，并在开战后开启自动战斗。次数从本周期已用次数累计。",
+        "option_i18n": {
+          "0": "跳过",
+          "1": "1",
+          "2": "2",
+          "3": "3"
+        }
+      },
+      "en-US": {
+        "name": "Wanted weekly attempts",
+        "help": "Play battles using the game's remaining reward attempts and enable auto combat in battle. Counts include attempts already used in the period.",
+        "option_i18n": {
+          "0": "Skip",
+          "1": "1",
+          "2": "2",
+          "3": "3"
+        }
+      }
+    },
+    "UseClarityItem": {
+      "zh-CN": {
+        "name": "使用道具恢复澄明度",
+        "help": "可选择不使用、仅仙人掌能量棒棒糖(+40)、棒棒糖+跳跳卷(+60)或全部三档道具(+180，绝不消耗桦石)；不足时自动取消补充并结束。",
+        "option_i18n": {
+          "none": "不使用恢复道具",
+          "lollipop": "仅使用仙人掌能量棒棒糖",
+          "lollipop_gum": "棒棒糖 + 仙人掌跳跳卷",
+          "all": "棒棒糖 + 跳跳卷 + 能量跳糖"
+        }
+      },
+      "en-US": {
+        "name": "UseClarityItem",
+        "help": "Recover Clarity using Cactus Lollipop (+40), Spring Roll (+60), or Energy Popping Candy (+180); never spends Birch.",
+        "option_i18n": {
+          "none": "Do not use items",
+          "lollipop": "Lollipop only",
+          "lollipop_gum": "Lollipop + Spring Roll",
+          "all": "Lollipop + Spring Roll + Candy"
+        }
+      }
+    }
+  },
+  "ResonancePreparation": {
+    "_info": {
+      "zh-CN": {
+        "name": "全域整备设置",
+        "help": "选择构析勘探自动讨伐的树/浮标目标，可多选同时开启。"
+      },
+      "en-US": {
+        "name": "Regional Preparation settings",
+        "help": "Select one or more tree or beacon targets to auto-battle."
+      }
+    },
+    "FightPurple": {
+      "zh-CN": {
+        "name": "打紫树（桦树浮标）",
+        "help": "构析勘探设置中勾选「桦树浮标」"
+      },
+      "en-US": {
+        "name": "Purple tree (Birch Beacon)",
+        "help": "Select the Birch Beacon in exploration settings."
+      }
+    },
+    "FightRainbow": {
+      "zh-CN": {
+        "name": "打彩树（混响浮标）",
+        "help": "构析勘探设置中勾选「混响浮标」"
+      },
+      "en-US": {
+        "name": "Rainbow tree (Resonance Beacon)",
+        "help": "Select the Resonance Beacon in exploration settings."
+      }
+    },
+    "FightWhite": {
+      "zh-CN": {
+        "name": "打白树（异构厄枝）",
+        "help": "构析勘探设置中勾选「异构厄枝」"
+      },
+      "en-US": {
+        "name": "White tree (異構厄枝)",
+        "help": "Select 異構厄枝 in exploration settings."
+      }
+    },
+    "FightRed": {
+      "zh-CN": {
+        "name": "打红树（乱序根须）",
+        "help": "构析勘探设置中勾选「乱序根须」"
+      },
+      "en-US": {
+        "name": "Red tree (乱序根須)",
+        "help": "Select 乱序根須 in exploration settings."
+      }
+    },
+    "UseClarityItem": {
+      "zh-CN": {
+        "name": "使用道具恢复澄明度",
+        "help": "可选择不使用、仅仙人掌能量棒棒糖(+40)、棒棒糖+跳跳卷(+60)或全部三档道具(+180，绝不消耗桦石)；不足时自动取消补充并结束。",
+        "option_i18n": {
+          "none": "不使用恢复道具",
+          "lollipop": "仅使用仙人掌能量棒棒糖",
+          "lollipop_gum": "棒棒糖 + 仙人掌跳跳卷",
+          "all": "棒棒糖 + 跳跳卷 + 能量跳糖"
+        }
+      },
+      "en-US": {
+        "name": "UseClarityItem",
+        "help": "Recover Clarity using Cactus Lollipop (+40), Spring Roll (+60), or Energy Popping Candy (+180); never spends Birch.",
+        "option_i18n": {
+          "none": "Do not use items",
+          "lollipop": "Lollipop only",
+          "lollipop_gum": "Lollipop + Spring Roll",
+          "all": "Lollipop + Spring Roll + Candy"
+        }
+      }
+    }
+  },
+  "ResonanceIsland": {
+    "_info": {
+      "zh-CN": {
+        "name": "海岛物语设置",
+        "help": "设置海岛日常各子项目。① 开启跑商「启用三客厢客运」时，若当日两趟客运未跑完，海岛宣传会自动推迟以免误用传单/广告券。② 宣传仅在确认游客未满且对应道具有库存时执行。③ 开启跑商「荒原站顺路免费回收垃圾」时，跳过此处的车厢付费清理和好友清扫，但「收取自家海岛垃圾」仍会按开关照常执行。"
+      },
+      "en-US": {
+        "name": "Island Story settings",
+        "help": "Configure daily Island Story sub-tasks. Promotion automatically defers while same-day Passenger legs remain and checks tourist capacity and item stock strictly before spending. Enabling Wasteland recycling in Trading skips paid train cleanup and friend cleaning here, while Collect own island garbage runs per its own toggle."
+      }
+    },
+    "PromotionType": {
+      "zh-CN": {
+        "name": "海岛宣传项目",
+        "help": "选择「海岛宣传」中执行的宣传卡片，选「不宣传」则跳过。若同时启用了跑商「启用三客厢客运」，会等当日两趟客运全部完成后才开始海岛宣传（可在如 18:00 补跑时执行）。",
+        "option_i18n": {
+          "promotion": "优惠活动",
+          "theme": "主题活动",
+          "celebrity": "名人效应",
+          "none": "不宣传"
+        }
+      },
+      "en-US": {
+        "name": "Island promotion",
+        "help": "Choose a promotion card or skip promotion; waits for today's passenger legs when Passenger is enabled.",
+        "option_i18n": {
+          "promotion": "promotion",
+          "theme": "theme",
+          "celebrity": "celebrity",
+          "none": "none"
+        }
+      }
+    },
+    "PromotionMethod": {
+      "zh-CN": {
+        "name": "宣传消耗道具",
+        "help": "选择使用传单或广告投放券，默认按「最多」投放（溢出游客限额的道具会自动返还）。宣传前先核对游客上限与实际库存，读不到或不足时安全跳过。",
+        "option_i18n": {
+          "flyer": "传单",
+          "ad_ticket": "广告投放卷"
+        }
+      },
+      "en-US": {
+        "name": "Promotion item",
+        "help": "Choose flyers or ad vouchers; defaults to MAX (surplus refunded) after verifying both tourist space and stock.",
+        "option_i18n": {
+          "flyer": "flyer",
+          "ad_ticket": "ad_ticket"
+        }
+      }
+    },
+    "PlayVolleyball": {
+      "zh-CN": {
+        "name": "沙滩排球",
+        "help": "自动选择前两名角色并锁定进行沙滩排球比赛，领完每日比赛奖励次数。"
+      },
+      "en-US": {
+        "name": "Beach volleyball",
+        "help": "Lock in the first two characters and play until daily match rewards are exhausted."
+      }
+    },
+    "VolleyballMatchesPerDay": {
+      "zh-CN": {
+        "name": "每日排球比赛场数",
+        "help": "自动：最多打 3 场，开启购买时加上每日购买量。也可指定 1～8 场，奖励次数用完后用库存球补。当天任务已进场的场数计入上限。",
+        "option_i18n": {
+          "auto": "自动",
+          "1": "1",
+          "2": "2",
+          "3": "3",
+          "4": "4",
+          "5": "5",
+          "6": "6",
+          "7": "7",
+          "8": "8"
+        }
+      },
+      "en-US": {
+        "name": "Volleyball matches per day",
+        "help": "Auto allows 3 matches plus the daily purchase limit if buying is enabled. Choose 1–8 to set your own limit and use stock when reward attempts run out. Matches already started by the task count toward the limit.",
+        "option_i18n": {
+          "auto": "Auto",
+          "1": "1",
+          "2": "2",
+          "3": "3",
+          "4": "4",
+          "5": "5",
+          "6": "6",
+          "7": "7",
+          "8": "8"
+        }
+      }
+    },
+    "BuyVolleyballBall": {
+      "zh-CN": {
+        "name": "购买沙滩比赛用球",
+        "help": "开启后按每日购买量兑换。可单独设置每天打几场。"
+      },
+      "en-US": {
+        "name": "Buy Beach Volleyball Ball",
+        "help": "Buy balls up to the daily limit. Use balls in stock when reward attempts run out."
+      }
+    },
+    "VolleyballBallsPerDay": {
+      "zh-CN": {
+        "name": "每日购买排球数量",
+        "help": "开启购买后生效。可选 1～5 个，今天已兑换的数量也计入上限。",
+        "option_i18n": {"1": "1", "2": "2", "3": "3", "4": "4", "5": "5"}
+      },
+      "en-US": {
+        "name": "Volleyballs to buy per day",
+        "help": "Choose 1 to 5. Balls already exchanged today count toward the limit.",
+        "option_i18n": {"1": "1", "2": "2", "3": "3", "4": "4", "5": "5"}
+      }
+    },
+    "CollectOwnGarbage": {
+      "zh-CN": {
+        "name": "收取自家海岛垃圾",
+        "help": "进入沙滩后先查看并一键收取自家海岛产出的垃圾（独立于好友清扫，开启跑商荒原站顺路清扫时也会正常收取；暂存区为 0 时跳过）。"
+      },
+      "en-US": {
+        "name": "Collect own island garbage",
+        "help": "Check and batch-collect garbage generated on your own island (runs independently of friend cleanup and even when Wasteland recycling is enabled; skips if storage is 0)."
+      }
+    },
+    "CollectIncome": {
+      "zh-CN": {
+        "name": "领取今日收益",
+        "help": "进入海岛入口点击「今日收益 -> 收钱」领取游客营业收益。"
+      },
+      "en-US": {
+        "name": "Collect today's income",
+        "help": "Collect visitor income at the Island Story entrance."
+      }
+    },
+    "FriendFight": {
+      "zh-CN": {
+        "name": "好友助战打怪",
+        "help": "按「治安」排序拜访好友海岛，自动识别感叹号怪物并开启自动战斗（每日最多 5 次）。"
+      },
+      "en-US": {
+        "name": "Help friends fight monsters",
+        "help": "Visit friends in public safety order, detect marked monsters and auto-battle up to five times daily."
+      }
+    },
+    "FriendArrest": {
+      "zh-CN": {
+        "name": "打怪顺便逮捕囚犯",
+        "help": "好友助战打怪胜利后，若结算页出现「逮捕」按钮，自动拉满逮捕令并执行逮捕（需同时开启「好友助战打怪」）。"
+      },
+      "en-US": {
+        "name": "Arrest Prisoners After Fight",
+        "help": "After winning a friend-island monster battle, if the Arrest button appears, select max warrants and arrest prisoners (requires FriendFight)."
+      }
+    },
+    "FriendClean": {
+      "zh-CN": {
+        "name": "好友清扫垃圾",
+        "help": "按「清扫」排序拜访好友海岛，按右上角「可被清理」次数判断是否清扫（有次数且未冷却则清扫，0 次或冷却中直接切下一位）；若列车垃圾暂存区已满则提前停止。"
+      },
+      "en-US": {
+        "name": "Clean friends' islands",
+        "help": "Visit friends in cleanup order and clean based on the top-right cleanable count (clean when remaining > 0 and off cooldown; otherwise skip to the next friend). Stops if train waste storage fills."
+      }
+    }
+  },
+  "ResonancePrison": {
+    "_info": {
+      "zh-CN": {
+        "name": "整顿中心设置",
+        "help": "配置整顿中心各环节自动化策略。支持五档 3×6 性格矩阵排座、车间组长设置、多车间错开排产、时长选择、原料替补、删差日单与转运中心联动。注意：车上仍有未结清跑商/扫货货物时会自动跳过交单、双仓调拨、排产、采购与转运；存在待恢复的客运现场时会延后 15 分钟运行。"
+      },
+      "en-US": {
+        "name": "Reforming Center settings",
+        "help": "Configure Reforming Center sub-tasks. Automatically skips orders, transfers, production, and procurement while committed trade/shop cargo is aboard, or delays 15m when a passenger checkpoint is active."
+      }
+    },
+    "WeeklyOrder": {
+      "zh-CN": {
+        "name": "自动接取并交付周单",
+        "help": "整顿中心达到 20 级后检查每周订单：冲级阶段只接高效冲级货（含周单专属「冲锋衣」），拒接低效非冲级差货；绝不会消耗 3/3 不可撤销名额去接未拥有配方的订单，同时预留对应库存避免被日单抢光。"
+      },
+      "en-US": {
+        "name": "Auto-accept and deliver weekly orders",
+        "help": "From center level 20+, accepts/delivers weekly orders limited to efficient leveling recipes (including 冲锋衣) during leveling—never takes low-efficiency orders or unowned-recipe 3/3 slots—and reserves stock."
+      }
+    },
+    "DailyOrder": {
+      "zh-CN": {
+        "name": "自动交付每日订单",
+        "help": "检查日常运输订单，在扣除周单预留量后仍有现货时直接交付，并将未满足订单纳入车间排产与采购优先级（60 级开启「启用毕业配方」后自动跳过日单）。"
+      },
+      "en-US": {
+        "name": "Auto-deliver daily orders",
+        "help": "Delivers daily transport orders covered by unreserved stock and feeds unmet orders into workshop production and procurement priorities (skipped in level-60 graduate mode)."
+      }
+    },
+    "DeleteBadDailyOrder": {
+      "zh-CN": {
+        "name": "删除低效每日订单等待免费刷新",
+        "help": "开启后，检查到非冲级配方的低效每日订单，或已解锁多间原料房但同主原料房（植物/动物/人造）订单过载时，自动点击「删除订单」等待 5 分钟后免费刷新（绝不会消耗桦石或「再交涉请求书」）。仅在启用「自动交付每日订单」且未启用毕业配方时生效。"
+      },
+      "en-US": {
+        "name": "Delete inefficient daily orders for free refresh",
+        "help": "When enabled alongside DailyOrder (non-graduate mode), deletes unmet non-leveling daily orders—and trims excess orders from an overloaded primary raw room (plant/animal/artificial) once recipes from multiple raw rooms are unlocked—so they refresh free after 5 minutes (never spends Prism or renegotiation items)."
+      }
+    },
+    "OrderFilter": {
+      "zh-CN": {
+        "name": "指定冲级订单白名单",
+        "help": "留空则自动按账号已解锁的冲级配方接单；填写商品名（逗号或换行分隔，如：纯棉布料, 牛仔裤, 法兰绒）后，仅保留/新接白名单内的订单，其余每日订单自动删除等待 5 分钟免费刷新（不消耗桦石或再交涉请求书）。"
+      },
+      "en-US": {
+        "name": "Target leveling order whitelist",
+        "help": "Leave empty to follow unlocked leveling recipes automatically; when set (comma or newline separated, e.g. 纯棉布料, 牛仔裤, 法兰绒), only whitelisted orders are kept/accepted and other daily orders are deleted for the 5m free refresh (never spends Prism or renegotiation items)."
+      }
+    },
+    "OrderOnlyProduction": {
+      "zh-CN": {
+        "name": "仅按刷出的订单开工",
+        "help": "开启后，车间仅生产当前已刷出且未覆盖的订单（及其实际缺少的中间成品），未刷出目标订单时不开工；若本轮删除了非目标日单且仍有空闲车间与富余电力，将排期约 6 分钟后再回来检查免费刷新。"
+      },
+      "en-US": {
+        "name": "Only start production for active orders",
+        "help": "When enabled, workshops only produce items needed by current uncovered orders (and their genuinely missing intermediates), staying idle if none match; if non-target daily orders were deleted with idle capacity and spare power, schedules ~6m later for the free refresh."
+      }
+    },
+    "Procure": {
+      "zh-CN": {
+        "name": "自动领取并发起采购订单",
+        "help": "先领取采购列表已完成的物资（确认仓容充足），再根据车间缺口与订单需求按仓容余量发起下一批采购订单（含西服面料与丝绸布料，继续屏蔽偷包陷阱「缝纫工具包→蚕丝」）。"
+      },
+      "en-US": {
+        "name": "Claim and place procurement orders",
+        "help": "Claims completed procurement batches when warehouse space fits, then places needed procurement orders including 西服面料 and 丝绸布料 while avoiding the 缝纫工具包→蚕丝 trap."
+      }
+    },
+    "TransferStorage": {
+      "zh-CN": {
+        "name": "原料爆仓时自动双仓调拨",
+        "help": "原料车间可领取产物但原料仓放不下时，临时互通双仓，将非预留的已知原料/中间品暂存到成品仓以腾出领取空间（车上有待售跑商/扫货货物时自动停用）。"
+      },
+      "en-US": {
+        "name": "Auto-balance warehouses on overflow",
+        "help": "When raw output exceeds raw storage space, temporarily links the warehouses and moves unreserved known items to finished storage before claiming (disabled while trade/shop cargo is aboard)."
+      }
+    },
+    "AutoStaff": {
+      "zh-CN": {
+        "name": "车间缺人时自动补齐囚犯编组",
+        "help": "为生产车间（最多 18 人）与缺口原料车间自动补充合适空闲囚犯：自动翻页扫描全部居民，生产车间严格禁用「懒惰」并按五档 3×6 性格棋盘矩阵摆位避免坏性格相邻；关闭后仅沿用现有手动编组。"
+      },
+      "en-US": {
+        "name": "Auto-assign idle workshop prisoners",
+        "help": "Scrolls through all residents to staff up to 18 production workers in the 5-tier 3×6 checkerboard (excluding 懒惰 and adjacent bad traits) and fills raw workshops; turn off to keep manual lineups untouched."
+      }
+    },
+    "RearrangeWorkshop": {
+      "zh-CN": {
+        "name": "自动重排违规闲置工位",
+        "help": "开启后，进车间编组页检测若存在「懒惰」或在生产车间上下左右相邻的坏性格闲置工位，自动替换或重排为不触发恶性事件的棋盘站位（不会惊动正在「生产计划中」的工位）。"
+      },
+      "en-US": {
+        "name": "Rearrange violating idle workshop seats",
+        "help": "When enabled, swaps out idle seats with 懒惰 or orthogonally adjacent bad traits into the safe 3×6 checkerboard without disturbing slots actively producing."
+      }
+    },
+    "LeaderRole": {
+      "zh-CN": {
+        "name": "车间组长偏好职位",
+        "help": "自动为生产车间指定车间组长（当组长未设置或已更换时生效）；「自动」优先选择包工头/质量主管等生产增益职位，找不到偏好职位时顺延其他可用职位。",
+        "option_i18n": {
+          "auto": "自动（优先包工头 / 质量主管）",
+          "foreman": "包工头",
+          "quality": "质量主管",
+          "safety": "安全主管",
+          "hr": "人力资源经理",
+          "none": "不自动设置组长"
+        }
+      },
+      "en-US": {
+        "name": "Preferred workshop leader role",
+        "help": "Automatically sets a workshop leader when unset or missing the preferred role; Auto prioritizes Foreman and Quality Supervisor.",
+        "option_i18n": {
+          "auto": "Auto (Foreman / Quality first)",
+          "foreman": "Foreman (包工头)",
+          "quality": "Quality Supervisor (质量主管)",
+          "safety": "Safety Supervisor (安全主管)",
+          "hr": "HR Manager (人力资源经理)",
+          "none": "Do not set leader"
+        }
+      }
+    },
+    "BatchDuration": {
+      "zh-CN": {
+        "name": "生产车间排产时长",
+        "help": "选择生产车间每次排产的时长档位；「自动」在冲级阶段选最短档（2 小时）方便周转，60 级毕业阶段选居中档（4/6/10 小时卡轴）。若当前材料或成品仓空间不足目标时长，会自动逐档降级尝试。",
+        "option_i18n": {
+          "auto": "自动（冲级最短 / 毕业居中）",
+          "short": "最短档（2 小时）",
+          "medium": "居中档（4 / 6 / 10 小时）",
+          "long": "最长档（8 / 12 / 20 小时）"
+        }
+      },
+      "en-US": {
+        "name": "Production batch duration",
+        "help": "Target batch duration in manufacturing workshops (Auto uses shortest 2h while leveling, medium 4/6/10h in graduate mode); steps down automatically if materials or storage cannot fit.",
+        "option_i18n": {
+          "auto": "Auto (Short leveling / Medium graduate)",
+          "short": "Shortest (2h)",
+          "medium": "Medium (4h / 6h / 10h)",
+          "long": "Longest (8h / 12h / 20h)"
+        }
+      }
+    },
+    "StartRaw": {
+      "zh-CN": {
+        "name": "缺料时自动启动原料车间生产",
+        "help": "当订单或成品排产缺少基础原料时，自动进入植物/动物/缝纫/人造对应原料车间选用所需配方，核对电力、存款与仓容后启动生产。"
+      },
+      "en-US": {
+        "name": "Auto-start raw workshop lines on shortage",
+        "help": "When orders or product batches lack raw materials, opens matching plant/animal/sewing/artificial rooms, checks power/balance/capacity, and starts raw production."
+      }
+    },
+    "RawBackupStaff": {
+      "zh-CN": {
+        "name": "原料车间自动填充替补名单",
+        "help": "在启用自动补人与原料车间生产时，同时为植物/动物/缝纫/人造原料车间的「替补名单」页签补满空闲囚犯，避免工人生病或刑满离开导致空窗停产。"
+      },
+      "en-US": {
+        "name": "Auto-staff raw workshop backup list",
+        "help": "Also fills the 替补名单 (backup roster) tab in raw workshops with idle prisoners so expiring or sick workers are replaced automatically."
+      }
+    },
+    "RawDeposit": {
+      "zh-CN": {
+        "name": "原料车间自动预存铁盟币",
+        "help": "启用「缺料时自动启动原料车间生产」且车间铁盟币存量不足单次费用时，是否自动点「预存」补存：选「按需补足」按本次差额滑动补存（绝不自动补满），选「补满上限」点击「最多」补至 250 万上限；预存确认后无额外弹窗。",
+        "option_i18n": {
+          "none": "不自动预存",
+          "needed": "余额不足时按需补足",
+          "max": "余额不足时补满上限（最多）"
+        }
+      },
+      "en-US": {
+        "name": "Auto-deposit coins in raw workshops",
+        "help": "When StartRaw is enabled and a raw workshop deposit balance is below one cycle cost, choose whether to auto-deposit via 预存: Needed fills only the shortfall via the slider (never maxes out), Max taps 最多 to fill up to 2.5M; confirmation closes directly with no extra popup.",
+        "option_i18n": {
+          "none": "Do not auto-deposit",
+          "needed": "Top up needed shortfall",
+          "max": "Fill to cap (Max)"
+        }
+      }
+    },
+    "TransportPrisoners": {
+      "zh-CN": {
+        "name": "转运中心自动运回囚犯",
+        "help": "跑商或整顿中心任务期间停靠外站，整顿中心有空位、待运囚犯和空闲转运车队时，顺路派车运回囚犯。"
+      },
+      "en-US": {
+        "name": "Transport prisoners via Transfer Center",
+        "help": "On Caravan or Reforming Center stops away from Base, dispatches prisoners when there is space at the center, prisoners waiting, and an idle fleet."
+      }
+    },
+    "PrisonerFilter": {
+      "zh-CN": {
+        "name": "囚犯筛选",
+        "help": "派发前检查转运中心「囚犯运输」列表。开启后，自动放生当前列表中的蓝色普通囚犯，保留紫色精英和彩色 Boss 囚犯。",
+        "option_i18n": {
+          "none": "关闭",
+          "blue": "放生蓝色普通囚犯"
+        }
+      },
+      "en-US": {
+        "name": "Prisoner filter",
+        "help": "Before dispatch, releases blue common prisoners from the current Prisoner Transport list. Purple elite and rainbow boss prisoners are kept.",
+        "option_i18n": {
+          "none": "Disabled",
+          "blue": "Release blue common prisoners"
+        }
+      }
+    },
+    "TransportSell": {
+      "zh-CN": {
+        "name": "毕业期自动转运成品至高价城市",
+        "help": "仅 60 级且开启「启用毕业配方」后生效：当有空闲转运车队时，从成品仓将高收益毕业成品（蕾丝连衣裙/真丝睡衣/阿妮塔连体衣）经转运中心发往海角城或岚心城仓库以便高价出售。",
+        "option_i18n": {
+          "none": "不自动转运出售",
+          "cape": "转运至海角城",
+          "lanxin": "转运至岚心城",
+          "auto": "自动选剩余仓容较大的城市"
+        }
+      },
+      "en-US": {
+        "name": "Transport graduate goods to sell city",
+        "help": "Active only at Lv60 with Graduate enabled: dispatches graduate finished goods to Cape City or Lanxin City when an idle transfer fleet is ready.",
+        "option_i18n": {
+          "none": "Disabled",
+          "cape": "Cape City (海角城)",
+          "lanxin": "Lanxin City (岚心城)",
+          "auto": "Auto (more free city space)"
+        }
+      }
+    },
+    "TransportOverflowSell": {
+      "zh-CN": {
+        "name": "成品仓快满时自动转运多余成品",
+        "help": "非毕业期生效：当成品仓占用达到 85% 或剩余空间不足 120 格，或车间收菜遇到爆仓弹窗且有空闲转运车队时，经转运中心将多余成品发往城市待售（优先按「毕业期自动转运成品」目标或海角城/岚心城，均满则自动选剩余仓容最大的已解锁城市）；有周单预留时通过定量弹窗跳过/扣留预留数量，不发走周单库存。"
+      },
+      "en-US": {
+        "name": "Auto-transfer excess finished goods when near full",
+        "help": "Active outside Lv60 Graduate mode: when finished warehouse reaches 85% full (<=120 free) or workshop collection overflows and a fleet is idle, dispatches excess finished goods to a sell city (prefers TransportSell target or Cape/Lanxin, falling back to any unlocked city with space); preserves weekly-order reserved stock via fixed-amount dialog."
+      }
+    },
+    "Admit": {
+      "zh-CN": {
+        "name": "云岫桥基地顺路办理囚犯入住",
+        "help": "跑商或整顿中心任务停靠云岫桥基地时，从待入住名单优先挑选好性格的紫色精英和彩色首领，分批补齐空位。蓝色普通囚犯留在待入住名单，满员时等待空位。"
+      },
+      "en-US": {
+        "name": "Admit prisoners while docked at Base",
+        "help": "On Caravan or Reforming Center stops at Base, fills vacancies with purple elites and rainbow bosses in personality order. Blue common prisoners stay on the waiting list. Admissions resume once places free up."
+      }
+    },
+    "Graduate": {
+      "zh-CN": {
+        "name": "启用毕业配方",
+        "help": "仅整顿中心达到 60 级时生效：跳过常规日单，优先排产并补齐 60 级高收益毕业成品（蕾丝连衣裙 / 真丝睡衣 / 阿妮塔连体衣）及其前置原料链；60 级前勾选不会提前生效。"
+      },
+      "en-US": {
+        "name": "Use graduate recipes",
+        "help": "Active only at center level 60: skips daily orders and prioritizes high-yield level-60 graduate recipes and their raw supply lines."
+      }
+    }
+  },
+  "ResonanceBookMaze": {
+    "_info": {
+      "zh-CN": {
+        "name": "书林迷津设置",
+        "help": "配置限时肉鸽活动「书林迷津」遭遇澄明度不足时的道具恢复策略；不使用或道具不足时自动暂离保存进度并等待体力恢复。"
+      },
+      "en-US": {
+        "name": "Book Maze Settings",
+        "help": "Configure clarity (stamina) item usage when battling in Book Maze; pauses and saves progress if disabled or out of items."
+      }
+    },
+    "ArrestPrisoners": {
+      "zh-CN": {
+        "name": "战后顺便抓囚犯",
+        "help": "战斗胜利且出现逮捕入口时，按海岛的方式选最大数量并确认。没有入口时照常结算。"
+      },
+      "en-US": {
+        "name": "Arrest prisoners after battles",
+        "help": "If Arrest is available after a victory, select the maximum and confirm as on the island. Otherwise continue normally."
+      }
+    },
+    "UseClarityItem": {
+      "zh-CN": {
+        "name": "使用道具恢复澄明度",
+        "help": "可选择不使用、仅仙人掌能量棒棒糖(+40)、棒棒糖+跳跳卷(+60)或全部三档道具(+180，绝不消耗桦石)；不足时自动暂离保存进度并按差额排期恢复。",
+        "option_i18n": {
+          "none": "不使用恢复道具",
+          "lollipop": "仅使用仙人掌能量棒棒糖",
+          "lollipop_gum": "棒棒糖 + 仙人掌跳跳卷",
+          "all": "棒棒糖 + 跳跳卷 + 能量跳糖"
+        }
+      },
+      "en-US": {
+        "name": "Use Clarity Recovery Items",
+        "help": "Choose whether to use Lollipop (+40), Gum (+60), or Candy (+180) without spending Prism; otherwise pause-leave preserving progress and wait for recovery.",
+        "option_i18n": {
+          "none": "Do not use items",
+          "lollipop": "Lollipop only",
+          "lollipop_gum": "Lollipop + Gum",
+          "all": "Lollipop + Gum + Candy"
+        }
+      }
+    }
+  },
+  "ResonanceWinterTower": {
+    "_info": {
+      "zh-CN": {
+        "name": "冬之塔设置",
+        "help": "配置限时地牢活动「冬之塔」的新局难度、体力恢复、每日局数上限与通关后重开策略；默认免费续接当前进度并在退出时结算观测者之魂，不自动在魂之汇流商店消费。"
+      },
+      "en-US": {
+        "name": "Winter Tower Settings",
+        "help": "Configure difficulty, Clarity recovery, daily run cap, and post-clear restart for Winter Tower; resumes saved progress for free and never buys from the Flow of Souls shop."
+      }
+    },
+    "Difficulty": {
+      "zh-CN": {
+        "name": "挑战难度",
+        "help": "开启新棋局或自动重开时在「选择难度」弹窗选择的难度（默认最左侧「蒙昧」）；若所选难度尚未解锁，自动回退至最左侧「蒙昧」。",
+        "option_i18n": {
+          "mengmei": "蒙昧（默认）",
+          "mizui": "迷醉",
+          "emeng": "噩梦",
+          "chiyu": "痴愚"
+        }
+      },
+      "en-US": {
+        "name": "Difficulty",
+        "help": "Difficulty selected on the Difficulty modal when starting or restarting a run (defaults to leftmost Mengmei); falls back to Mengmei if the target difficulty is locked.",
+        "option_i18n": {
+          "mengmei": "Mengmei (Default)",
+          "mizui": "Mizui",
+          "emeng": "Nightmare",
+          "chiyu": "Folly"
+        }
+      }
+    },
+    "UseClarityItem": {
+      "zh-CN": {
+        "name": "使用道具恢复澄明度",
+        "help": "开启新棋局需要 50 点澄明度，不足时可按档位使用恢复道具（绝不消耗桦石）；不使用或道具不足时自动退出并按恢复时间排期。",
+        "option_i18n": {
+          "none": "不使用恢复道具",
+          "lollipop": "仅使用仙人掌能量棒棒糖",
+          "lollipop_gum": "棒棒糖 + 仙人掌跳跳卷",
+          "all": "棒棒糖 + 跳跳卷 + 能量跳糖"
+        }
+      },
+      "en-US": {
+        "name": "Use Clarity Recovery Items",
+        "help": "Choose whether to use Lollipop (+40), Gum (+60), or Candy (+180) without spending Prism when starting a new run; otherwise exit and wait for recovery.",
+        "option_i18n": {
+          "none": "Do not use items",
+          "lollipop": "Lollipop only",
+          "lollipop_gum": "Lollipop + Gum",
+          "all": "Lollipop + Gum + Candy"
+        }
+      }
+    },
+    "DailyRuns": {
+      "zh-CN": {
+        "name": "每日最多局数",
+        "help": "每天最多消耗 50 澄明度开启或重开新棋局的次数（同层重复 2 次未通关自动重开与通关后继续共用此上限）；填 0 则不消耗体力重开，仅免费续接当前进度。"
+      },
+      "en-US": {
+        "name": "Daily Run Limit",
+        "help": "Maximum number of stamina-consuming new/restarted runs (50 Clarity each) per server day, shared by 2-fail auto-restart and post-clear restarts; 0 resumes free saved progress only."
+      }
+    },
+    "RestartNewRun": {
+      "zh-CN": {
+        "name": "通关后自动重开新棋局",
+        "help": "开启后在通关结算时且未达每日局数上限时自动重开下一局以持续刷取观测者之魂；关闭时通关即停止。"
+      },
+      "en-US": {
+        "name": "Auto-restart after clear",
+        "help": "When enabled and below Daily Run Limit, automatically starts a new run upon clearing to keep farming Observer Souls."
+      }
+    }
+  },
+  "ResonanceDeepDive": {
+    "_info": {
+      "zh-CN": {
+        "name": "琐呐识海深潜",
+        "help": "从编队列表导入指定队伍，重复下潜直至本周打捞积分达标。周一早上 5 点刷新。"
+      },
+      "en-US": {
+        "name": "Resonance Unbewusstes Diver",
+        "help": "Import the selected formation and repeat dives to reach the weekly point target. Points reset Monday at 05:00 China time."
+      }
+    },
+    "TargetPoints": {
+      "zh-CN": {
+        "name": "目标积分",
+        "help": "输入正整数。默认 2400，可设更高的目标。"
+      },
+      "en-US": {
+        "name": "Target points",
+        "help": "Enter a positive integer. The default is 2400. Higher targets are accepted."
+      }
+    },
+    "IgnorePoints": {
+      "zh-CN": {
+        "name": "无视积分一直打",
+        "help": "开启后会影响其他任务的调度。即使积分达标或不再增长，深潜也会持续占用当前任务并继续开局。"
+      },
+      "en-US": {
+        "name": "Keep diving regardless of points",
+        "help": "When enabled, dives continue even if points reach the target or stop increasing. This keeps the current task running and affects the scheduling of other tasks."
+      }
+    },
+    "Depth": {
+      "zh-CN": {
+        "name": "下潜深度",
+        "help": "I–VII",
+        "option_i18n": {
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI",
+          "VII": "VII"
+        }
+      },
+      "en-US": {
+        "name": "Diving depth",
+        "help": "I–VII",
+        "option_i18n": {
+          "I": "I",
+          "II": "II",
+          "III": "III",
+          "IV": "IV",
+          "V": "V",
+          "VI": "VI",
+          "VII": "VII"
+        }
+      }
+    },
+    "Strategy": {
+      "zh-CN": {
+        "name": "选择策略",
+        "help": "",
+        "option_i18n": {
+          "guard": "捍卫之策",
+          "revive": "回生之策",
+          "lunar": "盈缺之策",
+          "source": "源流之策"
+        }
+      },
+      "en-US": {
+        "name": "Diving tactics",
+        "help": "",
+        "option_i18n": {
+          "guard": "Guard",
+          "revive": "Revival",
+          "lunar": "Wax and Wane",
+          "source": "Source"
+        }
+      }
+    },
+    "Formation": {
+      "zh-CN": {
+        "name": "编队选择",
+        "help": "1–4",
+        "option_i18n": {"1": "1", "2": "2", "3": "3", "4": "4"}
+      },
+      "en-US": {
+        "name": "Formation slot",
+        "help": "1–4",
+        "option_i18n": {"1": "1", "2": "2", "3": "3", "4": "4"}
+      }
+    }
+  },
+  "ResonanceDispatch": {
+    "_info": {
+      "zh-CN": {
+        "name": "派遣委托设置",
+        "help": "进入铁安协同终端右上角「派遣委托」，自动领取已完成委托的奖励并按设置派出最多两支队伍（每队自动选 5 人）。"
+      },
+      "en-US": {
+        "name": "Dispatch settings",
+        "help": "Open Dispatch at the top right of the operations terminal, claim completed rewards and send up to two teams with five members each."
+      }
+    },
+    "SmartBalance": {
+      "zh-CN": {
+        "name": "智能平衡奖励",
+        "help": "每天在北京时间 05:00 日切后校准库存，优先派遣奖励最缺材料的委托。由库存决定委托种类，派遣时长沿用当前设置。"
+      },
+      "en-US": {
+        "name": "Smart reward balancing",
+        "help": "Calibrate stock after the daily reset at 05:00 China time. Stock determines which commissions to send, and the configured duration still applies."
+      }
+    },
+    "Task1": {
+      "zh-CN": {
+        "name": "派遣委托一",
+        "help": "优先派出的第一支委托任务。",
+        "option_i18n": {
+          "patrol": "义务巡逻",
+          "drill": "战斗演习",
+          "collect": "思维搜集",
+          "materialize": "思维具现",
+          "enhance": "强化材料搜集"
+        }
+      },
+      "en-US": {
+        "name": "First dispatch",
+        "help": "Select the dispatch to send first.",
+        "option_i18n": {
+          "patrol": "patrol",
+          "drill": "drill",
+          "collect": "collect",
+          "materialize": "materialize",
+          "enhance": "enhance"
+        }
+      }
+    },
+    "Task2": {
+      "zh-CN": {
+        "name": "派遣委托二",
+        "help": "第二支队列派出的委托任务；设为「不派遣」时仅派一队。",
+        "option_i18n": {
+          "none": "不派遣",
+          "patrol": "义务巡逻",
+          "drill": "战斗演习",
+          "collect": "思维搜集",
+          "materialize": "思维具现",
+          "enhance": "强化材料搜集"
+        }
+      },
+      "en-US": {
+        "name": "Second dispatch",
+        "help": "Select the second dispatch, or leave it disabled to send one team only.",
+        "option_i18n": {
+          "none": "none",
+          "patrol": "patrol",
+          "drill": "drill",
+          "collect": "collect",
+          "materialize": "materialize",
+          "enhance": "enhance"
+        }
+      }
+    },
+    "Duration": {
+      "zh-CN": {
+        "name": "派遣时长",
+        "help": "派遣界面选择的时间档位（4h / 8h / 12h / 20h）。",
+        "option_i18n": {
+          "4h": "4小时",
+          "8h": "8小时",
+          "12h": "12小时",
+          "20h": "20小时"
+        }
+      },
+      "en-US": {
+        "name": "Dispatch duration",
+        "help": "Choose 4, 8, 12 or 20 hours.",
+        "option_i18n": {
+          "4h": "4h",
+          "8h": "8h",
+          "12h": "12h",
+          "20h": "20h"
+        }
+      }
+    }
+  },
+  "ResonanceShop": {
+    "_info": {
+      "zh-CN": {
+        "name": "总部商店扫货设置",
+        "help": "逐件买到金币商品的可购上限。"
+      },
+      "en-US": {
+        "name": "HQ Shop settings",
+        "help": "Buy each coin-priced item up to the available limit."
+      }
+    },
+    "Include": {
+      "zh-CN": {
+        "name": "仅买这些道具",
+        "help": "填游戏内道具全名，逗号、顿号或换行分隔。留空表示买全部金币商品。"
+      },
+      "en-US": {
+        "name": "Only buy these items",
+        "help": "Use exact in-game item names, separated by commas or newlines. Leave blank to buy all coin-priced items."
+      }
+    },
+    "Exclude": {
+      "zh-CN": {
+        "name": "跳过这些道具",
+        "help": "填写不买的道具全名，逗号、顿号或换行分隔。排除优先。"
+      },
+      "en-US": {
+        "name": "Skip these items",
+        "help": "Use exact in-game item names, separated by commas or newlines. Exclusions take priority."
+      }
+    }
+  },
+  "ResonanceExchange": {
+    "_info": {
+      "zh-CN": {
+        "name": "赴命商店兑换设置",
+        "help": "只兑换过滤器中的道具，每种按单笔可兑上限兑换。"
+      },
+      "en-US": {
+        "name": "Exchange settings",
+        "help": "Exchange only listed items, up to the quantity allowed in one order for each item."
+      }
+    },
+    "Include": {
+      "zh-CN": {
+        "name": "兑换过滤器",
+        "help": "填写游戏内道具全名，逗号、顿号或换行分隔。可在默认两件后追加，留空跳过。"
+      },
+      "en-US": {
+        "name": "Exchange filter",
+        "help": "Enter exact in-game item names separated by commas or newlines. Append to the two default names, or clear the list to skip."
+      }
+    }
+  },
+  "ResonanceLocalShop": {
+    "_info": {
+      "zh-CN": {
+        "name": "扫货设置",
+        "help": "逐城保存进度，周一 05:00 重置。"
+      },
+      "en-US": {
+        "name": "Shopping Settings",
+        "help": "Progress is saved per city and resets Monday at 05:00 China time."
+      }
+    },
+    "Rescan": {
+      "zh-CN": {
+        "name": "本周手动重扫",
+        "help": "开启后清空下次运行时间可立即重扫。任务开始时会重置本周记录并自动关闭此开关。"
+      },
+      "en-US": {
+        "name": "Rescan This Week",
+        "help": "Enable this and clear the next run time to rescan immediately. The task resets this week's progress and turns this switch off when it starts."
+      }
+    }
+  },
+  "ResonanceTrade": {
+    "_info": {
+      "zh-CN": {
+        "name": "跑商设置",
+        "help": "自动扫描货舱、全城市声望与乘员共振，接入实时物价计算最优路线；若当前城市非最佳起点则自动 0 进货书接驳前往。行驶辅助默认强制开启自动进站、自动急行弹丸与自动护卫迎击。开启「启用三客厢客运」后，每日优先跑完两条固定客运线路并自动换回原货厢，之后回归正常跑商；重启时优先恢复未完客运行程。"
+      },
+      "en-US": {
+        "name": "Trading settings",
+        "help": "Use cargo, city reputation, crew resonance and live prices to plan routes (repositioning with 0 restock books). Auto arrival, express bullets, and escort interception stay on. Enabling Passenger runs both fixed daily passenger routes first, restores freight cars, then resumes normal trading; restarts recover active passenger checkpoints first."
+      }
+    },
+    "Passenger": {
+      "zh-CN": {
+        "name": "启用三客厢客运",
+        "help": "【准备条件】① 未跑客运时车上只保留自带基础客厢（总览显示 0/64 且无乘客），切勿手动提前换上客厢；② 车库内备好恰好两节以「标准客厢」开头的客厢，且车库至少留 1 格空位（单屏最多显示 7 张卡；需要点击未完整显示的车厢或核对更多车厢时会横滑车库，换装前最多支持 13 节，容量 12 格时最多存放 11 节）；③ 列车总编组至少 6 节（支持滑到 10+ 节车尾），车尾最后两节待替换货厢须各自改名区分、名称同时含「货」「厢」（如重型货厢1、重型货厢2），且不可与车库内任何车厢重名；宠物别墅等需常驻的家具不要放在车尾两节货厢中。【运行流程】每日 05:00 重置，开启后每天优先跑完当日两条固定客运线路（默认往返「武林源 ↔ 岚心城」，若在「排除城市」中填入武林源则自动回落到「岚心城 → 汇流塔」和「海角城 → 岚心城」），先跑接驳疲劳较低起点的线路（第 1 趟频道广播、第 2 趟杂志广告，未满座时均用传单补满），完成后自动换回原货厢再回归正常跑商。换厢后的剩余货舱会顺路带盈利货：默认 0 进货书不议价；仅当该客运段本身达到所设行情门槛，且剩余疲劳与保底留书后进货书充足时，自动升级为投书与砍/抬价。【注意事项】① 中途停脚本或异常重启后无需手动换厢，直接重启即可按断点续传（已挂客厢直接复用、已扣次的广告不重复发、完成或异常退出后自动还原货厢；注意续传发车时本趟不再补买顺路货）；② 客运进行中请勿手动拆装车厢或把车开去非目标城市，否则断点校验会报错保护；③ 剩余疲劳不足时会等待恢复或按设置吃便当、用疲劳道具；④ 当日两趟未完成前「海岛宣传」会自动推迟以免误耗传单/广告券，未完客运期间整顿中心也会避让。"
+      },
+      "en-US": {
+        "name": "Enable 3-car passenger service",
+        "help": "Prep: (1) Keep only the built-in base passenger car aboard (0/64 with 0 passengers) when idle — do NOT manually swap in passenger cars beforehand; (2) Keep exactly two \"标准客厢*\" passenger cars in the garage with at least 1 free slot (single-screen view holds up to 7 cards; the garage scrolls horizontally when a partially visible car must be tapped or more cars verified; supports up to 13 cars before a swap, or 11 when garage capacity is 12); (3) Total formation must be >= 6 cars (supports scrolling to 10+ tail cars); give the last two tail freight cars distinct names containing both \"货\" and \"厢\" (e.g. 重型货厢1, 重型货厢2) that do not collide with any garage car name, and avoid placing permanent furniture such as pet villas in those two tail cars. Flow: Resets daily at 05:00; runs Wulinyuan ↔ Lanxin City round-trip by default, or falls back to Lanxin City → Confluence Tower and Cape City → Lanxin City if Wulinyuan is in Excluded Cities, starting with the lowest repositioning fatigue (leg 1 channel ad, leg 2 magazine ad, both topped up with leaflets if seats remain), restores the original tail freight cars, then resumes normal trading. Remaining cargo space carries profitable goods along the way (0 restock books and no negotiation by default; automatically upgrades to restock books + bargain/raise only when this leg meets your market threshold and has enough fatigue and reserve-safe books). Notes: (1) Safe to stop or restart mid-run without swapping cars manually — checkpoints reuse mounted cars, skip already-consumed ads, and auto-restore freight cars when finished/exiting (note: resumed trips in progress depart without extra cargo shopping); (2) Do not manually edit train cars or drive to another city while a passenger checkpoint is active; (3) If fatigue is insufficient, it waits for recovery or uses the enabled bento or fatigue items; (4) Island Promotion defers until both daily passenger legs finish, and Reforming Center yields to active passenger checkpoints."
+      }
+    },
+    "PassengerReprint": {
+      "zh-CN": {
+        "name": "客运传单不足时付费加印",
+        "help": "传单补座时，若仍有空座但传单库存不足 10 张，是否在每周 250 张额度内按 300 铁盟币/张付费加印；关闭后只用现有传单库存。"
+      },
+      "en-US": {
+        "name": "Pay to reprint passenger leaflets when low",
+        "help": "When topping up seats with leaflets, if empty seats remain and flyer stock drops below 10, pays 300 coins per flyer within the 250/week print quota; disable to only spend existing stock."
+      }
+    },
+    "PassengerAllowEmpty": {
+      "zh-CN": {
+        "name": "行情不佳时仍空车发客运",
+        "help": "开启（默认）后，每日优先跑完当日两条固定客运线路，不受行情门槛或物价暂不可用限制；关闭则仅在当前市场通过行情门槛时才发客运。"
+      },
+      "en-US": {
+        "name": "Dispatch empty passenger legs below market gate",
+        "help": "When on (default), runs both daily passenger routes regardless of market gate or unavailable prices; when off, runs passenger legs only when the market passes the threshold."
+      }
+    },
+    "RouteMode": {
+      "zh-CN": {
+        "name": "路线模式",
+        "help": "auto：按固定进货书与砍抬目标全局找最优单/往返线；smart_cycle：纯自动求解 2~4 城最优环路，按进货书库存自动权重决策每段用书量及独立砍/抬目标（0/10/20%），无需人工调参；manual：仅在手动指定的两个城市之间来回跑商。",
+        "option_i18n": {
+          "auto": "全局自动最优",
+          "smart_cycle": "智能全自动（多城环路）",
+          "manual": "手动双城往返"
+        }
+      },
+      "en-US": {
+        "name": "Route mode",
+        "help": "auto: global best one-way/round-trip route using fixed settings; smart_cycle: automatically solves an optimal 2-4 city cycle with inventory-adaptive book weights and per-leg bargain/raise targets (0/10/20%); manual: shuttles only between ManualCityA and ManualCityB.",
+        "option_i18n": {
+          "auto": "auto",
+          "smart_cycle": "Smart Auto (Multi-City Cycle)",
+          "manual": "manual"
+        }
+      }
+    },
+    "ManualCityA": {
+      "zh-CN": {
+        "name": "手动城市 A",
+        "help": "仅路线模式为「手动双城往返」时生效；不在 A/B 任意一城时将 0 进货书接驳至更近的一端。",
+        "option_i18n": {
+          "修格里城": "修格里城",
+          "澄明数据中心": "澄明数据中心",
+          "七号自由港": "七号自由港",
+          "曼德矿场": "曼德矿场",
+          "阿妮塔发射中心": "阿妮塔发射中心",
+          "云岫桥基地": "云岫桥基地",
+          "铁盟哨站": "铁盟哨站",
+          "阿妮塔战备工厂": "阿妮塔战备工厂",
+          "黑月游乐城": "黑月游乐城",
+          "淘金乐园": "淘金乐园",
+          "阿妮塔能源研究所": "阿妮塔能源研究所",
+          "荒原站": "荒原站",
+          "栖羽站": "栖羽站",
+          "岚心城": "岚心城",
+          "远星大桥": "远星大桥",
+          "贡露城": "贡露城",
+          "维蒂林场": "维蒂林场",
+          "塔图站": "塔图站",
+          "海角城": "海角城",
+          "汇流塔": "汇流塔"
+        }
+      },
+      "en-US": {
+        "name": "Manual city A",
+        "help": "Used only for manual two-city trading. Reposition without restock books to the nearer city when outside both endpoints.",
+        "option_i18n": {
+          "修格里城": "修格里城",
+          "澄明数据中心": "澄明数据中心",
+          "七号自由港": "七号自由港",
+          "曼德矿场": "曼德矿场",
+          "阿妮塔发射中心": "阿妮塔发射中心",
+          "云岫桥基地": "云岫桥基地",
+          "铁盟哨站": "铁盟哨站",
+          "阿妮塔战备工厂": "阿妮塔战备工厂",
+          "黑月游乐城": "黑月游乐城",
+          "淘金乐园": "淘金乐园",
+          "阿妮塔能源研究所": "阿妮塔能源研究所",
+          "荒原站": "荒原站",
+          "栖羽站": "栖羽站",
+          "岚心城": "岚心城",
+          "远星大桥": "远星大桥",
+          "贡露城": "贡露城",
+          "维蒂林场": "维蒂林场",
+          "塔图站": "塔图站",
+          "海角城": "海角城",
+          "汇流塔": "汇流塔"
+        }
+      }
+    },
+    "ManualCityB": {
+      "zh-CN": {
+        "name": "手动城市 B",
+        "help": "仅路线模式为「手动双城往返」时生效，脚本会在城市 A 与城市 B 之间来回买卖盈利商品。",
+        "option_i18n": {
+          "修格里城": "修格里城",
+          "澄明数据中心": "澄明数据中心",
+          "七号自由港": "七号自由港",
+          "曼德矿场": "曼德矿场",
+          "阿妮塔发射中心": "阿妮塔发射中心",
+          "云岫桥基地": "云岫桥基地",
+          "铁盟哨站": "铁盟哨站",
+          "阿妮塔战备工厂": "阿妮塔战备工厂",
+          "黑月游乐城": "黑月游乐城",
+          "淘金乐园": "淘金乐园",
+          "阿妮塔能源研究所": "阿妮塔能源研究所",
+          "荒原站": "荒原站",
+          "栖羽站": "栖羽站",
+          "岚心城": "岚心城",
+          "远星大桥": "远星大桥",
+          "贡露城": "贡露城",
+          "维蒂林场": "维蒂林场",
+          "塔图站": "塔图站",
+          "海角城": "海角城",
+          "汇流塔": "汇流塔"
+        }
+      },
+      "en-US": {
+        "name": "Manual city B",
+        "help": "Used only for manual two-city trading. Buy and sell profitable goods between cities A and B.",
+        "option_i18n": {
+          "修格里城": "修格里城",
+          "澄明数据中心": "澄明数据中心",
+          "七号自由港": "七号自由港",
+          "曼德矿场": "曼德矿场",
+          "阿妮塔发射中心": "阿妮塔发射中心",
+          "云岫桥基地": "云岫桥基地",
+          "铁盟哨站": "铁盟哨站",
+          "阿妮塔战备工厂": "阿妮塔战备工厂",
+          "黑月游乐城": "黑月游乐城",
+          "淘金乐园": "淘金乐园",
+          "阿妮塔能源研究所": "阿妮塔能源研究所",
+          "荒原站": "荒原站",
+          "栖羽站": "栖羽站",
+          "岚心城": "岚心城",
+          "远星大桥": "远星大桥",
+          "贡露城": "贡露城",
+          "维蒂林场": "维蒂林场",
+          "塔图站": "塔图站",
+          "海角城": "海角城",
+          "汇流塔": "汇流塔"
+        }
+      }
+    },
+    "SortBy": {
+      "zh-CN": {
+        "name": "路线排序依据",
+        "help": "决定全局最优路线的评估指标。",
+        "option_i18n": {
+          "profit": "总利润",
+          "profit_per_fatigue": "单位疲劳利润",
+          "general_profit_index": "综合参考利润"
+        }
+      },
+      "en-US": {
+        "name": "Route ranking metric",
+        "help": "Choose how to compare candidate routes.",
+        "option_i18n": {
+          "profit": "profit",
+          "profit_per_fatigue": "profit_per_fatigue",
+          "general_profit_index": "general_profit_index"
+        }
+      }
+    },
+    "MarketFilter": {
+      "zh-CN": {
+        "name": "行情过滤门槛",
+        "help": "智能环路按整圈利润、行驶和议价疲劳、进货书计算每点折算疲劳收益。积累48个半小时时段后按近14天历史分位定门槛：P分位指超过对应比例的历史时段（常态≥P50即前50%、较好≥P70即前30%、大行情≥P85即前15%）。其他路线按行情指数15、25、40筛选。",
+        "option_i18n": {
+          "all": "不限行情（始终跑商）",
+          "normal": "常态以上",
+          "good": "较好行情",
+          "great": "大行情"
+        }
+      },
+      "en-US": {
+        "name": "Market threshold",
+        "help": "Smart cycles compare full-loop profit against travel, negotiation and book costs. After 48 half-hour samples, percentile thresholds beat that share of the last 14 days (P50 top 50%, P70 top 30%, P85 top 15%). Other routes use index 15, 25 and 40.",
+        "option_i18n": {
+          "all": "all",
+          "normal": "Normal or better",
+          "good": "Good",
+          "great": "Great"
+        }
+      }
+    },
+    "MarketOverflowProtect": {
+      "zh-CN": {
+        "name": "防疲劳溢出保护",
+        "help": "开启后，即使行情未达门槛，只要当前疲劳 ≤ 60（接近自然回满）也会放行跑一趟，避免疲劳恢复浪费。"
+      },
+      "en-US": {
+        "name": "Prevent wasted fatigue recovery",
+        "help": "Allow a trip below the market threshold when fatigue is at most 60."
+      }
+    },
+    "MarketWaitMinutes": {
+      "zh-CN": {
+        "name": "行情不佳复查间隔 (分钟)",
+        "help": "当行情未达门槛且未触发防溢出放行时，推迟多少分钟后再重新拉取物价检查（最低 5 分钟）。"
+      },
+      "en-US": {
+        "name": "Market recheck interval (minutes)",
+        "help": "Wait this many minutes before rechecking when the market is below threshold and fatigue protection has not triggered. Minimum: 5."
+      }
+    },
+    "RoundTrip": {
+      "zh-CN": {
+        "name": "启用往返路线规划",
+        "help": "关闭则按单程最优路线跑商；开启则按 A↔B 往返分配进货书规划。"
+      },
+      "en-US": {
+        "name": "Plan round trips",
+        "help": "Off chooses the best one-way route. On allocates restock books across both legs."
+      }
+    },
+    "RestockBooks": {
+      "zh-CN": {
+        "name": "单程进货采买书数量",
+        "help": "每次最佳贸易段最多使用的进货采买书张数（接驳段固定使用 0 本）。"
+      },
+      "en-US": {
+        "name": "Restock books per leg",
+        "help": "Maximum restock books per selected trading leg. Repositioning uses zero."
+      }
+    },
+    "RestockReserveBooks": {
+      "zh-CN": {
+        "name": "进货书保底数量",
+        "help": "进货书保底阈值（0 表示不设额外保底）。库存低于该数量，或用书后会低于该数量时不再使用进货书；即使填 0，检测到库存不足本趟/整条路线所需进货书时也会自动跳过用书（例如只剩 3 本但整条路线需 4 本则不用）。"
+      },
+      "en-US": {
+        "name": "Restock book reserve threshold",
+        "help": "Minimum restock books to keep in reserve (0 means no extra reserve floor). Restock books are skipped whenever stock is at/below this floor or spending would drop below it; even at 0, books are skipped if stock is lower than the whole planned route needs (e.g. 3 left for a 4-book route)."
+      }
+    },
+    "BargainPercent": {
+      "zh-CN": {
+        "name": "买入砍价目标 (%)",
+        "help": "买入时砍价到该百分比以上停止（0 表示不砍价）。"
+      },
+      "en-US": {
+        "name": "Buy discount target (%)",
+        "help": "Stop bargaining when the discount reaches this percentage. Zero disables bargaining."
+      }
+    },
+    "RaisePercent": {
+      "zh-CN": {
+        "name": "卖出抬价目标 (%)",
+        "help": "卖出时抬价到该百分比以上停止（0 表示不抬价）。"
+      },
+      "en-US": {
+        "name": "Sell markup target (%)",
+        "help": "Stop negotiating when the markup reaches this percentage. Zero disables negotiating."
+      }
+    },
+    "ReturnBargain": {
+      "zh-CN": {
+        "name": "回程是否议价",
+        "help": "仅在开启往返路线规划时生效。关闭时回程不砍价也不抬价（默认关闭，仅去程最优路线议价；接驳段与零散杂货永不议价）。"
+      },
+      "en-US": {
+        "name": "Negotiate on the return leg",
+        "help": "Applies to round trips only. Off negotiates on the outbound trading leg only. Repositioning and incidental goods never negotiate."
+      }
+    },
+    "AutoInvest": {
+      "zh-CN": {
+        "name": "到达城市顺便投资交易品",
+        "help": "每次抵达当前车站卖货后、买货前，进入交易所「交易品投资」页面，依次对未满 20 级的已解锁商品点 MAX 并直接确认投资（10 级自动解锁下一个商品），直到当前车站投资额度或资金不足为止。"
+      },
+      "en-US": {
+        "name": "Invest in goods on arrival",
+        "help": "After selling and before buying, invest MAX in unlocked goods below level 20 until the city's allocation or funds run out. Level 10 unlocks the next good."
+      }
+    },
+    "UseRamming": {
+      "zh-CN": {
+        "name": "行驶辅助使用撞击武器",
+        "help": "行车辅助中的「自动使用撞击武器」开关；其余三项自动进站、急行弹丸、护卫迎击均固定开启。"
+      },
+      "en-US": {
+        "name": "Auto-use ramming weapons",
+        "help": "Toggle automatic ramming weapons. Auto arrival, express bullets and escort interception remain enabled."
+      }
+    },
+    "UseRestArea": {
+      "zh-CN": {
+        "name": "疲劳满 300 先去最近休息区喝汽水",
+        "help": "若当日休息区喝一杯次数未用完且当前疲劳 ≥ 300（单城市最多喝 6 次、每次 -50），自动先前往最近的休息区城市（7号自由港/澄明数据中心/修格里城/岚心城/海角城/贡露城）喝汽水回疲劳。"
+      },
+      "en-US": {
+        "name": "Use a rest area at 300 fatigue",
+        "help": "At 300 fatigue or higher, visit the nearest supported rest area if a daily drink remains. Each drink removes 50 fatigue, up to six per city."
+      }
+    },
+    "UseSilverBranch": {
+      "zh-CN": {
+        "name": "免费汽水喝完后使用银枝继续喝",
+        "help": "开启后，每日免费汽水次数用完、休息区弹出「是否使用银枝让亚莉奈再制作一杯银枝气泡水」时自动确认继续喝，直到疲劳低于 50、银枝不足或无法识别（当日不再使用银枝）。关闭则一律取消该弹窗。仅在启用「疲劳满 300 先去最近休息区喝汽水」时生效。"
+      },
+      "en-US": {
+        "name": "Use Silver Branch after free sodas run out",
+        "help": "When the daily free sodas are used up and the rest area asks whether to spend a Silver Branch for one more cup, confirm automatically until fatigue is below 50, branches run short or cannot be read (then none are spent for the rest of the day). When off, that prompt is always cancelled. Only applies with \"Use a rest area at 300 fatigue\" on."
+      }
+    },
+    "UseBento": {
+      "zh-CN": {
+        "name": "恢复疲劳优先吃便当",
+        "help": "需要道具恢复疲劳时，先前往便当柜点击「全部使用」吃掉免费工作餐，再按下方道具档位使用恢复道具。"
+      },
+      "en-US": {
+        "name": "Use free lunch boxes first",
+        "help": "When fatigue items are needed, use all free meals from the lunch cabinet before other items."
+      }
+    },
+    "UseFatigueItem": {
+      "zh-CN": {
+        "name": "使用道具恢复疲劳",
+        "help": "可选择不使用、仅提神棒棒糖、棒棒糖+口香糖或全部三档道具（绝不消耗桦石）；不足时按 6 分钟/点自然恢复排期。",
+        "option_i18n": {
+          "none": "不使用恢复道具",
+          "lollipop": "仅使用提神棒棒糖",
+          "lollipop_gum": "棒棒糖 + 口香糖",
+          "all": "棒棒糖 + 口香糖 + 跳糖"
+        }
+      },
+      "en-US": {
+        "name": "Use fatigue recovery items",
+        "help": "Choose none, lollipops, lollipops and gum, or all three item types. Never spends premium stones. If items run out, wait for one point per six minutes.",
+        "option_i18n": {
+          "none": "none",
+          "lollipop": "lollipop",
+          "lollipop_gum": "lollipop_gum",
+          "all": "all"
+        }
+      }
+    },
+    "ExcludedCities": {
+      "zh-CN": {
+        "name": "排除城市",
+        "help": "不参与跑商规划的城市，逗号、顿号或换行分隔（默认留空即启用武林源；若尚未解锁武林源或暂无启动交子，可手动填入 武林源 排除）。"
+      },
+      "en-US": {
+        "name": "Excluded cities",
+        "help": "Separate excluded cities with commas, list separators or newlines. Left blank by default (Wulinyuan enabled); add 武林源 here if you have not unlocked Wulinyuan or lack startup Jiaozi yet."
+      }
+    },
+    "RefreshProfile": {
+      "zh-CN": {
+        "name": "重新扫描声望与乘员共振",
+        "help": "勾选后下次跑商将重新读取货舱上限、12城声望及乘员共振并更新缓存，完成后自动取消勾选。"
+      },
+      "en-US": {
+        "name": "Rescan reputation and crew resonance",
+        "help": "On the next run, refresh cargo capacity, all 12 city reputation values and crew resonance, update the cache, then clear this checkbox."
+      }
+    },
+    "RecycleAtWilderness": {
+      "zh-CN": {
+        "name": "荒原站顺路免费回收垃圾",
+        "help": "开启后，跑商路线每次途经荒原站都会顺路停靠，先免费回收列车垃圾，再前往海岛先一键收取自己的垃圾、再清扫可清扫好友的垃圾（不等待 5 分钟冷却），最后再次免费回收；海岛物语自动跳过车厢付费清理与好友清扫。关闭后跑商不为清理额外停靠，由海岛物语执行每天最多一次的车厢付费清理与好友清扫。"
+      },
+      "en-US": {
+        "name": "Recycle garbage at Wasteland Station on the way",
+        "help": "When on, every trade leg that passes 荒原站 stops there to recycle train garbage for free, collects your own island garbage and cleans ready friend islands on Island Diary (without waiting for the 5-minute cooldown), and recycles again before leaving; Island Diary skips both the paid train-car cleanup and friend cleaning. When off, trading makes no extra stop and Island Diary handles the daily paid cleanup and friend cleaning."
+      }
+    },
+    "InvestIslandAtCape": {
+      "zh-CN": {
+        "name": "到达海角城顺便投资海岛",
+        "help": "开启后，跑商停靠海角城且剩余海岛投资次数大于 0 时，顺便前往海岛投资一次；优先提高分成（上限 35%），其次提高票价（上限 2000），最后降低税率。纳税减少比率达 -5% 后，仅在分成或票价仍有收益时继续投资复合卡。"
+      },
+      "en-US": {
+        "name": "Invest in Island at Cape City on the way",
+        "help": "When on, arriving at Cape City (海角城) during trading visits Island Diary to make one island investment if attempts remain. Prioritize revenue share (up to 35%), then ticket price (up to 2000), then tax reduction. At a displayed tax reduction of -5%, confirm a mixed card only if it still increases revenue share or ticket price."
+      }
+    },
+    "BuyFishAtCape": {
+      "zh-CN": {
+        "name": "到达海角城顺便去水族馆买鱼",
+        "help": "跑商停靠海角城时，在水族馆批量买下全部在售鱼类，每天最多一次，05:00 重置。余额不足时暂缓购买。"
+      },
+      "en-US": {
+        "name": "Buy fish at the Cape City Aquarium",
+        "help": "When trading stops at Cape City, buy all in-stock fish in one batch per day. Stock resets at 05:00. Skip the purchase when funds are insufficient."
+      }
+    },
+    "SellWarehouseCities": {
+      "zh-CN": {
+        "name": "到达城市自动取私人仓库卖出",
+        "help": "留空表示关闭（不触碰私人仓库库存）。填「全部」或 all 表示在所有顺路城市尝试从交易所私人仓库取货卖出；填「监狱」或 prison 表示跟随整顿中心「毕业期自动转运成品」目标（默认海角城+岚心城）；也可填逗号、顿号或换行分隔的城市名（如 海角城, 岚心城）。到站售完货舱后取出并按正常抬价策略卖出。"
+      },
+      "en-US": {
+        "name": "Auto-sell private warehouse at cities",
+        "help": "Leave blank to disable (keeps private warehouse stock untouched). Enter \"全部\" or \"all\" for every city, \"监狱\" or \"prison\" to match Prison TransportSell (Cape City & Lanxin City by default), or city names separated by commas/newlines (e.g. 海角城, 岚心城). Withdraws and sells after unloading arrived cargo."
+      }
+    }
+  },
+  "ResonanceMail": {
+    "_info": {
+      "zh-CN": {
+        "name": "琐呐邮件领取",
+        "help": "从主界面打开侧边栏进入邮箱，点击「一键领取」并自动关闭奖励弹窗，领完返回主界面。"
+      },
+      "en-US": {
+        "name": "Resonance Mail",
+        "help": "Open Mail from the main screen sidebar, claim all attachments, dismiss the reward popup and return."
+      }
+    }
+  },
+  "ResonanceDaily": {
+    "_info": {
+      "zh-CN": {
+        "name": "琐呐每日活跃领取",
+        "help": "领取已完成任务的活跃度，再领取上排已解锁的礼盒。每天 05:00 和 18:00 运行。"
+      },
+      "en-US": {
+        "name": "Resonance: Daily Activity Rewards",
+        "help": "Collect activity points from completed tasks, then claim unlocked milestone rewards. Runs daily at 05:00 and 18:00 game time."
+      }
+    }
+  },
+  "ResonanceDailyLike": {
+    "_info": {
+      "zh-CN": {
+        "name": "雷索纳斯每日点赞",
+        "help": "打开 Today → 排行榜 → 全部玩家，依次给前三名点赞并关闭奖励弹窗。每天 05:00 排期。"
+      },
+      "en-US": {
+        "name": "Resonance Daily Likes",
+        "help": "Open Today, then Rankings and All Players. Like the top three players and close the reward pop-ups. Scheduled daily at 05:00."
+      }
+    }
+  },
+  "ResonancePass": {
+    "_info": {
+      "zh-CN": {
+        "name": "琐呐通行证领取",
+        "help": "领取各本环游手册的每日任务、每周任务和已解锁的等级奖励。"
+      },
+      "en-US": {
+        "name": "Resonance: Pass Rewards",
+        "help": "Collect daily, weekly, and unlocked level rewards from each active Travel Handbook."
+      }
+    }
+  }
+}
