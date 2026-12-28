@@ -8,6 +8,8 @@ if t.TYPE_CHECKING:
     from ..alas import alas_model as alas
     from ..browndust import browndust_model as browndust
     from ..crosscore import crosscore_model as crosscore
+    from ..hazeworld import hazeworld_model as hazeworld
+    from ..lostsword import lostsword_model as lostsword
     from ..starsavior import starsavior_model as starsavior
     from ..trickcal import trickcal_model as trickcal
 
@@ -158,3 +160,137 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- TrickcalPass -----
     # Scheduler: "alas.SchedulerU0518"
+
+    """
+    ========== nav: hazeworld ==========
+    """
+    # ----- HazeworldMail -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldMail: "hazeworld.HazeworldMail"
+
+    # ----- HazeworldRoom -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldRoom: "hazeworld.HazeworldRoom"
+
+    # ----- HazeworldExercise -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldExercise: "hazeworld.HazeworldExercise"
+
+    # ----- HazeworldFriend -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldFriend: "hazeworld.HazeworldFriend"
+
+    # ----- HazeworldTask -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldTask: "hazeworld.HazeworldTask"
+
+    # ----- HazeworldPass -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldPass: "hazeworld.HazeworldPass"
+
+    # ----- HazeworldSupport -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldSupport: "hazeworld.HazeworldSupport"
+
+    # ----- HazeworldArmor -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldArmor: "hazeworld.HazeworldArmor"
+
+    # ----- HazeworldCore -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldCore: "hazeworld.HazeworldCore"
+
+    # ----- HazeworldSnowstorm -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldSnowstorm: "hazeworld.HazeworldSnowstorm"
+
+    # ----- HazeworldShop -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldShop: "hazeworld.HazeworldShop"
+
+    # ----- HazeworldLogistics -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldLogistics: "hazeworld.HazeworldLogistics"
+
+    # ----- HazeworldHonor -----
+    # Scheduler: "alas.SchedulerU05"
+    HazeworldHonor: "hazeworld.HazeworldHonor"
+
+    """
+    ========== nav: lostsword ==========
+    """
+    # ----- LostswordTreasure -----
+    # Scheduler: "alas.SchedulerU23"
+    LostswordTreasure: "lostsword.LostswordTreasure"
+
+    # ----- LostswordSummon -----
+    # Scheduler: "alas.SchedulerU23"
+    LostswordSummon: "lostsword.LostswordSummon"
+
+    # ----- LostswordShop -----
+    # Scheduler: "alas.SchedulerU23"
+    LostswordShop: "lostsword.LostswordShop"
+
+    # ----- LostswordMail -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordGuild -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordFriend -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordAvalon -----
+    # Scheduler: "alas.SchedulerU23"
+    LostswordAvalon: "lostsword.LostswordAvalon"
+
+    # ----- LostswordBoss -----
+    # Scheduler: "alas.SchedulerU23"
+    LostswordBoss: "lostsword.LostswordBoss"
+
+    # ----- LostswordDungeon -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordCopy -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordEvent -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordStar -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordWorldBoss -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordArena -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordMaze -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordMain -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordRound -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordAffection -----
+    # Scheduler: "alas.SchedulerU23"
+    LostswordAffection: "lostsword.LostswordAffection"
+
+    # ----- LostswordTask -----
+    # Scheduler: "alas.SchedulerU23"
+    LostswordTask: "lostsword.LostswordTask"
+
+    # ----- LostswordRoulette -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordSlime -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordPass -----
+    # Scheduler: "alas.SchedulerU23"
+
+    # ----- LostswordRedeem -----
+    # Scheduler: "alas.SchedulerU23"

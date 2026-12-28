@@ -429,5 +429,399 @@
         "en-US": "Trickcal Pass"
       }
     }
+  },
+  "hazeworld": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "苍雾世界",
+        "en-US": "Hazeworld"
+      }
+    },
+    "card-HazeworldMail-HazeworldMail": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "邮件设置",
+        "en-US": "Mail settings"
+      }
+    },
+    "card-HazeworldMail-HazeworldMail2": {
+      "i18n": {
+        "zh-CN": "邮件设置",
+        "en-US": "Mail settings"
+      }
+    },
+    "card-HazeworldRoom-HazeworldRoom": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "指挥室设置",
+        "en-US": "Command room settings"
+      }
+    },
+    "card-HazeworldRoom-HazeworldRoom2": {
+      "i18n": {
+        "zh-CN": "指挥室设置",
+        "en-US": "Command room settings"
+      }
+    },
+    "card-HazeworldExercise-HazeworldExercise": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "演习设置",
+        "en-US": "Exercise settings"
+      }
+    },
+    "card-HazeworldExercise-HazeworldExercise2": {
+      "i18n": {
+        "zh-CN": "演习设置",
+        "en-US": "Exercise settings"
+      }
+    },
+    "card-HazeworldFriend-HazeworldFriend": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "好友设置",
+        "en-US": "Friend settings"
+      }
+    },
+    "card-HazeworldFriend-HazeworldFriend2": {
+      "i18n": {
+        "zh-CN": "好友设置",
+        "en-US": "Friend settings"
+      }
+    },
+    "card-HazeworldTask-HazeworldTask": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "任务设置",
+        "en-US": "Mission settings"
+      }
+    },
+    "card-HazeworldTask-HazeworldTask2": {
+      "i18n": {
+        "zh-CN": "任务设置",
+        "en-US": "Mission settings"
+      }
+    },
+    "card-HazeworldPass-HazeworldPass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "通行证设置",
+        "en-US": "Battle pass settings"
+      }
+    },
+    "card-HazeworldPass-HazeworldPass2": {
+      "i18n": {
+        "zh-CN": "通行证设置",
+        "en-US": "Battle pass settings"
+      }
+    },
+    "card-HazeworldSupport-HazeworldSupport": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "支援角色设置",
+        "en-US": "Support character settings"
+      }
+    },
+    "card-HazeworldSupport-HazeworldSupport2": {
+      "i18n": {
+        "zh-CN": "支援角色设置",
+        "en-US": "Support character settings"
+      }
+    },
+    "card-HazeworldArmor-HazeworldArmor": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "装甲进阶设置",
+        "en-US": "Armor advancement settings"
+      }
+    },
+    "card-HazeworldArmor-HazeworldArmor2": {
+      "i18n": {
+        "zh-CN": "装甲进阶设置",
+        "en-US": "Armor advancement settings"
+      }
+    },
+    "card-HazeworldCore-HazeworldCore": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "核心制造设置",
+        "en-US": "Core material settings"
+      }
+    },
+    "card-HazeworldCore-HazeworldCore2": {
+      "i18n": {
+        "zh-CN": "核心制造设置",
+        "en-US": "Core material settings"
+      }
+    },
+    "card-HazeworldSnowstorm-HazeworldSnowstorm": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "风雪薄明设置",
+        "en-US": "Snowstorm event settings"
+      }
+    },
+    "card-HazeworldSnowstorm-HazeworldSnowstorm2": {
+      "i18n": {
+        "zh-CN": "风雪薄明设置",
+        "en-US": "Snowstorm event settings"
+      }
+    },
+    "card-HazeworldShop-HazeworldShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "精英商店设置",
+        "en-US": "Elite shop settings"
+      }
+    },
+    "card-HazeworldShop-HazeworldShop2": {
+      "i18n": {
+        "zh-CN": "精英商店设置",
+        "en-US": "Elite shop settings"
+      }
+    },
+    "card-HazeworldLogistics-HazeworldLogistics": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "后勤商店设置",
+        "en-US": "Logistics shop settings"
+      }
+    },
+    "card-HazeworldLogistics-HazeworldLogistics2": {
+      "i18n": {
+        "zh-CN": "后勤商店设置",
+        "en-US": "Logistics shop settings"
+      }
+    },
+    "card-HazeworldHonor-HazeworldHonor": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "荣誉凭证设置",
+        "en-US": "Honor shop settings"
+      }
+    },
+    "card-HazeworldHonor-HazeworldHonor2": {
+      "i18n": {
+        "zh-CN": "荣誉凭证设置",
+        "en-US": "Honor shop settings"
+      }
+    }
+  },
+  "lostsword": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "失落之剑",
+        "en-US": "Lost Sword"
+      }
+    },
+    "card-LostswordTreasure-LostswordTreasure": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "宝藏探索设置",
+        "en-US": "Treasure settings"
+      }
+    },
+    "card-LostswordTreasure-LostswordTreasure2": {
+      "i18n": {
+        "zh-CN": "宝藏探索设置",
+        "en-US": "Treasure settings"
+      }
+    },
+    "card-LostswordSummon-LostswordSummon": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "每日免费召唤设置",
+        "en-US": "Daily free summon settings"
+      }
+    },
+    "card-LostswordSummon-LostswordSummon2": {
+      "i18n": {
+        "zh-CN": "每日免费召唤设置",
+        "en-US": "Daily free summon settings"
+      }
+    },
+    "card-LostswordShop-LostswordShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "商店与交易所设置",
+        "en-US": "Shop and exchange settings"
+      }
+    },
+    "card-LostswordShop-LostswordShop2": {
+      "i18n": {
+        "zh-CN": "商店与交易所设置",
+        "en-US": "Shop and exchange settings"
+      }
+    },
+    "card-LostswordMail-LostswordMail": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落邮箱",
+        "en-US": "Lost Sword: Mailbox"
+      }
+    },
+    "card-LostswordGuild-LostswordGuild": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落公会",
+        "en-US": "Lost Sword: Guild"
+      }
+    },
+    "card-LostswordFriend-LostswordFriend": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落好友",
+        "en-US": "Lost Sword: Friends"
+      }
+    },
+    "card-LostswordAvalon-LostswordAvalon": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "公会战设置",
+        "en-US": "Guild War settings"
+      }
+    },
+    "card-LostswordAvalon-LostswordAvalon2": {
+      "i18n": {
+        "zh-CN": "公会战设置",
+        "en-US": "Guild War settings"
+      }
+    },
+    "card-LostswordBoss-LostswordBoss": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "领主突袭设置",
+        "en-US": "Boss raid settings"
+      }
+    },
+    "card-LostswordBoss-LostswordBoss2": {
+      "i18n": {
+        "zh-CN": "领主突袭设置",
+        "en-US": "Boss raid settings"
+      }
+    },
+    "card-LostswordDungeon-LostswordDungeon": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落小队副本",
+        "en-US": "Lost Sword: Squad dungeon"
+      }
+    },
+    "card-LostswordCopy-LostswordCopy": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落副本扫荡",
+        "en-US": "Lost Sword: Stage sweep"
+      }
+    },
+    "card-LostswordEvent-LostswordEvent": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落活动",
+        "en-US": "Lost Sword: Event"
+      }
+    },
+    "card-LostswordStar-LostswordStar": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落星辰轮回",
+        "en-US": "Lost Sword: Star cycle"
+      }
+    },
+    "card-LostswordWorldBoss-LostswordWorldBoss": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落之剑世界领主",
+        "en-US": "Lostsword World Boss"
+      }
+    },
+    "card-LostswordArena-LostswordArena": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落竞技场",
+        "en-US": "Lost Sword: Arena"
+      }
+    },
+    "card-LostswordMaze-LostswordMaze": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落迷宫",
+        "en-US": "Lost Sword: Maze"
+      }
+    },
+    "card-LostswordMain-LostswordMain": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落推主线",
+        "en-US": "Lost Sword: Main story"
+      }
+    },
+    "card-LostswordRound-LostswordRound": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落圆桌升级",
+        "en-US": "Lost Sword: Round table"
+      }
+    },
+    "card-LostswordAffection-LostswordAffection": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "好感对话设置",
+        "en-US": "Affection talk settings"
+      }
+    },
+    "card-LostswordAffection-LostswordAffection2": {
+      "i18n": {
+        "zh-CN": "好感对话设置",
+        "en-US": "Affection talk settings"
+      }
+    },
+    "card-LostswordTask-LostswordTask": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "任务设置",
+        "en-US": "Mission settings"
+      }
+    },
+    "card-LostswordTask-LostswordTask2": {
+      "i18n": {
+        "zh-CN": "任务设置",
+        "en-US": "Mission settings"
+      }
+    },
+    "card-LostswordRoulette-LostswordRoulette": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落之剑轮盘",
+        "en-US": "Lostsword Roulette"
+      }
+    },
+    "card-LostswordSlime-LostswordSlime": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落之剑史莱姆竞速",
+        "en-US": "Lostsword Slime Race"
+      }
+    },
+    "card-LostswordPass-LostswordPass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落通行证",
+        "en-US": "Lost Sword: Battle pass"
+      }
+    },
+    "card-LostswordRedeem-LostswordRedeem": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "失落兑换码",
+        "en-US": "Lost Sword: Coupon codes"
+      }
+    },
+    "card-LostswordRedeem-Coupon": {
+      "i18n": {
+        "zh-CN": "兑换码",
+        "en-US": "Coupon"
+      }
+    }
   }
 }

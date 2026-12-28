@@ -1,0 +1,130 @@
+HazeworldTask:
+  args:
+    ClaimDaily: true
+    ClaimWeekly: true
+    ClaimMonthly: true
+
+HazeworldPass:
+  args:
+    ClaimTask: true
+    ClaimAll: true
+
+HazeworldFriend:
+  args:
+    LikeAll: true
+
+HazeworldMail:
+  args:
+    ClaimAll: true
+
+HazeworldRoom:
+  args:
+    CollectAll: true
+    Expedition: true
+    Team1Task:
+      value: Training
+      option: [ 'None', Training, Defense, Attack, Firepower, Support ]
+    Team1Hours:
+      value: 4
+      option: [ 4, 8, 12 ]
+    Team2Task:
+      value: 'None'
+      option: [ 'None', Training, Defense, Attack, Firepower, Support ]
+    Team2Hours:
+      value: 4
+      option: [ 4, 8, 12 ]
+
+HazeworldExercise:
+  args:
+    ProxyBattle: true
+
+HazeworldSupport:
+  args:
+    ClaimAll: true
+
+HazeworldArmor:
+  args:
+    NiaiCount:
+      value: 2
+      option: [ 0, 1, 2, 3, 4, 5 ]
+    NiaiDifficulty:
+      value: Hell
+      option: [ Easy, Normal, Hard, Nightmare, Hell ]
+    SobekCount:
+      value: 3
+      option: [ 0, 1, 2, 3, 4, 5 ]
+    SobekDifficulty:
+      value: Hell
+      option: [ Easy, Normal, Hard, Nightmare, Hell ]
+    LeviathanCount:
+      value: 0
+      option: [ 0, 1, 2, 3, 4, 5 ]
+    LeviathanDifficulty:
+      value: Hell
+      option: [ Easy, Normal, Hard, Nightmare, Hell ]
+
+HazeworldCore:
+  args:
+    Monday:
+      value: Life
+      option: [ 'None', Life, Attack, Armor, Critical, Burst ]
+    Tuesday:
+      value: Attack
+      option: [ 'None', Life, Attack, Armor, Critical, Burst ]
+    Wednesday:
+      value: Armor
+      option: [ 'None', Life, Attack, Armor, Critical, Burst ]
+    Thursday:
+      value: Critical
+      option: [ 'None', Life, Attack, Armor, Critical, Burst ]
+    Friday:
+      value: Burst
+      option: [ 'None', Life, Attack, Armor, Critical, Burst ]
+    Saturday:
+      value: 'None'
+      option: [ 'None', Life, Attack, Armor, Critical, Burst ]
+    Sunday:
+      value: 'None'
+      option: [ 'None', Life, Attack, Armor, Critical, Burst ]
+    SweepCount: 0
+
+HazeworldSnowstorm:
+  args:
+    Difficulty:
+      value: Hell
+      option: [ Easy, Normal, Hard, Nightmare, Hell ]
+    SweepCount: 0
+
+HazeworldShop:
+  args:
+    Filter:
+      value: 自定义
+      option: [ 全部, 自定义, 不买 ]
+    Purchases:
+      dt: textarea
+      value: |-
+        残响 > 调度券 > 自选水晶 > 核心 > 绝密报告 > 能量合剂
+        !盾币
+        !精英演习券
+
+HazeworldLogistics:
+  args:
+    Filter:
+      value: 全部
+      option: [ 全部, 自定义, 不买 ]
+    Purchases:
+      dt: textarea
+      value: |-
+        # 全部模式：除了下面排除的，货架上有什么买什么
+        !盾币
+
+HazeworldHonor:
+  args:
+    Filter:
+      value: 自定义
+      option: [ 全部, 自定义, 不买 ]
+    Purchases:
+      dt: textarea
+      value: |-
+        # 只买货架第一格，正常是定向调度券；名字对不上就不买
+        定向调度券

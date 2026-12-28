@@ -113,6 +113,154 @@ class TaskEntryGenerated(AlasioScheduler):
         from module.crosscore.weekly import CrosscoreWeekly
         CrosscoreWeekly(config=self.config, device=self.device).run()
 
+    def HazeworldArmor(self):
+        from module.hazeworld.armor import HazeworldArmor
+        HazeworldArmor(config=self.config, device=self.device).run()
+
+    def HazeworldCore(self):
+        from module.hazeworld.core import HazeworldCore
+        HazeworldCore(config=self.config, device=self.device).run()
+
+    def HazeworldExercise(self):
+        from module.hazeworld.exercise import HazeworldExercise
+        HazeworldExercise(config=self.config, device=self.device).run()
+
+    def HazeworldFriend(self):
+        from module.hazeworld.friend import HazeworldFriend
+        HazeworldFriend(config=self.config, device=self.device).run()
+
+    def HazeworldHonor(self):
+        from module.hazeworld.honor import HazeworldHonor
+        HazeworldHonor(config=self.config, device=self.device).run()
+
+    def HazeworldLogistics(self):
+        from module.hazeworld.logistics import HazeworldLogistics
+        HazeworldLogistics(config=self.config, device=self.device).run()
+
+    def HazeworldMail(self):
+        from module.hazeworld.mail import HazeworldMail
+        HazeworldMail(config=self.config, device=self.device).run()
+
+    def HazeworldPass(self):
+        from module.hazeworld.battle_pass import HazeworldPass
+        HazeworldPass(config=self.config, device=self.device).run()
+
+    def HazeworldRoom(self):
+        from module.hazeworld.room import HazeworldRoom
+        HazeworldRoom(config=self.config, device=self.device).run()
+
+    def HazeworldShop(self):
+        from module.hazeworld.shop import HazeworldShop
+        HazeworldShop(config=self.config, device=self.device).run()
+
+    def HazeworldSnowstorm(self):
+        from module.hazeworld.snowstorm import HazeworldSnowstorm
+        HazeworldSnowstorm(config=self.config, device=self.device).run()
+
+    def HazeworldSupport(self):
+        from module.hazeworld.support import HazeworldSupport
+        HazeworldSupport(config=self.config, device=self.device).run()
+
+    def HazeworldTask(self):
+        from module.hazeworld.task import HazeworldTask
+        HazeworldTask(config=self.config, device=self.device).run()
+
+    def Hazeworldevent(self):
+        from module.hazeworld.hazeworldevent import Hazeworldevent
+        Hazeworldevent(config=self.config, device=self.device).run()
+
+    def LostswordAffection(self):
+        from module.lostsword.affection import LostswordAffection
+        LostswordAffection(config=self.config, device=self.device).run()
+
+    def LostswordArena(self):
+        from module.lostsword.arena import LostswordArena
+        LostswordArena(config=self.config, device=self.device).run()
+
+    def LostswordAvalon(self):
+        from module.lostsword.avalon import LostswordAvalon
+        LostswordAvalon(config=self.config, device=self.device).run()
+
+    def LostswordBoss(self):
+        from module.lostsword.boss import LostswordBoss
+        LostswordBoss(config=self.config, device=self.device).run()
+
+    def LostswordCopy(self):
+        from module.lostsword.copy import LostswordCopy
+        LostswordCopy(config=self.config, device=self.device).run()
+
+    def LostswordDungeon(self):
+        from module.lostsword.dungeon import LostswordDungeon
+        LostswordDungeon(config=self.config, device=self.device).run()
+
+    def LostswordEvent(self):
+        from module.lostsword.event import LostswordEvent
+        LostswordEvent(config=self.config, device=self.device).run()
+
+    def LostswordFriend(self):
+        from module.lostsword.friend import LostswordFriend
+        LostswordFriend(config=self.config, device=self.device).run()
+
+    def LostswordGuild(self):
+        from module.lostsword.guild import LostswordGuild
+        LostswordGuild(config=self.config, device=self.device).run()
+
+    def LostswordMail(self):
+        from module.lostsword.mail import LostswordMail
+        LostswordMail(config=self.config, device=self.device).run()
+
+    def LostswordMain(self):
+        from module.lostsword.main_story import LostswordMain
+        LostswordMain(config=self.config, device=self.device).run()
+
+    def LostswordMaze(self):
+        from module.lostsword.maze import LostswordMaze
+        LostswordMaze(config=self.config, device=self.device).run()
+
+    def LostswordPass(self):
+        from module.lostsword.battle_pass import LostswordBattlePass
+        LostswordBattlePass(config=self.config, device=self.device).run()
+
+    def LostswordRedeem(self):
+        from module.lostsword.redeem import LostswordRedeem
+        LostswordRedeem(config=self.config, device=self.device).run()
+
+    def LostswordRoulette(self):
+        from module.lostsword.roulette import LostswordRoulette
+        LostswordRoulette(config=self.config, device=self.device).run()
+
+    def LostswordRound(self):
+        from module.lostsword.round_table import LostswordRoundTable
+        LostswordRoundTable(config=self.config, device=self.device).run()
+
+    def LostswordShop(self):
+        from module.lostsword.shop import LostswordShop
+        LostswordShop(config=self.config, device=self.device).run()
+
+    def LostswordSlime(self):
+        from module.lostsword.slime import LostswordSlime
+        LostswordSlime(config=self.config, device=self.device).run()
+
+    def LostswordStar(self):
+        from module.lostsword.star import LostswordStar
+        LostswordStar(config=self.config, device=self.device).run()
+
+    def LostswordSummon(self):
+        from module.lostsword.summon import LostswordSummon
+        LostswordSummon(config=self.config, device=self.device).run()
+
+    def LostswordTask(self):
+        from module.lostsword.task import LostswordTask
+        LostswordTask(config=self.config, device=self.device).run()
+
+    def LostswordTreasure(self):
+        from module.lostsword.treasure import LostswordTreasure
+        LostswordTreasure(config=self.config, device=self.device).run()
+
+    def LostswordWorldBoss(self):
+        from module.lostsword.world_boss import LostswordWorldBoss
+        LostswordWorldBoss(config=self.config, device=self.device).run()
+
     def PromiliaActivity(self):
         from module.promilia.activity import PromiliaActivity
         PromiliaActivity(config=self.config, device=self.device).run()

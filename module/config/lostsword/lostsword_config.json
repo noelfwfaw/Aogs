@@ -1,0 +1,695 @@
+{
+  "card-LostswordTreasure-LostswordTreasure": {
+    "_info": {"group": "LostswordTreasure", "arg": "_info", "card": "card-LostswordTreasure-LostswordTreasure"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordTreasure",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordTreasure",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordTreasure-LostswordTreasure2": {
+    "_info": {"group": "LostswordTreasure", "arg": "_info", "card": "card-LostswordTreasure-LostswordTreasure2"},
+    "LostswordTreasure": {
+      "Claim": {
+        "task": "LostswordTreasure",
+        "group": "LostswordTreasure",
+        "arg": "Claim",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Quick": {
+        "task": "LostswordTreasure",
+        "group": "LostswordTreasure",
+        "arg": "Quick",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-LostswordSummon-LostswordSummon": {
+    "_info": {"group": "LostswordSummon", "arg": "_info", "card": "card-LostswordSummon-LostswordSummon"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordSummon",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordSummon",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordSummon-LostswordSummon2": {
+    "_info": {"group": "LostswordSummon", "arg": "_info", "card": "card-LostswordSummon-LostswordSummon2"},
+    "LostswordSummon": {
+      "Draw": {
+        "task": "LostswordSummon",
+        "group": "LostswordSummon",
+        "arg": "Draw",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-LostswordShop-LostswordShop": {
+    "_info": {"group": "LostswordShop", "arg": "_info", "card": "card-LostswordShop-LostswordShop"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordShop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordShop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordShop-LostswordShop2": {
+    "_info": {"group": "LostswordShop", "arg": "_info", "card": "card-LostswordShop-LostswordShop2"},
+    "LostswordShop": {
+      "ExchangeEnable": {
+        "task": "LostswordShop",
+        "group": "LostswordShop",
+        "arg": "ExchangeEnable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ConsumableFilter": {
+        "task": "LostswordShop",
+        "group": "LostswordShop",
+        "arg": "ConsumableFilter",
+        "dt": "textarea",
+        "value": "稀有灵魂 > 女王宝石箱 > 时间卷轴 > 领主召唤券：巨石阵 > 褪色的宝石箱10个 > 黄金指南针：巨石阵 > 金币券 > 紫色门票 > 初级经验书",
+        "layout": "vert"
+      },
+      "RaidFilter": {
+        "task": "LostswordShop",
+        "group": "LostswordShop",
+        "arg": "RaidFilter",
+        "dt": "textarea",
+        "value": "灿烂的除夕钟声 > 精灵王的信物10个 > 村庄建筑材料箱 > 词条转换券 > 梅林的特制药水 > 领主召唤券：巨石阵 > 精炼石",
+        "layout": "vert"
+      },
+      "GuildFilter": {
+        "task": "LostswordShop",
+        "group": "LostswordShop",
+        "arg": "GuildFilter",
+        "dt": "textarea",
+        "value": "10个角色召唤券 > 10个宠物召唤券 > 单人突袭门票 > 灵魂 > 神秘石 > 技能页面10个",
+        "layout": "vert"
+      },
+      "ArenaFilter": {
+        "task": "LostswordShop",
+        "group": "LostswordShop",
+        "arg": "ArenaFilter",
+        "dt": "textarea",
+        "value": "竞技场补给箱 > 稀有灵魂 > 除夕之钟 > 词条转换券 > 稀有级礼物盒 > 技能页面10个",
+        "layout": "vert"
+      },
+      "EventFilter": {
+        "task": "LostswordShop",
+        "group": "LostswordShop",
+        "arg": "EventFilter",
+        "dt": "textarea",
+        "value": "!初级经验书10个 > 全部",
+        "layout": "vert"
+      }
+    }
+  },
+  "card-LostswordMail-LostswordMail": {
+    "_info": {"group": "LostswordMail", "arg": "_info", "card": "card-LostswordMail-LostswordMail"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordMail",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordMail",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordGuild-LostswordGuild": {
+    "_info": {"group": "LostswordGuild", "arg": "_info", "card": "card-LostswordGuild-LostswordGuild"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordGuild",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordGuild",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordFriend-LostswordFriend": {
+    "_info": {"group": "LostswordFriend", "arg": "_info", "card": "card-LostswordFriend-LostswordFriend"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordFriend",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordFriend",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordAvalon-LostswordAvalon": {
+    "_info": {"group": "LostswordAvalon", "arg": "_info", "card": "card-LostswordAvalon-LostswordAvalon"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordAvalon",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordAvalon",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordAvalon-LostswordAvalon2": {
+    "_info": {"group": "LostswordAvalon", "arg": "_info", "card": "card-LostswordAvalon-LostswordAvalon2"},
+    "LostswordAvalon": {
+      "City": {
+        "task": "LostswordAvalon",
+        "group": "LostswordAvalon",
+        "arg": "City",
+        "dt": "select",
+        "value": "埃塞尔城",
+        "option": ["埃塞尔城", "爱尔亚城", "埃尔达利亚城", "卡美洛城", "廷塔哲城", "默西亚城"]
+      },
+      "City2": {
+        "task": "LostswordAvalon",
+        "group": "LostswordAvalon",
+        "arg": "City2",
+        "dt": "select",
+        "value": "爱尔亚城",
+        "option": ["埃塞尔城", "爱尔亚城", "埃尔达利亚城", "卡美洛城", "廷塔哲城", "默西亚城"]
+      }
+    }
+  },
+  "card-LostswordBoss-LostswordBoss": {
+    "_info": {"group": "LostswordBoss", "arg": "_info", "card": "card-LostswordBoss-LostswordBoss"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordBoss",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordBoss",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordBoss-LostswordBoss2": {
+    "_info": {"group": "LostswordBoss", "arg": "_info", "card": "card-LostswordBoss-LostswordBoss2"},
+    "LostswordBoss": {
+      "Sweep": {
+        "task": "LostswordBoss",
+        "group": "LostswordBoss",
+        "arg": "Sweep",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-LostswordDungeon-LostswordDungeon": {
+    "_info": {"group": "LostswordDungeon", "arg": "_info", "card": "card-LostswordDungeon-LostswordDungeon"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordDungeon",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordDungeon",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordCopy-LostswordCopy": {
+    "_info": {"group": "LostswordCopy", "arg": "_info", "card": "card-LostswordCopy-LostswordCopy"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordCopy",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordCopy",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordEvent-LostswordEvent": {
+    "_info": {"group": "LostswordEvent", "arg": "_info", "card": "card-LostswordEvent-LostswordEvent"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordEvent",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordEvent",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordStar-LostswordStar": {
+    "_info": {"group": "LostswordStar", "arg": "_info", "card": "card-LostswordStar-LostswordStar"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordStar",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordStar",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordWorldBoss-LostswordWorldBoss": {
+    "_info": {"group": "LostswordWorldBoss", "arg": "_info", "card": "card-LostswordWorldBoss-LostswordWorldBoss"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordWorldBoss",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordWorldBoss",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordArena-LostswordArena": {
+    "_info": {"group": "LostswordArena", "arg": "_info", "card": "card-LostswordArena-LostswordArena"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordArena",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordArena",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordMaze-LostswordMaze": {
+    "_info": {"group": "LostswordMaze", "arg": "_info", "card": "card-LostswordMaze-LostswordMaze"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordMaze",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordMaze",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordMain-LostswordMain": {
+    "_info": {"group": "LostswordMain", "arg": "_info", "card": "card-LostswordMain-LostswordMain"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordMain",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordMain",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordRound-LostswordRound": {
+    "_info": {"group": "LostswordRound", "arg": "_info", "card": "card-LostswordRound-LostswordRound"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordRound",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordRound",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordAffection-LostswordAffection": {
+    "_info": {"group": "LostswordAffection", "arg": "_info", "card": "card-LostswordAffection-LostswordAffection"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordAffection",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordAffection",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordAffection-LostswordAffection2": {
+    "_info": {"group": "LostswordAffection", "arg": "_info", "card": "card-LostswordAffection-LostswordAffection2"},
+    "LostswordAffection": {
+      "Name1": {
+        "task": "LostswordAffection",
+        "group": "LostswordAffection",
+        "arg": "Name1",
+        "dt": "input",
+        "value": ""
+      },
+      "Name2": {
+        "task": "LostswordAffection",
+        "group": "LostswordAffection",
+        "arg": "Name2",
+        "dt": "input",
+        "value": ""
+      },
+      "Name3": {
+        "task": "LostswordAffection",
+        "group": "LostswordAffection",
+        "arg": "Name3",
+        "dt": "input",
+        "value": ""
+      },
+      "Name4": {
+        "task": "LostswordAffection",
+        "group": "LostswordAffection",
+        "arg": "Name4",
+        "dt": "input",
+        "value": ""
+      },
+      "Name5": {
+        "task": "LostswordAffection",
+        "group": "LostswordAffection",
+        "arg": "Name5",
+        "dt": "input",
+        "value": ""
+      },
+      "Name6": {
+        "task": "LostswordAffection",
+        "group": "LostswordAffection",
+        "arg": "Name6",
+        "dt": "input",
+        "value": ""
+      }
+    }
+  },
+  "card-LostswordTask-LostswordTask": {
+    "_info": {"group": "LostswordTask", "arg": "_info", "card": "card-LostswordTask-LostswordTask"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordTask",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordTask",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordTask-LostswordTask2": {
+    "_info": {"group": "LostswordTask", "arg": "_info", "card": "card-LostswordTask-LostswordTask2"},
+    "LostswordTask": {
+      "Claim": {
+        "task": "LostswordTask",
+        "group": "LostswordTask",
+        "arg": "Claim",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-LostswordRoulette-LostswordRoulette": {
+    "_info": {"group": "LostswordRoulette", "arg": "_info", "card": "card-LostswordRoulette-LostswordRoulette"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordRoulette",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordRoulette",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordSlime-LostswordSlime": {
+    "_info": {"group": "LostswordSlime", "arg": "_info", "card": "card-LostswordSlime-LostswordSlime"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordSlime",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordSlime",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordPass-LostswordPass": {
+    "_info": {"group": "LostswordPass", "arg": "_info", "card": "card-LostswordPass-LostswordPass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordPass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordPass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordRedeem-LostswordRedeem": {
+    "_info": {"group": "LostswordRedeem", "arg": "_info", "card": "card-LostswordRedeem-LostswordRedeem"},
+    "Scheduler": {
+      "Enable": {
+        "task": "LostswordRedeem",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU23",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "LostswordRedeem",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU23",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-LostswordRedeem-Coupon": {
+    "_info": {"group": "Coupon", "arg": "_info", "card": "card-LostswordRedeem-Coupon"},
+    "Coupon": {
+      "ClearRecord": {
+        "task": "Alas",
+        "group": "Coupon",
+        "arg": "ClearRecord",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  }
+}

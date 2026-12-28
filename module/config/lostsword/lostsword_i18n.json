@@ -1,0 +1,464 @@
+{
+  "LostswordTreasure": {
+    "_info": {
+      "zh-CN": {"name": "宝藏探索设置", "help": ""},
+      "en-US": {"name": "Treasure settings", "help": ""}
+    },
+    "Claim": {
+      "zh-CN": {
+        "name": "领取宝藏",
+        "help": "领取挂机累积的宝藏收益"
+      },
+      "en-US": {
+        "name": "Claim treasure",
+        "help": "Claim the treasure accumulated while idle"
+      }
+    },
+    "Quick": {
+      "zh-CN": {
+        "name": "每日一次免费快速探查",
+        "help": "用掉当天免费的快速探查，需要钻石时不点"
+      },
+      "en-US": {
+        "name": "Daily free quick explore",
+        "help": "Use the free quick explore of the day; skip it when diamonds are required"
+      }
+    }
+  },
+  "LostswordSummon": {
+    "_info": {
+      "zh-CN": {"name": "每日免费召唤设置", "help": ""},
+      "en-US": {"name": "Daily free summon settings", "help": ""}
+    },
+    "Draw": {
+      "zh-CN": {
+        "name": "抽取两个免费池",
+        "help": "关闭后不抽卡，任务仍然排期"
+      },
+      "en-US": {
+        "name": "Draw both free pools",
+        "help": "When off nothing is drawn, but the task keeps its own schedule"
+      }
+    }
+  },
+  "LostswordShop": {
+    "_info": {
+      "zh-CN": {
+        "name": "商店与交易所设置",
+        "help": "每个交易所过滤器用 > 或换行分隔优先级，! 开头表示排除，写 全部 可购买非钻石非排除道具，留空或写 不买 则跳过该分类。自动跳过需消耗钻石的道具。"
+      },
+      "en-US": {
+        "name": "Shop and exchange settings",
+        "help": "Separate purchase priorities with > or line breaks. Prefix exclusions with !. Use 全部 to buy eligible non-diamond items, or leave blank or use 不买 to skip the category."
+      }
+    },
+    "ExchangeEnable": {
+      "zh-CN": {
+        "name": "开启交易所扫货",
+        "help": "领完免费礼包后进入「交易所」，依次扫货消耗品、突袭、公会、竞技场与活动币页签"
+      },
+      "en-US": {
+        "name": "Buy from the exchange",
+        "help": "After claiming free packs, visit the consumable, raid, guild, arena and event currency tabs in order."
+      }
+    },
+    "ConsumableFilter": {
+      "zh-CN": {
+        "name": "消耗品过滤器",
+        "help": "交易所-消耗品购买清单（越靠前越优先），自动跳过所有消耗钻石的商品"
+      },
+      "en-US": {
+        "name": "Consumable filter",
+        "help": "Set purchase priority for consumables. Items priced in diamonds are skipped."
+      }
+    },
+    "RaidFilter": {
+      "zh-CN": {
+        "name": "突袭过滤器",
+        "help": "交易所-突袭购买清单（越靠前越优先）"
+      },
+      "en-US": {
+        "name": "Raid filter",
+        "help": "Set purchase priority for the raid exchange."
+      }
+    },
+    "GuildFilter": {
+      "zh-CN": {
+        "name": "公会过滤器",
+        "help": "交易所-公会购买清单（越靠前越优先）"
+      },
+      "en-US": {
+        "name": "Guild filter",
+        "help": "Set purchase priority for the guild exchange."
+      }
+    },
+    "ArenaFilter": {
+      "zh-CN": {
+        "name": "竞技场过滤器",
+        "help": "交易所-竞技场购买清单（越靠前越优先）"
+      },
+      "en-US": {
+        "name": "Arena filter",
+        "help": "Set purchase priority for the arena exchange."
+      }
+    },
+    "EventFilter": {
+      "zh-CN": {
+        "name": "活动币过滤器",
+        "help": "交易所最下方带截止日期的限时活动币商店；无活动页签时自动跳过，默认排除初级经验书10个后全部购买"
+      },
+      "en-US": {
+        "name": "Event currency filter",
+        "help": "Use the limited-time currency tab when available. The default buys all eligible items except the bundle of 10 Basic EXP Books."
+      }
+    }
+  },
+  "LostswordAvalon": {
+    "_info": {
+      "zh-CN": {"name": "公会战设置", "help": ""},
+      "en-US": {"name": "Guild War settings", "help": ""}
+    },
+    "City": {
+      "zh-CN": {
+        "name": "进攻城市 1",
+        "help": "选择阿瓦隆地图上优先挑战的城堡（单个城市最多挑战 3 次，总计 6 次机会）",
+        "option_i18n": {
+          "埃塞尔城": "埃塞尔城",
+          "爱尔亚城": "爱尔亚城",
+          "埃尔达利亚城": "埃尔达利亚城",
+          "卡美洛城": "卡美洛城",
+          "廷塔哲城": "廷塔哲城",
+          "默西亚城": "默西亚城"
+        }
+      },
+      "en-US": {
+        "name": "First target city",
+        "help": "Choose the first Avalon castle to challenge, up to three times out of six total challenges.",
+        "option_i18n": {
+          "埃塞尔城": "埃塞尔城",
+          "爱尔亚城": "爱尔亚城",
+          "埃尔达利亚城": "埃尔达利亚城",
+          "卡美洛城": "卡美洛城",
+          "廷塔哲城": "廷塔哲城",
+          "默西亚城": "默西亚城"
+        }
+      }
+    },
+    "City2": {
+      "zh-CN": {
+        "name": "进攻城市 2",
+        "help": "选择阿瓦隆地图上第二个挑战的城堡（第一个城市打满 3 次后继续挑战此城）",
+        "option_i18n": {
+          "埃塞尔城": "埃塞尔城",
+          "爱尔亚城": "爱尔亚城",
+          "埃尔达利亚城": "埃尔达利亚城",
+          "卡美洛城": "卡美洛城",
+          "廷塔哲城": "廷塔哲城",
+          "默西亚城": "默西亚城"
+        }
+      },
+      "en-US": {
+        "name": "Second target city",
+        "help": "Choose the next castle after using three challenges on the first city.",
+        "option_i18n": {
+          "埃塞尔城": "埃塞尔城",
+          "爱尔亚城": "爱尔亚城",
+          "埃尔达利亚城": "埃尔达利亚城",
+          "卡美洛城": "卡美洛城",
+          "廷塔哲城": "廷塔哲城",
+          "默西亚城": "默西亚城"
+        }
+      }
+    }
+  },
+  "LostswordBoss": {
+    "_info": {
+      "zh-CN": {"name": "领主突袭设置", "help": ""},
+      "en-US": {"name": "Boss raid settings", "help": ""}
+    },
+    "Sweep": {
+      "zh-CN": {
+        "name": "扫荡剩余次数",
+        "help": "关闭后只打一次战斗，不消耗剩余的免费次数"
+      },
+      "en-US": {
+        "name": "Sweep the rest",
+        "help": "When off only the battle is fought, the other free tries are left alone"
+      }
+    }
+  },
+  "LostswordAffection": {
+    "_info": {
+      "zh-CN": {"name": "好感对话设置", "help": ""},
+      "en-US": {"name": "Affection talk settings", "help": ""}
+    },
+    "Name1": {
+      "zh-CN": {
+        "name": "角色 1",
+        "help": "填角色名，即角色页卡片下方写的那个"
+      },
+      "en-US": {
+        "name": "Character 1",
+        "help": "The name written under the card on the character page"
+      }
+    },
+    "Name2": {
+      "zh-CN": {
+        "name": "角色 2",
+        "help": "填角色名，即角色页卡片下方写的那个"
+      },
+      "en-US": {
+        "name": "Character 2",
+        "help": "The name written under the card on the character page"
+      }
+    },
+    "Name3": {
+      "zh-CN": {
+        "name": "角色 3",
+        "help": "填角色名，即角色页卡片下方写的那个"
+      },
+      "en-US": {
+        "name": "Character 3",
+        "help": "The name written under the card on the character page"
+      }
+    },
+    "Name4": {
+      "zh-CN": {
+        "name": "角色 4",
+        "help": "填角色名，即角色页卡片下方写的那个"
+      },
+      "en-US": {
+        "name": "Character 4",
+        "help": "The name written under the card on the character page"
+      }
+    },
+    "Name5": {
+      "zh-CN": {
+        "name": "角色 5",
+        "help": "填角色名，即角色页卡片下方写的那个"
+      },
+      "en-US": {
+        "name": "Character 5",
+        "help": "The name written under the card on the character page"
+      }
+    },
+    "Name6": {
+      "zh-CN": {
+        "name": "角色 6",
+        "help": "填角色名，即角色页卡片下方写的那个"
+      },
+      "en-US": {
+        "name": "Character 6",
+        "help": "The name written under the card on the character page"
+      }
+    }
+  },
+  "LostswordTask": {
+    "_info": {
+      "zh-CN": {"name": "任务设置", "help": ""},
+      "en-US": {"name": "Mission settings", "help": ""}
+    },
+    "Claim": {
+      "zh-CN": {
+        "name": "每次进入游戏都领取一次",
+        "help": "关闭后不领取，但任务本身仍然排期"
+      },
+      "en-US": {
+        "name": "Claim once per game session",
+        "help": "When off nothing is claimed, but the task keeps its own schedule"
+      }
+    }
+  },
+  "LostswordMail": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落邮箱",
+        "help": "领取邮箱里的附件"
+      },
+      "en-US": {
+        "name": "Lost Sword: Mailbox",
+        "help": "Claim the attachments in the mailbox"
+      }
+    }
+  },
+  "LostswordGuild": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落公会",
+        "help": "捐献金币与精灵王的信物、签到、领取两项公会投资奖励；公会入口没有红点就跳过"
+      },
+      "en-US": {
+        "name": "Lost Sword: Guild",
+        "help": "Donate gold and spirit coins, sign in, and take both guild investments; skipped when the guild entry has no red dot"
+      }
+    }
+  },
+  "LostswordFriend": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落好友",
+        "help": "打开好友列表，用「一键收发」赠送并领取友情点"
+      },
+      "en-US": {
+        "name": "Lost Sword: Friends",
+        "help": "Open the friend list and use One-click Send/Receive to give and collect friendship points"
+      }
+    }
+  },
+  "LostswordDungeon": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落小队副本",
+        "help": "每天消耗一次副本次数，进房间匹配后等战斗结束"
+      },
+      "en-US": {
+        "name": "Lost Sword: Squad dungeon",
+        "help": "Spend the daily try, wait for the match and the battle to clear"
+      }
+    }
+  },
+  "LostswordCopy": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落副本扫荡",
+        "help": "进任意可扫荡副本，用一键扫荡把金币/经验书/属性石一起扫掉"
+      },
+      "en-US": {
+        "name": "Lost Sword: Stage sweep",
+        "help": "Open one sweepable stage and use the shared panel to sweep gold / exp / stones"
+      }
+    }
+  },
+  "LostswordEvent": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落活动",
+        "help": "开荒新活动并扫荡已通关的关卡；探险完成的活动自动跳过"
+      },
+      "en-US": {
+        "name": "Lost Sword: Event",
+        "help": "Clear new events and sweep the stages already done; 探险完成 events are skipped"
+      }
+    }
+  },
+  "LostswordStar": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落星辰轮回",
+        "help": "三个冒险区域各挑战一次，打完退出"
+      },
+      "en-US": {
+        "name": "Lost Sword: Star cycle",
+        "help": "Challenge the three adventure areas once each"
+      }
+    }
+  },
+  "LostswordWorldBoss": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落之剑世界领主",
+        "help": "每周挑战世界领主，连续战斗直至战败或通关全部5个阶段后返回大厅。"
+      },
+      "en-US": {
+        "name": "Lostsword World Boss",
+        "help": "Challenge the weekly World Boss stage by stage until defeat or all 5 stages are cleared, then return to lobby."
+      }
+    }
+  },
+  "LostswordArena": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落竞技场",
+        "help": "消耗竞技场票券挑战对手，晋级赛优先；票券攒着一天打一次，打完领赛季任务"
+      },
+      "en-US": {
+        "name": "Lost Sword: Arena",
+        "help": "Spend arena tickets on opponents, promotion matches first; tickets pile up and are spent once a day, then the season missions are claimed"
+      }
+    }
+  },
+  "LostswordMaze": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落迷宫",
+        "help": "进迷宫点「自动进行」，让它自己走到今天走不动为止"
+      },
+      "en-US": {
+        "name": "Lost Sword: Maze",
+        "help": "Open the maze and start the auto run; it walks until the daily limit"
+      }
+    }
+  },
+  "LostswordMain": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落推主线",
+        "help": "冒险里按普通→困难→地狱依次往死里推，打不过就换下一个难度"
+      },
+      "en-US": {
+        "name": "Lost Sword: Main story",
+        "help": "Push the adventure stages on normal, then hard, then hell, until the team loses"
+      }
+    }
+  },
+  "LostswordRound": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落圆桌升级",
+        "help": "用金币和经验书提升骑士团等级，升到资源不足为止"
+      },
+      "en-US": {
+        "name": "Lost Sword: Round table",
+        "help": "Raise the knight order level with gold and exp books until the resources run out"
+      }
+    }
+  },
+  "LostswordRoulette": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落之剑轮盘",
+        "help": "领取每日免费次数，并消耗所有轮盘票券转动贝迪兔女郎轮盘，处理奖励弹窗后返回主界面。"
+      },
+      "en-US": {
+        "name": "Lostsword Roulette",
+        "help": "Claim the daily free spin, spend every roulette ticket, dismiss rewards, then return to the lobby."
+      }
+    }
+  },
+  "LostswordSlime": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落之剑史莱姆竞速",
+        "help": "前往村庄左移至竞速向导旁并进入史莱姆竞速赛场，投注应援票券并等待比赛结算领奖后返回大厅。"
+      },
+      "en-US": {
+        "name": "Lostsword Slime Race",
+        "help": "Enter the village, walk left to the slime race guide, place cheer bets, wait for race rewards, and return to lobby."
+      }
+    }
+  },
+  "LostswordPass": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落通行证",
+        "help": "进赛季通行证面板点「全部领取」，七个通行证挨个领一遍，领到没有可领的为止"
+      },
+      "en-US": {
+        "name": "Lost Sword: Battle pass",
+        "help": "Open the battle pass panel and press Claim All, walking through every pass until nothing is left"
+      }
+    }
+  },
+  "LostswordRedeem": {
+    "_info": {
+      "zh-CN": {
+        "name": "失落兑换码",
+        "help": "每天从 GameKee 抓一次兑换码，新的在游戏里兑换掉；已兑换和过期的跳过"
+      },
+      "en-US": {
+        "name": "Lost Sword: Coupon codes",
+        "help": "Fetch the coupon codes from GameKee once a day and redeem the new ones in the game; used and expired codes are skipped"
+      }
+    }
+  }
+}

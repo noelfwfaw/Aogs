@@ -83,6 +83,150 @@
     "zh-CN": "CrosscoreBase",
     "en-US": "CrosscoreBase"
   },
+  "HazeworldMail": {
+    "zh-CN": "HazeworldMail",
+    "en-US": "HazeworldMail"
+  },
+  "HazeworldRoom": {
+    "zh-CN": "HazeworldRoom",
+    "en-US": "HazeworldRoom"
+  },
+  "HazeworldExercise": {
+    "zh-CN": "HazeworldExercise",
+    "en-US": "HazeworldExercise"
+  },
+  "HazeworldFriend": {
+    "zh-CN": "HazeworldFriend",
+    "en-US": "HazeworldFriend"
+  },
+  "HazeworldTask": {
+    "zh-CN": "HazeworldTask",
+    "en-US": "HazeworldTask"
+  },
+  "HazeworldPass": {
+    "zh-CN": "HazeworldPass",
+    "en-US": "HazeworldPass"
+  },
+  "HazeworldSupport": {
+    "zh-CN": "HazeworldSupport",
+    "en-US": "HazeworldSupport"
+  },
+  "HazeworldArmor": {
+    "zh-CN": "HazeworldArmor",
+    "en-US": "HazeworldArmor"
+  },
+  "HazeworldCore": {
+    "zh-CN": "HazeworldCore",
+    "en-US": "HazeworldCore"
+  },
+  "HazeworldSnowstorm": {
+    "zh-CN": "HazeworldSnowstorm",
+    "en-US": "HazeworldSnowstorm"
+  },
+  "HazeworldShop": {
+    "zh-CN": "HazeworldShop",
+    "en-US": "HazeworldShop"
+  },
+  "HazeworldLogistics": {
+    "zh-CN": "HazeworldLogistics",
+    "en-US": "HazeworldLogistics"
+  },
+  "HazeworldHonor": {
+    "zh-CN": "HazeworldHonor",
+    "en-US": "HazeworldHonor"
+  },
+  "LostswordTreasure": {
+    "zh-CN": "LostswordTreasure",
+    "en-US": "LostswordTreasure"
+  },
+  "LostswordSummon": {
+    "zh-CN": "LostswordSummon",
+    "en-US": "LostswordSummon"
+  },
+  "LostswordShop": {
+    "zh-CN": "LostswordShop",
+    "en-US": "LostswordShop"
+  },
+  "LostswordMail": {
+    "zh-CN": "LostswordMail",
+    "en-US": "LostswordMail"
+  },
+  "LostswordGuild": {
+    "zh-CN": "LostswordGuild",
+    "en-US": "LostswordGuild"
+  },
+  "LostswordFriend": {
+    "zh-CN": "LostswordFriend",
+    "en-US": "LostswordFriend"
+  },
+  "LostswordAvalon": {
+    "zh-CN": "LostswordAvalon",
+    "en-US": "LostswordAvalon"
+  },
+  "LostswordBoss": {
+    "zh-CN": "LostswordBoss",
+    "en-US": "LostswordBoss"
+  },
+  "LostswordDungeon": {
+    "zh-CN": "LostswordDungeon",
+    "en-US": "LostswordDungeon"
+  },
+  "LostswordCopy": {
+    "zh-CN": "LostswordCopy",
+    "en-US": "LostswordCopy"
+  },
+  "LostswordEvent": {
+    "zh-CN": "LostswordEvent",
+    "en-US": "LostswordEvent"
+  },
+  "LostswordStar": {
+    "zh-CN": "LostswordStar",
+    "en-US": "LostswordStar"
+  },
+  "LostswordWorldBoss": {
+    "zh-CN": "LostswordWorldBoss",
+    "en-US": "LostswordWorldBoss"
+  },
+  "LostswordArena": {
+    "zh-CN": "LostswordArena",
+    "en-US": "LostswordArena"
+  },
+  "LostswordMaze": {
+    "zh-CN": "LostswordMaze",
+    "en-US": "LostswordMaze"
+  },
+  "LostswordMain": {
+    "zh-CN": "LostswordMain",
+    "en-US": "LostswordMain"
+  },
+  "LostswordRound": {
+    "zh-CN": "LostswordRound",
+    "en-US": "LostswordRound"
+  },
+  "LostswordAffection": {
+    "zh-CN": "LostswordAffection",
+    "en-US": "LostswordAffection"
+  },
+  "LostswordTask": {
+    "zh-CN": "LostswordTask",
+    "en-US": "LostswordTask"
+  },
+  "LostswordRoulette": {
+    "zh-CN": "LostswordRoulette",
+    "en-US": "LostswordRoulette"
+  },
+  "LostswordSlime": {
+    "zh-CN": "LostswordSlime",
+    "en-US": "LostswordSlime"
+  },
+  "LostswordPass": {
+    "zh-CN": "LostswordPass",
+    "en-US": "LostswordPass"
+  },
+  "LostswordRedeem": {
+    "zh-CN": "LostswordRedeem",
+    "en-US": "LostswordRedeem"
+  },
   "PromiliaActivity": {
     "zh-CN": "PromiliaActivity",
     "en-US": "PromiliaActivity"

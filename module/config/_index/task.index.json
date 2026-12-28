@@ -150,6 +150,242 @@
     },
     "config": {"task": ["CrosscoreBase"], "group": []}
   },
+  "HazeworldMail": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldMail"},
+      "HazeworldMail": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldMail", "task": "HazeworldMail"}
+    },
+    "config": {"task": ["HazeworldMail"], "group": []}
+  },
+  "HazeworldRoom": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldRoom"},
+      "HazeworldRoom": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldRoom", "task": "HazeworldRoom"}
+    },
+    "config": {"task": ["HazeworldRoom"], "group": []}
+  },
+  "HazeworldExercise": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldExercise"},
+      "HazeworldExercise": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldExercise", "task": "HazeworldExercise"}
+    },
+    "config": {"task": ["HazeworldExercise"], "group": []}
+  },
+  "HazeworldFriend": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldFriend"},
+      "HazeworldFriend": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldFriend", "task": "HazeworldFriend"}
+    },
+    "config": {"task": ["HazeworldFriend"], "group": []}
+  },
+  "HazeworldTask": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldTask"},
+      "HazeworldTask": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldTask", "task": "HazeworldTask"}
+    },
+    "config": {"task": ["HazeworldTask"], "group": []}
+  },
+  "HazeworldPass": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldPass"},
+      "HazeworldPass": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldPass", "task": "HazeworldPass"}
+    },
+    "config": {"task": ["HazeworldPass"], "group": []}
+  },
+  "HazeworldSupport": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldSupport"},
+      "HazeworldSupport": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldSupport", "task": "HazeworldSupport"}
+    },
+    "config": {"task": ["HazeworldSupport"], "group": []}
+  },
+  "HazeworldArmor": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldArmor"},
+      "HazeworldArmor": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldArmor", "task": "HazeworldArmor"}
+    },
+    "config": {"task": ["HazeworldArmor"], "group": []}
+  },
+  "HazeworldCore": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldCore"},
+      "HazeworldCore": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldCore", "task": "HazeworldCore"}
+    },
+    "config": {"task": ["HazeworldCore"], "group": []}
+  },
+  "HazeworldSnowstorm": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldSnowstorm"},
+      "HazeworldSnowstorm": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldSnowstorm", "task": "HazeworldSnowstorm"}
+    },
+    "config": {"task": ["HazeworldSnowstorm"], "group": []}
+  },
+  "HazeworldShop": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldShop"},
+      "HazeworldShop": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldShop", "task": "HazeworldShop"}
+    },
+    "config": {"task": ["HazeworldShop"], "group": []}
+  },
+  "HazeworldLogistics": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldLogistics"},
+      "HazeworldLogistics": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldLogistics", "task": "HazeworldLogistics"}
+    },
+    "config": {"task": ["HazeworldLogistics"], "group": []}
+  },
+  "HazeworldHonor": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldHonor"},
+      "HazeworldHonor": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldHonor", "task": "HazeworldHonor"}
+    },
+    "config": {"task": ["HazeworldHonor"], "group": []}
+  },
+  "LostswordTreasure": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordTreasure"},
+      "LostswordTreasure": {"file": "lostsword/lostsword_model.py", "cls": "LostswordTreasure", "task": "LostswordTreasure"}
+    },
+    "config": {"task": ["LostswordTreasure"], "group": []}
+  },
+  "LostswordSummon": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordSummon"},
+      "LostswordSummon": {"file": "lostsword/lostsword_model.py", "cls": "LostswordSummon", "task": "LostswordSummon"}
+    },
+    "config": {"task": ["LostswordSummon"], "group": []}
+  },
+  "LostswordShop": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordShop"},
+      "LostswordShop": {"file": "lostsword/lostsword_model.py", "cls": "LostswordShop", "task": "LostswordShop"}
+    },
+    "config": {"task": ["LostswordShop"], "group": []}
+  },
+  "LostswordMail": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordMail"}
+    },
+    "config": {"task": ["LostswordMail"], "group": []}
+  },
+  "LostswordGuild": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordGuild"}
+    },
+    "config": {"task": ["LostswordGuild"], "group": []}
+  },
+  "LostswordFriend": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordFriend"}
+    },
+    "config": {"task": ["LostswordFriend"], "group": []}
+  },
+  "LostswordAvalon": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordAvalon"},
+      "LostswordAvalon": {"file": "lostsword/lostsword_model.py", "cls": "LostswordAvalon", "task": "LostswordAvalon"}
+    },
+    "config": {"task": ["LostswordAvalon"], "group": []}
+  },
+  "LostswordBoss": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordBoss"},
+      "LostswordBoss": {"file": "lostsword/lostsword_model.py", "cls": "LostswordBoss", "task": "LostswordBoss"}
+    },
+    "config": {"task": ["LostswordBoss"], "group": []}
+  },
+  "LostswordDungeon": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordDungeon"}
+    },
+    "config": {"task": ["LostswordDungeon"], "group": []}
+  },
+  "LostswordCopy": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordCopy"}
+    },
+    "config": {"task": ["LostswordCopy"], "group": []}
+  },
+  "LostswordEvent": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordEvent"}
+    },
+    "config": {"task": ["LostswordEvent"], "group": []}
+  },
+  "LostswordStar": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordStar"}
+    },
+    "config": {"task": ["LostswordStar"], "group": []}
+  },
+  "LostswordWorldBoss": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordWorldBoss"}
+    },
+    "config": {"task": ["LostswordWorldBoss"], "group": []}
+  },
+  "LostswordArena": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordArena"}
+    },
+    "config": {"task": ["LostswordArena"], "group": []}
+  },
+  "LostswordMaze": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordMaze"}
+    },
+    "config": {"task": ["LostswordMaze"], "group": []}
+  },
+  "LostswordMain": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordMain"}
+    },
+    "config": {"task": ["LostswordMain"], "group": []}
+  },
+  "LostswordRound": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordRound"}
+    },
+    "config": {"task": ["LostswordRound"], "group": []}
+  },
+  "LostswordAffection": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordAffection"},
+      "LostswordAffection": {"file": "lostsword/lostsword_model.py", "cls": "LostswordAffection", "task": "LostswordAffection"}
+    },
+    "config": {"task": ["LostswordAffection"], "group": []}
+  },
+  "LostswordTask": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordTask"},
+      "LostswordTask": {"file": "lostsword/lostsword_model.py", "cls": "LostswordTask", "task": "LostswordTask"}
+    },
+    "config": {"task": ["LostswordTask"], "group": []}
+  },
+  "LostswordRoulette": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordRoulette"}
+    },
+    "config": {"task": ["LostswordRoulette"], "group": []}
+  },
+  "LostswordSlime": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordSlime"}
+    },
+    "config": {"task": ["LostswordSlime"], "group": []}
+  },
+  "LostswordPass": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordPass"}
+    },
+    "config": {"task": ["LostswordPass"], "group": []}
+  },
+  "LostswordRedeem": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordRedeem"}
+    },
+    "config": {"task": ["LostswordRedeem"], "group": []}
+  },
   "PromiliaActivity": {
     "group": {
       "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "PromiliaActivity"}

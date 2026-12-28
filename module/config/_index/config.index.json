@@ -35,6 +35,29 @@
       "group": [["Alas", "Coupon"]]
     }
   },
+  "hazeworld": {
+    "file": "hazeworld/hazeworld_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "hazeworld/hazeworld_i18n.json"
+    ],
+    "config": {
+      "task": ["HazeworldMail", "HazeworldRoom", "HazeworldExercise", "HazeworldFriend", "HazeworldTask", "HazeworldPass", "HazeworldSupport", "HazeworldArmor", "HazeworldCore", "HazeworldSnowstorm", "HazeworldShop", "HazeworldLogistics", "HazeworldHonor"],
+      "group": []
+    }
+  },
+  "lostsword": {
+    "file": "lostsword/lostsword_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "alas/alas_i18n.json",
+      "lostsword/lostsword_i18n.json"
+    ],
+    "config": {
+      "task": ["LostswordTreasure", "LostswordSummon", "LostswordShop", "LostswordMail", "LostswordGuild", "LostswordFriend", "LostswordAvalon", "LostswordBoss", "LostswordDungeon", "LostswordCopy", "LostswordEvent", "LostswordStar", "LostswordWorldBoss", "LostswordArena", "LostswordMaze", "LostswordMain", "LostswordRound", "LostswordAffection", "LostswordTask", "LostswordRoulette", "LostswordSlime", "LostswordPass", "LostswordRedeem"],
+      "group": [["Alas", "Coupon"]]
+    }
+  },
   "promilia": {
     "file": "promilia/promilia_config.json",
     "i18n": [

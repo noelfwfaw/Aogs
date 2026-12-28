@@ -1,0 +1,636 @@
+{
+  "card-HazeworldMail-HazeworldMail": {
+    "_info": {"group": "HazeworldMail", "arg": "_info", "card": "card-HazeworldMail-HazeworldMail"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldMail",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldMail",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldMail-HazeworldMail2": {
+    "_info": {"group": "HazeworldMail", "arg": "_info", "card": "card-HazeworldMail-HazeworldMail2"},
+    "HazeworldMail": {
+      "ClaimAll": {
+        "task": "HazeworldMail",
+        "group": "HazeworldMail",
+        "arg": "ClaimAll",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-HazeworldRoom-HazeworldRoom": {
+    "_info": {"group": "HazeworldRoom", "arg": "_info", "card": "card-HazeworldRoom-HazeworldRoom"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldRoom",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldRoom",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldRoom-HazeworldRoom2": {
+    "_info": {"group": "HazeworldRoom", "arg": "_info", "card": "card-HazeworldRoom-HazeworldRoom2"},
+    "HazeworldRoom": {
+      "CollectAll": {
+        "task": "HazeworldRoom",
+        "group": "HazeworldRoom",
+        "arg": "CollectAll",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Expedition": {
+        "task": "HazeworldRoom",
+        "group": "HazeworldRoom",
+        "arg": "Expedition",
+        "dt": "checkbox",
+        "value": true
+      },
+      "Team1Task": {
+        "task": "HazeworldRoom",
+        "group": "HazeworldRoom",
+        "arg": "Team1Task",
+        "dt": "select",
+        "value": "Training",
+        "option": ["None", "Training", "Defense", "Attack", "Firepower", "Support"]
+      },
+      "Team1Hours": {
+        "task": "HazeworldRoom",
+        "group": "HazeworldRoom",
+        "arg": "Team1Hours",
+        "dt": "select",
+        "value": 4,
+        "option": [4, 8, 12]
+      },
+      "Team2Task": {
+        "task": "HazeworldRoom",
+        "group": "HazeworldRoom",
+        "arg": "Team2Task",
+        "dt": "select",
+        "value": "None",
+        "option": ["None", "Training", "Defense", "Attack", "Firepower", "Support"]
+      },
+      "Team2Hours": {
+        "task": "HazeworldRoom",
+        "group": "HazeworldRoom",
+        "arg": "Team2Hours",
+        "dt": "select",
+        "value": 4,
+        "option": [4, 8, 12]
+      }
+    }
+  },
+  "card-HazeworldExercise-HazeworldExercise": {
+    "_info": {"group": "HazeworldExercise", "arg": "_info", "card": "card-HazeworldExercise-HazeworldExercise"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldExercise",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldExercise",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldExercise-HazeworldExercise2": {
+    "_info": {"group": "HazeworldExercise", "arg": "_info", "card": "card-HazeworldExercise-HazeworldExercise2"},
+    "HazeworldExercise": {
+      "ProxyBattle": {
+        "task": "HazeworldExercise",
+        "group": "HazeworldExercise",
+        "arg": "ProxyBattle",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-HazeworldFriend-HazeworldFriend": {
+    "_info": {"group": "HazeworldFriend", "arg": "_info", "card": "card-HazeworldFriend-HazeworldFriend"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldFriend",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldFriend",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldFriend-HazeworldFriend2": {
+    "_info": {"group": "HazeworldFriend", "arg": "_info", "card": "card-HazeworldFriend-HazeworldFriend2"},
+    "HazeworldFriend": {
+      "LikeAll": {
+        "task": "HazeworldFriend",
+        "group": "HazeworldFriend",
+        "arg": "LikeAll",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-HazeworldTask-HazeworldTask": {
+    "_info": {"group": "HazeworldTask", "arg": "_info", "card": "card-HazeworldTask-HazeworldTask"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldTask",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldTask",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldTask-HazeworldTask2": {
+    "_info": {"group": "HazeworldTask", "arg": "_info", "card": "card-HazeworldTask-HazeworldTask2"},
+    "HazeworldTask": {
+      "ClaimDaily": {
+        "task": "HazeworldTask",
+        "group": "HazeworldTask",
+        "arg": "ClaimDaily",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ClaimWeekly": {
+        "task": "HazeworldTask",
+        "group": "HazeworldTask",
+        "arg": "ClaimWeekly",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ClaimMonthly": {
+        "task": "HazeworldTask",
+        "group": "HazeworldTask",
+        "arg": "ClaimMonthly",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-HazeworldPass-HazeworldPass": {
+    "_info": {"group": "HazeworldPass", "arg": "_info", "card": "card-HazeworldPass-HazeworldPass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldPass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldPass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldPass-HazeworldPass2": {
+    "_info": {"group": "HazeworldPass", "arg": "_info", "card": "card-HazeworldPass-HazeworldPass2"},
+    "HazeworldPass": {
+      "ClaimTask": {
+        "task": "HazeworldPass",
+        "group": "HazeworldPass",
+        "arg": "ClaimTask",
+        "dt": "checkbox",
+        "value": true
+      },
+      "ClaimAll": {
+        "task": "HazeworldPass",
+        "group": "HazeworldPass",
+        "arg": "ClaimAll",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-HazeworldSupport-HazeworldSupport": {
+    "_info": {"group": "HazeworldSupport", "arg": "_info", "card": "card-HazeworldSupport-HazeworldSupport"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldSupport",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldSupport",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldSupport-HazeworldSupport2": {
+    "_info": {"group": "HazeworldSupport", "arg": "_info", "card": "card-HazeworldSupport-HazeworldSupport2"},
+    "HazeworldSupport": {
+      "ClaimAll": {
+        "task": "HazeworldSupport",
+        "group": "HazeworldSupport",
+        "arg": "ClaimAll",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-HazeworldArmor-HazeworldArmor": {
+    "_info": {"group": "HazeworldArmor", "arg": "_info", "card": "card-HazeworldArmor-HazeworldArmor"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldArmor",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldArmor",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldArmor-HazeworldArmor2": {
+    "_info": {"group": "HazeworldArmor", "arg": "_info", "card": "card-HazeworldArmor-HazeworldArmor2"},
+    "HazeworldArmor": {
+      "NiaiCount": {
+        "task": "HazeworldArmor",
+        "group": "HazeworldArmor",
+        "arg": "NiaiCount",
+        "dt": "select",
+        "value": 2,
+        "option": [0, 1, 2, 3, 4, 5]
+      },
+      "NiaiDifficulty": {
+        "task": "HazeworldArmor",
+        "group": "HazeworldArmor",
+        "arg": "NiaiDifficulty",
+        "dt": "select",
+        "value": "Hell",
+        "option": ["Easy", "Normal", "Hard", "Nightmare", "Hell"]
+      },
+      "SobekCount": {
+        "task": "HazeworldArmor",
+        "group": "HazeworldArmor",
+        "arg": "SobekCount",
+        "dt": "select",
+        "value": 3,
+        "option": [0, 1, 2, 3, 4, 5]
+      },
+      "SobekDifficulty": {
+        "task": "HazeworldArmor",
+        "group": "HazeworldArmor",
+        "arg": "SobekDifficulty",
+        "dt": "select",
+        "value": "Hell",
+        "option": ["Easy", "Normal", "Hard", "Nightmare", "Hell"]
+      },
+      "LeviathanCount": {
+        "task": "HazeworldArmor",
+        "group": "HazeworldArmor",
+        "arg": "LeviathanCount",
+        "dt": "select",
+        "value": 0,
+        "option": [0, 1, 2, 3, 4, 5]
+      },
+      "LeviathanDifficulty": {
+        "task": "HazeworldArmor",
+        "group": "HazeworldArmor",
+        "arg": "LeviathanDifficulty",
+        "dt": "select",
+        "value": "Hell",
+        "option": ["Easy", "Normal", "Hard", "Nightmare", "Hell"]
+      }
+    }
+  },
+  "card-HazeworldCore-HazeworldCore": {
+    "_info": {"group": "HazeworldCore", "arg": "_info", "card": "card-HazeworldCore-HazeworldCore"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldCore",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldCore",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldCore-HazeworldCore2": {
+    "_info": {"group": "HazeworldCore", "arg": "_info", "card": "card-HazeworldCore-HazeworldCore2"},
+    "HazeworldCore": {
+      "Monday": {
+        "task": "HazeworldCore",
+        "group": "HazeworldCore",
+        "arg": "Monday",
+        "dt": "select",
+        "value": "Life",
+        "option": ["None", "Life", "Attack", "Armor", "Critical", "Burst"]
+      },
+      "Tuesday": {
+        "task": "HazeworldCore",
+        "group": "HazeworldCore",
+        "arg": "Tuesday",
+        "dt": "select",
+        "value": "Attack",
+        "option": ["None", "Life", "Attack", "Armor", "Critical", "Burst"]
+      },
+      "Wednesday": {
+        "task": "HazeworldCore",
+        "group": "HazeworldCore",
+        "arg": "Wednesday",
+        "dt": "select",
+        "value": "Armor",
+        "option": ["None", "Life", "Attack", "Armor", "Critical", "Burst"]
+      },
+      "Thursday": {
+        "task": "HazeworldCore",
+        "group": "HazeworldCore",
+        "arg": "Thursday",
+        "dt": "select",
+        "value": "Critical",
+        "option": ["None", "Life", "Attack", "Armor", "Critical", "Burst"]
+      },
+      "Friday": {
+        "task": "HazeworldCore",
+        "group": "HazeworldCore",
+        "arg": "Friday",
+        "dt": "select",
+        "value": "Burst",
+        "option": ["None", "Life", "Attack", "Armor", "Critical", "Burst"]
+      },
+      "Saturday": {
+        "task": "HazeworldCore",
+        "group": "HazeworldCore",
+        "arg": "Saturday",
+        "dt": "select",
+        "value": "None",
+        "option": ["None", "Life", "Attack", "Armor", "Critical", "Burst"]
+      },
+      "Sunday": {
+        "task": "HazeworldCore",
+        "group": "HazeworldCore",
+        "arg": "Sunday",
+        "dt": "select",
+        "value": "None",
+        "option": ["None", "Life", "Attack", "Armor", "Critical", "Burst"]
+      },
+      "SweepCount": {
+        "task": "HazeworldCore",
+        "group": "HazeworldCore",
+        "arg": "SweepCount",
+        "dt": "input-int",
+        "value": 0
+      }
+    }
+  },
+  "card-HazeworldSnowstorm-HazeworldSnowstorm": {
+    "_info": {"group": "HazeworldSnowstorm", "arg": "_info", "card": "card-HazeworldSnowstorm-HazeworldSnowstorm"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldSnowstorm",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldSnowstorm",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldSnowstorm-HazeworldSnowstorm2": {
+    "_info": {"group": "HazeworldSnowstorm", "arg": "_info", "card": "card-HazeworldSnowstorm-HazeworldSnowstorm2"},
+    "HazeworldSnowstorm": {
+      "Difficulty": {
+        "task": "HazeworldSnowstorm",
+        "group": "HazeworldSnowstorm",
+        "arg": "Difficulty",
+        "dt": "select",
+        "value": "Hell",
+        "option": ["Easy", "Normal", "Hard", "Nightmare", "Hell"]
+      },
+      "SweepCount": {
+        "task": "HazeworldSnowstorm",
+        "group": "HazeworldSnowstorm",
+        "arg": "SweepCount",
+        "dt": "input-int",
+        "value": 0
+      }
+    }
+  },
+  "card-HazeworldShop-HazeworldShop": {
+    "_info": {"group": "HazeworldShop", "arg": "_info", "card": "card-HazeworldShop-HazeworldShop"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldShop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldShop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldShop-HazeworldShop2": {
+    "_info": {"group": "HazeworldShop", "arg": "_info", "card": "card-HazeworldShop-HazeworldShop2"},
+    "HazeworldShop": {
+      "Filter": {
+        "task": "HazeworldShop",
+        "group": "HazeworldShop",
+        "arg": "Filter",
+        "dt": "select",
+        "value": "自定义",
+        "option": ["全部", "自定义", "不买"]
+      },
+      "Purchases": {
+        "task": "HazeworldShop",
+        "group": "HazeworldShop",
+        "arg": "Purchases",
+        "dt": "textarea",
+        "value": "残响 > 调度券 > 自选水晶 > 核心 > 绝密报告 > 能量合剂\n!盾币\n!精英演习券",
+        "layout": "vert"
+      }
+    }
+  },
+  "card-HazeworldLogistics-HazeworldLogistics": {
+    "_info": {"group": "HazeworldLogistics", "arg": "_info", "card": "card-HazeworldLogistics-HazeworldLogistics"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldLogistics",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldLogistics",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldLogistics-HazeworldLogistics2": {
+    "_info": {"group": "HazeworldLogistics", "arg": "_info", "card": "card-HazeworldLogistics-HazeworldLogistics2"},
+    "HazeworldLogistics": {
+      "Filter": {
+        "task": "HazeworldLogistics",
+        "group": "HazeworldLogistics",
+        "arg": "Filter",
+        "dt": "select",
+        "value": "全部",
+        "option": ["全部", "自定义", "不买"]
+      },
+      "Purchases": {
+        "task": "HazeworldLogistics",
+        "group": "HazeworldLogistics",
+        "arg": "Purchases",
+        "dt": "textarea",
+        "value": "# 全部模式：除了下面排除的，货架上有什么买什么\n!盾币",
+        "layout": "vert"
+      }
+    }
+  },
+  "card-HazeworldHonor-HazeworldHonor": {
+    "_info": {"group": "HazeworldHonor", "arg": "_info", "card": "card-HazeworldHonor-HazeworldHonor"},
+    "Scheduler": {
+      "Enable": {
+        "task": "HazeworldHonor",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "HazeworldHonor",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-HazeworldHonor-HazeworldHonor2": {
+    "_info": {"group": "HazeworldHonor", "arg": "_info", "card": "card-HazeworldHonor-HazeworldHonor2"},
+    "HazeworldHonor": {
+      "Filter": {
+        "task": "HazeworldHonor",
+        "group": "HazeworldHonor",
+        "arg": "Filter",
+        "dt": "select",
+        "value": "自定义",
+        "option": ["全部", "自定义", "不买"]
+      },
+      "Purchases": {
+        "task": "HazeworldHonor",
+        "group": "HazeworldHonor",
+        "arg": "Purchases",
+        "dt": "textarea",
+        "value": "# 只买货架第一格，正常是定向调度券；名字对不上就不买\n定向调度券",
+        "layout": "vert"
+      }
+    }
+  }
+}
