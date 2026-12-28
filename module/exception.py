@@ -24,6 +24,10 @@ class TaskFailed(Exception):
     pass
 
 
+# Alias matching ALGS convention (in Alasio, TaskStop is the normal task exit signal)
+TaskEnd = TaskStop
+
+
 class ScriptEnd(Exception):
     """Legacy script termination exception retained for migration compatibility."""
     pass
@@ -71,6 +75,7 @@ __all__ = [
     'RequestHumanTakeover',
     'ScriptError',
     'TaskStop',
+    'TaskEnd',
     'TaskFailed',
     'ScriptEnd',
     'CampaignEnd',

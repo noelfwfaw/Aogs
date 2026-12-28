@@ -160,12 +160,11 @@ class AppStartRetryTest(unittest.TestCase):
         ctrl.app_start()
         ctrl.app_start_adb.assert_called_once_with()
 
-    @unittest.skip('Deferred to Layer 2: requires AogsScheduler')
     def test_scheduler_start_restarts_once_on_boot_stuck(self):
-        from alas import GameScheduler, TaskEnd
-        from module.exception import GameStuckError
+        from module.exception import GameStuckError, TaskEnd
+        from module.scheduler.scheduler import AogsScheduler
 
-        sched = GameScheduler.__new__(GameScheduler)
+        sched = AogsScheduler.__new__(AogsScheduler)
         sched.game = 'chaoszero'
         sched.game_in_foreground = False
         sched.boot_declined = False
@@ -174,7 +173,7 @@ class AppStartRetryTest(unittest.TestCase):
         ui.app_start = Mock(side_effect=[GameStuckError('Wait game boot timeout'), None])
         sched.game_ui = Mock(return_value=ui)
 
-        with patch('alas.time.sleep') as sleep_mock:
+        with patch('module.scheduler.scheduler.time.sleep') as sleep_mock:
             sched.start()
         self.assertTrue(sched.game_in_foreground)
         sched.device.app_stop.assert_called_once_with()
@@ -186,7 +185,7 @@ class AppStartRetryTest(unittest.TestCase):
         sched.boot_declined = False
         sched.device.app_stop.reset_mock()
         ui.app_start = Mock(side_effect=TaskEnd('maintenance'))
-        with patch('alas.time.sleep') as sleep_mock:
+        with patch('module.scheduler.scheduler.time.sleep') as sleep_mock:
             sched.start()
         self.assertTrue(sched.boot_declined)
         self.assertFalse(sched.game_in_foreground)
