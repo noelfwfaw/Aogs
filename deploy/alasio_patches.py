@@ -38,6 +38,7 @@ _OVERLAY_TAGS = (
     '\n    <link rel="stylesheet" href="/aogs_ui/queue_ui.css" />'
     '\n    <script defer src="/aogs_ui/queue_ui.js"></script>\n'
 )
+_NO_CACHE_HEADERS = {'Cache-Control': 'no-cache, no-store, private, must-revalidate, max-age=0'}
 _TASK_NAV_CACHE: dict[str, dict[str, dict[str, str]]] = {}
 
 _STOPPED_WORKER_STATES = frozenset({'idle', 'error'})
@@ -298,6 +299,14 @@ def _patched_config_del(self, name):
     _clear_stopped_worker_state(name)
 
 
+def _extract_i18n_pair(i18n_obj, fallback: str) -> tuple[str, str]:
+    if not isinstance(i18n_obj, dict):
+        return fallback, fallback
+    zh = i18n_obj.get('zh-CN', fallback)
+    en = i18n_obj.get('en-US', fallback)
+    return str(zh if zh is not None else fallback), str(en if en is not None else fallback)
+
+
 def _build_task_nav_map(mod) -> dict[str, dict[str, str]]:
     cached = _TASK_NAV_CACHE.get(mod.name)
     if cached is not None:
@@ -308,9 +317,8 @@ def _build_task_nav_map(mod) -> dict[str, dict[str, str]]:
         if not isinstance(cards, dict):
             continue
         info_i18n = cards.get('_info', {}).get('i18n', {}) if isinstance(cards.get('_info'), dict) else {}
-        game_zh = info_i18n.get('zh-CN', nav_name) if isinstance(info_i18n, dict) else nav_name
-        game_en = info_i18n.get('en-US', nav_name) if isinstance(info_i18n, dict) else nav_name
-        for card_name in cards:
+        game_zh, game_en = _extract_i18n_pair(info_i18n, nav_name)
+        for card_name, card_meta in cards.items():
             if card_name == '_info' or not card_name.startswith('card-'):
                 continue
             parts = card_name.split('-', 2)
@@ -318,11 +326,15 @@ def _build_task_nav_map(mod) -> dict[str, dict[str, str]]:
                 continue
             _, task_part, group_part = parts
             if task_part == group_part or task_part == f'{group_part}Display':
+                card_i18n = card_meta.get('i18n', {}) if isinstance(card_meta, dict) else {}
+                title_zh, title_en = _extract_i18n_pair(card_i18n, '')
                 mapping[group_part] = {
                     'nav': nav_name,
                     'card': card_name,
-                    'game_zh': str(game_zh),
-                    'game_en': str(game_en),
+                    'game_zh': game_zh,
+                    'game_en': game_en,
+                    'title_zh': title_zh,
+                    'title_en': title_en,
                 }
     _TASK_NAV_CACHE[mod.name] = mapping
     return mapping
@@ -343,9 +355,11 @@ def _format_task_item(task_item, *, i18n_map: dict, nav_map: dict, lang: str) ->
         game_name = '系统' if lang == 'zh-CN' else 'System'
     else:
         game_name = meta.get('game_zh' if lang == 'zh-CN' else 'game_en', game)
+    card_title = meta.get('title_zh' if lang == 'zh-CN' else 'title_en', '')
     return {
         'key': key,
         'name': i18n_map.get(key, key),
+        'card_title': card_title,
         'game': game,
         'game_name': game_name,
         'nav': meta.get('nav', ''),
@@ -354,7 +368,53 @@ def _format_task_item(task_item, *, i18n_map: dict, nav_map: dict, lang: str) ->
     }
 
 
+def _serial_queue_summary() -> dict:
+    try:
+        from module.scheduler.emulator_queue import emulator_queue
+
+        st = emulator_queue.get_status()
+        cfg = st.get('config') if isinstance(st.get('config'), dict) else {}
+        return {
+            'enabled': bool(cfg.get('enabled', False)),
+            'halted': bool(st.get('halted', False)),
+            'halt_kind': str(st.get('halt_kind', '') or ''),
+            'halt_instance': str(st.get('halt_instance', '') or ''),
+            'halt_reason': str(st.get('halt_reason', '') or ''),
+        }
+    except Exception:
+        return {
+            'enabled': False,
+            'halted': False,
+            'halt_kind': '',
+            'halt_instance': '',
+            'halt_reason': '',
+        }
+
+
+def _task_game_namespace(task_name: str) -> str | None:
+    from module.scheduler.constants import GAME_REGISTRY
+
+    if not task_name:
+        return None
+    lower = str(task_name).lower()
+    for game in sorted(GAME_REGISTRY, key=len, reverse=True):
+        if lower.startswith(game):
+            return game
+    return None
+
+
+async def _read_json_body(request):
+    try:
+        data = await request.json()
+    except Exception:
+        return None, 'Invalid JSON body'
+    if not isinstance(data, dict):
+        return None, 'JSON body must be an object'
+    return data, None
+
+
 async def _aogs_queue_endpoint(request):
+    import trio
     from starlette.responses import JSONResponse
 
     from alasio.backend.topic._worker import WorkerSource
@@ -362,9 +422,11 @@ async def _aogs_queue_endpoint(request):
     from alasio.backend.topic.scan import ConfigScanSource
     from alasio.config.entry.loader import MOD_LOADER
     from alasio.config.entry.preload import MOD_PRELOAD
+    from module.scheduler.constants import ARCHIVED_TASKS
 
     config_name = request.query_params.get('config', '').strip()
     lang = request.query_params.get('lang', '').strip() or 'zh-CN'
+    force_refresh = request.query_params.get('refresh', '').strip() == '1'
     if not config_name:
         return JSONResponse({'error': 'Missing config'}, status_code=400)
 
@@ -383,13 +445,22 @@ async def _aogs_queue_endpoint(request):
     await MOD_PRELOAD.wait(info.mod)
 
     queue_src = TaskQueueSource(config_name)
-    await queue_src.reinit()
+    if force_refresh or not queue_src.data or not getattr(queue_src, '_subscribers', None):
+        await queue_src.reinit()
     data = queue_src.data or {}
-    pending_raw = list(data.get('pending') or ())
-    waiting_raw = list(data.get('waiting') or ())
+    pending_raw = [
+        t for t in (data.get('pending') or ())
+        if getattr(t, 'TaskName', str(t)) not in ARCHIVED_TASKS
+    ]
+    waiting_raw = [
+        t for t in (data.get('waiting') or ())
+        if getattr(t, 'TaskName', str(t)) not in ARCHIVED_TASKS
+    ]
 
     worker_state = (WorkerSource().data or {}).get(config_name, 'idle')
     running_key = TaskRunningSource(config_name).data if worker_state != 'idle' else None
+    if running_key in ARCHIVED_TASKS:
+        running_key = None
 
     i18n_map = MOD_LOADER.get_queue_i18n(info.mod, resolved_lang)
     nav_map = _build_task_nav_map(mod)
@@ -407,6 +478,7 @@ async def _aogs_queue_endpoint(request):
         _format_task_item(t, i18n_map=i18n_map, nav_map=nav_map, lang=resolved_lang)
         for t in waiting_raw
     ]
+    serial_summary = await trio.to_thread.run_sync(_serial_queue_summary)
     return JSONResponse(
         {
             'config': config_name,
@@ -417,9 +489,396 @@ async def _aogs_queue_endpoint(request):
             'waiting': waiting,
             'pending_total': len(pending),
             'waiting_total': len(waiting),
+            'serial_queue': serial_summary,
             'server_time': time.time(),
         },
-        headers={'Cache-Control': 'no-cache, no-store, private, must-revalidate, max-age=0'},
+        headers=_NO_CACHE_HEADERS,
+    )
+
+
+async def _aogs_serial_queue_get(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from alasio.backend.topic.scan import ConfigScanSource
+    from module.scheduler.emulator_queue import emulator_queue
+
+    scan = ConfigScanSource()
+    if not scan.data:
+        await scan.reinit()
+    instances = sorted(str(name) for name in (scan.data or {}).keys())
+    status = await trio.to_thread.run_sync(emulator_queue.get_status)
+    return JSONResponse({'ok': True, 'status': status, 'instances': instances}, headers=_NO_CACHE_HEADERS)
+
+
+async def _aogs_serial_queue_config(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from module.scheduler.emulator_queue import emulator_queue
+
+    body, err = await _read_json_body(request)
+    if err:
+        return JSONResponse({'ok': False, 'error': err}, status_code=400)
+
+    def _update():
+        cfg = dict(emulator_queue.load_config())
+        if 'enabled' in body:
+            if not isinstance(body['enabled'], bool):
+                raise ValueError('`enabled` must be a boolean')
+            cfg['enabled'] = body['enabled']
+        if 'close_emulator_on_manual_stop' in body:
+            if not isinstance(body['close_emulator_on_manual_stop'], bool):
+                raise ValueError('`close_emulator_on_manual_stop` must be a boolean')
+            cfg['close_emulator_on_manual_stop'] = body['close_emulator_on_manual_stop']
+        if 'max_emulators' in body:
+            val = body['max_emulators']
+            if isinstance(val, bool) or not isinstance(val, int) or val < 1:
+                raise ValueError('`max_emulators` must be a positive integer')
+            cfg['max_emulators'] = val
+        if 'order' in body:
+            val = body['order']
+            if not isinstance(val, list):
+                raise ValueError('`order` must be a list of instance names')
+            cfg['order'] = [str(x).strip() for x in val if str(x).strip()]
+        if 'members' in body:
+            val = body['members']
+            if val is None:
+                cfg['members'] = None
+            elif isinstance(val, list):
+                cfg['members'] = [str(x).strip() for x in val if str(x).strip()]
+            else:
+                raise ValueError('`members` must be a list of instance names or null')
+        emulator_queue.save_config(cfg)
+        return emulator_queue.get_status()
+
+    try:
+        status = await trio.to_thread.run_sync(_update)
+    except ValueError as e:
+        return JSONResponse({'ok': False, 'error': str(e)}, status_code=400)
+    return JSONResponse({'ok': True, 'status': status}, headers=_NO_CACHE_HEADERS)
+
+
+async def _aogs_serial_queue_resume(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from module.scheduler.emulator_queue import emulator_queue
+
+    def _do_resume():
+        emulator_queue.resume()
+        return emulator_queue.get_status()
+
+    status = await trio.to_thread.run_sync(_do_resume)
+    return JSONResponse({'ok': True, 'status': status}, headers=_NO_CACHE_HEADERS)
+
+
+async def _aogs_serial_queue_clear_failure(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from module.scheduler.emulator_queue import emulator_queue
+
+    body, err = await _read_json_body(request)
+    if err:
+        return JSONResponse({'ok': False, 'error': err}, status_code=400)
+    instance = str(body.get('instance') or '').strip()
+    if not instance:
+        return JSONResponse({'ok': False, 'error': 'Missing `instance`'}, status_code=400)
+
+    def _do_clear():
+        emulator_queue.clear_failure(instance)
+        return emulator_queue.get_status()
+
+    status = await trio.to_thread.run_sync(_do_clear)
+    return JSONResponse({'ok': True, 'status': status}, headers=_NO_CACHE_HEADERS)
+
+
+def _rogue_events_dir() -> Path:
+    from alasio.ext import env
+
+    return Path(str(env.PROJECT_ROOT)) / 'dev_tools' / 'rogue_events'
+
+
+async def _aogs_rogue_events_redirect(request):
+    from starlette.responses import RedirectResponse
+
+    return RedirectResponse(url='/api/aogs/rogue-events/', status_code=307)
+
+
+async def _aogs_rogue_events_asset(request):
+    import trio
+    from starlette.responses import Response
+
+    req_path = request.url.path
+    if req_path.endswith('/events.js'):
+        filename, media_type = 'events.js', 'text/javascript; charset=utf-8'
+    else:
+        filename, media_type = 'index.html', 'text/html; charset=utf-8'
+
+    path = _rogue_events_dir() / filename
+    data = await trio.to_thread.run_sync(lambda: path.read_bytes() if path.is_file() else None)
+    if data is None:
+        return Response('Not found', status_code=404)
+    return Response(data, media_type=media_type, headers=_NO_CACHE_HEADERS)
+
+
+async def _aogs_rogue_events_picks_get(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from module.chaoszero.rogue.events import load_event_picks_payload
+
+    try:
+        source, payload = await trio.to_thread.run_sync(load_event_picks_payload)
+    except Exception as e:
+        return JSONResponse({'ok': False, 'error': str(e)}, status_code=400, headers=_NO_CACHE_HEADERS)
+    return JSONResponse(
+        {
+            'ok': True,
+            'source': source,
+            'version': payload.get('version', 1),
+            'picks': payload.get('picks', {}),
+        },
+        headers=_NO_CACHE_HEADERS,
+    )
+
+
+async def _aogs_rogue_events_picks_post(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from module.chaoszero.rogue.events import save_event_picks_payload
+
+    body, err = await _read_json_body(request)
+    if err:
+        return JSONResponse({'ok': False, 'error': err}, status_code=400, headers=_NO_CACHE_HEADERS)
+    try:
+        count = await trio.to_thread.run_sync(save_event_picks_payload, body)
+    except ValueError as e:
+        return JSONResponse({'ok': False, 'error': str(e)}, status_code=400, headers=_NO_CACHE_HEADERS)
+    except Exception as e:
+        return JSONResponse({'ok': False, 'error': str(e)}, status_code=500, headers=_NO_CACHE_HEADERS)
+    return JSONResponse({'ok': True, 'count': count}, headers=_NO_CACHE_HEADERS)
+
+
+def _read_resonance_status_sync(config_name: str) -> dict:
+    market_data = None
+    try:
+        from module.resonance.market import MARKET_STATUS_PATH, format_market_summary
+        from module.resonance.state_store import load_section
+
+        record = load_section(
+            config_name,
+            'market_status',
+            None,
+            legacy_path=MARKET_STATUS_PATH,
+            legacy_key=config_name,
+        )
+        if isinstance(record, dict) and record:
+            market_data = {
+                'record': record,
+                'summary': format_market_summary(record),
+            }
+    except Exception:
+        market_data = None
+
+    profit_data = None
+    try:
+        from module.resonance.profit_log import summarize_profit_history
+
+        summary = summarize_profit_history(config_name)
+        if isinstance(summary, dict):
+            profit_data = {
+                'today_key': summary.get('today_key', ''),
+                'today_total': int(summary.get('today_total', 0) or 0),
+                'today_count': int(summary.get('today_count', 0) or 0),
+                'today_caravan': int(summary.get('today_caravan', 0) or 0),
+                'today_passenger': int(summary.get('today_passenger', 0) or 0),
+                'today_prison': int(summary.get('today_prison', 0) or 0),
+                'today_delta_text': str(summary.get('today_delta_text', '') or ''),
+                'total_30d': int(summary.get('total_30d', 0) or 0),
+                'count_30d': int(summary.get('count_30d', 0) or 0),
+                'active_days': int(summary.get('active_days', 0) or 0),
+                'avg_day_30d': int(summary.get('avg_day_30d', 0) or 0),
+                'overview_line': str(summary.get('overview_line', '') or ''),
+                'daily_rows': list(summary.get('daily_rows') or [])[:7],
+            }
+    except Exception:
+        profit_data = None
+
+    dispatch_data = None
+    try:
+        from module.resonance.dispatch_stock import load_dispatch_stock
+
+        stock = load_dispatch_stock(config_name)
+        if isinstance(stock, dict) and stock:
+            dispatch_data = stock
+    except Exception:
+        dispatch_data = None
+
+    planner_data = None
+    try:
+        from module.config.config import Config
+        from module.resonance.dispatch_stock import dispatch_day
+        from module.resonance.material_plan import (
+            MATERIALS,
+            TASK as PLANNER_TASK,
+            load_progress,
+            parse_targets,
+            progress_rows,
+        )
+
+        cfg = Config(config_name)
+        raw_targets = cfg.cross_get(PLANNER_TASK, PLANNER_TASK, 'Targets', default='')
+        targets, parse_err = parse_targets(raw_targets or '')
+        progress = load_progress(config_name)
+        rows = []
+        if targets and not parse_err:
+            for key, owned, target, status in progress_rows(targets, progress, dispatch_day()):
+                meta = MATERIALS.get(key)
+                label = meta[2] if meta else key
+                rows.append({
+                    'key': key,
+                    'label': label,
+                    'owned': owned,
+                    'target': target,
+                    'status': status,
+                })
+        planner_data = {
+            'rows': rows,
+            'error': str(parse_err or ''),
+            'day': str(progress.get('day', '') or '') if isinstance(progress, dict) else '',
+        }
+    except Exception:
+        planner_data = None
+
+    winter_tower_data = None
+    try:
+        from module.resonance.winter_tower_state import (
+            format_winter_tower_status,
+            load_winter_tower_state,
+        )
+
+        raw_wt = load_winter_tower_state(config_name)
+        winter_tower_data = format_winter_tower_status(raw_wt)
+    except Exception:
+        winter_tower_data = None
+
+    return {
+        'ok': True,
+        'config': config_name,
+        'market': market_data,
+        'profit': profit_data,
+        'dispatch': dispatch_data,
+        'material_planner': planner_data,
+        'winter_tower': winter_tower_data,
+    }
+
+
+async def _aogs_resonance_status_endpoint(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from alasio.backend.topic.scan import ConfigScanSource
+
+    config_name = request.query_params.get('config', '').strip()
+    if not config_name:
+        return JSONResponse({'ok': False, 'error': 'Missing config'}, status_code=400)
+
+    scan = ConfigScanSource()
+    info = scan.data.get(config_name)
+    if info is None:
+        await scan.reinit()
+        info = scan.data.get(config_name)
+    if info is None:
+        return JSONResponse({'ok': False, 'error': 'Config not found'}, status_code=404)
+
+    payload = await trio.to_thread.run_sync(_read_resonance_status_sync, config_name)
+    return JSONResponse(payload, headers=_NO_CACHE_HEADERS)
+
+
+def _trigger_game_tasks_sync(config_name: str, game_ns: str) -> list[str]:
+    from alasio.base.timer import getnow
+    from module.config.config import Config
+    from module.scheduler.constants import ARCHIVED_TASKS
+
+    cfg = Config(config_name)
+    task_index = cfg.mod.task_index_data() or {}
+    now = getnow()
+    triggered: list[str] = []
+    with cfg.batch_set():
+        for task_name, task_ref in task_index.items():
+            if not task_name or task_name.startswith('_') or task_name in ARCHIVED_TASKS:
+                continue
+            if _task_game_namespace(task_name) != game_ns:
+                continue
+            groups = getattr(task_ref, 'group', None) or {}
+            if 'Scheduler' not in groups:
+                continue
+            if not cfg.cross_get(task_name, 'Scheduler', 'Enable', default=False):
+                continue
+            cfg.task_delay(target=now, task=task_name)
+            triggered.append(task_name)
+    return triggered
+
+
+async def _aogs_game_run_now_endpoint(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER, WorkerSource
+    from alasio.backend.topic.que import TaskQueueSource
+    from alasio.backend.topic.scan import ConfigScanSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from alasio.config.entry.preload import MOD_PRELOAD
+    from module.scheduler.constants import GAME_REGISTRY
+
+    body, err = await _read_json_body(request)
+    if err:
+        return JSONResponse({'ok': False, 'error': err}, status_code=400)
+
+    config_name = str(body.get('config') or '').strip()
+    game_ns = str(body.get('game') or '').strip().lower()
+    should_start = bool(body.get('start', True))
+
+    if not config_name:
+        return JSONResponse({'ok': False, 'error': 'Missing `config`'}, status_code=400)
+    if game_ns not in GAME_REGISTRY:
+        return JSONResponse({'ok': False, 'error': f'Unknown game: {game_ns}'}, status_code=400)
+
+    scan = ConfigScanSource()
+    info = scan.data.get(config_name)
+    if info is None:
+        await scan.reinit()
+        info = scan.data.get(config_name)
+    if info is None:
+        return JSONResponse({'ok': False, 'error': 'Config not found'}, status_code=404)
+
+    mod = MOD_LOADER.dict_mod.get(info.mod)
+    if mod is None:
+        return JSONResponse({'ok': False, 'error': 'Mod not found'}, status_code=404)
+
+    await MOD_PRELOAD.wait(info.mod)
+    triggered = await trio.to_thread.run_sync(_trigger_game_tasks_sync, config_name, game_ns)
+    await TaskQueueSource(config_name).reinit(force=True)
+
+    worker_started = False
+    if should_start and triggered:
+        worker_state = (WorkerSource().data or {}).get(config_name, 'idle')
+        if worker_state in _STOPPED_WORKER_STATES:
+            ok, _ = await trio.to_thread.run_sync(BACKEND_WORKER_MANAGER.worker_start, mod, config_name)
+            worker_started = bool(ok)
+
+    return JSONResponse(
+        {
+            'ok': True,
+            'config': config_name,
+            'game': game_ns,
+            'triggered': triggered,
+            'worker_started': worker_started,
+        },
+        headers=_NO_CACHE_HEADERS,
     )
 
 
@@ -436,7 +895,7 @@ async def _aogs_overlay_asset(request):
     return Response(
         path.read_bytes(),
         media_type=media_type,
-        headers={'Cache-Control': 'no-cache, no-store, private, must-revalidate, max-age=0'},
+        headers=_NO_CACHE_HEADERS,
     )
 
 
@@ -497,10 +956,24 @@ def _install_frontend_overlay_patches() -> bool:
 
         def _create_app_with_overlay():
             app = orig_create_app()
-            queue_route = Route('/api/aogs/queue', _aogs_queue_endpoint, methods=['GET'])
+            api_routes = [
+                Route('/api/aogs/queue', _aogs_queue_endpoint, methods=['GET']),
+                Route('/api/aogs/serial-queue', _aogs_serial_queue_get, methods=['GET']),
+                Route('/api/aogs/serial-queue/config', _aogs_serial_queue_config, methods=['POST']),
+                Route('/api/aogs/serial-queue/resume', _aogs_serial_queue_resume, methods=['POST']),
+                Route('/api/aogs/serial-queue/clear-failure', _aogs_serial_queue_clear_failure, methods=['POST']),
+                Route('/api/aogs/rogue-events', _aogs_rogue_events_redirect, methods=['GET']),
+                Route('/api/aogs/rogue-events/', _aogs_rogue_events_asset, methods=['GET', 'HEAD']),
+                Route('/api/aogs/rogue-events/index.html', _aogs_rogue_events_asset, methods=['GET', 'HEAD']),
+                Route('/api/aogs/rogue-events/events.js', _aogs_rogue_events_asset, methods=['GET', 'HEAD']),
+                Route('/api/aogs/rogue-events/picks', _aogs_rogue_events_picks_get, methods=['GET']),
+                Route('/api/aogs/rogue-events/picks', _aogs_rogue_events_picks_post, methods=['POST']),
+                Route('/api/aogs/resonance-status', _aogs_resonance_status_endpoint, methods=['GET']),
+                Route('/api/aogs/game/run-now', _aogs_game_run_now_endpoint, methods=['POST']),
+            ]
             overlay_route = Route('/aogs_ui/{filename}', _aogs_overlay_asset, methods=['GET', 'HEAD'])
 
-            # Insert /api/aogs/queue before the /api/{path:path} catch-all,
+            # Insert /api/aogs/* before the /api/{path:path} catch-all,
             # and /aogs_ui/* before the static "/" mount.
             api_insert_idx = len(app.routes)
             static_insert_idx = len(app.routes)
@@ -512,9 +985,9 @@ def _install_frontend_overlay_patches() -> bool:
                 # Starlette normalizes app.mount('/', SITE, name='static') to path == ''.
                 if static_insert_idx == len(app.routes) and (rname == 'static' or rpath in ('', '/')):
                     static_insert_idx = idx
-            app.routes.insert(api_insert_idx, queue_route)
+            app.routes[api_insert_idx:api_insert_idx] = api_routes
             if static_insert_idx >= api_insert_idx:
-                static_insert_idx += 1
+                static_insert_idx += len(api_routes)
             app.routes.insert(static_insert_idx, overlay_route)
             return app
 

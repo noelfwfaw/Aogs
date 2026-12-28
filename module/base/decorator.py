@@ -3,6 +3,8 @@ import re
 from functools import wraps
 from typing import Callable, Generic, TypeVar
 
+from alasio.base.cache import cached_on_hierarchy, cached_on_screenshot
+
 T = TypeVar("T")
 
 

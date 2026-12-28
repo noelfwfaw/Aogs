@@ -98,6 +98,12 @@ class _TaskDataView:
         task_ref = self._config.mod.task_index_data().get(self._task)
         return task_ref is not None and group in task_ref.group
 
+    def __len__(self):
+        return len(self._group_names())
+
+    def __bool__(self):
+        return bool(self._group_names())
+
     def items(self):
         for group in self._group_names():
             yield group, self.get(group)
@@ -143,14 +149,24 @@ class _ConfigDataView:
     def __contains__(self, task):
         return not str(task).startswith('_') and task in self._config.mod.task_index_data()
 
+    def __len__(self):
+        return len(self._task_names())
+
+    def __bool__(self):
+        return bool(self._task_names())
+
     def items(self):
         for task in self._task_names():
             yield task, _TaskDataView(self._config, task)
 
     def get(self, task, default=None):
+        if task not in self:
+            return default
         return _TaskDataView(self._config, task)
 
     def __getitem__(self, task):
+        if task not in self:
+            raise KeyError(task)
         return _TaskDataView(self._config, task)
 
 

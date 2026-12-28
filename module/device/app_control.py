@@ -79,6 +79,8 @@ class AppControl(Adb, WSA, Uiautomator2):
             self.hierarchy = self.dump_hierarchy_uiautomator2()
         else:
             self.hierarchy = self.dump_hierarchy_adb()
+        if hasattr(self, '_on_new_hierarchy'):
+            self._on_new_hierarchy()
         return self.hierarchy
 
     def xpath_to_button(self, xpath: str) -> HierarchyButton:

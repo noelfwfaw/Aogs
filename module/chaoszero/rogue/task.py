@@ -6392,7 +6392,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             if self.config.ChaoszeroRogue_RogueCure and self.rogue_crash_appear():
                 self.rogue_crash_handle()
             if not limit or runs < limit:
-                from module.webui.emulator_queue import should_yield_emulator
+                from module.scheduler.emulator_queue import should_yield_emulator
                 if should_yield_emulator(self.config.config_name):
                     logger.info('Serial queue: yielding emulator after %s run(s) for waiting instance(s)' % runs)
                     self.config._serial_yielded = True

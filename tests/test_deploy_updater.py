@@ -1014,6 +1014,241 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
             assert json.loads(body.decode('utf-8'))['running']['name'] == '失落·宝藏探索'
 
         trio.run(_check_real_routes)
+
+        # 5) Verify new Aogs API routes sit before /api/{path:path} and work end-to-end
+        expected_api_paths = [
+            '/api/aogs/queue',
+            '/api/aogs/serial-queue',
+            '/api/aogs/serial-queue/config',
+            '/api/aogs/serial-queue/resume',
+            '/api/aogs/serial-queue/clear-failure',
+            '/api/aogs/rogue-events',
+            '/api/aogs/rogue-events/',
+            '/api/aogs/rogue-events/index.html',
+            '/api/aogs/rogue-events/events.js',
+            '/api/aogs/rogue-events/picks',
+            '/api/aogs/resonance-status',
+            '/api/aogs/game/run-now',
+        ]
+        for api_path in expected_api_paths:
+            assert api_path in route_paths, f'Missing route: {api_path}'
+            assert route_paths.index(api_path) < idx_api_catchall, (
+                f'Route {api_path} must precede /api/{{path:path}}'
+            )
+
+        from module.scheduler.emulator_queue import EmulatorQueue
+
+        async def _dispatch_json(method, path, payload=None, query_string=b''):
+            body_bytes = json.dumps(payload).encode('utf-8') if payload is not None else b''
+            messages = []
+            sent = False
+
+            async def receive():
+                nonlocal sent
+                if sent:
+                    return {'type': 'http.request', 'body': b'', 'more_body': False}
+                sent = True
+                return {'type': 'http.request', 'body': body_bytes, 'more_body': False}
+
+            async def send(msg):
+                messages.append(msg)
+
+            headers = []
+            if payload is not None:
+                headers.append((b'content-type', b'application/json'))
+            scope = {
+                'type': 'http',
+                'asgi': {'version': '3.0'},
+                'http_version': '1.1',
+                'method': method,
+                'scheme': 'http',
+                'path': path,
+                'raw_path': path.encode('ascii'),
+                'query_string': query_string,
+                'headers': headers,
+                'client': ('127.0.0.1', 12345),
+                'server': ('127.0.0.1', 22277),
+            }
+            await real_app.router(scope, receive, send)
+            start = next(m for m in messages if m['type'] == 'http.response.start')
+            body = b''.join(m.get('body', b'') for m in messages if m['type'] == 'http.response.body')
+            resp_headers = {k.decode('latin-1').lower(): v.decode('latin-1') for k, v in start.get('headers', ())}
+            return start['status'], resp_headers, body
+
+        async def _check_extended_apis():
+            # Queue endpoint skips reinit() when subscribers are active and data exists,
+            # filters ARCHIVED_TASKS, and includes card_title + serial_queue summary.
+            q_src.data = {
+                'pending': [
+                    TaskItem(TaskName='Hazeworldevent', NextRun=now_dt),
+                    TaskItem(TaskName='LostswordSummon', NextRun=now_dt),
+                ],
+                'waiting': [
+                    TaskItem(TaskName='HazeworldMail', NextRun=later_dt),
+                ],
+            }
+            q_src._subscribers.add(object())
+            reinit_mock = mock.AsyncMock()
+            try:
+                with mock.patch.object(q_src, 'reinit', reinit_mock), \
+                        mock.patch.object(scan_src, 'reinit', side_effect=_noop_reinit), \
+                        mock.patch.object(MOD_PRELOAD, 'wait', side_effect=_noop_wait):
+                    status, _, body = await _dispatch_json(
+                        'GET', '/api/aogs/queue', query_string=b'config=%E8%8B%8D%E9%9B%BE&lang=zh-CN'
+                    )
+                    assert status == 200
+                    reinit_mock.assert_not_called()
+                    payload = json.loads(body.decode('utf-8'))
+                    assert all(x['key'] != 'Hazeworldevent' for x in payload['pending'])
+                    assert 'card_title' in payload['waiting'][0]
+                    assert 'serial_queue' in payload and 'halted' in payload['serial_queue']
+
+                    # refresh=1 forces reinit
+                    status, _, _ = await _dispatch_json(
+                        'GET', '/api/aogs/queue',
+                        query_string=b'config=%E8%8B%8D%E9%9B%BE&lang=zh-CN&refresh=1',
+                    )
+                    assert status == 200
+                    reinit_mock.assert_called_once()
+            finally:
+                q_src._subscribers.clear()
+
+            # Serial queue APIs round-trip against a temp EmulatorQueue
+            tmp_q = EmulatorQueue(
+                config_path=str(tmp_path / 'eq.json'),
+                runtime_path=str(tmp_path / 'eq_rt.json'),
+            )
+            tmp_q.save_config({'enabled': True, 'max_emulators': 1})
+            tmp_q.halt('instA', kind='shutdown', reason='test halt')
+            tmp_q.fail('instB', 'test fail')
+            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q):
+                status, _, body = await _dispatch_json('GET', '/api/aogs/serial-queue')
+                assert status == 200
+                data = json.loads(body.decode('utf-8'))
+                assert data['ok'] is True
+                assert data['status']['halted'] is True
+
+                status, _, body = await _dispatch_json(
+                    'POST', '/api/aogs/serial-queue/config',
+                    payload={'enabled': True, 'max_emulators': 2, 'members': ['苍雾']},
+                )
+                assert status == 200
+                st_cfg = json.loads(body.decode('utf-8'))['status']['config']
+                assert st_cfg['enabled'] is True
+                assert st_cfg['max_emulators'] == 2
+                assert st_cfg['members'] == ['苍雾']
+
+                status, _, _ = await _dispatch_json(
+                    'POST', '/api/aogs/serial-queue/config',
+                    payload={'max_emulators': 0},
+                )
+                assert status == 400
+
+                status, _, body = await _dispatch_json('POST', '/api/aogs/serial-queue/resume', payload={})
+                assert status == 200
+                assert json.loads(body.decode('utf-8'))['status']['halted'] is False
+
+                status, _, body = await _dispatch_json(
+                    'POST', '/api/aogs/serial-queue/clear-failure',
+                    payload={'instance': 'instB'},
+                )
+                assert status == 200
+                assert 'instB' not in json.loads(body.decode('utf-8'))['status']['failures']
+
+            # Rogue event selector redirect, static serving, and picks GET/POST round-trip
+            status, headers, _ = await _dispatch_json('GET', '/api/aogs/rogue-events')
+            assert status == 307
+            assert headers.get('location') == '/api/aogs/rogue-events/'
+
+            status, headers, body = await _dispatch_json('GET', '/api/aogs/rogue-events/')
+            assert status == 200
+            assert 'text/html' in headers.get('content-type', '')
+            assert b'EVENTS_DATA' in body
+
+            status, headers, _ = await _dispatch_json('GET', '/api/aogs/rogue-events/events.js')
+            assert status == 200
+            assert 'javascript' in headers.get('content-type', '')
+
+            picks_file = tmp_path / 'rogue_event_picks.json'
+            with mock.patch('module.chaoszero.rogue.events.EVENT_PICKS_FILE', str(picks_file)), \
+                    mock.patch('module.chaoszero.rogue.events.EVENT_PICKS_LEGACY', str(tmp_path / 'missing_legacy.json')):
+                status, _, body = await _dispatch_json(
+                    'POST', '/api/aogs/rogue-events/picks',
+                    payload={'version': 1, 'picks': {'uk_904_s01_06b': {'priority': [1, 2]}}},
+                )
+                assert status == 200
+                assert json.loads(body.decode('utf-8'))['count'] == 1
+
+                status, _, body = await _dispatch_json('GET', '/api/aogs/rogue-events/picks')
+                assert status == 200
+                picked = json.loads(body.decode('utf-8'))
+                assert picked['source'] == 'user'
+                assert picked['picks']['uk_904_s01_06b'] == {'priority': [1, 2]}
+
+                status, _, _ = await _dispatch_json(
+                    'POST', '/api/aogs/rogue-events/picks',
+                    payload={'version': 2, 'picks': {}},
+                )
+                assert status == 400
+
+            # Resonance status endpoint handles missing/empty state stores safely
+            with mock.patch.object(scan_src, 'reinit', side_effect=_noop_reinit):
+                status, _, body = await _dispatch_json(
+                    'GET', '/api/aogs/resonance-status', query_string=b'config=%E8%8B%8D%E9%9B%BE'
+                )
+                assert status == 200
+                r_payload = json.loads(body.decode('utf-8'))
+                assert r_payload['ok'] is True
+                for key in ('market', 'profit', 'dispatch', 'material_planner', 'winter_tower'):
+                    assert key in r_payload
+
+            # Game run-now endpoint triggers only enabled tasks of target game
+            triggered_calls = []
+
+            class _FakeCfg:
+                def __init__(self, _name):
+                    self.mod = mock.Mock()
+                    self.mod.task_index_data.return_value = {
+                        'HazeworldMail': mock.Mock(group={'Scheduler': {}}),
+                        'HazeworldRoom': mock.Mock(group={'Scheduler': {}}),
+                        'Hazeworldevent': mock.Mock(group={'Scheduler': {}}),
+                        'LostswordMail': mock.Mock(group={'Scheduler': {}}),
+                    }
+
+                def batch_set(self):
+                    import contextlib
+                    return contextlib.nullcontext()
+
+                def cross_get(self, task_name, _group, _arg, default=False):
+                    return task_name in ('HazeworldMail', 'Hazeworldevent', 'LostswordMail')
+
+                def task_delay(self, target=None, task=None):
+                    triggered_calls.append(task)
+
+            fake_mgr = mock.Mock()
+            fake_mgr.worker_start.return_value = (True, 'ok')
+            with mock.patch('module.config.config.Config', _FakeCfg), \
+                    mock.patch.object(q_src, 'reinit', side_effect=_noop_reinit), \
+                    mock.patch.object(MOD_PRELOAD, 'wait', side_effect=_noop_wait), \
+                    mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', fake_mgr):
+                status, _, body = await _dispatch_json(
+                    'POST', '/api/aogs/game/run-now',
+                    payload={'config': '苍雾', 'game': 'hazeworld', 'start': True},
+                )
+                assert status == 200
+                r_data = json.loads(body.decode('utf-8'))
+                assert r_data['ok'] is True
+                assert r_data['triggered'] == ['HazeworldMail']
+                assert triggered_calls == ['HazeworldMail']
+
+        trio.run(_check_extended_apis)
+
+        # 6) Verify queue_ui.js scopes jumpToTask lookups inside accordion-item
+        js_src = (Path(__file__).resolve().parents[1] / 'deploy' / 'frontend_overlay' / 'queue_ui.js').read_text(
+            encoding='utf-8'
+        )
+        assert "trig.closest('[data-slot=\"accordion-item\"]')" in js_src
+        assert "container.querySelectorAll('[data-slot=\"button\"]')" in js_src
     finally:
         scan_src.data = saved_scan
         worker_src.data = saved_worker

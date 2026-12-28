@@ -1,6 +1,5 @@
 import os
 import re
-import threading
 
 import adbutils
 import uiautomator2 as u2
@@ -31,22 +30,12 @@ class ConnectionAttr(DeviceBase):
         Args:
             config (AlasConfig, str): Name of the user config under ./config
         """
-        logger.hr('Device', level=1)
         if isinstance(config, str):
             self.config = AlasConfig(config, task=None)
         else:
             self.config = config
 
-        # Initialize DeviceBase cache/preview fields without overriding self.config
-        self.image = None
-        self.hierarchy = None
-        self._image_time = 0.
-        self._last_preview_time = 0.
-        self._screenshot_epoch = 0
-        self._hierarchy_epoch = 0
-        self._screenshot_caches = {}
-        self._hierarchy_caches = {}
-        self._cache_lock = threading.Lock()
+        DeviceBase.__init__(self, self.config)
 
         logger.attr('IS_ON_PHONE_CLOUD', IS_ON_PHONE_CLOUD)
 

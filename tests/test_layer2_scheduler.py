@@ -959,3 +959,101 @@ class TestSkipFirstTasks:
         sched.config.task_delay.assert_any_call(server_update=True, task='RestartGame')
         assert 'RestartDevice' not in sched.skip_first_tasks
         assert 'RestartGame' not in sched.skip_first_tasks
+
+
+class TestSessionClaimHooks:
+    def test_switch_game_triggers_session_claim_only_after_task_ran(self):
+        original = server.server
+        try:
+            server.set_server('hazeworld')
+            sched = AogsScheduler('template')
+            sched.game = 'hazeworld'
+            sched.game_in_foreground = True
+            sched.device = Mock()
+            sched.device.package = 'com.feimo.hazeworld.bilibili'
+            sched.device.app_is_running.return_value = True
+            sched.stop_games = Mock(return_value=True)
+            sched.start = Mock()
+
+            ui = Mock()
+            ui.handle_session_claim.return_value = True
+            sched.game_ui = Mock(return_value=ui)
+
+            # Without running a game task, switch_game must not invoke session_claim
+            sched.switch_game('lostsword', boot=True)
+            ui.handle_session_claim.assert_not_called()
+
+            # Once a task ran, switch_game invokes session_claim before stopping the old game
+            sched._session_ran_task = True
+            sched.game_in_foreground = True
+            sched.switch_game('browndust', boot=True)
+            ui.handle_session_claim.assert_called_once()
+            assert sched._session_ran_task is False
+            assert 'lostsword' in sched._session_claim_times
+        finally:
+            server.set_server(original)
+
+    def test_session_claim_per_game_cooldown(self):
+        original = server.server
+        try:
+            server.set_server('hazeworld')
+            sched = AogsScheduler('template')
+            sched.game = 'hazeworld'
+            sched.game_in_foreground = True
+            sched.device = Mock()
+            sched.device.app_is_running.return_value = True
+            ui = Mock()
+            ui.handle_session_claim.return_value = True
+            sched.game_ui = Mock(return_value=ui)
+
+            assert sched.session_claim() is True
+            assert sched.session_claim() is False  # same game within cooldown
+            assert ui.handle_session_claim.call_count == 1
+
+            # Different game must NOT be blocked by hazeworld's cooldown
+            sched.game = 'lostsword'
+            server.set_server('lostsword')
+            assert sched.session_claim() is True
+            assert ui.handle_session_claim.call_count == 2
+        finally:
+            server.set_server(original)
+
+    def test_wait_future_runs_session_claim_before_idle_and_skips_when_no_device(self):
+        original = server.server
+        try:
+            server.set_server('hazeworld')
+            sched = AogsScheduler('template')
+            sched.config = Mock()
+            sched.config.Optimization.WhenTaskQueueEmpty = 'stay_there'
+            sched.config.IdleOptimization = SimpleNamespace(CloseEmulatorWhenEmpty=False)
+            sched.game = 'hazeworld'
+            sched.game_in_foreground = True
+            sched._session_ran_task = True
+            sched.device = Mock()
+            sched.device.app_is_running.return_value = True
+            sched.session_claim = Mock(return_value=True)
+
+            future = getnow() + timedelta(seconds=30)
+            fake_backend = Mock()
+            fake_backend.scheduler_stopping.wait.return_value = True
+            fake_watcher = Mock()
+            fake_watcher.init.return_value = fake_watcher
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.scheduler.scheduler.ConfigWatcher', return_value=fake_watcher), \
+                    patch.object(sched, '_is_serial_enabled', return_value=False):
+                try:
+                    sched._wait_future('HazeworldMail', future)
+                except SchedulerStop:
+                    pass
+            sched.session_claim.assert_called_once()
+            assert sched._session_ran_task is False
+
+            # Without a cached device, session_claim returns False without creating Device
+            sched2 = AogsScheduler('template')
+            sched2._session_ran_task = True
+            sched2.game_in_foreground = True
+            sched2.create_device = Mock()
+            assert sched2.session_claim() is False
+            sched2.create_device.assert_not_called()
+        finally:
+            server.set_server(original)

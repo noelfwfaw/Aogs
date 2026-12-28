@@ -836,3 +836,126 @@ class TestSharedServices:
         assert queue_index['HazeworldMail']['zh-CN'] == '苍雾·邮件'
         assert queue_index['LostswordTreasure']['zh-CN'] == '失落·宝藏探索'
         assert queue_index['ResonanceTrade']['zh-CN'] == '雷索·跑商'
+
+
+class TestConfigDataViewAndContracts:
+    def test_config_data_view_missing_task_semantics(self):
+        from module.config.config import Config
+        from module.config.deep import deep_get
+
+        cfg = Config('template')
+        sentinel = object()
+        assert cfg.data.get('NonExistentTask', sentinel) is sentinel
+        assert cfg.data.get('NonExistentTask', {}) == {}
+        assert not bool(cfg.data.get('NonExistentTask', {}))
+        assert deep_get(cfg.data, 'NonExistentTask.Scheduler.Enable', default=False) is False
+        try:
+            _ = cfg.data['NonExistentTask']
+            raise AssertionError('Expected KeyError for missing task')
+        except KeyError:
+            pass
+        assert bool(cfg.data.get('ChaoszeroRogue')) is True
+        assert 'ChaoszeroRogue' in cfg.data
+
+    def test_device_base_cache_invalidation_and_decorator_exports(self):
+        import numpy as np
+        from alasio.device.base import DeviceBase
+
+        from module.base.base import ModuleBase
+        from module.base.decorator import cached_on_hierarchy, cached_on_screenshot
+        from module.device.app_control import AppControl
+        from module.device.device import Device
+
+        class _DummyDevice(Device):
+            def __init__(self):
+                DeviceBase.__init__(self, SimpleNamespace(
+                    Error_ScreenshotLength=5,
+                    Error_HandleError=True,
+                    Emulator_ControlMethod='ADB',
+                ))
+                self._stuck = 0
+                self._clicks = 0
+
+            def stuck_record_clear(self):
+                self._stuck += 1
+
+            def click_record_clear(self):
+                self._clicks += 1
+
+            def app_start_adb(self):
+                pass
+
+            def app_stop_adb(self):
+                pass
+
+            def dump_hierarchy_adb(self):
+                return object()
+
+            def release_during_wait(self):
+                pass
+
+            def app_start(self):
+                super().app_start()
+
+            def app_stop(self):
+                super().app_stop()
+
+        class _Holder:
+            def __init__(self, device):
+                self.device = device
+                self.img_calls = 0
+                self.tree_calls = 0
+
+            @cached_on_screenshot
+            def frame_tag(self):
+                self.img_calls += 1
+                return self.img_calls
+
+            @cached_on_hierarchy
+            def tree_tag(self):
+                self.tree_calls += 1
+                return self.tree_calls
+
+        dev = _DummyDevice()
+        holder = _Holder(dev)
+        dev.set_image(np.zeros((10, 10, 3), dtype=np.uint8))
+        assert holder.frame_tag == 1
+        assert holder.frame_tag == 1
+
+        # ModuleBase.image_file setter must invalidate @cached_on_screenshot
+        mod_obj = object.__new__(ModuleBase)
+        mod_obj.device = dev
+        mod_obj.image_file = np.ones((10, 10, 3), dtype=np.uint8)
+        assert holder.frame_tag == 2
+
+        # Device.app_start / app_stop / on_idle must invalidate @cached_on_screenshot
+        Device.on_idle(dev)
+        assert holder.frame_tag == 3
+        with patch('module.device.app_control.AppControl.app_start', lambda s: None):
+            Device.app_start(dev)
+        assert holder.frame_tag == 4
+        with patch('module.device.app_control.AppControl.app_stop', lambda s: None):
+            Device.app_stop(dev)
+        assert holder.frame_tag == 5
+
+        # AppControl.dump_hierarchy must invalidate @cached_on_hierarchy
+        dev._hierarchy_interval = SimpleNamespace(wait=lambda: None, reset=lambda: None)
+        assert holder.tree_tag == 1
+        assert holder.tree_tag == 1
+        AppControl.dump_hierarchy(dev)
+        assert holder.tree_tag == 2
+
+    def test_onnx_line_model_to_bgr_converts_rgb_and_gray(self):
+        import numpy as np
+
+        from module.ocr.models import OnnxLineModel
+
+        rgb = np.full((8, 12, 3), (10, 20, 30), dtype=np.uint8)
+        bgr = OnnxLineModel._to_bgr(rgb)
+        assert bgr.shape == (8, 12, 3)
+        assert tuple(int(x) for x in bgr[0, 0]) == (30, 20, 10)
+
+        gray = np.full((8, 12), 128, dtype=np.uint8)
+        gray_bgr = OnnxLineModel._to_bgr(gray)
+        assert gray_bgr.shape == (8, 12, 3)
+        assert tuple(int(x) for x in gray_bgr[0, 0]) == (128, 128, 128)

@@ -398,7 +398,7 @@ class Device(Screenshot, Control, AppControl):
     def app_start(self):
         if not self.config.Error_HandleError:
             logger.critical('No app stop/start, because HandleError disabled')
-            logger.critical('Please enable Alas.Error.HandleError or manually login to AzurLane')
+            logger.critical('Please enable Error.HandleError or manually start the game')
             raise RequestHumanTakeover
         super().app_start()
         # The cached frame shows whatever was on screen before the launch, and
@@ -406,15 +406,17 @@ class Device(Screenshot, Control, AppControl):
         # the game is still starting (measured: a restart declared page_main
         # 10ms in, from the frame taken before the app was killed).
         self.image = None
+        self._on_new_screenshot()
         self.stuck_record_clear()
         self.click_record_clear()
 
     def app_stop(self):
         if not self.config.Error_HandleError:
             logger.critical('No app stop/start, because HandleError disabled')
-            logger.critical('Please enable Alas.Error.HandleError or manually login to AzurLane')
+            logger.critical('Please enable Error.HandleError or manually start the game')
             raise RequestHumanTakeover
         super().app_stop()
         self.image = None
+        self._on_new_screenshot()
         self.stuck_record_clear()
         self.click_record_clear()

@@ -53,12 +53,15 @@ class ResonanceCrashTest(unittest.TestCase):
                 self.assertFalse(self.is_crash_screen(load_image(str(FIXTURES / name))))
 
     def make_scheduler(self, *frames):
-        device = Device.__new__(Device)
-        device.package = PACKAGE
-        device.config = SimpleNamespace(
+        from alasio.device.base import DeviceBase
+
+        cfg = SimpleNamespace(
             Emulator_ControlMethod='ADB', Emulator_Serial='offline', Error_HandleError=True,
             is_actual_task=False, task_delay=Mock(), task_call=Mock(),
         )
+        device = Device.__new__(Device)
+        DeviceBase.__init__(device, cfg)
+        device.package = PACKAGE
         device.adb_shell = Mock(return_value='Events injected: 1')
         device.click = Mock()
         device.stuck_record_check = Mock()
@@ -82,6 +85,8 @@ class ResonanceCrashTest(unittest.TestCase):
         scheduler.game_in_foreground = False
         scheduler.boot_declined = False
         scheduler._yielded_last_task = False
+        scheduler._session_ran_task = False
+        scheduler._session_claim_times = {}
         scheduler._emulator_queue = None
         scheduler._is_serial_enabled = Mock(return_value=False)
         scheduler._save_error_log = Mock()

@@ -176,6 +176,8 @@ class DeviceSchedulerTasks:
             except Exception as e:
                 logger.warning(f'RestartDevice post-start release_resource warning: {e}')
         self.device.image = None
+        if hasattr(self.device, '_on_new_screenshot'):
+            self.device._on_new_screenshot()
 
         if hasattr(self.device, 'adb_reconnect'):
             self.device.adb_reconnect()

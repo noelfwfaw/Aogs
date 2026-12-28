@@ -66,7 +66,9 @@ class OnnxLineModel:
         if arr.ndim == 2:
             arr = cv2.cvtColor(arr, cv2.COLOR_GRAY2BGR)
         elif arr.shape[2] == 4:
-            arr = cv2.cvtColor(arr, cv2.COLOR_BGRA2BGR)
+            arr = cv2.cvtColor(arr, cv2.COLOR_RGBA2BGR)
+        elif arr.shape[2] == 3:
+            arr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
         elif arr.shape[2] == 1:
             arr = cv2.cvtColor(arr, cv2.COLOR_GRAY2BGR)
         return arr

@@ -7,6 +7,8 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from alasio.ext.cache import cached_property_threadsafe
+
 from module.base.decorator import cached_property
 from module.base.timer import Timer
 from module.base.utils import get_color, image_size, limit_in, save_image
@@ -126,7 +128,7 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
 
         return image
 
-    @cached_property
+    @cached_property_threadsafe
     def screenshot_deque(self):
         try:
             length = int(self.config.Error_ScreenshotLength)

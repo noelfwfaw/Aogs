@@ -583,7 +583,10 @@ class ModuleBase(AlasioModuleBase):
         elif isinstance(value, str):
             value = load_image(value)
 
-        self.device.image = value
+        if hasattr(self.device, 'set_image'):
+            self.device.set_image(value)
+        else:
+            self.device.image = value
 
     def set_server(self, server):
         """

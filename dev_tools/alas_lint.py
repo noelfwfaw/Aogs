@@ -65,22 +65,9 @@ def _kwargs(call):
 
 
 def _const(node):
-    """
-    Value of a literal node, on both AST generations.
-
-    Python 3.8 unified every literal under `ast.Constant`, but this project runs
-    on the bundled 3.7 interpreter, where `1`, `'x'` and `True` are still
-    `ast.Num`, `ast.Str` and `ast.NameConstant`. Reading only `ast.Constant`
-    silently turns the rule into a no-op - `while 1:` never flagged, and an
-    `adb_shell(['shell', 'input', 'tap', ...])` never recognised - which is
-    worse than not having the rule at all, because the report says "clean".
-    """
+    """Return the value of an `ast.Constant` literal node, or None."""
     if isinstance(node, ast.Constant):
         return node.value
-    for cls, attr in (('Num', 'n'), ('Str', 's'), ('NameConstant', 'value')):
-        klass = getattr(ast, cls, None)
-        if klass is not None and isinstance(node, klass):
-            return getattr(node, attr)
     return None
 
 

@@ -61,6 +61,44 @@
       inMin: (m) => `${m}分钟后`,
       inHour: (h, m) => (m > 0 ? `${h}小时${m}分后` : `${h}小时后`),
       inDay: (d, h) => (h > 0 ? `${d}天${h}小时后` : `${d}天后`),
+      modalTabSchedule: '任务排期',
+      modalTabSerial: '串行队列',
+      modalTabTools: '状态与工具',
+      serialHaltedBanner: '串行队列已暂停 · 点击恢复',
+      serialHaltedTitle: '串行调度已暂停',
+      serialResumeBtn: '恢复调度',
+      serialEnabled: '启用多实例串行调度',
+      serialCloseOnManual: '手动停止时关闭模拟器',
+      serialMaxEmulators: '最大并发模拟器数',
+      serialMembers: '纳管实例（不勾则管理全部）',
+      serialSaveBtn: '保存配置',
+      serialSaved: '串行队列配置已保存',
+      serialHolders: '正在占用名额',
+      serialWaiters: '正在排队等待',
+      serialFailures: '已记录失败实例',
+      serialClearFailBtn: '清除失败',
+      serialNone: '暂无',
+      runGameBtn: (g) => `立即运行${g}`,
+      runGameTriggered: (n, started) => (n > 0 ? `已将 ${n} 项已启用任务排入立即执行${started ? '并启动' : ''}` : '该游戏暂无已启用的任务'),
+      runGameRunning: '正在触发…',
+      loading: '加载中…',
+      refreshBtn: '刷新',
+      loadFailed: '读取失败：',
+      saveFailed: '保存失败：',
+      toolsResonanceTitle: '雷索纳斯实时状态',
+      toolsMarketTitle: '跑商行情',
+      toolsProfitTitle: '近 30 天利润',
+      toolsDispatchTitle: '派遣库存',
+      toolsPlannerTitle: '材料规划进度',
+      toolsWinterTitle: '冬之塔进度',
+      toolsNoData: '暂无记录',
+      toolsRogueTitle: '卡厄思肉鸽事件选择器',
+      toolsRogueDesc: '直接读取并原子保存到 config/rogue/rogue_event_picks.json。',
+      toolsRogueOpen: '打开事件选择器 ↗',
+      toolsCliTitle: '独立工具（CLI 启动）',
+      toolsCliDesc: '独立工具不参与自动排期。Starsavior2 可在 WebUI 修改参数；两个工具均需通过命令行启动：',
+      toolsCopyBtn: '复制命令',
+      toolsCopied: '已复制',
     },
     'en-US': {
       run: 'Run',
@@ -90,6 +128,44 @@
       inMin: (m) => `in ${m}m`,
       inHour: (h, m) => (m > 0 ? `in ${h}h ${m}m` : `in ${h}h`),
       inDay: (d, h) => (h > 0 ? `in ${d}d ${h}h` : `in ${d}d`),
+      modalTabSchedule: 'Schedule',
+      modalTabSerial: 'Serial Queue',
+      modalTabTools: 'Status & Tools',
+      serialHaltedBanner: 'Serial queue halted · Click to resume',
+      serialHaltedTitle: 'Serial queue is halted',
+      serialResumeBtn: 'Resume Queue',
+      serialEnabled: 'Enable multi-instance serial queue',
+      serialCloseOnManual: 'Close emulator on manual stop',
+      serialMaxEmulators: 'Max concurrent emulators',
+      serialMembers: 'Managed instances (empty = all)',
+      serialSaveBtn: 'Save Settings',
+      serialSaved: 'Serial queue settings saved',
+      serialHolders: 'Active holders',
+      serialWaiters: 'Waiting instances',
+      serialFailures: 'Recorded failures',
+      serialClearFailBtn: 'Clear',
+      serialNone: 'None',
+      runGameBtn: (g) => `Run ${g} now`,
+      runGameTriggered: (n, started) => (n > 0 ? `Queued ${n} enabled task(s)${started ? ' and started worker' : ''}` : 'No enabled tasks for this game'),
+      runGameRunning: 'Triggering…',
+      loading: 'Loading…',
+      refreshBtn: 'Refresh',
+      loadFailed: 'Load failed: ',
+      saveFailed: 'Save failed: ',
+      toolsResonanceTitle: 'Resonance Live Status',
+      toolsMarketTitle: 'Trade Market',
+      toolsProfitTitle: '30-Day Profit',
+      toolsDispatchTitle: 'Dispatch Stock',
+      toolsPlannerTitle: 'Material Planner',
+      toolsWinterTitle: 'Winter Tower',
+      toolsNoData: 'No data yet',
+      toolsRogueTitle: 'Chaos Zero Rogue Event Selector',
+      toolsRogueDesc: 'Reads and atomically saves directly to config/rogue/rogue_event_picks.json.',
+      toolsRogueOpen: 'Open Event Selector ↗',
+      toolsCliTitle: 'Standalone Tools (CLI)',
+      toolsCliDesc: 'Standalone tools are excluded from auto-scheduling. Starsavior2 settings are editable in WebUI; launch both via CLI:',
+      toolsCopyBtn: 'Copy',
+      toolsCopied: 'Copied',
     },
   };
 
@@ -103,6 +179,15 @@
   let activeTab = 'all';
   let activeGame = 'all';
   let searchQuery = '';
+  let activeModalTab = 'schedule';
+  let runGameStatus = '';
+  let serialData = null;
+  let serialStatusMsg = '';
+  let serialDraft = null;
+  let serialLoading = false;
+  let toolsData = null;
+  let toolsStatusMsg = '';
+  let toolsLoading = false;
   let pollTimer = null;
   let scrollingUntil = 0;
   let scrollDeferTimer = null;
@@ -216,23 +301,39 @@
     const r = data.running ? `${data.running.key}:${data.running.name}` : '';
     const p = (data.pending || []).map((x) => `${x.key}:${x.name}:${x.next_run}`).join('|');
     const w = (data.waiting || []).map((x) => `${x.key}:${x.name}:${x.next_run}`).join('|');
-    return `${data.config}|${data.lang}|${data.worker_state}|${r}|${p}|${w}`;
+    const sq = data.serial_queue ? `${data.serial_queue.enabled ? 1 : 0}:${data.serial_queue.halted ? 1 : 0}:${data.serial_queue.halt_instance || ''}` : '';
+    return `${data.config}|${data.lang}|${data.worker_state}|${r}|${p}|${w}|${sq}`;
   }
 
   function jumpToTask(item) {
     if (!item || !item.nav) return;
     closeModal();
-    const gameName = item.game_name || item.nav;
+    const gameName = String(item.game_name || item.nav).trim();
     const navRoot = document.querySelector('nav[aria-label="Configuration Navigation"]');
     if (!navRoot) return;
 
+    const triggers = Array.from(navRoot.querySelectorAll('[data-slot="accordion-trigger"]'));
+    const trig =
+      triggers.find((tr) => (tr.textContent || '').trim() === gameName) ||
+      triggers.find((tr) => (tr.textContent || '').includes(gameName));
+    if (!trig) return;
+
+    const container = trig.closest('[data-slot="accordion-item"]') || trig.parentElement;
+    if (!container) return;
+
+    const cardTitle = String(item.card_title || '').trim();
+    const fullName = String(item.name || '').trim();
+    const bareName = fullName.split(/[·:]/).pop().trim();
+
     const findAndClickCard = () => {
-      const btns = Array.from(navRoot.querySelectorAll('[data-slot="button"]'));
-      const bareName = (item.name || '').split(/[·:]/).pop().trim();
-      const target = btns.find((b) => {
-        const txt = (b.textContent || '').trim();
-        return txt && (txt === item.name || (bareName && txt.includes(bareName)));
-      });
+      const btns = Array.from(container.querySelectorAll('[data-slot="button"]')).filter((b) => b !== trig);
+      if (!btns.length) return false;
+      const textOf = (b) => (b.textContent || '').trim();
+      const target =
+        (cardTitle && btns.find((b) => textOf(b) === cardTitle)) ||
+        (fullName && btns.find((b) => textOf(b) === fullName)) ||
+        (bareName && btns.find((b) => textOf(b) === bareName)) ||
+        (bareName && btns.find((b) => textOf(b).includes(bareName)));
       if (target) {
         target.click();
         return true;
@@ -240,11 +341,14 @@
       return false;
     };
 
-    const triggers = Array.from(navRoot.querySelectorAll('[data-slot="accordion-trigger"]'));
-    const trig = triggers.find((tr) => (tr.textContent || '').includes(gameName));
-    if (trig && trig.getAttribute('aria-expanded') !== 'true') {
+    if (trig.getAttribute('aria-expanded') !== 'true') {
       trig.click();
-      setTimeout(findAndClickCard, 120);
+      let done = false;
+      [60, 150, 300].forEach((delay) => {
+        setTimeout(() => {
+          if (!done) done = findAndClickCard();
+        }, delay);
+      });
       return;
     }
     findAndClickCard();
@@ -264,6 +368,19 @@
     const pendingCount = data.pending_total ?? pending.length;
     const waitingCount = data.waiting_total ?? waiting.length;
     const total = runCount + pendingCount + waitingCount;
+
+    if (data.serial_queue && data.serial_queue.halted) {
+      const alertBtn = el('button', 'aogs-q-halt-banner', labels.serialHaltedBanner);
+      alertBtn.type = 'button';
+      if (data.serial_queue.halt_reason) {
+        alertBtn.title = data.serial_queue.halt_reason;
+      }
+      alertBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openModal('serial');
+      });
+      box.appendChild(alertBtn);
+    }
 
     if (running) {
       const runRow = el('div', 'aogs-q-running');
@@ -442,6 +559,381 @@
     return btn;
   }
 
+  function switchModalTab(tab) {
+    activeModalTab = tab;
+    if (tab === 'serial') loadSerialQueue();
+    if (tab === 'tools') loadResonanceStatus();
+    renderModalContent();
+  }
+
+  async function triggerGameRunNow(gameNs, gameLabel, btn) {
+    const cfg = parseConfigName();
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    if (!cfg || !gameNs) return;
+    btn.disabled = true;
+    runGameStatus = labels.runGameRunning;
+    renderModalContent();
+    try {
+      const res = await fetch('/api/aogs/game/run-now', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: cfg, game: gameNs, start: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      const count = Array.isArray(data.triggered) ? data.triggered.length : 0;
+      runGameStatus = labels.runGameTriggered(count, !!data.worker_started);
+      fetchQueue(true);
+    } catch (err) {
+      runGameStatus = `${labels.saveFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      btn.disabled = false;
+      renderModalContent();
+    }
+  }
+
+  async function loadSerialQueue() {
+    if (serialLoading) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    serialLoading = true;
+    serialStatusMsg = '';
+    if (modalOpen && activeModalTab === 'serial') renderModalContent();
+    try {
+      const res = await fetch('/api/aogs/serial-queue', { credentials: 'same-origin', cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      serialData = data;
+      const st = data.status || {};
+      const cfg = st.config || {};
+      serialDraft = {
+        enabled: !!cfg.enabled,
+        close_emulator_on_manual_stop: !!cfg.close_emulator_on_manual_stop,
+        max_emulators: Number(cfg.max_emulators || 1),
+        members: Array.isArray(cfg.members) ? cfg.members.slice() : null,
+      };
+    } catch (err) {
+      serialStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      serialLoading = false;
+      if (modalOpen && activeModalTab === 'serial') renderModalContent();
+    }
+  }
+
+  async function postSerialAction(url, bodyObj, successMsg) {
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    serialStatusMsg = '';
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyObj || {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (serialData) serialData.status = data.status;
+      else serialData = { ok: true, status: data.status, instances: [] };
+      const st = data.status || {};
+      const cfg = st.config || {};
+      serialDraft = {
+        enabled: !!cfg.enabled,
+        close_emulator_on_manual_stop: !!cfg.close_emulator_on_manual_stop,
+        max_emulators: Number(cfg.max_emulators || 1),
+        members: Array.isArray(cfg.members) ? cfg.members.slice() : null,
+      };
+      serialStatusMsg = successMsg || '';
+      fetchQueue(true);
+    } catch (err) {
+      serialStatusMsg = `${labels.saveFailed}${err && err.message ? err.message : err}`;
+    }
+    if (modalOpen && activeModalTab === 'serial') renderModalContent();
+  }
+
+  async function loadResonanceStatus() {
+    const cfg = parseConfigName();
+    if (!cfg || toolsLoading) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    toolsLoading = true;
+    toolsStatusMsg = '';
+    if (modalOpen && activeModalTab === 'tools') renderModalContent();
+    try {
+      const res = await fetch(`/api/aogs/resonance-status?config=${encodeURIComponent(cfg)}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      toolsData = data;
+    } catch (err) {
+      toolsStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      toolsLoading = false;
+      if (modalOpen && activeModalTab === 'tools') renderModalContent();
+    }
+  }
+
+  function renderSerialPanel(body, labels) {
+    const wrap = el('div', 'aogs-q-panel');
+    const topActions = el('div', 'aogs-q-panel-actions');
+    const refreshBtn = el('button', 'aogs-q-action-btn', labels.refreshBtn);
+    refreshBtn.type = 'button';
+    refreshBtn.addEventListener('click', () => loadSerialQueue());
+    topActions.appendChild(refreshBtn);
+    if (serialStatusMsg) {
+      topActions.appendChild(el('span', 'aogs-q-status-note', serialStatusMsg));
+    }
+    wrap.appendChild(topActions);
+
+    if (serialLoading && !serialData) {
+      wrap.appendChild(el('div', 'aogs-q-modal-empty', labels.loading));
+      body.appendChild(wrap);
+      return;
+    }
+
+    const st = (serialData && serialData.status) || {};
+    const cfg = st.config || {};
+    const instances = (serialData && serialData.instances) || [];
+    const draft = serialDraft || {
+      enabled: !!cfg.enabled,
+      close_emulator_on_manual_stop: !!cfg.close_emulator_on_manual_stop,
+      max_emulators: Number(cfg.max_emulators || 1),
+      members: Array.isArray(cfg.members) ? cfg.members.slice() : null,
+    };
+    serialDraft = draft;
+
+    if (st.halted) {
+      const alertCard = el('div', 'aogs-q-alert-card');
+      const info = el('div', 'aogs-q-alert-info');
+      info.appendChild(el('div', 'aogs-q-alert-title', `${labels.serialHaltedTitle}${st.halt_instance ? ` · ${st.halt_instance}` : ''}`));
+      if (st.halt_reason) info.appendChild(el('div', 'aogs-q-alert-reason', st.halt_reason));
+      alertCard.appendChild(info);
+      const resumeBtn = el('button', 'aogs-q-primary-btn', labels.serialResumeBtn);
+      resumeBtn.type = 'button';
+      resumeBtn.addEventListener('click', () => postSerialAction('/api/aogs/serial-queue/resume', {}, ''));
+      alertCard.appendChild(resumeBtn);
+      wrap.appendChild(alertCard);
+    }
+
+    const runtimeCard = el('div', 'aogs-q-card');
+    const holders = st.holders && typeof st.holders === 'object' ? Object.entries(st.holders) : [];
+    const waiters = st.waiters && typeof st.waiters === 'object' ? Object.entries(st.waiters) : [];
+    const failures = st.failures && typeof st.failures === 'object' ? Object.entries(st.failures) : [];
+
+    const addKvSection = (title, rows, isFailure) => {
+      runtimeCard.appendChild(el('div', 'aogs-q-card-subhead', title));
+      if (!rows.length) {
+        runtimeCard.appendChild(el('div', 'aogs-q-muted', labels.serialNone));
+        return;
+      }
+      for (const [inst, detail] of rows) {
+        const line = el('div', 'aogs-q-kv-row');
+        const text = typeof detail === 'object' && detail
+          ? `${inst} · ${detail.task || detail.reason || detail.state || ''}`
+          : `${inst} · ${detail}`;
+        line.appendChild(el('span', 'aogs-q-kv-text', text));
+        if (isFailure) {
+          const clr = el('button', 'aogs-q-mini-btn', labels.serialClearFailBtn);
+          clr.type = 'button';
+          clr.addEventListener('click', () => postSerialAction('/api/aogs/serial-queue/clear-failure', { instance: inst }, ''));
+          line.appendChild(clr);
+        }
+        runtimeCard.appendChild(line);
+      }
+    };
+    addKvSection(labels.serialHolders, holders, false);
+    addKvSection(labels.serialWaiters, waiters, false);
+    addKvSection(labels.serialFailures, failures, true);
+    wrap.appendChild(runtimeCard);
+
+    const cfgCard = el('div', 'aogs-q-card');
+    const mkCheckbox = (labelText, checked, onChange) => {
+      const lbl = el('label', 'aogs-q-check-row');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = !!checked;
+      cb.addEventListener('change', () => onChange(cb.checked));
+      lbl.appendChild(cb);
+      lbl.appendChild(el('span', '', labelText));
+      return lbl;
+    };
+
+    cfgCard.appendChild(mkCheckbox(labels.serialEnabled, draft.enabled, (v) => { draft.enabled = v; }));
+    cfgCard.appendChild(mkCheckbox(labels.serialCloseOnManual, draft.close_emulator_on_manual_stop, (v) => { draft.close_emulator_on_manual_stop = v; }));
+
+    const numRow = el('label', 'aogs-q-num-row');
+    numRow.appendChild(el('span', '', labels.serialMaxEmulators));
+    const numInput = document.createElement('input');
+    numInput.type = 'number';
+    numInput.min = '1';
+    numInput.step = '1';
+    numInput.className = 'aogs-q-num-input';
+    numInput.value = String(draft.max_emulators || 1);
+    numInput.addEventListener('input', () => {
+      const parsed = parseInt(numInput.value, 10);
+      draft.max_emulators = Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+    });
+    numRow.appendChild(numInput);
+    cfgCard.appendChild(numRow);
+
+    if (instances.length > 0) {
+      cfgCard.appendChild(el('div', 'aogs-q-card-subhead', labels.serialMembers));
+      const chips = el('div', 'aogs-q-member-grid');
+      const selected = new Set(Array.isArray(draft.members) ? draft.members : []);
+      for (const name of instances) {
+        const chip = mkCheckbox(name, selected.has(name), (checked) => {
+          if (checked) selected.add(name);
+          else selected.delete(name);
+          draft.members = selected.size > 0 ? Array.from(selected) : null;
+        });
+        chip.className = 'aogs-q-member-chip';
+        chips.appendChild(chip);
+      }
+      cfgCard.appendChild(chips);
+    }
+
+    const saveBtn = el('button', 'aogs-q-primary-btn', labels.serialSaveBtn);
+    saveBtn.type = 'button';
+    saveBtn.addEventListener('click', () => {
+      postSerialAction('/api/aogs/serial-queue/config', {
+        enabled: !!draft.enabled,
+        close_emulator_on_manual_stop: !!draft.close_emulator_on_manual_stop,
+        max_emulators: Math.max(1, parseInt(String(draft.max_emulators || 1), 10) || 1),
+        members: draft.members && draft.members.length ? draft.members : null,
+      }, labels.serialSaved);
+    });
+    cfgCard.appendChild(saveBtn);
+    wrap.appendChild(cfgCard);
+    body.appendChild(wrap);
+  }
+
+  function renderToolsPanel(body, labels) {
+    const wrap = el('div', 'aogs-q-panel');
+    const topActions = el('div', 'aogs-q-panel-actions');
+    topActions.appendChild(el('span', 'aogs-q-card-title', labels.toolsResonanceTitle));
+    const refreshBtn = el('button', 'aogs-q-action-btn', labels.refreshBtn);
+    refreshBtn.type = 'button';
+    refreshBtn.addEventListener('click', () => loadResonanceStatus());
+    topActions.appendChild(refreshBtn);
+    if (toolsStatusMsg) topActions.appendChild(el('span', 'aogs-q-status-note', toolsStatusMsg));
+    wrap.appendChild(topActions);
+
+    const grid = el('div', 'aogs-q-status-grid');
+    if (toolsLoading && !toolsData) {
+      grid.appendChild(el('div', 'aogs-q-muted', labels.loading));
+    } else {
+      const marketCard = el('div', 'aogs-q-card');
+      marketCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsMarketTitle));
+      const summary = toolsData && toolsData.market && toolsData.market.summary;
+      if (summary) {
+        marketCard.appendChild(el('div', 'aogs-q-badge-line', summary.badge || ''));
+        if (summary.overview_line) marketCard.appendChild(el('div', 'aogs-q-kv-text', summary.overview_line));
+        for (const ln of (summary.detail_lines || []).slice(0, 4)) {
+          marketCard.appendChild(el('div', 'aogs-q-muted', ln));
+        }
+      } else {
+        marketCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+      }
+      grid.appendChild(marketCard);
+
+      const profitCard = el('div', 'aogs-q-card');
+      profitCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsProfitTitle));
+      const profit = toolsData && toolsData.profit;
+      if (profit && (profit.today_count > 0 || profit.active_days > 0)) {
+        if (profit.overview_line) profitCard.appendChild(el('div', 'aogs-q-kv-text', profit.overview_line));
+        profitCard.appendChild(el('div', 'aogs-q-muted', `30d: ${Number(profit.total_30d || 0).toLocaleString()} (${profit.active_days || 0}d, avg ${Number(profit.avg_day_30d || 0).toLocaleString()})`));
+        for (const row of (profit.daily_rows || []).slice(0, 5)) {
+          profitCard.appendChild(el('div', 'aogs-q-kv-row', `${row.date}: ${Number(row.total || 0).toLocaleString()}`));
+        }
+      } else {
+        profitCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+      }
+      grid.appendChild(profitCard);
+
+      const dispatchCard = el('div', 'aogs-q-card');
+      dispatchCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsDispatchTitle));
+      const dispatch = toolsData && toolsData.dispatch;
+      if (dispatch && dispatch.stock) {
+        const parts = Object.entries(dispatch.stock).map(([k, v]) => `${k}: ${v}`);
+        dispatchCard.appendChild(el('div', 'aogs-q-kv-text', parts.join(' · ')));
+        if (dispatch.updated_at || dispatch.day) {
+          dispatchCard.appendChild(el('div', 'aogs-q-muted', String(dispatch.updated_at || dispatch.day)));
+        }
+      } else {
+        dispatchCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+      }
+      grid.appendChild(dispatchCard);
+
+      const plannerCard = el('div', 'aogs-q-card');
+      plannerCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsPlannerTitle));
+      const planner = toolsData && toolsData.material_planner;
+      if (planner && Array.isArray(planner.rows) && planner.rows.length > 0) {
+        for (const row of planner.rows.slice(0, 6)) {
+          const ownedTxt = row.owned === null || row.owned === undefined ? '?' : String(row.owned);
+          plannerCard.appendChild(el('div', 'aogs-q-kv-row', `${row.label}: ${ownedTxt} / ${row.target} (${row.status})`));
+        }
+      } else {
+        plannerCard.appendChild(el('div', 'aogs-q-muted', (planner && planner.error) || labels.toolsNoData));
+      }
+      grid.appendChild(plannerCard);
+
+      const wtCard = el('div', 'aogs-q-card');
+      wtCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsWinterTitle));
+      const wt = toolsData && toolsData.winter_tower;
+      if (wt && wt.has_data) {
+        if (wt.depth_text) wtCard.appendChild(el('div', 'aogs-q-kv-text', wt.depth_text));
+        if (wt.action) wtCard.appendChild(el('div', 'aogs-q-muted', wt.action));
+        if (wt.runs_line) wtCard.appendChild(el('div', 'aogs-q-muted', wt.runs_line));
+        if (wt.updated_text) wtCard.appendChild(el('div', 'aogs-q-muted', wt.updated_text));
+      } else {
+        wtCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+      }
+      grid.appendChild(wtCard);
+    }
+    wrap.appendChild(grid);
+
+    const rogueCard = el('div', 'aogs-q-card');
+    rogueCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsRogueTitle));
+    rogueCard.appendChild(el('div', 'aogs-q-muted', labels.toolsRogueDesc));
+    const rogueBtn = el('button', 'aogs-q-primary-btn', labels.toolsRogueOpen);
+    rogueBtn.type = 'button';
+    rogueBtn.addEventListener('click', () => {
+      window.open('/api/aogs/rogue-events/', '_blank', 'noopener,noreferrer');
+    });
+    rogueCard.appendChild(rogueBtn);
+    wrap.appendChild(rogueCard);
+
+    const cliCard = el('div', 'aogs-q-card');
+    cliCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsCliTitle));
+    cliCard.appendChild(el('div', 'aogs-q-muted', labels.toolsCliDesc));
+    const cmds = [
+      { name: 'Starsavior2', cmd: '.\\.venv\\Scripts\\python.exe -m dev_tools.run_tool Starsavior2' },
+      { name: 'CrosscoreStory', cmd: '.\\.venv\\Scripts\\python.exe -m dev_tools.run_tool CrosscoreStory' },
+    ];
+    for (const item of cmds) {
+      const row = el('div', 'aogs-q-cli-row');
+      row.appendChild(el('code', 'aogs-q-cli-cmd', item.cmd));
+      const copyBtn = el('button', 'aogs-q-mini-btn', labels.toolsCopyBtn);
+      copyBtn.type = 'button';
+      copyBtn.addEventListener('click', () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(item.cmd).then(() => {
+            copyBtn.textContent = labels.toolsCopied;
+            setTimeout(() => { copyBtn.textContent = labels.toolsCopyBtn; }, 1500);
+          }).catch(() => {});
+        }
+      });
+      row.appendChild(copyBtn);
+      cliCard.appendChild(row);
+    }
+    wrap.appendChild(cliCard);
+    body.appendChild(wrap);
+  }
+
   function renderModalContent() {
     if (!modalBackdrop || !latestData) return;
     const data = latestData;
@@ -467,6 +959,41 @@
 
     const meta = modalBackdrop.querySelector('.aogs-q-modal-meta');
     if (meta) meta.textContent = labels.totalSuffix(total);
+
+    const modeTabsWrap = modalBackdrop.querySelector('.aogs-q-mode-tabs');
+    if (modeTabsWrap) {
+      modeTabsWrap.innerHTML = '';
+      const modes = [
+        { key: 'schedule', label: labels.modalTabSchedule },
+        { key: 'serial', label: labels.modalTabSerial },
+        { key: 'tools', label: labels.modalTabTools },
+      ];
+      for (const m of modes) {
+        const mbtn = el('button', activeModalTab === m.key ? 'aogs-q-mode-tab active' : 'aogs-q-mode-tab', m.label);
+        mbtn.type = 'button';
+        mbtn.addEventListener('click', () => switchModalTab(m.key));
+        modeTabsWrap.appendChild(mbtn);
+      }
+    }
+
+    const toolbar = modalBackdrop.querySelector('.aogs-q-toolbar');
+    if (toolbar) toolbar.style.display = activeModalTab === 'schedule' ? '' : 'none';
+
+    const body = modalBackdrop.querySelector('.aogs-q-body');
+    if (!body) return;
+    const prevScrollTop = body.scrollTop;
+    body.innerHTML = '';
+
+    if (activeModalTab === 'serial') {
+      renderSerialPanel(body, labels);
+      body.scrollTop = 0;
+      return;
+    }
+    if (activeModalTab === 'tools') {
+      renderToolsPanel(body, labels);
+      body.scrollTop = 0;
+      return;
+    }
 
     const tabsWrap = modalBackdrop.querySelector('.aogs-q-tabs');
     if (tabsWrap) {
@@ -505,6 +1032,7 @@
         allChip.type = 'button';
         allChip.addEventListener('click', () => {
           activeGame = 'all';
+          runGameStatus = '';
           renderModalContent();
         });
         gamesWrap.appendChild(allChip);
@@ -513,19 +1041,25 @@
           chip.type = 'button';
           chip.addEventListener('click', () => {
             activeGame = gk;
+            runGameStatus = '';
             renderModalContent();
           });
           gamesWrap.appendChild(chip);
+        }
+        if (activeGame !== 'all' && activeGame !== 'alas') {
+          const activeLabel = gameMap.get(activeGame) || activeGame;
+          const runBtn = el('button', 'aogs-q-primary-btn aogs-q-run-game-btn', labels.runGameBtn(activeLabel));
+          runBtn.type = 'button';
+          runBtn.addEventListener('click', () => triggerGameRunNow(activeGame, activeLabel, runBtn));
+          gamesWrap.appendChild(runBtn);
+        }
+        if (runGameStatus) {
+          gamesWrap.appendChild(el('span', 'aogs-q-status-note', runGameStatus));
         }
       } else {
         gamesWrap.style.display = 'none';
       }
     }
-
-    const body = modalBackdrop.querySelector('.aogs-q-body');
-    if (!body) return;
-    const prevScrollTop = body.scrollTop;
-    body.innerHTML = '';
 
     const q = searchQuery.trim();
     const showRun = (activeTab === 'all' || activeTab === 'running') && running && matchesFilter(running, q);
@@ -598,18 +1132,25 @@
     body.scrollTop = prevScrollTop;
   }
 
-  function openModal() {
+  function openModal(initialTab) {
     if (!latestData) {
       fetchQueue(true).then(() => {
-        if (latestData) openModal();
+        if (latestData) openModal(initialTab);
       });
       return;
     }
-    if (modalOpen) return;
+    if (modalOpen) {
+      if (initialTab && initialTab !== activeModalTab) switchModalTab(initialTab);
+      return;
+    }
     modalOpen = true;
+    activeModalTab = initialTab || 'schedule';
     activeTab = 'all';
     activeGame = 'all';
     searchQuery = '';
+    runGameStatus = '';
+    serialStatusMsg = '';
+    toolsStatusMsg = '';
 
     const lang = latestData.lang || detectLang();
     const labels = getLabels(lang);
@@ -632,6 +1173,8 @@
     closeBtn.addEventListener('click', closeModal);
     header.appendChild(closeBtn);
     modal.appendChild(header);
+
+    modal.appendChild(el('div', 'aogs-q-mode-tabs'));
 
     const toolbar = el('div', 'aogs-q-toolbar');
     const toolbarTop = el('div', 'aogs-q-toolbar-top');
@@ -666,6 +1209,8 @@
 
     document.body.appendChild(backdrop);
     modalBackdrop = backdrop;
+    if (activeModalTab === 'serial') loadSerialQueue();
+    if (activeModalTab === 'tools') loadResonanceStatus();
     renderModalContent();
     schedulePoll();
   }
@@ -732,7 +1277,7 @@
       latestSig = sig;
       if (changed || !document.querySelector('[data-slot="scheduler"].aogs-q-enhanced')) {
         renderSidebar();
-        if (modalOpen) {
+        if (modalOpen && activeModalTab === 'schedule') {
           if (Date.now() < scrollingUntil) {
             scheduleDeferredModalRender();
           } else {

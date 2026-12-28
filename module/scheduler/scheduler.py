@@ -73,6 +73,8 @@ class AogsScheduler(AlasioScheduler):
         self.game = None
         self._yielded_last_task = False
         self._last_pending_tasks = ()
+        self._session_ran_task = False
+        self._session_claim_times = {}
 
     def create_config(self):
         return Config(self.config_name)
@@ -359,6 +361,9 @@ class AogsScheduler(AlasioScheduler):
             self.game = to_server(self.device.package)
 
         if game is not None and game != self.game:
+            if self._session_ran_task and self.game_in_foreground and has_cached_property(self, 'device'):
+                self.session_claim()
+            self._session_ran_task = False
             package = to_package(game)
             if package is None:
                 raise ScriptError(
@@ -431,19 +436,27 @@ class AogsScheduler(AlasioScheduler):
         DeviceSchedulerTasks(config=self.config, device=self.device).goto_main()
 
     def session_claim(self):
+        if not has_cached_property(self, 'device') or not self.game_in_foreground:
+            return False
+
+        import module.config.server as server
+
+        game_key = self.game or server.server
         now = datetime.now()
-        if (
-            self.session_claim_time is not None
-            and (now - self.session_claim_time).total_seconds() < SESSION_CLAIM_INTERVAL
-        ):
-            logger.info('Session claim done recently, skip')
+        last_claim = self._session_claim_times.get(game_key)
+        if last_claim is not None and (now - last_claim).total_seconds() < SESSION_CLAIM_INTERVAL:
+            logger.info(f'Session claim for `{game_key}` done recently, skip')
+            self._session_ran_task = False
             return False
 
         try:
             if not self.device.app_is_running():
+                self._session_ran_task = False
                 return False
             logger.hr('Session claim', level=1)
+            self._session_claim_times[game_key] = now
             self.session_claim_time = now
+            self._session_ran_task = False
             return self.game_ui().handle_session_claim()
         except Exception as e:
             logger.warning(f'Session claim failed, ignored: {e}')
@@ -528,6 +541,7 @@ class AogsScheduler(AlasioScheduler):
             del_cached_property(self, 'device')
         self.game = None
         self.game_in_foreground = False
+        self._session_ran_task = False
 
     def _resolve_idle_method(self):
         idle_opt = getattr(self.config, 'IdleOptimization', None)
@@ -653,6 +667,7 @@ class AogsScheduler(AlasioScheduler):
                         del_cached_property(self, 'device')
                     self.game = None
                     self.game_in_foreground = False
+                    self._session_ran_task = False
         except Exception as e:
             logger.warning(f'Unexpected error during idle emulator shutdown: {e}')
             close_failed = True
@@ -688,6 +703,9 @@ class AogsScheduler(AlasioScheduler):
             release_resources()
             self._cleanup_cached_device_without_stop()
         else:
+            if self._session_ran_task and self.game_in_foreground and has_cached_property(self, 'device'):
+                self.session_claim()
+            self._session_ran_task = False
             method = self._resolve_idle_method()
             if serial_enabled and method != 'stop_device':
                 logger.info(f'Serial queue active: overriding WhenTaskQueueEmpty `{method}` -> `stop_device`')
@@ -805,12 +823,16 @@ class AogsScheduler(AlasioScheduler):
             func()
             if task in ('Restart', 'RestartGame'):
                 self.game_in_foreground = True
+            elif not is_lifecycle and self.task_game(task) is not None:
+                self._session_ran_task = True
             self._yielded_last_task = bool(getattr(self.config, '_serial_yielded', False))
             return True
         except (TaskStop, TaskEnd):
             if task in ('Restart', 'RestartGame'):
                 self.boot_declined = True
                 self.game_in_foreground = False
+            elif not is_lifecycle and self.task_game(task) is not None and not self.boot_declined:
+                self._session_ran_task = True
             self._yielded_last_task = bool(getattr(self.config, '_serial_yielded', False))
             return True
         except TaskFailed as e:
