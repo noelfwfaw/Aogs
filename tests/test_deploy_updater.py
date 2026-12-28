@@ -511,10 +511,11 @@ def test_backend_entry_picklable_and_wraps_create_config():
 
     with mock.patch('alasio.backend.app.asgi.create_config', fake_create_config), \
             mock.patch('deploy.git_updater_bridge.install_git_updater_bridge', side_effect=lambda: events.append('install_bridge')), \
+            mock.patch('deploy.alasio_patches.install_alasio_patches', side_effect=lambda: events.append('install_patches')), \
             mock.patch('alasio.backend.entry.backend_entry', fake_backend_entry):
         aogs_backend_entry([])
 
-    assert events == ['create_config', 'install_bridge', 'backend_entry']
+    assert events == ['create_config', 'install_bridge', 'install_patches', 'backend_entry']
 
 
 def test_portable_client_sparse_checkout_excludes_dev_and_tests(tmp_path):
@@ -613,3 +614,202 @@ def test_portable_client_sparse_checkout_excludes_dev_and_tests(tmp_path):
     GitManager(dev_cfg).git_install()
     for rel in (*keep_rel, *exclude_rel):
         assert (dev_dir / rel).is_file(), f'Dev checkout lost file: {rel}'
+
+
+def _reset_alasio_scan_state(project_root, *, pool_size=None):
+    from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER
+    from alasio.config.table.config import AlasioConfigTable
+    from alasio.config.table.key import AlasioKeyTable
+    from alasio.config.table.scan import ScanTable
+    from alasio.db.conn import SQLITE_POOL
+    from alasio.ext import env
+
+    SQLITE_POOL.release_all()
+    if pool_size is not None:
+        SQLITE_POOL.pool_size = pool_size
+    ScanTable.singleton_clear()
+    AlasioKeyTable.singleton_clear()
+    AlasioConfigTable.singleton_clear()
+    with BACKEND_WORKER_MANAGER._lock:
+        BACKEND_WORKER_MANAGER.state.clear()
+    env.PROJECT_ROOT = project_root
+
+
+def test_alasio_patch_config_rename_unicode_case_only_and_pool_size_one(tmp_path):
+    import os
+    import time
+
+    from alasio.config.table.config import AlasioConfigTable
+    from alasio.config.table.key import AlasioKeyTable
+    from alasio.config.table.scan import ConfigInfo, ScanTable
+    from alasio.db.conn import SQLITE_POOL
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+    from deploy.alasio_patches import install_alasio_patches
+
+    old_root = env.PROJECT_ROOT
+    old_pool_size = SQLITE_POOL.pool_size
+    try:
+        _reset_alasio_scan_state(PathStr.new(str(tmp_path)), pool_size=1)
+        install_alasio_patches()
+        assert install_alasio_patches() is False
+
+        AlasioKeyTable('aogs').mod_set('aogs')
+        AlasioKeyTable('bar').mod_set('aogs')
+        scan_table = ScanTable()
+        initial = scan_table.scan()
+        orig_gid, orig_iid, orig_mod = initial['aogs'].gid, initial['aogs'].iid, initial['aogs'].mod
+
+        # Unicode rename must finish immediately even with pool_size=1 (no self-deadlock).
+        t0 = time.monotonic()
+        scan_table.config_rename('aogs', '苍雾')
+        assert time.monotonic() - t0 < 2.0
+        assert not (tmp_path / 'config' / 'aogs.db').exists()
+        assert (tmp_path / 'config' / '苍雾.db').is_file()
+
+        SQLITE_POOL.release_all()
+        AlasioKeyTable.singleton_clear()
+        AlasioConfigTable.singleton_clear()
+        ScanTable.singleton_clear()
+        after = ScanTable().scan()
+        assert 'aogs' not in after
+        assert after['苍雾'].mod == orig_mod
+        assert after['苍雾'].gid == orig_gid
+        assert after['苍雾'].iid == orig_iid
+
+        # Case-only rename on Windows must succeed without collision error.
+        if os.name == 'nt':
+            ScanTable().config_rename('bar', 'Bar')
+            entries = os.listdir(tmp_path / 'config')
+            assert 'Bar.db' in entries
+
+        # Orphan stale row for target name in gui.db must not trigger UNIQUE constraint failure.
+        table = ScanTable()
+        with table.cursor() as c:
+            table.insert_row(ConfigInfo(name='目标', mod='aogs', gid=99, iid=1), _cursor_=c)
+            c.commit()
+        table.config_rename('苍雾', '目标')
+        assert (tmp_path / 'config' / '目标.db').is_file()
+        assert not (tmp_path / 'config' / '苍雾.db').exists()
+    finally:
+        _reset_alasio_scan_state(old_root, pool_size=old_pool_size)
+
+
+def test_alasio_patch_config_rename_and_del_reject_active_worker(tmp_path):
+    import time
+
+    from alasio.backend.reactive.event import RpcValueError
+    from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER
+    from alasio.backend.worker.manager import WorkerState
+    from alasio.config.table.key import AlasioKeyTable
+    from alasio.config.table.scan import ScanTable
+    from alasio.db.conn import SQLITE_POOL
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+    from deploy.alasio_patches import install_alasio_patches
+
+    old_root = env.PROJECT_ROOT
+    old_pool_size = SQLITE_POOL.pool_size
+    try:
+        _reset_alasio_scan_state(PathStr.new(str(tmp_path)))
+        install_alasio_patches()
+
+        AlasioKeyTable('aogs').mod_set('aogs')
+        scan_table = ScanTable()
+        scan_table.scan()
+
+        # Active running worker must be rejected immediately for rename and delete.
+        with BACKEND_WORKER_MANAGER._lock:
+            BACKEND_WORKER_MANAGER.state['aogs'] = WorkerState(mod='aogs', config='aogs', state='running')
+
+        t0 = time.monotonic()
+        with pytest.raises(RpcValueError, match='正在运行中'):
+            scan_table.config_rename('aogs', '苍雾')
+        assert time.monotonic() - t0 < 0.5
+        assert (tmp_path / 'config' / 'aogs.db').is_file()
+
+        t0 = time.monotonic()
+        with pytest.raises(RpcValueError, match='正在运行中'):
+            scan_table.config_del('aogs')
+        assert time.monotonic() - t0 < 0.5
+        assert (tmp_path / 'config' / 'aogs.db').is_file()
+
+        # Parked restarting worker must also be rejected.
+        with BACKEND_WORKER_MANAGER._lock:
+            BACKEND_WORKER_MANAGER.state['aogs'] = WorkerState(mod='aogs', config='aogs', state='restarting')
+        with pytest.raises(RpcValueError, match='restarting'):
+            scan_table.config_rename('aogs', '苍雾')
+
+        # Stopped error worker without live process may be renamed and stale state is cleared.
+        with BACKEND_WORKER_MANAGER._lock:
+            BACKEND_WORKER_MANAGER.state['aogs'] = WorkerState(
+                mod='aogs', config='aogs', state='error', process=None
+            )
+        scan_table.config_rename('aogs', '苍雾')
+        assert (tmp_path / 'config' / '苍雾.db').is_file()
+        assert 'aogs' not in BACKEND_WORKER_MANAGER.state
+    finally:
+        _reset_alasio_scan_state(old_root, pool_size=old_pool_size)
+
+
+def test_alasio_patch_config_rename_and_del_locked_file_fast_fail(tmp_path):
+    import os
+    import time
+
+    from alasio.backend.reactive.event import RpcValueError
+    from alasio.config.table.key import AlasioKeyTable
+    from alasio.config.table.scan import ScanTable
+    from alasio.db.conn import SQLITE_POOL
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+    from deploy import alasio_patches
+
+    assert sum(alasio_patches._FILE_OP_RETRY_DELAYS) < 2.0
+
+    old_root = env.PROJECT_ROOT
+    old_pool_size = SQLITE_POOL.pool_size
+    try:
+        _reset_alasio_scan_state(PathStr.new(str(tmp_path)))
+        alasio_patches.install_alasio_patches()
+
+        AlasioKeyTable('aogs').mod_set('aogs')
+        scan_table = ScanTable()
+        scan_table.scan()
+
+        # Persistent PermissionError fails fast with RpcValueError instead of hanging >5s.
+        t0 = time.monotonic()
+        with mock.patch.object(os, 'name', 'nt'), \
+                mock.patch.object(alasio_patches, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
+                mock.patch('deploy.alasio_patches.os.rename', side_effect=PermissionError(13, 'in use')):
+            with pytest.raises(RpcValueError, match='占用'):
+                scan_table.config_rename('aogs', '苍雾')
+        assert time.monotonic() - t0 < 1.0
+        assert (tmp_path / 'config' / 'aogs.db').is_file()
+
+        t0 = time.monotonic()
+        with mock.patch.object(os, 'name', 'nt'), \
+                mock.patch.object(alasio_patches, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
+                mock.patch('deploy.alasio_patches.os.unlink', side_effect=PermissionError(13, 'in use')):
+            with pytest.raises(RpcValueError, match='占用'):
+                scan_table.config_del('aogs')
+        assert time.monotonic() - t0 < 1.0
+        assert (tmp_path / 'config' / 'aogs.db').is_file()
+
+        # Transient PermissionError (fails once, succeeds on retry) completes cleanly.
+        real_rename = os.rename
+        calls = {'n': 0}
+
+        def _flaky_rename(src, dst):
+            calls['n'] += 1
+            if calls['n'] == 1:
+                raise PermissionError(13, 'transient lock')
+            return real_rename(src, dst)
+
+        with mock.patch.object(os, 'name', 'nt'), \
+                mock.patch.object(alasio_patches, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
+                mock.patch('deploy.alasio_patches.os.rename', side_effect=_flaky_rename):
+            scan_table.config_rename('aogs', '苍雾')
+        assert calls['n'] == 2
+        assert (tmp_path / 'config' / '苍雾.db').is_file()
+    finally:
+        _reset_alasio_scan_state(old_root, pool_size=old_pool_size)
