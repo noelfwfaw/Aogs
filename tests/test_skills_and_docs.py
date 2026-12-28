@@ -28,6 +28,8 @@ def _parse_frontmatter(text: str) -> dict:
 
 class SkillsAndDocsTest(unittest.TestCase):
     def test_agents_md_adapted_for_aogs(self):
+        if not AGENTS_MD.is_file():
+            self.skipTest('Local-only AGENTS.md is gitignored')
         self.assertTrue(AGENTS_MD.is_file())
         text = AGENTS_MD.read_text(encoding='utf-8')
         for expected in (
@@ -46,6 +48,7 @@ class SkillsAndDocsTest(unittest.TestCase):
         gitignore = (ROOT / '.gitignore').read_text(encoding='utf-8')
         for entry in (
             '/.agents/',
+            '/AGENTS.md',
             '.workbuddy/',
             '.codebuddy/skills/',
             '.trae/',
@@ -88,7 +91,9 @@ class SkillsAndDocsTest(unittest.TestCase):
             self.assertIn(ns, notes_text, f'Namespace missing from game-notes.md: {ns}')
 
     def test_no_stale_personal_paths_in_customized_docs(self):
-        checked = [AGENTS_MD]
+        checked = []
+        if AGENTS_MD.is_file():
+            checked.append(AGENTS_MD)
         if SKILL_MD.is_file():
             checked.extend([
                 SKILL_MD,

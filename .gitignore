@@ -66,6 +66,7 @@ assets/*/*/manifest.json
 .model-desk/
 /.t3-collab/
 .screenshots/
+/AGENTS.md
 /AGENT_STATE.md
 CODEBUDDY.md
 HANDOVER-*.md

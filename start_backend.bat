@@ -5,13 +5,13 @@ cd /d "%~dp0"
 set "PYTHONUTF8=1"
 title Aogs Backend
 
-set "PY=%~dp0.venv\Scripts\python.exe"
-if not exist "%PY%" set "PY=%~dp0toolkit\python.exe"
+set "PY=%~dp0toolkit\python.exe"
+if not exist "%PY%" set "PY=%~dp0.venv\Scripts\python.exe"
 
 if not exist "%PY%" (
     echo [ERROR] Python executable not found:
-    echo   - %~dp0.venv\Scripts\python.exe
     echo   - %~dp0toolkit\python.exe
+    echo   - %~dp0.venv\Scripts\python.exe
     echo.
     echo Please create the virtual environment first ^(see README.md^):
     echo   py -3.12 -m venv .venv

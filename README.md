@@ -14,7 +14,7 @@
 
 ## AI 协作与开发技能
 
-- 项目开发约束见 [AGENTS.md](AGENTS.md)（Python 3.12、Alasio 配置链、纯 ONNX OCR、`adbutils 2.x`、默认端口 `22277` 与验证清单）。
+- 项目开发约束见本机 `AGENTS.md`（已列入 `.gitignore`，仅保存在本地工作区，不随仓库提交；约定 Python 3.12、Alasio 配置链、纯 ONNX OCR、`adbutils 2.x`、默认端口 `22277` 与验证清单）。
 - 本机多游戏开发技能位于 `.agents/skills/aogs-multigame-dev/`（已列入 `.gitignore`，仅保存在本地工作区，不随仓库提交）。
 
 ## 开发环境
@@ -82,7 +82,29 @@ node dev_tools/test_rogue_event_selector.js
 .\Aogs.exe
 ```
 
-> 说明：默认后端端口为 `22277`（`config/deploy.template.yaml`，避开 ALAS 默认的 `22267`）。`dev_tools.build_desktop` 会从 `../Alasio` 构建前端与 Electron 桌面壳、打包带静态资源的 `alasio` wheel 安装到 `.venv`，并编译生成无控制台弹窗的 `Aogs.exe`（转发至 `desktop\Alasio.exe`）。如需仅重新编译启动器，可传入 `--launcher-only`。开发调试前端时仍可在 `../Alasio/frontend` 中运行 `pnpm run dev`。
+> 说明：默认后端端口为 `22277`（`config/deploy.template.yaml`，避开 ALAS 默认的 `22267`）。`dev_tools.build_desktop` 会从 `../Alasio` 构建前端与 Electron 桌面壳、打包带静态资源的 `alasio` wheel 安装到 `.venv`，并编译生成无控制台弹窗的 `Aogs.exe`（转发至 `desktop\Alasio.exe`，启动前可自动执行 `deploy.installer`）。如需仅重新编译启动器，可传入 `--launcher-only`。开发调试前端时仍可在 `../Alasio/frontend` 中运行 `pnpm run dev`。
+
+## 便携版打包与自动更新
+
+构建可解压即用、跨电脑迁移的便携包（内置独立 CPython 3.12 `toolkit/`、便携 Git、`desktop/`、`Aogs.exe` 与 `deploy/`，不包含业务代码/资产/个人数据库）：
+
+```powershell
+.\.venv\Scripts\python.exe -m dev_tools.build_portable
+```
+
+常用参数：
+
+- `--mode full`（默认）：预装全部运行依赖，首启仅拉取仓库代码/资源（体积类似 AlasApp）。
+- `--mode lite`：仅预装 `alasio` 与更新器依赖，首启时自动通过国内 PyPI 镜像补齐其余依赖。
+- `--git-from-7z <path>` / `--git-zip <path>` / `--git-dir <path>`：在无法直连 GitHub Releases 下载 MinGit 时，指定本地便携 Git 来源。
+- `--python-dir <path>`：指定本地独立 CPython 3.12 目录（非 venv，目录内不可含 `pyvenv.cfg`）。
+
+便携包使用流程：
+
+1. 解压后双击 `Aogs.exe`（首次启动会从 `config/deploy.yaml` 配置的 `Repo.Repository` / `Repo.Branch` 浅克隆最新代码与资源）。
+2. 后续启动会自动拉取仓库最新提交并按需同步依赖；离线或拉取失败时警告并使用本地版本继续启动。
+3. 如需关闭启动自动更新，将 `config/deploy.yaml` 的 `Update.AutoUpdate` 设为 `false`，或运行 `.\Aogs.exe --no-update`；也可双击 `update.bat` 手动更新。
+4. 国内网络如需代理，可在 `config/deploy.yaml` 设置 `Repo.GitProxy: http://127.0.0.1:7890`；如需额外配置 PyPI 镜像或备用 Git 镜像，可创建可选的 `config/updater.yaml`（不会被 Alasio 覆盖）。
 
 ### Aogs 界面
 
