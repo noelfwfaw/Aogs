@@ -827,9 +827,14 @@ class AogsScheduler(AlasioScheduler):
                 self._session_ran_task = True
             self._yielded_last_task = bool(getattr(self.config, '_serial_yielded', False))
             return True
-        except (TaskStop, TaskEnd):
+        except (TaskStop, TaskEnd) as e:
+            reason_text = str(e or '')
+            is_maintenance = ('维护' in reason_text) or ('maintenance' in reason_text.lower())
             if task in ('Restart', 'RestartGame'):
                 self.boot_declined = True
+                self.game_in_foreground = False
+            elif is_maintenance:
+                self._session_ran_task = False
                 self.game_in_foreground = False
             elif not is_lifecycle and self.task_game(task) is not None and not self.boot_declined:
                 self._session_ran_task = True

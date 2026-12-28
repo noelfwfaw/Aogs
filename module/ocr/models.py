@@ -10,7 +10,8 @@ MIN_LINE_HEIGHT = 4
 MIN_LINE_WIDTH = 2
 WHITE_BG_THRESHOLD = 245
 WHITE_INK_THRESHOLD = 220
-WHITE_MARGIN_PAD = 4
+WHITE_MARGIN_PAD_X = 12
+WHITE_MARGIN_PAD_Y = 4
 
 
 class OnnxLineModel:
@@ -73,10 +74,10 @@ class OnnxLineModel:
                 return None
         ys, xs = np.where(mask)
         h, w = arr.shape
-        x1 = max(0, int(xs.min()) - WHITE_MARGIN_PAD)
-        x2 = min(w, int(xs.max()) + WHITE_MARGIN_PAD + 1)
-        y1 = max(0, int(ys.min()) - WHITE_MARGIN_PAD)
-        y2 = min(h, int(ys.max()) + WHITE_MARGIN_PAD + 1)
+        x1 = max(0, int(xs.min()) - WHITE_MARGIN_PAD_X)
+        x2 = min(w, int(xs.max()) + WHITE_MARGIN_PAD_X + 1)
+        y1 = max(0, int(ys.min()) - WHITE_MARGIN_PAD_Y)
+        y2 = min(h, int(ys.max()) + WHITE_MARGIN_PAD_Y + 1)
         if y2 - y1 < MIN_LINE_HEIGHT or x2 - x1 < MIN_LINE_WIDTH:
             return arr
         return arr[y1:y2, x1:x2]

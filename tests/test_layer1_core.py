@@ -966,12 +966,13 @@ class TestConfigDataViewAndContracts:
 
         from module.ocr.models import OnnxLineModel
 
-        # 1. Trims wide pure-white margins and ignores faint >= 220 bleed rows when < 220 ink exists.
+        # 1. Trims wide pure-white margins (keeping 12px horizontal / 4px vertical pad)
+        #    and ignores faint >= 220 bleed rows when < 220 ink exists.
         wide = np.full((32, 248), 255, dtype=np.uint8)
         wide[6:18, 90:158] = 32  # real ink
         wide[29:31, 60:190] = 228  # faint subtitle bleed
         trimmed = OnnxLineModel._trim_white_margin(wide)
-        assert trimmed.shape == (20, 76)  # y: 2..22, x: 86..162
+        assert trimmed.shape == (20, 92)  # y: 2..22, x: 78..170
 
         # 2. Pure-white crop returns None and skips recognizer invocation.
         blank = np.full((24, 248), 255, dtype=np.uint8)
@@ -986,7 +987,7 @@ class TestConfigDataViewAndContracts:
         faint[8:16, 60:100] = 230
         trimmed_faint = OnnxLineModel._trim_white_margin(faint)
         assert trimmed_faint is not None
-        assert trimmed_faint.shape == (16, 48)  # y: 4..20, x: 56..104
+        assert trimmed_faint.shape == (16, 64)  # y: 4..20, x: 48..112
 
         # 4. Leaves dark-background 2D and 3D RGB arrays untouched.
         dark = np.full((24, 120), 40, dtype=np.uint8)
@@ -994,3 +995,11 @@ class TestConfigDataViewAndContracts:
         assert OnnxLineModel._trim_white_margin(dark).shape == (24, 120)
         rgb = np.full((24, 120, 3), 255, dtype=np.uint8)
         assert OnnxLineModel._trim_white_margin(rgb).shape == (24, 120, 3)
+
+        # 5. Intentional padding (4, 4, 6, 6) and (4, 4, 12, 12) are preserved pixel-for-pixel.
+        for pad_x in (6, 12):
+            tight = np.full((14 + 8, 24 + 2 * pad_x), 255, dtype=np.uint8)
+            tight[4:18, pad_x:pad_x + 24] = 30
+            padded_out = OnnxLineModel._trim_white_margin(tight)
+            assert padded_out is not None
+            assert padded_out.shape == tight.shape

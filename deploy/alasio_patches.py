@@ -677,7 +677,7 @@ def _display_python_cmd() -> str:
         return str(exe)
 
 
-def _read_resonance_status_sync(config_name: str) -> dict:
+def _read_resonance_status_sync(config_name: str, mod=None) -> dict:
     market_data = None
     try:
         from module.resonance.market import MARKET_STATUS_PATH, format_market_summary
@@ -734,7 +734,6 @@ def _read_resonance_status_sync(config_name: str) -> dict:
 
     planner_data = None
     try:
-        from module.config.config import Config
         from module.resonance.dispatch_stock import dispatch_day
         from module.resonance.material_plan import (
             MATERIALS,
@@ -744,12 +743,15 @@ def _read_resonance_status_sync(config_name: str) -> dict:
             progress_rows,
         )
 
-        cfg = Config(config_name)
-        try:
-            raw_targets = cfg.cross_get(PLANNER_TASK, PLANNER_TASK, 'Targets', default='')
-        finally:
-            if hasattr(cfg, 'release'):
-                cfg.release()
+        raw_targets = ''
+        if mod is not None:
+            from alasio.config.entry.model import ModelConfigRef
+
+            data = mod.config_read(
+                config_name,
+                ModelConfigRef(task=[], group=[(PLANNER_TASK, PLANNER_TASK)]),
+            )
+            raw_targets = ((data.get(PLANNER_TASK) or {}).get(PLANNER_TASK) or {}).get('Targets', '')
         targets, parse_err = parse_targets(raw_targets or '')
         progress = load_progress(config_name)
         rows = []
@@ -801,6 +803,8 @@ async def _aogs_resonance_status_endpoint(request):
     from starlette.responses import JSONResponse
 
     from alasio.backend.topic.scan import ConfigScanSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from alasio.config.entry.preload import MOD_PRELOAD
 
     config_name = request.query_params.get('config', '').strip()
     if not config_name:
@@ -814,37 +818,46 @@ async def _aogs_resonance_status_endpoint(request):
     if info is None:
         return JSONResponse({'ok': False, 'error': 'Config not found'}, status_code=404)
 
-    payload = await trio.to_thread.run_sync(_read_resonance_status_sync, config_name)
+    mod = MOD_LOADER.dict_mod.get(info.mod)
+    if mod is not None:
+        await MOD_PRELOAD.wait(info.mod)
+
+    payload = await trio.to_thread.run_sync(_read_resonance_status_sync, config_name, mod)
     return JSONResponse(payload, headers=_NO_CACHE_HEADERS)
 
 
-def _trigger_game_tasks_sync(config_name: str, game_ns: str) -> list[str]:
+def _trigger_game_tasks_sync(mod, config_name: str, game_ns: str) -> list[str]:
+    from alasio.backend.topic import _config_event
     from alasio.base.timer import getnow
-    from module.config.config import Config
+    from alasio.config.entry.mod_config import ConfigSetEvent
     from module.scheduler.constants import ARCHIVED_TASKS
 
-    cfg = Config(config_name)
-    try:
-        task_index = cfg.mod.task_index_data() or {}
-        now = getnow()
-        triggered: list[str] = []
-        with cfg.batch_set():
-            for task_name, task_ref in task_index.items():
-                if not task_name or task_name.startswith('_') or task_name in ARCHIVED_TASKS:
-                    continue
-                if _task_game_namespace(task_name) != game_ns:
-                    continue
-                groups = getattr(task_ref, 'group', None) or {}
-                if 'Scheduler' not in groups:
-                    continue
-                if not cfg.cross_get(task_name, 'Scheduler', 'Enable', default=False):
-                    continue
-                cfg.task_delay(target=now, task=task_name)
-                triggered.append(task_name)
-        return triggered
-    finally:
-        if hasattr(cfg, 'release'):
-            cfg.release()
+    pending, waiting = mod.get_task_schedule(config_name)
+    target_tasks: list[str] = []
+    seen: set[str] = set()
+    for item in (*pending, *waiting):
+        task_name = getattr(item, 'TaskName', '')
+        if not task_name or task_name in seen or task_name in ARCHIVED_TASKS:
+            continue
+        if _task_game_namespace(task_name) != game_ns:
+            continue
+        seen.add(task_name)
+        target_tasks.append(task_name)
+
+    if not target_tasks:
+        return []
+
+    now = getnow()
+    events = [
+        ConfigSetEvent(task=task_name, group='Scheduler', arg='NextRun', value=now)
+        for task_name in target_tasks
+    ]
+    ok, responses = mod.config_batch_set(config_name, events)
+    if not ok:
+        raise RuntimeError('Failed to update task schedule')
+    if responses:
+        _config_event.on_config_event(config_name, responses)
+    return [r.task for r in responses if not r.error]
 
 
 async def _aogs_game_run_now_endpoint(request):
@@ -884,7 +897,10 @@ async def _aogs_game_run_now_endpoint(request):
         return JSONResponse({'ok': False, 'error': 'Mod not found'}, status_code=404)
 
     await MOD_PRELOAD.wait(info.mod)
-    triggered = await trio.to_thread.run_sync(_trigger_game_tasks_sync, config_name, game_ns)
+    try:
+        triggered = await trio.to_thread.run_sync(_trigger_game_tasks_sync, mod, config_name, game_ns)
+    except Exception as e:
+        return JSONResponse({'ok': False, 'error': str(e)}, status_code=500, headers=_NO_CACHE_HEADERS)
     await TaskQueueSource(config_name).reinit(force=True)
 
     worker_started = False

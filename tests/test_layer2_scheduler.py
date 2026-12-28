@@ -1057,3 +1057,23 @@ class TestSessionClaimHooks:
             sched2.create_device.assert_not_called()
         finally:
             server.set_server(original)
+
+    def test_mid_task_maintenance_stop_skips_session_claim(self):
+        original = server.server
+        try:
+            server.set_server('lostsword')
+            sched = AogsScheduler('template')
+            sched.game = 'lostsword'
+            sched.game_in_foreground = True
+            sched._session_ran_task = True
+            sched.config = Mock()
+            sched.switch_game = Mock(return_value=False)
+            sched.LostswordShop = Mock(
+                side_effect=TaskStop('失落之剑维护中，30 分钟后重试，继续其他游戏')
+            )
+            with patch.object(sched, '_is_serial_enabled', return_value=False):
+                assert sched._run_task('LostswordShop') is True
+            assert sched._session_ran_task is False
+            assert sched.game_in_foreground is False
+        finally:
+            server.set_server(original)

@@ -1192,7 +1192,8 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                 assert status == 400
 
             # Resonance status endpoint handles missing/empty state stores safely
-            with mock.patch.object(scan_src, 'reinit', side_effect=_noop_reinit):
+            with mock.patch.object(scan_src, 'reinit', side_effect=_noop_reinit), \
+                    mock.patch.object(MOD_PRELOAD, 'wait', side_effect=_noop_wait):
                 status, _, body = await _dispatch_json(
                     'GET', '/api/aogs/resonance-status', query_string=b'config=%E8%8B%8D%E9%9B%BE'
                 )
@@ -1203,32 +1204,30 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                 for key in ('market', 'profit', 'dispatch', 'material_planner', 'winter_tower'):
                     assert key in r_payload
 
-            # Game run-now endpoint triggers only enabled tasks of target game
-            triggered_calls = []
+            # Game run-now endpoint uses Mod native batch set and broadcasts ConfigArg events
+            batch_events = []
+            broadcast_calls = []
 
-            class _FakeCfg:
-                def __init__(self, _name):
-                    self.mod = mock.Mock()
-                    self.mod.task_index_data.return_value = {
-                        'HazeworldMail': mock.Mock(group={'Scheduler': {}}),
-                        'HazeworldRoom': mock.Mock(group={'Scheduler': {}}),
-                        'Hazeworldevent': mock.Mock(group={'Scheduler': {}}),
-                        'LostswordMail': mock.Mock(group={'Scheduler': {}}),
-                    }
+            def _fake_schedule(_cfg_name):
+                return (
+                    [TaskItem(TaskName='HazeworldMail', NextRun=now_dt),
+                     TaskItem(TaskName='Hazeworldevent', NextRun=now_dt)],
+                    [TaskItem(TaskName='LostswordMail', NextRun=later_dt)],
+                )
 
-                def batch_set(self):
-                    import contextlib
-                    return contextlib.nullcontext()
+            def _fake_batch_set(_cfg_name, events):
+                batch_events.extend(events)
+                return True, events
 
-                def cross_get(self, task_name, _group, _arg, default=False):
-                    return task_name in ('HazeworldMail', 'Hazeworldevent', 'LostswordMail')
-
-                def task_delay(self, target=None, task=None):
-                    triggered_calls.append(task)
+            def _fake_broadcast(cfg_name, responses):
+                broadcast_calls.append((cfg_name, responses))
 
             fake_mgr = mock.Mock()
             fake_mgr.worker_start.return_value = (True, 'ok')
-            with mock.patch('module.config.config.Config', _FakeCfg), \
+            target_mod = MOD_LOADER.dict_mod['aogs']
+            with mock.patch.object(target_mod, 'get_task_schedule', side_effect=_fake_schedule), \
+                    mock.patch.object(target_mod, 'config_batch_set', side_effect=_fake_batch_set), \
+                    mock.patch('alasio.backend.topic._config_event.on_config_event', side_effect=_fake_broadcast), \
                     mock.patch.object(q_src, 'reinit', side_effect=_noop_reinit), \
                     mock.patch.object(MOD_PRELOAD, 'wait', side_effect=_noop_wait), \
                     mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', fake_mgr):
@@ -1240,7 +1239,10 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                 r_data = json.loads(body.decode('utf-8'))
                 assert r_data['ok'] is True
                 assert r_data['triggered'] == ['HazeworldMail']
-                assert triggered_calls == ['HazeworldMail']
+                assert [e.task for e in batch_events] == ['HazeworldMail']
+                assert len(broadcast_calls) == 1
+                assert broadcast_calls[0][0] == '苍雾'
+                assert [e.task for e in broadcast_calls[0][1]] == ['HazeworldMail']
 
         trio.run(_check_extended_apis)
 
