@@ -110,7 +110,7 @@ class TestResonanceDispatch(unittest.TestCase):
         import json
 
         cfg = json.loads(Path('module/config/resonance/resonance_config.json').read_text(encoding='utf-8'))
-        switch = cfg['card-ResonanceDispatch-ResonanceDispatch2']['ResonanceDispatch']['SmartBalance']
+        switch = cfg['card-ResonanceDispatch-ResonanceDispatch']['ResonanceDispatch']['SmartBalance']
         self.assertEqual(switch['dt'], 'checkbox')
         self.assertIs(switch['value'], False)
 

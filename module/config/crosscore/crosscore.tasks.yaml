@@ -8,8 +8,7 @@ CrosscoreRedeem:
   groups:
     Scheduler: SchedulerU05
   displays:
-    - [{ info: CrosscoreRedeem }, Scheduler]
-    - [{ task: Alas, group: Coupon }]
+    - [{ info: CrosscoreRedeem }, Scheduler, { task: Alas, group: Coupon }]
 
 CrosscoreMail:
   groups:
@@ -34,24 +33,21 @@ CrosscoreEvent:
     Scheduler: SchedulerU05
     CrosscoreEvent:
   displays:
-    - [{ info: CrosscoreEvent }, Scheduler]
-    - CrosscoreEvent
+    - [{ info: CrosscoreEvent }, Scheduler, CrosscoreEvent]
 
 CrosscoreExplore:
   groups:
     Scheduler: SchedulerU05
     CrosscoreExplore:
   displays:
-    - [{ info: CrosscoreExplore }, Scheduler]
-    - CrosscoreExplore
+    - [{ info: CrosscoreExplore }, Scheduler, CrosscoreExplore]
 
 CrosscoreChip:
   groups:
     Scheduler: SchedulerU05
     CrosscoreChip:
   displays:
-    - [{ info: CrosscoreChip }, Scheduler]
-    - CrosscoreChip
+    - [{ info: CrosscoreChip }, Scheduler, CrosscoreChip]
 
 CrosscoreExercise:
   groups:
@@ -64,8 +60,7 @@ CrosscoreWeekly:
     Scheduler: SchedulerU05
     CrosscoreWeekly:
   displays:
-    - [{ info: CrosscoreWeekly }, Scheduler]
-    - CrosscoreWeekly
+    - [{ info: CrosscoreWeekly }, Scheduler, CrosscoreWeekly]
 
 CrosscoreBase:
   groups:
@@ -73,5 +68,4 @@ CrosscoreBase:
     CrosscoreBase:
     Storage:
   displays:
-    - [{ info: CrosscoreBase }, Scheduler]
-    - CrosscoreBase
+    - [{ info: CrosscoreBase }, Scheduler, CrosscoreBase]

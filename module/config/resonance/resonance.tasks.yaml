@@ -9,8 +9,7 @@ ResonanceDispatch:
     Scheduler: SchedulerU0518
     ResonanceDispatch:
   displays:
-    - [{ info: ResonanceDispatch }, Scheduler]
-    - ResonanceDispatch
+    - [{ info: ResonanceDispatch }, Scheduler, ResonanceDispatch]
 
 ResonanceDaily:
   groups:
@@ -29,64 +28,56 @@ ResonanceMaterialPlanner:
     Scheduler: SchedulerU05
     ResonanceMaterialPlanner:
   displays:
-    - [{ info: ResonanceMaterialPlanner }, Scheduler]
-    - ResonanceMaterialPlanner
+    - [{ info: ResonanceMaterialPlanner }, Scheduler, ResonanceMaterialPlanner]
 
 ResonanceOperations:
   groups:
     Scheduler: SchedulerU05
     ResonanceOperations:
   displays:
-    - [{ info: ResonanceOperations }, Scheduler]
-    - ResonanceOperations
+    - [{ info: ResonanceOperations }, Scheduler, ResonanceOperations]
 
 ResonancePreparation:
   groups:
     Scheduler: SchedulerU0518
     ResonancePreparation:
   displays:
-    - [{ info: ResonancePreparation }, Scheduler]
-    - ResonancePreparation
+    - [{ info: ResonancePreparation }, Scheduler, ResonancePreparation]
 
 ResonanceIsland:
   groups:
     Scheduler: SchedulerU0518
     ResonanceIsland:
   displays:
-    - [{ info: ResonanceIsland }, Scheduler]
-    - ResonanceIsland
+    - [{ info: ResonanceIsland }, Scheduler, ResonanceIsland]
 
 ResonancePrison:
   groups:
     Scheduler: SchedulerU0518
     ResonancePrison:
   displays:
-    - [{ info: ResonancePrison }, Scheduler]
-    - ResonancePrison
+    - [{ info: ResonancePrison }, Scheduler, ResonancePrison]
 
 ResonanceBookMaze:
   groups:
     Scheduler: SchedulerU0518
     ResonanceBookMaze:
   displays:
-    - [{ info: ResonanceBookMaze }, Scheduler]
-    - ResonanceBookMaze
+    - [{ info: ResonanceBookMaze }, Scheduler, ResonanceBookMaze]
 
 ResonanceWinterTower:
   groups:
     Scheduler: SchedulerU0518
     ResonanceWinterTower:
   displays:
-    - [{ info: ResonanceWinterTower }, Scheduler]
-    - ResonanceWinterTower
+    - [{ info: ResonanceWinterTower }, Scheduler, ResonanceWinterTower]
 
 ResonanceDeepDive:
   groups:
     Scheduler: SchedulerU05
     ResonanceDeepDive:
   displays:
-    - [{ info: ResonanceDeepDive }, Scheduler]
-    - ResonanceDeepDive
+    - [{ info: ResonanceDeepDive }, Scheduler, ResonanceDeepDive]
 
 ResonancePass:
   groups:
@@ -99,29 +90,25 @@ ResonanceShop:
     Scheduler: SchedulerU05
     ResonanceShop:
   displays:
-    - [{ info: ResonanceShop }, Scheduler]
-    - ResonanceShop
+    - [{ info: ResonanceShop }, Scheduler, ResonanceShop]
 
 ResonanceExchange:
   groups:
     Scheduler: SchedulerU05
     ResonanceExchange:
   displays:
-    - [{ info: ResonanceExchange }, Scheduler]
-    - ResonanceExchange
+    - [{ info: ResonanceExchange }, Scheduler, ResonanceExchange]
 
 ResonanceLocalShop:
   groups:
     Scheduler: SchedulerU05
     ResonanceLocalShop:
   displays:
-    - [{ info: ResonanceLocalShop }, Scheduler]
-    - ResonanceLocalShop
+    - [{ info: ResonanceLocalShop }, Scheduler, ResonanceLocalShop]
 
 ResonanceTrade:
   groups:
     Scheduler: SchedulerU05
     ResonanceTrade:
   displays:
-    - [{ info: ResonanceTrade }, Scheduler]
-    - ResonanceTrade
+    - [{ info: ResonanceTrade }, Scheduler, ResonanceTrade]

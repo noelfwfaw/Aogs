@@ -60,10 +60,7 @@
         "dt": "checkbox",
         "value": false
       }
-    }
-  },
-  "card-Alas-EmulatorInfo": {
-    "_info": {"group": "EmulatorInfo", "arg": "_info", "card": "card-Alas-EmulatorInfo"},
+    },
     "EmulatorInfo": {
       "Emulator": {
         "task": "Device",

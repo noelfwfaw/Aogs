@@ -19,10 +19,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-BrowndustSummon-BrowndustSummon2": {
-    "_info": {"group": "BrowndustSummon", "arg": "_info", "card": "card-BrowndustSummon-BrowndustSummon2"},
+    },
     "BrowndustSummon": {
       "Draw": {
         "task": "BrowndustSummon",
@@ -53,10 +50,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-BrowndustHunt-BrowndustHunt2": {
-    "_info": {"group": "BrowndustHunt", "arg": "_info", "card": "card-BrowndustHunt-BrowndustHunt2"},
+    },
     "BrowndustHunt": {
       "HuntField": {
         "task": "BrowndustHunt",
@@ -202,10 +196,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-BrowndustEvent-BrowndustEvent2": {
-    "_info": {"group": "BrowndustEvent", "arg": "_info", "card": "card-BrowndustEvent-BrowndustEvent2"},
+    },
     "BrowndustEvent": {
       "BattleMode": {
         "task": "BrowndustEvent",
@@ -284,10 +275,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-BrowndustRedeem-Coupon": {
-    "_info": {"group": "Coupon", "arg": "_info", "card": "card-BrowndustRedeem-Coupon"},
+    },
     "Coupon": {
       "ClearRecord": {
         "task": "Alas",

@@ -3,24 +3,21 @@ LostswordTreasure:
     Scheduler: SchedulerU23
     LostswordTreasure:
   displays:
-    - [{ info: LostswordTreasure }, Scheduler]
-    - LostswordTreasure
+    - [{ info: LostswordTreasure }, Scheduler, LostswordTreasure]
 
 LostswordSummon:
   groups:
     Scheduler: SchedulerU23
     LostswordSummon:
   displays:
-    - [{ info: LostswordSummon }, Scheduler]
-    - LostswordSummon
+    - [{ info: LostswordSummon }, Scheduler, LostswordSummon]
 
 LostswordShop:
   groups:
     Scheduler: SchedulerU23
     LostswordShop:
   displays:
-    - [{ info: LostswordShop }, Scheduler]
-    - LostswordShop
+    - [{ info: LostswordShop }, Scheduler, LostswordShop]
 
 LostswordMail:
   groups:
@@ -45,16 +42,14 @@ LostswordAvalon:
     Scheduler: SchedulerU23
     LostswordAvalon:
   displays:
-    - [{ info: LostswordAvalon }, Scheduler]
-    - LostswordAvalon
+    - [{ info: LostswordAvalon }, Scheduler, LostswordAvalon]
 
 LostswordBoss:
   groups:
     Scheduler: SchedulerU23
     LostswordBoss:
   displays:
-    - [{ info: LostswordBoss }, Scheduler]
-    - LostswordBoss
+    - [{ info: LostswordBoss }, Scheduler, LostswordBoss]
 
 LostswordDungeon:
   groups:
@@ -115,16 +110,14 @@ LostswordAffection:
     Scheduler: SchedulerU23
     LostswordAffection:
   displays:
-    - [{ info: LostswordAffection }, Scheduler]
-    - LostswordAffection
+    - [{ info: LostswordAffection }, Scheduler, LostswordAffection]
 
 LostswordTask:
   groups:
     Scheduler: SchedulerU23
     LostswordTask:
   displays:
-    - [{ info: LostswordTask }, Scheduler]
-    - LostswordTask
+    - [{ info: LostswordTask }, Scheduler, LostswordTask]
 
 LostswordRoulette:
   groups:
@@ -148,5 +141,4 @@ LostswordRedeem:
   groups:
     Scheduler: SchedulerU23
   displays:
-    - [{ info: LostswordRedeem }, Scheduler]
-    - [{ task: Alas, group: Coupon }]
+    - [{ info: LostswordRedeem }, Scheduler, { task: Alas, group: Coupon }]

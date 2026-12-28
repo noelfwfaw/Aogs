@@ -786,3 +786,38 @@ class TestSharedServices:
             timeout=30,
         )
         assert res.returncode == 0, res.stdout + res.stderr
+
+    def test_nav_index_has_no_split_or_duplicate_cards(self):
+        from alasio.config.entry.loader import ModLoader
+
+        nav_index = json.loads(
+            (REPO_ROOT / 'module' / 'config' / '_index' / 'nav.index.json').read_text(encoding='utf-8')
+        )
+        for nav_name, cards in nav_index.items():
+            real_cards = {k: v for k, v in cards.items() if k != '_info'}
+            splits = [k for k in real_cards if k.endswith('2') and k[:-1] in real_cards]
+            assert not splits, f'Split cards in {nav_name}: {splits}'
+            for lang in ('zh-CN', 'en-US'):
+                seen = {}
+                for k, v in real_cards.items():
+                    title = v['i18n'][lang]
+                    seen.setdefault(title, []).append(k)
+                dups = {t: ks for t, ks in seen.items() if len(ks) > 1}
+                assert not dups, f'Duplicate {lang} titles in {nav_name}: {dups}'
+
+        loader = ModLoader(str(REPO_ROOT))
+        hz_view = loader.get_gui_config('aogs', 'template', 'hazeworld', 'zh-CN')
+        assert 'Scheduler' in hz_view['card-HazeworldMail-HazeworldMail']
+        assert 'HazeworldMail' in hz_view['card-HazeworldMail-HazeworldMail']
+
+        alas_view = loader.get_gui_config('aogs', 'template', 'alas', 'zh-CN')
+        assert 'Emulator' in alas_view['card-Alas-Emulator']
+        assert 'EmulatorInfo' in alas_view['card-Alas-Emulator']
+
+        for rel in (
+            'module/config/chaoszero/chaoszero_config.json',
+            'module/config/crosscore/crosscore_config.json',
+        ):
+            data = json.loads((REPO_ROOT / rel).read_text(encoding='utf-8'))
+            for card_name, groups in data.items():
+                assert 'Storage' not in groups, f'Storage exposed in {rel}:{card_name}'

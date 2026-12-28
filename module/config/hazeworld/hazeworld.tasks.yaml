@@ -3,101 +3,88 @@ HazeworldMail:
     Scheduler: SchedulerU05
     HazeworldMail:
   displays:
-    - [{ info: HazeworldMail }, Scheduler]
-    - HazeworldMail
+    - [{ info: HazeworldMail }, Scheduler, HazeworldMail]
 
 HazeworldRoom:
   groups:
     Scheduler: SchedulerU05
     HazeworldRoom:
   displays:
-    - [{ info: HazeworldRoom }, Scheduler]
-    - HazeworldRoom
+    - [{ info: HazeworldRoom }, Scheduler, HazeworldRoom]
 
 HazeworldExercise:
   groups:
     Scheduler: SchedulerU05
     HazeworldExercise:
   displays:
-    - [{ info: HazeworldExercise }, Scheduler]
-    - HazeworldExercise
+    - [{ info: HazeworldExercise }, Scheduler, HazeworldExercise]
 
 HazeworldFriend:
   groups:
     Scheduler: SchedulerU05
     HazeworldFriend:
   displays:
-    - [{ info: HazeworldFriend }, Scheduler]
-    - HazeworldFriend
+    - [{ info: HazeworldFriend }, Scheduler, HazeworldFriend]
 
 HazeworldTask:
   groups:
     Scheduler: SchedulerU05
     HazeworldTask:
   displays:
-    - [{ info: HazeworldTask }, Scheduler]
-    - HazeworldTask
+    - [{ info: HazeworldTask }, Scheduler, HazeworldTask]
 
 HazeworldPass:
   groups:
     Scheduler: SchedulerU05
     HazeworldPass:
   displays:
-    - [{ info: HazeworldPass }, Scheduler]
-    - HazeworldPass
+    - [{ info: HazeworldPass }, Scheduler, HazeworldPass]
 
 HazeworldSupport:
   groups:
     Scheduler: SchedulerU05
     HazeworldSupport:
   displays:
-    - [{ info: HazeworldSupport }, Scheduler]
-    - HazeworldSupport
+    - [{ info: HazeworldSupport }, Scheduler, HazeworldSupport]
 
 HazeworldArmor:
   groups:
     Scheduler: SchedulerU05
     HazeworldArmor:
   displays:
-    - [{ info: HazeworldArmor }, Scheduler]
-    - HazeworldArmor
+    - [{ info: HazeworldArmor }, Scheduler, HazeworldArmor]
 
 HazeworldCore:
   groups:
     Scheduler: SchedulerU05
     HazeworldCore:
   displays:
-    - [{ info: HazeworldCore }, Scheduler]
-    - HazeworldCore
+    - [{ info: HazeworldCore }, Scheduler, HazeworldCore]
 
 HazeworldSnowstorm:
   groups:
     Scheduler: SchedulerU05
     HazeworldSnowstorm:
   displays:
-    - [{ info: HazeworldSnowstorm }, Scheduler]
-    - HazeworldSnowstorm
+    - [{ info: HazeworldSnowstorm }, Scheduler, HazeworldSnowstorm]
 
 HazeworldShop:
   groups:
     Scheduler: SchedulerU05
     HazeworldShop:
   displays:
-    - [{ info: HazeworldShop }, Scheduler]
-    - HazeworldShop
+    - [{ info: HazeworldShop }, Scheduler, HazeworldShop]
 
 HazeworldLogistics:
   groups:
     Scheduler: SchedulerU05
     HazeworldLogistics:
   displays:
-    - [{ info: HazeworldLogistics }, Scheduler]
-    - HazeworldLogistics
+    - [{ info: HazeworldLogistics }, Scheduler, HazeworldLogistics]
 
 HazeworldHonor:
   groups:
     Scheduler: SchedulerU05
     HazeworldHonor:
   displays:
-    - [{ info: HazeworldHonor }, Scheduler]
-    - HazeworldHonor
+    - [{ info: HazeworldHonor }, Scheduler, HazeworldHonor]

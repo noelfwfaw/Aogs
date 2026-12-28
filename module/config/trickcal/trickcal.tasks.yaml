@@ -27,40 +27,35 @@ TrickcalDoll:
     Scheduler: SchedulerU05
     TrickcalDoll:
   displays:
-    - [{ info: TrickcalDoll }, Scheduler]
-    - TrickcalDoll
+    - [{ info: TrickcalDoll }, Scheduler, TrickcalDoll]
 
 TrickcalEvent:
   groups:
     Scheduler: SchedulerU0518
     TrickcalEvent:
   displays:
-    - [{ info: TrickcalEvent }, Scheduler]
-    - TrickcalEvent
+    - [{ info: TrickcalEvent }, Scheduler, TrickcalEvent]
 
 TrickcalDungeon:
   groups:
     Scheduler: SchedulerU0518
     TrickcalDungeon:
   displays:
-    - [{ info: TrickcalDungeon }, Scheduler]
-    - TrickcalDungeon
+    - [{ info: TrickcalDungeon }, Scheduler, TrickcalDungeon]
 
 TrickcalClass:
   groups:
     Scheduler: SchedulerU05
     TrickcalClass:
   displays:
-    - [{ info: TrickcalClass }, Scheduler]
-    - TrickcalClass
+    - [{ info: TrickcalClass }, Scheduler, TrickcalClass]
 
 TrickcalPvp:
   groups:
     Scheduler: SchedulerU05
     TrickcalPvp:
   displays:
-    - [{ info: TrickcalPvp }, Scheduler]
-    - TrickcalPvp
+    - [{ info: TrickcalPvp }, Scheduler, TrickcalPvp]
 
 TrickcalTask:
   groups:

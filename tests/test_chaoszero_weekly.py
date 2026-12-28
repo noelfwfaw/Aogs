@@ -51,7 +51,7 @@ class ChaoszeroWeeklyConfigTests(unittest.TestCase):
         from module.main import Scheduler
 
         cfg = json.loads(Path('module/config/chaoszero/chaoszero_config.json').read_text(encoding='utf-8'))
-        group = cfg['card-ChaoszeroWeekly-ChaoszeroWeekly2']['ChaoszeroWeekly']
+        group = cfg['card-ChaoszeroWeekly-ChaoszeroWeekly']['ChaoszeroWeekly']
         self.assertEqual(set(group), {'Dungeon', 'Difficulty'})
         self.assertEqual(group['Dungeon']['dt'], 'select')
         self.assertEqual(group['Dungeon']['value'], '嚎叫浪子')

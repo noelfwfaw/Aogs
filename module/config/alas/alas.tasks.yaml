@@ -7,8 +7,7 @@ Alas:
     Coupon:
   displays:
     - Game
-    - [{ task: Device, group: Emulator }]
-    - [{ task: Device, group: EmulatorInfo }]
+    - [{ task: Device, group: Emulator }, { task: Device, group: EmulatorInfo }]
     - [{ task: Device, group: Error }]
     - [{ task: Device, group: Optimization }, IdleOptimization]
     - DropRecord

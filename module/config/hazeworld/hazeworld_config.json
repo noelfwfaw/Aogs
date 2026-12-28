@@ -19,10 +19,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldMail-HazeworldMail2": {
-    "_info": {"group": "HazeworldMail", "arg": "_info", "card": "card-HazeworldMail-HazeworldMail2"},
+    },
     "HazeworldMail": {
       "ClaimAll": {
         "task": "HazeworldMail",
@@ -53,10 +50,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldRoom-HazeworldRoom2": {
-    "_info": {"group": "HazeworldRoom", "arg": "_info", "card": "card-HazeworldRoom-HazeworldRoom2"},
+    },
     "HazeworldRoom": {
       "CollectAll": {
         "task": "HazeworldRoom",
@@ -126,10 +120,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldExercise-HazeworldExercise2": {
-    "_info": {"group": "HazeworldExercise", "arg": "_info", "card": "card-HazeworldExercise-HazeworldExercise2"},
+    },
     "HazeworldExercise": {
       "ProxyBattle": {
         "task": "HazeworldExercise",
@@ -160,10 +151,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldFriend-HazeworldFriend2": {
-    "_info": {"group": "HazeworldFriend", "arg": "_info", "card": "card-HazeworldFriend-HazeworldFriend2"},
+    },
     "HazeworldFriend": {
       "LikeAll": {
         "task": "HazeworldFriend",
@@ -194,10 +182,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldTask-HazeworldTask2": {
-    "_info": {"group": "HazeworldTask", "arg": "_info", "card": "card-HazeworldTask-HazeworldTask2"},
+    },
     "HazeworldTask": {
       "ClaimDaily": {
         "task": "HazeworldTask",
@@ -242,10 +227,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldPass-HazeworldPass2": {
-    "_info": {"group": "HazeworldPass", "arg": "_info", "card": "card-HazeworldPass-HazeworldPass2"},
+    },
     "HazeworldPass": {
       "ClaimTask": {
         "task": "HazeworldPass",
@@ -283,10 +265,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldSupport-HazeworldSupport2": {
-    "_info": {"group": "HazeworldSupport", "arg": "_info", "card": "card-HazeworldSupport-HazeworldSupport2"},
+    },
     "HazeworldSupport": {
       "ClaimAll": {
         "task": "HazeworldSupport",
@@ -317,10 +296,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldArmor-HazeworldArmor2": {
-    "_info": {"group": "HazeworldArmor", "arg": "_info", "card": "card-HazeworldArmor-HazeworldArmor2"},
+    },
     "HazeworldArmor": {
       "NiaiCount": {
         "task": "HazeworldArmor",
@@ -392,10 +368,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldCore-HazeworldCore2": {
-    "_info": {"group": "HazeworldCore", "arg": "_info", "card": "card-HazeworldCore-HazeworldCore2"},
+    },
     "HazeworldCore": {
       "Monday": {
         "task": "HazeworldCore",
@@ -482,10 +455,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldSnowstorm-HazeworldSnowstorm2": {
-    "_info": {"group": "HazeworldSnowstorm", "arg": "_info", "card": "card-HazeworldSnowstorm-HazeworldSnowstorm2"},
+    },
     "HazeworldSnowstorm": {
       "Difficulty": {
         "task": "HazeworldSnowstorm",
@@ -524,10 +494,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldShop-HazeworldShop2": {
-    "_info": {"group": "HazeworldShop", "arg": "_info", "card": "card-HazeworldShop-HazeworldShop2"},
+    },
     "HazeworldShop": {
       "Filter": {
         "task": "HazeworldShop",
@@ -567,10 +534,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldLogistics-HazeworldLogistics2": {
-    "_info": {"group": "HazeworldLogistics", "arg": "_info", "card": "card-HazeworldLogistics-HazeworldLogistics2"},
+    },
     "HazeworldLogistics": {
       "Filter": {
         "task": "HazeworldLogistics",
@@ -610,10 +574,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-HazeworldHonor-HazeworldHonor2": {
-    "_info": {"group": "HazeworldHonor", "arg": "_info", "card": "card-HazeworldHonor-HazeworldHonor2"},
+    },
     "HazeworldHonor": {
       "Filter": {
         "task": "HazeworldHonor",

@@ -1188,8 +1188,8 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
             self.assertEqual(instances, ['broken_inst', 'empty_inst', 'real_inst'])
 
         cfg_data = json.loads(Path('module/config/resonance/resonance_config.json').read_text(encoding='utf-8'))
-        self.assertIn('card-ResonanceWinterTower-ResonanceWinterTower2', cfg_data)
-        wt_args = cfg_data['card-ResonanceWinterTower-ResonanceWinterTower2']['ResonanceWinterTower']
+        self.assertIn('card-ResonanceWinterTower-ResonanceWinterTower', cfg_data)
+        wt_args = cfg_data['card-ResonanceWinterTower-ResonanceWinterTower']['ResonanceWinterTower']
         self.assertEqual(wt_args['Difficulty']['value'], 'mengmei')
         self.assertEqual(wt_args['Difficulty']['option'], ['mengmei', 'mizui', 'emeng', 'chiyu'])
         self.assertEqual(wt_args['DailyRuns']['value'], 1)

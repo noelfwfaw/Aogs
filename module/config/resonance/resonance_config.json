@@ -41,10 +41,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceDispatch-ResonanceDispatch2": {
-    "_info": {"group": "ResonanceDispatch", "arg": "_info", "card": "card-ResonanceDispatch-ResonanceDispatch2"},
+    },
     "ResonanceDispatch": {
       "SmartBalance": {
         "task": "ResonanceDispatch",
@@ -143,10 +140,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner2": {
-    "_info": {"group": "ResonanceMaterialPlanner", "arg": "_info", "card": "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner2"},
+    },
     "ResonanceMaterialPlanner": {
       "Targets": {
         "task": "ResonanceMaterialPlanner",
@@ -186,10 +180,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceOperations-ResonanceOperations2": {
-    "_info": {"group": "ResonanceOperations", "arg": "_info", "card": "card-ResonanceOperations-ResonanceOperations2"},
+    },
     "ResonanceOperations": {
       "ArrestPrisoners": {
         "task": "ResonanceOperations",
@@ -268,10 +259,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonancePreparation-ResonancePreparation2": {
-    "_info": {"group": "ResonancePreparation", "arg": "_info", "card": "card-ResonancePreparation-ResonancePreparation2"},
+    },
     "ResonancePreparation": {
       "FightPurple": {
         "task": "ResonancePreparation",
@@ -331,10 +319,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceIsland-ResonanceIsland2": {
-    "_info": {"group": "ResonanceIsland", "arg": "_info", "card": "card-ResonanceIsland-ResonanceIsland2"},
+    },
     "ResonanceIsland": {
       "PromotionType": {
         "task": "ResonanceIsland",
@@ -439,10 +424,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonancePrison-ResonancePrison2": {
-    "_info": {"group": "ResonancePrison", "arg": "_info", "card": "card-ResonancePrison-ResonancePrison2"},
+    },
     "ResonancePrison": {
       "WeeklyOrder": {
         "task": "ResonancePrison",
@@ -612,10 +594,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceBookMaze-ResonanceBookMaze2": {
-    "_info": {"group": "ResonanceBookMaze", "arg": "_info", "card": "card-ResonanceBookMaze-ResonanceBookMaze2"},
+    },
     "ResonanceBookMaze": {
       "ArrestPrisoners": {
         "task": "ResonanceBookMaze",
@@ -654,10 +633,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceWinterTower-ResonanceWinterTower2": {
-    "_info": {"group": "ResonanceWinterTower", "arg": "_info", "card": "card-ResonanceWinterTower-ResonanceWinterTower2"},
+    },
     "ResonanceWinterTower": {
       "Difficulty": {
         "task": "ResonanceWinterTower",
@@ -711,10 +687,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceDeepDive-ResonanceDeepDive2": {
-    "_info": {"group": "ResonanceDeepDive", "arg": "_info", "card": "card-ResonanceDeepDive-ResonanceDeepDive2"},
+    },
     "ResonanceDeepDive": {
       "TargetPoints": {
         "task": "ResonanceDeepDive",
@@ -798,10 +771,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceShop-ResonanceShop2": {
-    "_info": {"group": "ResonanceShop", "arg": "_info", "card": "card-ResonanceShop-ResonanceShop2"},
+    },
     "ResonanceShop": {
       "Include": {
         "task": "ResonanceShop",
@@ -841,10 +811,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceExchange-ResonanceExchange2": {
-    "_info": {"group": "ResonanceExchange", "arg": "_info", "card": "card-ResonanceExchange-ResonanceExchange2"},
+    },
     "ResonanceExchange": {
       "Include": {
         "task": "ResonanceExchange",
@@ -876,10 +843,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceLocalShop-ResonanceLocalShop2": {
-    "_info": {"group": "ResonanceLocalShop", "arg": "_info", "card": "card-ResonanceLocalShop-ResonanceLocalShop2"},
+    },
     "ResonanceLocalShop": {
       "Rescan": {
         "task": "ResonanceLocalShop",
@@ -910,10 +874,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ResonanceTrade-ResonanceTrade2": {
-    "_info": {"group": "ResonanceTrade", "arg": "_info", "card": "card-ResonanceTrade-ResonanceTrade2"},
+    },
     "ResonanceTrade": {
       "Passenger": {
         "task": "ResonanceTrade",

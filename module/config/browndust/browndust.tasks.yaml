@@ -3,16 +3,14 @@ BrowndustSummon:
     Scheduler: SchedulerU08
     BrowndustSummon:
   displays:
-    - [{ info: BrowndustSummon }, Scheduler]
-    - BrowndustSummon
+    - [{ info: BrowndustSummon }, Scheduler, BrowndustSummon]
 
 BrowndustHunt:
   groups:
     Scheduler: SchedulerU08
     BrowndustHunt:
   displays:
-    - [{ info: BrowndustHunt }, Scheduler]
-    - BrowndustHunt
+    - [{ info: BrowndustHunt }, Scheduler, BrowndustHunt]
 
 BrowndustManager:
   groups:
@@ -37,8 +35,7 @@ BrowndustEvent:
     Scheduler: SchedulerU08
     BrowndustEvent:
   displays:
-    - [{ info: BrowndustEvent }, Scheduler]
-    - BrowndustEvent
+    - [{ info: BrowndustEvent }, Scheduler, BrowndustEvent]
 
 BrowndustPass:
   groups:
@@ -50,5 +47,4 @@ BrowndustRedeem:
   groups:
     Scheduler: SchedulerU08
   displays:
-    - [{ info: BrowndustRedeem }, Scheduler]
-    - [{ task: Alas, group: Coupon }]
+    - [{ info: BrowndustRedeem }, Scheduler, { task: Alas, group: Coupon }]

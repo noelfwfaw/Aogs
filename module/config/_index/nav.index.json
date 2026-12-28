@@ -18,12 +18,6 @@
         "en-US": "Emulator Settings"
       }
     },
-    "card-Alas-EmulatorInfo": {
-      "i18n": {
-        "zh-CN": "模拟器设置",
-        "en-US": "Emulator Settings"
-      }
-    },
     "card-Alas-Error": {
       "i18n": {
         "zh-CN": "调试设置",
@@ -106,20 +100,8 @@
         "en-US": "Daily free gacha settings"
       }
     },
-    "card-BrowndustSummon-BrowndustSummon2": {
-      "i18n": {
-        "zh-CN": "免费抽抽乐设置",
-        "en-US": "Daily free gacha settings"
-      }
-    },
     "card-BrowndustHunt-BrowndustHunt": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "快速狩猎设置",
-        "en-US": "Quick Hunt Settings"
-      }
-    },
-    "card-BrowndustHunt-BrowndustHunt2": {
       "i18n": {
         "zh-CN": "快速狩猎设置",
         "en-US": "Quick Hunt Settings"
@@ -153,12 +135,6 @@
         "en-US": "Event"
       }
     },
-    "card-BrowndustEvent-BrowndustEvent2": {
-      "i18n": {
-        "zh-CN": "活动",
-        "en-US": "Event"
-      }
-    },
     "card-BrowndustPass-BrowndustPass": {
       "scheduler": true,
       "i18n": {
@@ -171,12 +147,6 @@
       "i18n": {
         "zh-CN": "棕尘兑换码",
         "en-US": "Brown Dust: Coupon codes"
-      }
-    },
-    "card-BrowndustRedeem-Coupon": {
-      "i18n": {
-        "zh-CN": "兑换码",
-        "en-US": "Coupon"
       }
     }
   },
@@ -199,12 +169,6 @@
       "i18n": {
         "zh-CN": "交错兑换码",
         "en-US": "Cross Core: Coupon codes"
-      }
-    },
-    "card-CrosscoreRedeem-Coupon": {
-      "i18n": {
-        "zh-CN": "兑换码",
-        "en-US": "Coupon"
       }
     },
     "card-CrosscoreMail-CrosscoreMail": {
@@ -235,12 +199,6 @@
         "en-US": "Winter Chaos event settings"
       }
     },
-    "card-CrosscoreEvent-CrosscoreEvent2": {
-      "i18n": {
-        "zh-CN": "交错活动（年终狂想曲）设置",
-        "en-US": "Winter Chaos event settings"
-      }
-    },
     "card-CrosscoreExplore-CrosscoreExplore": {
       "scheduler": true,
       "i18n": {
@@ -248,20 +206,8 @@
         "en-US": "Daily Explore Settings"
       }
     },
-    "card-CrosscoreExplore-CrosscoreExplore2": {
-      "i18n": {
-        "zh-CN": "交错每日探索设置",
-        "en-US": "Daily Explore Settings"
-      }
-    },
     "card-CrosscoreChip-CrosscoreChip": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错芯片分解设置",
-        "en-US": "Chip dismantling settings"
-      }
-    },
-    "card-CrosscoreChip-CrosscoreChip2": {
       "i18n": {
         "zh-CN": "交错芯片分解设置",
         "en-US": "Chip dismantling settings"
@@ -281,20 +227,8 @@
         "en-US": "Weekly Phantom settings"
       }
     },
-    "card-CrosscoreWeekly-CrosscoreWeekly2": {
-      "i18n": {
-        "zh-CN": "交错周本设置",
-        "en-US": "Weekly Phantom settings"
-      }
-    },
     "card-CrosscoreBase-CrosscoreBase": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错基地设置",
-        "en-US": "Base Settings"
-      }
-    },
-    "card-CrosscoreBase-CrosscoreBase2": {
       "i18n": {
         "zh-CN": "交错基地设置",
         "en-US": "Base Settings"
@@ -343,20 +277,8 @@
         "en-US": "Doll Buster Settings"
       }
     },
-    "card-TrickcalDoll-TrickcalDoll2": {
-      "i18n": {
-        "zh-CN": "娃娃怪破坏者设置",
-        "en-US": "Doll Buster Settings"
-      }
-    },
     "card-TrickcalEvent-TrickcalEvent": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟活动设置",
-        "en-US": "Trickcal Event Settings"
-      }
-    },
-    "card-TrickcalEvent-TrickcalEvent2": {
       "i18n": {
         "zh-CN": "嘟嘟活动设置",
         "en-US": "Trickcal Event Settings"
@@ -369,12 +291,6 @@
         "en-US": "Trickcal Dungeon Settings"
       }
     },
-    "card-TrickcalDungeon-TrickcalDungeon2": {
-      "i18n": {
-        "zh-CN": "嘟嘟副本设置",
-        "en-US": "Trickcal Dungeon Settings"
-      }
-    },
     "card-TrickcalClass-TrickcalClass": {
       "scheduler": true,
       "i18n": {
@@ -382,20 +298,8 @@
         "en-US": "Short Class Settings"
       }
     },
-    "card-TrickcalClass-TrickcalClass2": {
-      "i18n": {
-        "zh-CN": "短期速成班设置",
-        "en-US": "Short Class Settings"
-      }
-    },
     "card-TrickcalPvp-TrickcalPvp": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "巅峰对决设置",
-        "en-US": "Arena Settings"
-      }
-    },
-    "card-TrickcalPvp-TrickcalPvp2": {
       "i18n": {
         "zh-CN": "巅峰对决设置",
         "en-US": "Arena Settings"
@@ -444,20 +348,8 @@
         "en-US": "Mail settings"
       }
     },
-    "card-HazeworldMail-HazeworldMail2": {
-      "i18n": {
-        "zh-CN": "邮件设置",
-        "en-US": "Mail settings"
-      }
-    },
     "card-HazeworldRoom-HazeworldRoom": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "指挥室设置",
-        "en-US": "Command room settings"
-      }
-    },
-    "card-HazeworldRoom-HazeworldRoom2": {
       "i18n": {
         "zh-CN": "指挥室设置",
         "en-US": "Command room settings"
@@ -470,20 +362,8 @@
         "en-US": "Exercise settings"
       }
     },
-    "card-HazeworldExercise-HazeworldExercise2": {
-      "i18n": {
-        "zh-CN": "演习设置",
-        "en-US": "Exercise settings"
-      }
-    },
     "card-HazeworldFriend-HazeworldFriend": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "好友设置",
-        "en-US": "Friend settings"
-      }
-    },
-    "card-HazeworldFriend-HazeworldFriend2": {
       "i18n": {
         "zh-CN": "好友设置",
         "en-US": "Friend settings"
@@ -496,20 +376,8 @@
         "en-US": "Mission settings"
       }
     },
-    "card-HazeworldTask-HazeworldTask2": {
-      "i18n": {
-        "zh-CN": "任务设置",
-        "en-US": "Mission settings"
-      }
-    },
     "card-HazeworldPass-HazeworldPass": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "通行证设置",
-        "en-US": "Battle pass settings"
-      }
-    },
-    "card-HazeworldPass-HazeworldPass2": {
       "i18n": {
         "zh-CN": "通行证设置",
         "en-US": "Battle pass settings"
@@ -522,20 +390,8 @@
         "en-US": "Support character settings"
       }
     },
-    "card-HazeworldSupport-HazeworldSupport2": {
-      "i18n": {
-        "zh-CN": "支援角色设置",
-        "en-US": "Support character settings"
-      }
-    },
     "card-HazeworldArmor-HazeworldArmor": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "装甲进阶设置",
-        "en-US": "Armor advancement settings"
-      }
-    },
-    "card-HazeworldArmor-HazeworldArmor2": {
       "i18n": {
         "zh-CN": "装甲进阶设置",
         "en-US": "Armor advancement settings"
@@ -548,20 +404,8 @@
         "en-US": "Core material settings"
       }
     },
-    "card-HazeworldCore-HazeworldCore2": {
-      "i18n": {
-        "zh-CN": "核心制造设置",
-        "en-US": "Core material settings"
-      }
-    },
     "card-HazeworldSnowstorm-HazeworldSnowstorm": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "风雪薄明设置",
-        "en-US": "Snowstorm event settings"
-      }
-    },
-    "card-HazeworldSnowstorm-HazeworldSnowstorm2": {
       "i18n": {
         "zh-CN": "风雪薄明设置",
         "en-US": "Snowstorm event settings"
@@ -574,12 +418,6 @@
         "en-US": "Elite shop settings"
       }
     },
-    "card-HazeworldShop-HazeworldShop2": {
-      "i18n": {
-        "zh-CN": "精英商店设置",
-        "en-US": "Elite shop settings"
-      }
-    },
     "card-HazeworldLogistics-HazeworldLogistics": {
       "scheduler": true,
       "i18n": {
@@ -587,20 +425,8 @@
         "en-US": "Logistics shop settings"
       }
     },
-    "card-HazeworldLogistics-HazeworldLogistics2": {
-      "i18n": {
-        "zh-CN": "后勤商店设置",
-        "en-US": "Logistics shop settings"
-      }
-    },
     "card-HazeworldHonor-HazeworldHonor": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "荣誉凭证设置",
-        "en-US": "Honor shop settings"
-      }
-    },
-    "card-HazeworldHonor-HazeworldHonor2": {
       "i18n": {
         "zh-CN": "荣誉凭证设置",
         "en-US": "Honor shop settings"
@@ -621,12 +447,6 @@
         "en-US": "Treasure settings"
       }
     },
-    "card-LostswordTreasure-LostswordTreasure2": {
-      "i18n": {
-        "zh-CN": "宝藏探索设置",
-        "en-US": "Treasure settings"
-      }
-    },
     "card-LostswordSummon-LostswordSummon": {
       "scheduler": true,
       "i18n": {
@@ -634,20 +454,8 @@
         "en-US": "Daily free summon settings"
       }
     },
-    "card-LostswordSummon-LostswordSummon2": {
-      "i18n": {
-        "zh-CN": "每日免费召唤设置",
-        "en-US": "Daily free summon settings"
-      }
-    },
     "card-LostswordShop-LostswordShop": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "商店与交易所设置",
-        "en-US": "Shop and exchange settings"
-      }
-    },
-    "card-LostswordShop-LostswordShop2": {
       "i18n": {
         "zh-CN": "商店与交易所设置",
         "en-US": "Shop and exchange settings"
@@ -681,20 +489,8 @@
         "en-US": "Guild War settings"
       }
     },
-    "card-LostswordAvalon-LostswordAvalon2": {
-      "i18n": {
-        "zh-CN": "公会战设置",
-        "en-US": "Guild War settings"
-      }
-    },
     "card-LostswordBoss-LostswordBoss": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "领主突袭设置",
-        "en-US": "Boss raid settings"
-      }
-    },
-    "card-LostswordBoss-LostswordBoss2": {
       "i18n": {
         "zh-CN": "领主突袭设置",
         "en-US": "Boss raid settings"
@@ -770,20 +566,8 @@
         "en-US": "Affection talk settings"
       }
     },
-    "card-LostswordAffection-LostswordAffection2": {
-      "i18n": {
-        "zh-CN": "好感对话设置",
-        "en-US": "Affection talk settings"
-      }
-    },
     "card-LostswordTask-LostswordTask": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "任务设置",
-        "en-US": "Mission settings"
-      }
-    },
-    "card-LostswordTask-LostswordTask2": {
       "i18n": {
         "zh-CN": "任务设置",
         "en-US": "Mission settings"
@@ -816,12 +600,6 @@
         "zh-CN": "失落兑换码",
         "en-US": "Lost Sword: Coupon codes"
       }
-    },
-    "card-LostswordRedeem-Coupon": {
-      "i18n": {
-        "zh-CN": "兑换码",
-        "en-US": "Coupon"
-      }
     }
   },
   "chaoszero": {
@@ -838,12 +616,6 @@
         "en-US": "Ark City"
       }
     },
-    "card-ChaoszeroArk-ChaoszeroArk2": {
-      "i18n": {
-        "zh-CN": "方舟都市设置",
-        "en-US": "Ark City"
-      }
-    },
     "card-ChaoszeroSimulation-ChaoszeroSimulation": {
       "scheduler": true,
       "i18n": {
@@ -851,20 +623,8 @@
         "en-US": "Battle training"
       }
     },
-    "card-ChaoszeroSimulation-ChaoszeroSimulation2": {
-      "i18n": {
-        "zh-CN": "战斗训练设置",
-        "en-US": "Battle training"
-      }
-    },
     "card-ChaoszeroWeekly-ChaoszeroWeekly": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "卡厄思周本设置",
-        "en-US": "Chaos Zero Weekly"
-      }
-    },
-    "card-ChaoszeroWeekly-ChaoszeroWeekly2": {
       "i18n": {
         "zh-CN": "卡厄思周本设置",
         "en-US": "Chaos Zero Weekly"
@@ -898,12 +658,6 @@
         "en-US": "Chaos Zero: Coupon codes"
       }
     },
-    "card-ChaoszeroRedeem-Coupon": {
-      "i18n": {
-        "zh-CN": "兑换码",
-        "en-US": "Coupon"
-      }
-    },
     "card-ChaoszeroMain-ChaoszeroMain": {
       "scheduler": true,
       "i18n": {
@@ -913,12 +667,6 @@
     },
     "card-ChaoszeroRogue-ChaoszeroRogue": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "卡厄思肉鸽",
-        "en-US": "Chaos Zero Roguelike"
-      }
-    },
-    "card-ChaoszeroRogue-ChaoszeroRogue2": {
       "i18n": {
         "zh-CN": "卡厄思肉鸽",
         "en-US": "Chaos Zero Roguelike"
@@ -946,12 +694,6 @@
         "en-US": "Dispatch settings"
       }
     },
-    "card-ResonanceDispatch-ResonanceDispatch2": {
-      "i18n": {
-        "zh-CN": "派遣委托设置",
-        "en-US": "Dispatch settings"
-      }
-    },
     "card-ResonanceDaily-ResonanceDaily": {
       "scheduler": true,
       "i18n": {
@@ -973,20 +715,8 @@
         "en-US": "Resonance Material Planner"
       }
     },
-    "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner2": {
-      "i18n": {
-        "zh-CN": "雷索纳斯材料规划",
-        "en-US": "Resonance Material Planner"
-      }
-    },
     "card-ResonanceOperations-ResonanceOperations": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "行动汇总设置",
-        "en-US": "Operations settings"
-      }
-    },
-    "card-ResonanceOperations-ResonanceOperations2": {
       "i18n": {
         "zh-CN": "行动汇总设置",
         "en-US": "Operations settings"
@@ -999,20 +729,8 @@
         "en-US": "Regional Preparation settings"
       }
     },
-    "card-ResonancePreparation-ResonancePreparation2": {
-      "i18n": {
-        "zh-CN": "全域整备设置",
-        "en-US": "Regional Preparation settings"
-      }
-    },
     "card-ResonanceIsland-ResonanceIsland": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "海岛物语设置",
-        "en-US": "Island Story settings"
-      }
-    },
-    "card-ResonanceIsland-ResonanceIsland2": {
       "i18n": {
         "zh-CN": "海岛物语设置",
         "en-US": "Island Story settings"
@@ -1025,20 +743,8 @@
         "en-US": "Reforming Center settings"
       }
     },
-    "card-ResonancePrison-ResonancePrison2": {
-      "i18n": {
-        "zh-CN": "整顿中心设置",
-        "en-US": "Reforming Center settings"
-      }
-    },
     "card-ResonanceBookMaze-ResonanceBookMaze": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "书林迷津设置",
-        "en-US": "Book Maze Settings"
-      }
-    },
-    "card-ResonanceBookMaze-ResonanceBookMaze2": {
       "i18n": {
         "zh-CN": "书林迷津设置",
         "en-US": "Book Maze Settings"
@@ -1051,20 +757,8 @@
         "en-US": "Winter Tower Settings"
       }
     },
-    "card-ResonanceWinterTower-ResonanceWinterTower2": {
-      "i18n": {
-        "zh-CN": "冬之塔设置",
-        "en-US": "Winter Tower Settings"
-      }
-    },
     "card-ResonanceDeepDive-ResonanceDeepDive": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "琐呐识海深潜",
-        "en-US": "Resonance Unbewusstes Diver"
-      }
-    },
-    "card-ResonanceDeepDive-ResonanceDeepDive2": {
       "i18n": {
         "zh-CN": "琐呐识海深潜",
         "en-US": "Resonance Unbewusstes Diver"
@@ -1084,20 +778,8 @@
         "en-US": "HQ Shop settings"
       }
     },
-    "card-ResonanceShop-ResonanceShop2": {
-      "i18n": {
-        "zh-CN": "总部商店扫货设置",
-        "en-US": "HQ Shop settings"
-      }
-    },
     "card-ResonanceExchange-ResonanceExchange": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "赴命商店兑换设置",
-        "en-US": "Exchange settings"
-      }
-    },
-    "card-ResonanceExchange-ResonanceExchange2": {
       "i18n": {
         "zh-CN": "赴命商店兑换设置",
         "en-US": "Exchange settings"
@@ -1110,20 +792,8 @@
         "en-US": "Shopping Settings"
       }
     },
-    "card-ResonanceLocalShop-ResonanceLocalShop2": {
-      "i18n": {
-        "zh-CN": "扫货设置",
-        "en-US": "Shopping Settings"
-      }
-    },
     "card-ResonanceTrade-ResonanceTrade": {
       "scheduler": true,
-      "i18n": {
-        "zh-CN": "跑商设置",
-        "en-US": "Trading settings"
-      }
-    },
-    "card-ResonanceTrade-ResonanceTrade2": {
       "i18n": {
         "zh-CN": "跑商设置",
         "en-US": "Trading settings"

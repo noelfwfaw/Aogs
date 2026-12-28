@@ -1249,10 +1249,10 @@ class TestResonanceIsland(unittest.TestCase):
         self.assertFalse(hasattr(cfg.ResonanceIsland, 'CleanTrainGarbage'))
 
         rs_cfg = read_file('module/config/resonance/resonance_config.json')
-        entry = deep_get(rs_cfg, 'card-ResonanceTrade-ResonanceTrade2.ResonanceTrade.RecycleAtWilderness')
+        entry = deep_get(rs_cfg, 'card-ResonanceTrade-ResonanceTrade.ResonanceTrade.RecycleAtWilderness')
         self.assertEqual(entry['dt'], 'checkbox')
         self.assertIs(entry['value'], False)
-        self.assertIsNone(deep_get(rs_cfg, 'card-ResonanceIsland-ResonanceIsland2.ResonanceIsland.CleanTrainGarbage'))
+        self.assertIsNone(deep_get(rs_cfg, 'card-ResonanceIsland-ResonanceIsland.ResonanceIsland.CleanTrainGarbage'))
 
     def test_island_paid_clean_skipped_when_wilderness_mode_on(self):
         task = _new_island_task(

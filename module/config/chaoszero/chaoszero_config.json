@@ -19,10 +19,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ChaoszeroArk-ChaoszeroArk2": {
-    "_info": {"group": "ChaoszeroArk", "arg": "_info", "card": "card-ChaoszeroArk-ChaoszeroArk2"},
+    },
     "ChaoszeroArk": {
       "PolicyEnable": {
         "task": "ChaoszeroArk",
@@ -82,10 +79,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ChaoszeroSimulation-ChaoszeroSimulation2": {
-    "_info": {"group": "ChaoszeroSimulation", "arg": "_info", "card": "card-ChaoszeroSimulation-ChaoszeroSimulation2"},
+    },
     "ChaoszeroSimulation": {
       "TrainingTarget": {
         "task": "ChaoszeroSimulation",
@@ -149,10 +143,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ChaoszeroWeekly-ChaoszeroWeekly2": {
-    "_info": {"group": "ChaoszeroWeekly", "arg": "_info", "card": "card-ChaoszeroWeekly-ChaoszeroWeekly2"},
+    },
     "ChaoszeroWeekly": {
       "Dungeon": {
         "task": "ChaoszeroWeekly",
@@ -258,10 +249,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ChaoszeroRedeem-Coupon": {
-    "_info": {"group": "Coupon", "arg": "_info", "card": "card-ChaoszeroRedeem-Coupon"},
+    },
     "Coupon": {
       "ClearRecord": {
         "task": "Alas",
@@ -314,10 +302,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-ChaoszeroRogue-ChaoszeroRogue2": {
-    "_info": {"group": "ChaoszeroRogue", "arg": "_info", "card": "card-ChaoszeroRogue-ChaoszeroRogue2"},
+    },
     "ChaoszeroRogue": {
       "RogueWorld": {
         "task": "ChaoszeroRogue",

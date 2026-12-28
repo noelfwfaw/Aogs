@@ -19,10 +19,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-LostswordTreasure-LostswordTreasure2": {
-    "_info": {"group": "LostswordTreasure", "arg": "_info", "card": "card-LostswordTreasure-LostswordTreasure2"},
+    },
     "LostswordTreasure": {
       "Claim": {
         "task": "LostswordTreasure",
@@ -60,10 +57,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-LostswordSummon-LostswordSummon2": {
-    "_info": {"group": "LostswordSummon", "arg": "_info", "card": "card-LostswordSummon-LostswordSummon2"},
+    },
     "LostswordSummon": {
       "Draw": {
         "task": "LostswordSummon",
@@ -94,10 +88,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-LostswordShop-LostswordShop2": {
-    "_info": {"group": "LostswordShop", "arg": "_info", "card": "card-LostswordShop-LostswordShop2"},
+    },
     "LostswordShop": {
       "ExchangeEnable": {
         "task": "LostswordShop",
@@ -234,10 +225,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-LostswordAvalon-LostswordAvalon2": {
-    "_info": {"group": "LostswordAvalon", "arg": "_info", "card": "card-LostswordAvalon-LostswordAvalon2"},
+    },
     "LostswordAvalon": {
       "City": {
         "task": "LostswordAvalon",
@@ -277,10 +265,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-LostswordBoss-LostswordBoss2": {
-    "_info": {"group": "LostswordBoss", "arg": "_info", "card": "card-LostswordBoss-LostswordBoss2"},
+    },
     "LostswordBoss": {
       "Sweep": {
         "task": "LostswordBoss",
@@ -509,10 +494,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-LostswordAffection-LostswordAffection2": {
-    "_info": {"group": "LostswordAffection", "arg": "_info", "card": "card-LostswordAffection-LostswordAffection2"},
+    },
     "LostswordAffection": {
       "Name1": {
         "task": "LostswordAffection",
@@ -578,10 +560,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-LostswordTask-LostswordTask2": {
-    "_info": {"group": "LostswordTask", "arg": "_info", "card": "card-LostswordTask-LostswordTask2"},
+    },
     "LostswordTask": {
       "Claim": {
         "task": "LostswordTask",
@@ -678,10 +657,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-LostswordRedeem-Coupon": {
-    "_info": {"group": "Coupon", "arg": "_info", "card": "card-LostswordRedeem-Coupon"},
+    },
     "Coupon": {
       "ClearRecord": {
         "task": "Alas",

@@ -316,7 +316,7 @@ class SparkCheckTest(unittest.TestCase):
 
         name = 'RogueSparkCheck'
         path = Path(__file__).resolve().parents[1] / 'module/config/chaoszero/chaoszero_config.json'
-        option = json.loads(path.read_text(encoding='utf-8'))['card-ChaoszeroRogue-ChaoszeroRogue2']['ChaoszeroRogue'][name]
+        option = json.loads(path.read_text(encoding='utf-8'))['card-ChaoszeroRogue-ChaoszeroRogue']['ChaoszeroRogue'][name]
         self.assertEqual(option['dt'], 'checkbox')
         self.assertIs(option['value'], False)
         self.assertIs(Config('template').ChaoszeroRogue.RogueSparkCheck, False)

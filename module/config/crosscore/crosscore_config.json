@@ -41,10 +41,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-CrosscoreRedeem-Coupon": {
-    "_info": {"group": "Coupon", "arg": "_info", "card": "card-CrosscoreRedeem-Coupon"},
+    },
     "Coupon": {
       "ClearRecord": {
         "task": "Alas",
@@ -141,10 +138,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-CrosscoreEvent-CrosscoreEvent2": {
-    "_info": {"group": "CrosscoreEvent", "arg": "_info", "card": "card-CrosscoreEvent-CrosscoreEvent2"},
+    },
     "CrosscoreEvent": {
       "Mode": {
         "task": "CrosscoreEvent",
@@ -184,10 +178,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-CrosscoreExplore-CrosscoreExplore2": {
-    "_info": {"group": "CrosscoreExplore", "arg": "_info", "card": "card-CrosscoreExplore-CrosscoreExplore2"},
+    },
     "CrosscoreExplore": {
       "Explore": {
         "task": "CrosscoreExplore",
@@ -219,10 +210,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-CrosscoreChip-CrosscoreChip2": {
-    "_info": {"group": "CrosscoreChip", "arg": "_info", "card": "card-CrosscoreChip-CrosscoreChip2"},
+    },
     "CrosscoreChip": {
       "Rarity": {
         "task": "CrosscoreChip",
@@ -276,10 +264,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-CrosscoreWeekly-CrosscoreWeekly2": {
-    "_info": {"group": "CrosscoreWeekly", "arg": "_info", "card": "card-CrosscoreWeekly-CrosscoreWeekly2"},
+    },
     "CrosscoreWeekly": {
       "Map": {
         "task": "CrosscoreWeekly",
@@ -326,10 +311,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-CrosscoreBase-CrosscoreBase2": {
-    "_info": {"group": "CrosscoreBase", "arg": "_info", "card": "card-CrosscoreBase-CrosscoreBase2"},
+    },
     "CrosscoreBase": {
       "Team1Hours": {
         "task": "CrosscoreBase",

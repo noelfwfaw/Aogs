@@ -18,7 +18,7 @@ from module.chaoszero import simulation as sim
 class SimulationConfigTests(unittest.TestCase):
     def test_args_schema_uses_single_stamina_target_and_challenge_selects(self):
         cfg = json.loads(Path('module/config/chaoszero/chaoszero_config.json').read_text(encoding='utf-8'))
-        group = cfg['card-ChaoszeroSimulation-ChaoszeroSimulation2']['ChaoszeroSimulation']
+        group = cfg['card-ChaoszeroSimulation-ChaoszeroSimulation']['ChaoszeroSimulation']
         self.assertEqual(set(group), {
             'TrainingTarget', 'TrainingChallenge', 'TrainingDifficulty', 'TrainingEfficiency', 'TrainingTimes',
         })

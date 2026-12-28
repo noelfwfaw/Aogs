@@ -4,24 +4,21 @@ ChaoszeroArk:
     ChaoszeroArk:
     Storage:
   displays:
-    - [{ info: ChaoszeroArk }, Scheduler]
-    - ChaoszeroArk
+    - [{ info: ChaoszeroArk }, Scheduler, ChaoszeroArk]
 
 ChaoszeroSimulation:
   groups:
     Scheduler: SchedulerU05
     ChaoszeroSimulation:
   displays:
-    - [{ info: ChaoszeroSimulation }, Scheduler]
-    - ChaoszeroSimulation
+    - [{ info: ChaoszeroSimulation }, Scheduler, ChaoszeroSimulation]
 
 ChaoszeroWeekly:
   groups:
     Scheduler: SchedulerU05
     ChaoszeroWeekly:
   displays:
-    - [{ info: ChaoszeroWeekly }, Scheduler]
-    - ChaoszeroWeekly
+    - [{ info: ChaoszeroWeekly }, Scheduler, ChaoszeroWeekly]
 
 ChaoszeroTwilight:
   groups:
@@ -45,8 +42,7 @@ ChaoszeroRedeem:
   groups:
     Scheduler: SchedulerU05
   displays:
-    - [{ info: ChaoszeroRedeem }, Scheduler]
-    - [{ task: Alas, group: Coupon }]
+    - [{ info: ChaoszeroRedeem }, Scheduler, { task: Alas, group: Coupon }]
 
 ChaoszeroMain:
   groups:
@@ -59,5 +55,4 @@ ChaoszeroRogue:
     Scheduler: SchedulerU05
     ChaoszeroRogue:
   displays:
-    - [{ info: ChaoszeroRogue }, Scheduler]
-    - ChaoszeroRogue
+    - [{ info: ChaoszeroRogue }, Scheduler, ChaoszeroRogue]

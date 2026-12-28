@@ -107,10 +107,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-TrickcalDoll-TrickcalDoll2": {
-    "_info": {"group": "TrickcalDoll", "arg": "_info", "card": "card-TrickcalDoll-TrickcalDoll2"},
+    },
     "TrickcalDoll": {
       "Race": {
         "task": "TrickcalDoll",
@@ -142,10 +139,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-TrickcalEvent-TrickcalEvent2": {
-    "_info": {"group": "TrickcalEvent", "arg": "_info", "card": "card-TrickcalEvent-TrickcalEvent2"},
+    },
     "TrickcalEvent": {
       "SweepStamina": {
         "task": "TrickcalEvent",
@@ -176,10 +170,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-TrickcalDungeon-TrickcalDungeon2": {
-    "_info": {"group": "TrickcalDungeon", "arg": "_info", "card": "card-TrickcalDungeon-TrickcalDungeon2"},
+    },
     "TrickcalDungeon": {
       "CloneFactory": {
         "task": "TrickcalDungeon",
@@ -232,10 +223,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-TrickcalClass-TrickcalClass2": {
-    "_info": {"group": "TrickcalClass", "arg": "_info", "card": "card-TrickcalClass-TrickcalClass2"},
+    },
     "TrickcalClass": {
       "SaturdaySubject": {
         "task": "TrickcalClass",
@@ -310,10 +298,7 @@
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
       }
-    }
-  },
-  "card-TrickcalPvp-TrickcalPvp2": {
-    "_info": {"group": "TrickcalPvp", "arg": "_info", "card": "card-TrickcalPvp-TrickcalPvp2"},
+    },
     "TrickcalPvp": {
       "Opponent": {
         "task": "TrickcalPvp",

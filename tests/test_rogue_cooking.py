@@ -73,7 +73,7 @@ class RogueCookingTest(unittest.TestCase):
 
         # Config schema in Alasio chaoszero_config.json
         with open('module/config/chaoszero/chaoszero_config.json', encoding='utf-8') as handle:
-            args = json.load(handle)['card-ChaoszeroRogue-ChaoszeroRogue2']['ChaoszeroRogue']
+            args = json.load(handle)['card-ChaoszeroRogue-ChaoszeroRogue']['ChaoszeroRogue']
         self.assertNotIn('RogueCookingMode', args)
         self.assertEqual(args['RogueCookingPriority']['value'], '1 > 2 > 3')
         self.assertEqual(args['RogueCookingSlot1']['option'], ['兩者都要', '料理1', '料理2', '不要'])
