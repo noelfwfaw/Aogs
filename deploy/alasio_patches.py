@@ -506,9 +506,11 @@ def _install_frontend_overlay_patches() -> bool:
             static_insert_idx = len(app.routes)
             for idx, route in enumerate(app.routes):
                 rpath = getattr(route, 'path', '')
+                rname = getattr(route, 'name', '')
                 if api_insert_idx == len(app.routes) and rpath in ('/api', '/api/{path:path}'):
                     api_insert_idx = idx
-                if static_insert_idx == len(app.routes) and rpath == '/':
+                # Starlette normalizes app.mount('/', SITE, name='static') to path == ''.
+                if static_insert_idx == len(app.routes) and (rname == 'static' or rpath in ('', '/')):
                     static_insert_idx = idx
             app.routes.insert(api_insert_idx, queue_route)
             if static_insert_idx >= api_insert_idx:

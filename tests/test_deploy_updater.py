@@ -947,6 +947,73 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                 assert resp_missing.status_code == 404
 
         trio.run(_check_api)
+
+        # 4) Verify real create_app() route order & ASGI router dispatch
+        #    (Starlette normalizes app.mount('/', ..., name='static') to path == '').
+        from alasio.backend.app import app as app_mod
+
+        real_app = app_mod.create_app()
+        route_paths = [getattr(r, 'path', None) for r in real_app.routes]
+        route_names = [getattr(r, 'name', None) for r in real_app.routes]
+        idx_queue = route_paths.index('/api/aogs/queue')
+        idx_api_catchall = route_paths.index('/api/{path:path}')
+        idx_overlay = route_paths.index('/aogs_ui/{filename}')
+        idx_static = route_names.index('static')
+        assert idx_queue < idx_api_catchall
+        assert idx_overlay < idx_static
+
+        async def _dispatch_router(path, query_string=b''):
+            messages = []
+
+            async def receive():
+                return {'type': 'http.request', 'body': b'', 'more_body': False}
+
+            async def send(msg):
+                messages.append(msg)
+
+            scope = {
+                'type': 'http',
+                'asgi': {'version': '3.0'},
+                'http_version': '1.1',
+                'method': 'GET',
+                'scheme': 'http',
+                'path': path,
+                'raw_path': path.encode('ascii'),
+                'query_string': query_string,
+                'headers': [],
+                'client': ('127.0.0.1', 12345),
+                'server': ('127.0.0.1', 22277),
+            }
+            await real_app.router(scope, receive, send)
+            start = next(m for m in messages if m['type'] == 'http.response.start')
+            body = b''.join(m.get('body', b'') for m in messages if m['type'] == 'http.response.body')
+            headers = {k.decode('latin-1').lower(): v.decode('latin-1') for k, v in start.get('headers', ())}
+            return start['status'], headers, body
+
+        async def _check_real_routes():
+            status, headers, body = await _dispatch_router('/aogs_ui/queue_ui.css')
+            assert status == 200
+            assert 'text/css' in headers.get('content-type', '')
+            assert b'aogs-q-modal' in body
+
+            status, headers, body = await _dispatch_router('/aogs_ui/queue_ui.js')
+            assert status == 200
+            assert 'javascript' in headers.get('content-type', '')
+            assert b'/api/aogs/queue' in body
+
+            status, _, _ = await _dispatch_router('/aogs_ui/unknown.js')
+            assert status == 404
+
+            with mock.patch.object(q_src, 'reinit', side_effect=_noop_reinit), \
+                    mock.patch.object(scan_src, 'reinit', side_effect=_noop_reinit), \
+                    mock.patch.object(MOD_PRELOAD, 'wait', side_effect=_noop_wait):
+                status, _, body = await _dispatch_router(
+                    '/api/aogs/queue', b'config=%E8%8B%8D%E9%9B%BE&lang=zh-CN'
+                )
+            assert status == 200
+            assert json.loads(body.decode('utf-8'))['running']['name'] == '失落·宝藏探索'
+
+        trio.run(_check_real_routes)
     finally:
         scan_src.data = saved_scan
         worker_src.data = saved_worker

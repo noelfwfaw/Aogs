@@ -42,6 +42,7 @@
       waitingFull: '等待中',
       all: '全部',
       more: '排期详情 ↗',
+      viewAll: (n) => `查看全部排期 (${n}) ↗`,
       noTask: '暂无已排期任务',
       modalTitle: '任务排期详情',
       totalSuffix: (n) => `共 ${n} 项`,
@@ -70,6 +71,7 @@
       waitingFull: 'Scheduled',
       all: 'All',
       more: 'Schedule ↗',
+      viewAll: (n) => `View all (${n}) ↗`,
       noTask: 'No scheduled tasks',
       modalTitle: 'Task Schedule',
       totalSuffix: (n) => `${n} total`,
@@ -263,6 +265,10 @@
     if (running) {
       const runRow = el('div', 'aogs-q-running');
       runRow.title = running.name;
+      runRow.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openModal();
+      });
       runRow.appendChild(el('span', 'aogs-q-dot'));
       runRow.appendChild(el('span', 'aogs-q-running-name', running.name));
       runRow.appendChild(el('span', 'aogs-q-pill aogs-q-pill-run', labels.runFull));
@@ -281,6 +287,10 @@
       for (const { item, kind } of shown) {
         const row = el('div', 'aogs-q-row');
         row.title = item.name;
+        row.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openModal();
+        });
         row.appendChild(
           el(
             'span',
@@ -339,7 +349,7 @@
     }
     footer.appendChild(counts);
 
-    const moreBtn = el('button', 'aogs-q-more-btn', labels.more);
+    const moreBtn = el('button', 'aogs-q-more-btn', total > 0 ? labels.viewAll(total) : labels.more);
     moreBtn.type = 'button';
     moreBtn.addEventListener('click', (e) => {
       e.stopPropagation();
