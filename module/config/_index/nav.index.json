@@ -1,0 +1,66 @@
+{
+  "alas": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "Aogs 设置",
+        "en-US": "Aogs Settings"
+      }
+    },
+    "card-Alas-Game": {
+      "i18n": {
+        "zh-CN": "游戏设置",
+        "en-US": "Game Settings"
+      }
+    },
+    "card-Alas-Emulator": {
+      "i18n": {
+        "zh-CN": "模拟器设置",
+        "en-US": "Emulator Settings"
+      }
+    },
+    "card-Alas-EmulatorInfo": {
+      "i18n": {
+        "zh-CN": "模拟器设置",
+        "en-US": "Emulator Settings"
+      }
+    },
+    "card-Alas-Error": {
+      "i18n": {
+        "zh-CN": "调试设置",
+        "en-US": "Debug Settings"
+      }
+    },
+    "card-Alas-Optimization": {
+      "i18n": {
+        "zh-CN": "优化设置",
+        "en-US": "Optimization Settings"
+      }
+    },
+    "card-Alas-DropRecord": {
+      "i18n": {
+        "zh-CN": "掉落记录",
+        "en-US": "Drop Record"
+      }
+    },
+    "card-Alas-Coupon": {
+      "i18n": {
+        "zh-CN": "兑换码",
+        "en-US": "Coupon"
+      }
+    },
+    "card-RestartDeviceDisplay-RestartDevice": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "重启设备",
+        "en-US": "Restart Device"
+      }
+    },
+    "card-RestartGameDisplay-RestartGame": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "重启游戏",
+        "en-US": "Restart Game"
+      }
+    }
+  }
+}

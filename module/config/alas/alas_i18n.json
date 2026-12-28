@@ -1,0 +1,108 @@
+{
+  "Game": {
+    "_info": {
+      "zh-CN": {
+        "name": "游戏设置",
+        "help": "目标游戏客户端与区服设置"
+      },
+      "en-US": {
+        "name": "Game Settings",
+        "help": "Target game client and server settings"
+      }
+    },
+    "PackageName": {
+      "zh-CN": {
+        "name": "游戏包名",
+        "help": "选择默认启动的游戏包名，auto 表示自动识别",
+        "option_i18n": {
+          "auto": "自动识别",
+          "com.feimo.hazeworld.bilibili": "苍雾世界 (B站)",
+          "com.wemadeconnect.aos.lostdgl": "失落之剑 (Lost Sword)",
+          "com.neowizgames.game.browndust2": "棕色尘埃2 (Brown Dust II)",
+          "com.smilegate.chaoszero.stove.google": "卡厄思梦境 (Chaos Zero Nightmare)",
+          "com.megagame.crosscore": "交错战线 (Cross Core)",
+          "com.studiobside.starMain": "星之救援者 (Star Savior)",
+          "com.bilibili.trickcalcn": "嘟嘟脸恶作剧 (Trickcal)",
+          "com.hermes.goda.bilibili": "雷索纳斯 (B站)",
+          "com.manjuu.promilia.bilibili": "蓝色星原：旅谣 (B站)"
+        }
+      },
+      "en-US": {
+        "name": "Package Name",
+        "help": "Select the default game package to launch; auto detects automatically",
+        "option_i18n": {
+          "auto": "Auto",
+          "com.feimo.hazeworld.bilibili": "Hazeworld (Bilibili)",
+          "com.wemadeconnect.aos.lostdgl": "Lost Sword",
+          "com.neowizgames.game.browndust2": "Brown Dust II",
+          "com.smilegate.chaoszero.stove.google": "Chaos Zero Nightmare",
+          "com.megagame.crosscore": "Cross Core",
+          "com.studiobside.starMain": "Star Savior",
+          "com.bilibili.trickcalcn": "Trickcal",
+          "com.hermes.goda.bilibili": "Resonance Solstice (Bilibili)",
+          "com.manjuu.promilia.bilibili": "Azur Promilia (Bilibili)"
+        }
+      }
+    },
+    "ServerName": {
+      "zh-CN": {
+        "name": "区服",
+        "help": "游戏区服（多游戏模式下默认 disabled）",
+        "option_i18n": {
+          "disabled": "禁用"
+        }
+      },
+      "en-US": {
+        "name": "Server Name",
+        "help": "Game server region (disabled by default in multi-game mode)",
+        "option_i18n": {
+          "disabled": "Disabled"
+        }
+      }
+    }
+  },
+  "DropRecord": {
+    "_info": {
+      "zh-CN": {
+        "name": "掉落记录",
+        "help": "截图与掉落记录保存设置"
+      },
+      "en-US": {
+        "name": "Drop Record",
+        "help": "Screenshot and drop record storage settings"
+      }
+    },
+    "SaveFolder": {
+      "zh-CN": {
+        "name": "保存目录",
+        "help": "截图保存路径"
+      },
+      "en-US": {
+        "name": "Save Folder",
+        "help": "Directory path for saved screenshots"
+      }
+    }
+  },
+  "Coupon": {
+    "_info": {
+      "zh-CN": {
+        "name": "兑换码",
+        "help": "多游戏通用兑换码设置"
+      },
+      "en-US": {
+        "name": "Coupon",
+        "help": "Shared redeem code settings across games"
+      }
+    },
+    "ClearRecord": {
+      "zh-CN": {
+        "name": "清空已兑换记录",
+        "help": "下次执行兑换码任务时忽略历史记录重新尝试"
+      },
+      "en-US": {
+        "name": "Clear Record",
+        "help": "Ignore redeemed history and retry codes on the next run"
+      }
+    }
+  }
+}
