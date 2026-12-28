@@ -1,0 +1,63 @@
+CrosscoreEvent:
+  args:
+    Mode:
+      value: 困难模式
+      option: [ 普通模式, 困难模式, 挑战模式 ]
+    Stage:
+      value: 第3关
+      option: [ 第1关, 第2关, 第3关, 第4关, 第5关, 第6关, 第7关, 第8关, 第9关, 第10关 ]
+
+CrosscoreExplore:
+  args:
+    Explore:
+      value: 技能磨砺
+      option:
+        - 技能磨砺
+        - 星币开采
+        - 技术分析
+        - 荒墟拾遗
+        - 鼓舞嵌合
+        - 光枢嵌合
+        - 注刘嵌合
+        - 链接嵌合
+        - 体魄嵌合
+        - 侵蚀嵌合
+        - 迅刃嵌合
+        - 矛盾嵌合
+        - 自然跃升
+        - 人造跃升
+        - 生命跃升
+
+CrosscoreChip:
+  args:
+    Rarity:
+      value: 3星
+      option: [ 5星, 4星, 3星, 2星 ]
+
+CrosscoreWeekly:
+  args:
+    Map:
+      value: 戈里刻虚影
+      option: [ 戈里刻虚影, 诺斯虚影, 尼克罗虚影 ]
+    Stage:
+      value: 第6关
+      option: [ 第1关, 第2关, 第3关, 第4关, 第5关, 第6关 ]
+    IgnoreCap: false
+
+CrosscoreBase:
+  args:
+    Team1Hours: 15.5
+    Team2Hours: 8.5
+    Exchange18Order: false
+
+CrosscoreMain:
+
+CrosscoreRedeem:
+
+CrosscoreMail:
+
+CrosscoreTask:
+
+CrosscorePass:
+
+CrosscoreExercise:

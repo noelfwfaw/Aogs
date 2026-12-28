@@ -57,7 +57,8 @@ def test_config_template_defaults():
 
 
 def test_logger_and_exception_shims():
-    assert aogs_logger.logger is alasio_logger
+    assert aogs_logger.logger._target is alasio_logger
+    aogs_logger.logger.info('compat %s %d', 'ok', 1)
     assert aogs_logger.set_file_logger('test') is None
     assert aogs_logger.set_func_logger(None) is None
     assert aogs_exception.GameStuckError is alasio_exception.GameStuckError

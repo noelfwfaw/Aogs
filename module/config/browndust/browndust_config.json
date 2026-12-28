@@ -1,0 +1,301 @@
+{
+  "card-BrowndustSummon-BrowndustSummon": {
+    "_info": {"group": "BrowndustSummon", "arg": "_info", "card": "card-BrowndustSummon-BrowndustSummon"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BrowndustSummon",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU08",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BrowndustSummon",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU08",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BrowndustSummon-BrowndustSummon2": {
+    "_info": {"group": "BrowndustSummon", "arg": "_info", "card": "card-BrowndustSummon-BrowndustSummon2"},
+    "BrowndustSummon": {
+      "Draw": {
+        "task": "BrowndustSummon",
+        "group": "BrowndustSummon",
+        "arg": "Draw",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-BrowndustHunt-BrowndustHunt": {
+    "_info": {"group": "BrowndustHunt", "arg": "_info", "card": "card-BrowndustHunt-BrowndustHunt"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BrowndustHunt",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU08",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BrowndustHunt",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU08",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BrowndustHunt-BrowndustHunt2": {
+    "_info": {"group": "BrowndustHunt", "arg": "_info", "card": "card-BrowndustHunt-BrowndustHunt2"},
+    "BrowndustHunt": {
+      "HuntField": {
+        "task": "BrowndustHunt",
+        "group": "BrowndustHunt",
+        "arg": "HuntField",
+        "dt": "input-int",
+        "value": 5
+      },
+      "HuntCoin": {
+        "task": "BrowndustHunt",
+        "group": "BrowndustHunt",
+        "arg": "HuntCoin",
+        "dt": "input-int",
+        "value": 5
+      },
+      "HuntSlime": {
+        "task": "BrowndustHunt",
+        "group": "BrowndustHunt",
+        "arg": "HuntSlime",
+        "dt": "input-int",
+        "value": 5
+      },
+      "CaveFire": {
+        "task": "BrowndustHunt",
+        "group": "BrowndustHunt",
+        "arg": "CaveFire",
+        "dt": "input-int",
+        "value": 2
+      },
+      "CaveWater": {
+        "task": "BrowndustHunt",
+        "group": "BrowndustHunt",
+        "arg": "CaveWater",
+        "dt": "input-int",
+        "value": 2
+      },
+      "CaveWind": {
+        "task": "BrowndustHunt",
+        "group": "BrowndustHunt",
+        "arg": "CaveWind",
+        "dt": "input-int",
+        "value": 2
+      },
+      "CaveLight": {
+        "task": "BrowndustHunt",
+        "group": "BrowndustHunt",
+        "arg": "CaveLight",
+        "dt": "input-int",
+        "value": 2
+      },
+      "CaveDark": {
+        "task": "BrowndustHunt",
+        "group": "BrowndustHunt",
+        "arg": "CaveDark",
+        "dt": "input-int",
+        "value": 2
+      }
+    }
+  },
+  "card-BrowndustManager-BrowndustManager": {
+    "_info": {"group": "BrowndustManager", "arg": "_info", "card": "card-BrowndustManager-BrowndustManager"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BrowndustManager",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU08",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BrowndustManager",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU08",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BrowndustMail-BrowndustMail": {
+    "_info": {"group": "BrowndustMail", "arg": "_info", "card": "card-BrowndustMail-BrowndustMail"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BrowndustMail",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU08",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BrowndustMail",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU08",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BrowndustTask-BrowndustTask": {
+    "_info": {"group": "BrowndustTask", "arg": "_info", "card": "card-BrowndustTask-BrowndustTask"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BrowndustTask",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU08",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BrowndustTask",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU08",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BrowndustEvent-BrowndustEvent": {
+    "_info": {"group": "BrowndustEvent", "arg": "_info", "card": "card-BrowndustEvent-BrowndustEvent"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BrowndustEvent",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU08",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BrowndustEvent",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU08",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BrowndustEvent-BrowndustEvent2": {
+    "_info": {"group": "BrowndustEvent", "arg": "_info", "card": "card-BrowndustEvent-BrowndustEvent2"},
+    "BrowndustEvent": {
+      "BattleMode": {
+        "task": "BrowndustEvent",
+        "group": "BrowndustEvent",
+        "arg": "BattleMode",
+        "dt": "select",
+        "value": "Normal",
+        "option": ["Normal", "Challenge", "Both"]
+      },
+      "Times": {
+        "task": "BrowndustEvent",
+        "group": "BrowndustEvent",
+        "arg": "Times",
+        "dt": "input-int",
+        "value": 3,
+        "ge": 1,
+        "le": 5
+      },
+      "ShopFilter": {
+        "task": "BrowndustEvent",
+        "group": "BrowndustEvent",
+        "arg": "ShopFilter",
+        "dt": "filter",
+        "value": ["GachaTicket", "GoddessTear", "EquipUR", "EquipSR", "EquipMaterial", "AncientCrystal", "Essence", "RefineCrystal", "Star4"],
+        "layout": "vert"
+      },
+      "BuyAmount": {
+        "task": "BrowndustEvent",
+        "group": "BrowndustEvent",
+        "arg": "BuyAmount",
+        "dt": "select",
+        "value": "max",
+        "option": ["max", "one"]
+      }
+    }
+  },
+  "card-BrowndustPass-BrowndustPass": {
+    "_info": {"group": "BrowndustPass", "arg": "_info", "card": "card-BrowndustPass-BrowndustPass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BrowndustPass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU08",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BrowndustPass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU08",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BrowndustRedeem-BrowndustRedeem": {
+    "_info": {"group": "BrowndustRedeem", "arg": "_info", "card": "card-BrowndustRedeem-BrowndustRedeem"},
+    "Scheduler": {
+      "Enable": {
+        "task": "BrowndustRedeem",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU08",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "BrowndustRedeem",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU08",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-BrowndustRedeem-Coupon": {
+    "_info": {"group": "Coupon", "arg": "_info", "card": "card-BrowndustRedeem-Coupon"},
+    "Coupon": {
+      "ClearRecord": {
+        "task": "Alas",
+        "group": "Coupon",
+        "arg": "ClearRecord",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  }
+}

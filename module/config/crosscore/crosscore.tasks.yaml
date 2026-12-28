@@ -1,0 +1,76 @@
+CrosscoreMain:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: CrosscoreMain }, Scheduler]
+
+CrosscoreRedeem:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: CrosscoreRedeem }, Scheduler]
+    - [{ task: Alas, group: Coupon }]
+
+CrosscoreMail:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: CrosscoreMail }, Scheduler]
+
+CrosscoreTask:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: CrosscoreTask }, Scheduler]
+
+CrosscorePass:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: CrosscorePass }, Scheduler]
+
+CrosscoreEvent:
+  groups:
+    Scheduler: SchedulerU05
+    CrosscoreEvent:
+  displays:
+    - [{ info: CrosscoreEvent }, Scheduler]
+    - CrosscoreEvent
+
+CrosscoreExplore:
+  groups:
+    Scheduler: SchedulerU05
+    CrosscoreExplore:
+  displays:
+    - [{ info: CrosscoreExplore }, Scheduler]
+    - CrosscoreExplore
+
+CrosscoreChip:
+  groups:
+    Scheduler: SchedulerU05
+    CrosscoreChip:
+  displays:
+    - [{ info: CrosscoreChip }, Scheduler]
+    - CrosscoreChip
+
+CrosscoreExercise:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: CrosscoreExercise }, Scheduler]
+
+CrosscoreWeekly:
+  groups:
+    Scheduler: SchedulerU05
+    CrosscoreWeekly:
+  displays:
+    - [{ info: CrosscoreWeekly }, Scheduler]
+    - CrosscoreWeekly
+
+CrosscoreBase:
+  groups:
+    Scheduler: SchedulerU05
+    CrosscoreBase:
+  displays:
+    - [{ info: CrosscoreBase }, Scheduler]
+    - CrosscoreBase

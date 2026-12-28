@@ -33,3 +33,24 @@ SchedulerU05:
     ServerUpdate:
       dt: static-hide
       value: "05:00"
+
+SchedulerU08:
+  parent: Scheduler
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "08:00"
+
+SchedulerU0518:
+  parent: Scheduler
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "05:00, 18:00"
+
+SchedulerU23:
+  parent: Scheduler
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "23:00"

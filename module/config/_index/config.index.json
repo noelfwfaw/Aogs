@@ -11,6 +11,30 @@
       "group": []
     }
   },
+  "browndust": {
+    "file": "browndust/browndust_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "alas/alas_i18n.json",
+      "browndust/browndust_i18n.json"
+    ],
+    "config": {
+      "task": ["BrowndustSummon", "BrowndustHunt", "BrowndustManager", "BrowndustMail", "BrowndustTask", "BrowndustEvent", "BrowndustPass", "BrowndustRedeem"],
+      "group": [["Alas", "Coupon"]]
+    }
+  },
+  "crosscore": {
+    "file": "crosscore/crosscore_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "alas/alas_i18n.json",
+      "crosscore/crosscore_i18n.json"
+    ],
+    "config": {
+      "task": ["CrosscoreMain", "CrosscoreRedeem", "CrosscoreMail", "CrosscoreTask", "CrosscorePass", "CrosscoreEvent", "CrosscoreExplore", "CrosscoreChip", "CrosscoreExercise", "CrosscoreWeekly", "CrosscoreBase"],
+      "group": [["Alas", "Coupon"]]
+    }
+  },
   "promilia": {
     "file": "promilia/promilia_config.json",
     "i18n": [
@@ -29,6 +53,17 @@
     ],
     "config": {
       "task": ["Starsavior2"],
+      "group": []
+    }
+  },
+  "trickcal": {
+    "file": "trickcal/trickcal_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "trickcal/trickcal_i18n.json"
+    ],
+    "config": {
+      "task": ["TrickcalLogin", "TrickcalMail", "TrickcalFriend", "TrickcalOrder", "TrickcalDoll", "TrickcalEvent", "TrickcalDungeon", "TrickcalClass", "TrickcalPvp", "TrickcalTask", "TrickcalShop", "TrickcalNormalShop", "TrickcalPass"],
       "group": []
     }
   }

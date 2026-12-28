@@ -1,8 +1,14 @@
 {
   "PromiliaActivity": {
     "_info": {
-      "zh-CN": {"name": "活跃度奖励", "help": "领取每日与每周活跃度任务及宝箱奖励"},
-      "en-US": {"name": "Activity Rewards", "help": "Claim daily and weekly activity points and chest rewards"}
+      "zh-CN": {
+        "name": "活跃度奖励",
+        "help": "领取每日与每周活跃度任务及宝箱奖励"
+      },
+      "en-US": {
+        "name": "Activity Rewards",
+        "help": "Claim daily and weekly activity points and chest rewards"
+      }
     }
   }
 }

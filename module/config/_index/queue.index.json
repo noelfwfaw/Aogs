@@ -7,8 +7,136 @@
     "zh-CN": "RestartGame",
     "en-US": "RestartGame"
   },
+  "BrowndustSummon": {
+    "zh-CN": "BrowndustSummon",
+    "en-US": "BrowndustSummon"
+  },
+  "BrowndustHunt": {
+    "zh-CN": "BrowndustHunt",
+    "en-US": "BrowndustHunt"
+  },
+  "BrowndustManager": {
+    "zh-CN": "BrowndustManager",
+    "en-US": "BrowndustManager"
+  },
+  "BrowndustMail": {
+    "zh-CN": "BrowndustMail",
+    "en-US": "BrowndustMail"
+  },
+  "BrowndustTask": {
+    "zh-CN": "BrowndustTask",
+    "en-US": "BrowndustTask"
+  },
+  "BrowndustEvent": {
+    "zh-CN": "BrowndustEvent",
+    "en-US": "BrowndustEvent"
+  },
+  "BrowndustPass": {
+    "zh-CN": "BrowndustPass",
+    "en-US": "BrowndustPass"
+  },
+  "BrowndustRedeem": {
+    "zh-CN": "BrowndustRedeem",
+    "en-US": "BrowndustRedeem"
+  },
+  "CrosscoreMain": {
+    "zh-CN": "CrosscoreMain",
+    "en-US": "CrosscoreMain"
+  },
+  "CrosscoreRedeem": {
+    "zh-CN": "CrosscoreRedeem",
+    "en-US": "CrosscoreRedeem"
+  },
+  "CrosscoreMail": {
+    "zh-CN": "CrosscoreMail",
+    "en-US": "CrosscoreMail"
+  },
+  "CrosscoreTask": {
+    "zh-CN": "CrosscoreTask",
+    "en-US": "CrosscoreTask"
+  },
+  "CrosscorePass": {
+    "zh-CN": "CrosscorePass",
+    "en-US": "CrosscorePass"
+  },
+  "CrosscoreEvent": {
+    "zh-CN": "CrosscoreEvent",
+    "en-US": "CrosscoreEvent"
+  },
+  "CrosscoreExplore": {
+    "zh-CN": "CrosscoreExplore",
+    "en-US": "CrosscoreExplore"
+  },
+  "CrosscoreChip": {
+    "zh-CN": "CrosscoreChip",
+    "en-US": "CrosscoreChip"
+  },
+  "CrosscoreExercise": {
+    "zh-CN": "CrosscoreExercise",
+    "en-US": "CrosscoreExercise"
+  },
+  "CrosscoreWeekly": {
+    "zh-CN": "CrosscoreWeekly",
+    "en-US": "CrosscoreWeekly"
+  },
+  "CrosscoreBase": {
+    "zh-CN": "CrosscoreBase",
+    "en-US": "CrosscoreBase"
+  },
   "PromiliaActivity": {
     "zh-CN": "PromiliaActivity",
     "en-US": "PromiliaActivity"
+  },
+  "TrickcalLogin": {
+    "zh-CN": "TrickcalLogin",
+    "en-US": "TrickcalLogin"
+  },
+  "TrickcalMail": {
+    "zh-CN": "TrickcalMail",
+    "en-US": "TrickcalMail"
+  },
+  "TrickcalFriend": {
+    "zh-CN": "TrickcalFriend",
+    "en-US": "TrickcalFriend"
+  },
+  "TrickcalOrder": {
+    "zh-CN": "TrickcalOrder",
+    "en-US": "TrickcalOrder"
+  },
+  "TrickcalDoll": {
+    "zh-CN": "TrickcalDoll",
+    "en-US": "TrickcalDoll"
+  },
+  "TrickcalEvent": {
+    "zh-CN": "TrickcalEvent",
+    "en-US": "TrickcalEvent"
+  },
+  "TrickcalDungeon": {
+    "zh-CN": "TrickcalDungeon",
+    "en-US": "TrickcalDungeon"
+  },
+  "TrickcalClass": {
+    "zh-CN": "TrickcalClass",
+    "en-US": "TrickcalClass"
+  },
+  "TrickcalPvp": {
+    "zh-CN": "TrickcalPvp",
+    "en-US": "TrickcalPvp"
+  },
+  "TrickcalTask": {
+    "zh-CN": "TrickcalTask",
+    "en-US": "TrickcalTask"
+  },
+  "TrickcalShop": {
+    "zh-CN": "TrickcalShop",
+    "en-US": "TrickcalShop"
+  },
+  "TrickcalNormalShop": {
+    "zh-CN": "TrickcalNormalShop",
+    "en-US": "TrickcalNormalShop"
+  },
+  "TrickcalPass": {
+    "zh-CN": "TrickcalPass",
+    "en-US": "TrickcalPass"
   }
 }

@@ -1,4 +1,7 @@
 {
   "alas/alas_model.py": {},
-  "starsavior/starsavior_model.py": {}
+  "browndust/browndust_model.py": {},
+  "crosscore/crosscore_model.py": {},
+  "starsavior/starsavior_model.py": {},
+  "trickcal/trickcal_model.py": {}
 }

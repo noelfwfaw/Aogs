@@ -79,6 +79,7 @@ class ConfigCompatMixin:
     """
 
     # Assets / base runtime constants
+    stop_event = None
     ASSETS_FOLDER = './assets'
     ASSETS_MODULE = './module'
     ASSETS_RESOLUTION = (1280, 720)

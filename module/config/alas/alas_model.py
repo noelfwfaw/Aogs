@@ -34,3 +34,24 @@ LITERAL_SchedulerU05_ServerUpdate = t.Literal['05:00']
 
 class SchedulerU05(a.Scheduler):
     ServerUpdate: LITERAL_SchedulerU05_ServerUpdate = '05:00'
+
+
+LITERAL_SchedulerU08_ServerUpdate = t.Literal['08:00']
+
+
+class SchedulerU08(a.Scheduler):
+    ServerUpdate: LITERAL_SchedulerU08_ServerUpdate = '08:00'
+
+
+LITERAL_SchedulerU0518_ServerUpdate = t.Literal['05:00, 18:00']
+
+
+class SchedulerU0518(a.Scheduler):
+    ServerUpdate: LITERAL_SchedulerU0518_ServerUpdate = '05:00, 18:00'
+
+
+LITERAL_SchedulerU23_ServerUpdate = t.Literal['23:00']
+
+
+class SchedulerU23(a.Scheduler):
+    ServerUpdate: LITERAL_SchedulerU23_ServerUpdate = '23:00'

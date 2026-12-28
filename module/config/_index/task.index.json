@@ -28,6 +28,128 @@
     },
     "config": {"task": ["Alas"], "group": []}
   },
+  "BrowndustSummon": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustSummon"},
+      "BrowndustSummon": {"file": "browndust/browndust_model.py", "cls": "BrowndustSummon", "task": "BrowndustSummon"}
+    },
+    "config": {"task": ["BrowndustSummon"], "group": []}
+  },
+  "BrowndustHunt": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustHunt"},
+      "BrowndustHunt": {"file": "browndust/browndust_model.py", "cls": "BrowndustHunt", "task": "BrowndustHunt"}
+    },
+    "config": {"task": ["BrowndustHunt"], "group": []}
+  },
+  "BrowndustManager": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustManager"}
+    },
+    "config": {"task": ["BrowndustManager"], "group": []}
+  },
+  "BrowndustMail": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustMail"}
+    },
+    "config": {"task": ["BrowndustMail"], "group": []}
+  },
+  "BrowndustTask": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustTask"}
+    },
+    "config": {"task": ["BrowndustTask"], "group": []}
+  },
+  "BrowndustEvent": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustEvent"},
+      "BrowndustEvent": {"file": "browndust/browndust_model.py", "cls": "BrowndustEvent", "task": "BrowndustEvent"}
+    },
+    "config": {"task": ["BrowndustEvent"], "group": []}
+  },
+  "BrowndustPass": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustPass"}
+    },
+    "config": {"task": ["BrowndustPass"], "group": []}
+  },
+  "BrowndustRedeem": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustRedeem"}
+    },
+    "config": {"task": ["BrowndustRedeem"], "group": []}
+  },
+  "CrosscoreMain": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreMain"}
+    },
+    "config": {"task": ["CrosscoreMain"], "group": []}
+  },
+  "CrosscoreRedeem": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreRedeem"}
+    },
+    "config": {"task": ["CrosscoreRedeem"], "group": []}
+  },
+  "CrosscoreMail": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreMail"}
+    },
+    "config": {"task": ["CrosscoreMail"], "group": []}
+  },
+  "CrosscoreTask": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreTask"}
+    },
+    "config": {"task": ["CrosscoreTask"], "group": []}
+  },
+  "CrosscorePass": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscorePass"}
+    },
+    "config": {"task": ["CrosscorePass"], "group": []}
+  },
+  "CrosscoreEvent": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreEvent"},
+      "CrosscoreEvent": {"file": "crosscore/crosscore_model.py", "cls": "CrosscoreEvent", "task": "CrosscoreEvent"}
+    },
+    "config": {"task": ["CrosscoreEvent"], "group": []}
+  },
+  "CrosscoreExplore": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreExplore"},
+      "CrosscoreExplore": {"file": "crosscore/crosscore_model.py", "cls": "CrosscoreExplore", "task": "CrosscoreExplore"}
+    },
+    "config": {"task": ["CrosscoreExplore"], "group": []}
+  },
+  "CrosscoreChip": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreChip"},
+      "CrosscoreChip": {"file": "crosscore/crosscore_model.py", "cls": "CrosscoreChip", "task": "CrosscoreChip"}
+    },
+    "config": {"task": ["CrosscoreChip"], "group": []}
+  },
+  "CrosscoreExercise": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreExercise"}
+    },
+    "config": {"task": ["CrosscoreExercise"], "group": []}
+  },
+  "CrosscoreWeekly": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreWeekly"},
+      "CrosscoreWeekly": {"file": "crosscore/crosscore_model.py", "cls": "CrosscoreWeekly", "task": "CrosscoreWeekly"}
+    },
+    "config": {"task": ["CrosscoreWeekly"], "group": []}
+  },
+  "CrosscoreBase": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreBase"},
+      "CrosscoreBase": {"file": "crosscore/crosscore_model.py", "cls": "CrosscoreBase", "task": "CrosscoreBase"}
+    },
+    "config": {"task": ["CrosscoreBase"], "group": []}
+  },
   "PromiliaActivity": {
     "group": {
       "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "PromiliaActivity"}
@@ -39,6 +161,89 @@
       "Starsavior2": {"file": "starsavior/starsavior_model.py", "cls": "Starsavior2", "task": "Starsavior2"}
     },
     "config": {"task": ["Starsavior2"], "group": []}
+  },
+  "TrickcalLogin": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "TrickcalLogin"}
+    },
+    "config": {"task": ["TrickcalLogin"], "group": []}
+  },
+  "TrickcalMail": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "TrickcalMail"}
+    },
+    "config": {"task": ["TrickcalMail"], "group": []}
+  },
+  "TrickcalFriend": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "TrickcalFriend"}
+    },
+    "config": {"task": ["TrickcalFriend"], "group": []}
+  },
+  "TrickcalOrder": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "TrickcalOrder"}
+    },
+    "config": {"task": ["TrickcalOrder"], "group": []}
+  },
+  "TrickcalDoll": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "TrickcalDoll"},
+      "TrickcalDoll": {"file": "trickcal/trickcal_model.py", "cls": "TrickcalDoll", "task": "TrickcalDoll"}
+    },
+    "config": {"task": ["TrickcalDoll"], "group": []}
+  },
+  "TrickcalEvent": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "TrickcalEvent"},
+      "TrickcalEvent": {"file": "trickcal/trickcal_model.py", "cls": "TrickcalEvent", "task": "TrickcalEvent"}
+    },
+    "config": {"task": ["TrickcalEvent"], "group": []}
+  },
+  "TrickcalDungeon": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "TrickcalDungeon"},
+      "TrickcalDungeon": {"file": "trickcal/trickcal_model.py", "cls": "TrickcalDungeon", "task": "TrickcalDungeon"}
+    },
+    "config": {"task": ["TrickcalDungeon"], "group": []}
+  },
+  "TrickcalClass": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "TrickcalClass"},
+      "TrickcalClass": {"file": "trickcal/trickcal_model.py", "cls": "TrickcalClass", "task": "TrickcalClass"}
+    },
+    "config": {"task": ["TrickcalClass"], "group": []}
+  },
+  "TrickcalPvp": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "TrickcalPvp"},
+      "TrickcalPvp": {"file": "trickcal/trickcal_model.py", "cls": "TrickcalPvp", "task": "TrickcalPvp"}
+    },
+    "config": {"task": ["TrickcalPvp"], "group": []}
+  },
+  "TrickcalTask": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "TrickcalTask"}
+    },
+    "config": {"task": ["TrickcalTask"], "group": []}
+  },
+  "TrickcalShop": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "TrickcalShop"}
+    },
+    "config": {"task": ["TrickcalShop"], "group": []}
+  },
+  "TrickcalNormalShop": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "TrickcalNormalShop"}
+    },
+    "config": {"task": ["TrickcalNormalShop"], "group": []}
+  },
+  "TrickcalPass": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "TrickcalPass"}
+    },
+    "config": {"task": ["TrickcalPass"], "group": []}
   },
   "_global_bind": {
     "group": {

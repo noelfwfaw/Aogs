@@ -1,0 +1,87 @@
+TrickcalLogin:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: TrickcalLogin }, Scheduler]
+
+TrickcalMail:
+  groups:
+    Scheduler: SchedulerU0518
+  displays:
+    - [{ info: TrickcalMail }, Scheduler]
+
+TrickcalFriend:
+  groups:
+    Scheduler: SchedulerU0518
+  displays:
+    - [{ info: TrickcalFriend }, Scheduler]
+
+TrickcalOrder:
+  groups:
+    Scheduler: SchedulerU0518
+  displays:
+    - [{ info: TrickcalOrder }, Scheduler]
+
+TrickcalDoll:
+  groups:
+    Scheduler: SchedulerU05
+    TrickcalDoll:
+  displays:
+    - [{ info: TrickcalDoll }, Scheduler]
+    - TrickcalDoll
+
+TrickcalEvent:
+  groups:
+    Scheduler: SchedulerU0518
+    TrickcalEvent:
+  displays:
+    - [{ info: TrickcalEvent }, Scheduler]
+    - TrickcalEvent
+
+TrickcalDungeon:
+  groups:
+    Scheduler: SchedulerU0518
+    TrickcalDungeon:
+  displays:
+    - [{ info: TrickcalDungeon }, Scheduler]
+    - TrickcalDungeon
+
+TrickcalClass:
+  groups:
+    Scheduler: SchedulerU05
+    TrickcalClass:
+  displays:
+    - [{ info: TrickcalClass }, Scheduler]
+    - TrickcalClass
+
+TrickcalPvp:
+  groups:
+    Scheduler: SchedulerU05
+    TrickcalPvp:
+  displays:
+    - [{ info: TrickcalPvp }, Scheduler]
+    - TrickcalPvp
+
+TrickcalTask:
+  groups:
+    Scheduler: SchedulerU0518
+  displays:
+    - [{ info: TrickcalTask }, Scheduler]
+
+TrickcalShop:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: TrickcalShop }, Scheduler]
+
+TrickcalNormalShop:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: TrickcalNormalShop }, Scheduler]
+
+TrickcalPass:
+  groups:
+    Scheduler: SchedulerU0518
+  displays:
+    - [{ info: TrickcalPass }, Scheduler]

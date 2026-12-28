@@ -1,0 +1,340 @@
+{
+  "CrosscoreEvent": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错活动（年终狂想曲）设置",
+        "help": "选择要扫荡的模式与关卡；每次运行会先把体力全换成入场券，再扫荡到券用完"
+      },
+      "en-US": {
+        "name": "Winter Chaos event settings",
+        "help": "Choose the mode and stage to sweep. Each run first converts all stamina into tickets, then sweeps until the tickets run out."
+      }
+    },
+    "Mode": {
+      "zh-CN": {
+        "name": "活动模式",
+        "help": "关卡选择页左侧的模式：普通模式（入场券 1 张/次）、困难模式（消耗 2 张/次）、挑战模式（需已解锁）",
+        "option_i18n": {
+          "普通模式": "普通模式",
+          "困难模式": "困难模式",
+          "挑战模式": "挑战模式"
+        }
+      },
+      "en-US": {
+        "name": "Event mode",
+        "help": "Mode on the left of the stage page: 普通模式 costs 1 ticket per sweep, 困難模式 costs 2, 挑戰模式 must be unlocked.",
+        "option_i18n": {
+          "普通模式": "普通模式",
+          "困难模式": "困难模式",
+          "挑战模式": "挑战模式"
+        }
+      }
+    },
+    "Stage": {
+      "zh-CN": {
+        "name": "活动关卡",
+        "help": "底部关卡条上的关卡编号（第1关～第10关）；普通与困难的关卡名不同，脚本按卡片上的编号拖动查找并点击",
+        "option_i18n": {
+          "第1关": "第1关",
+          "第2关": "第2关",
+          "第3关": "第3关",
+          "第4关": "第4关",
+          "第5关": "第5关",
+          "第6关": "第6关",
+          "第7关": "第7关",
+          "第8关": "第8关",
+          "第9关": "第9关",
+          "第10关": "第10关"
+        }
+      },
+      "en-US": {
+        "name": "Event stage",
+        "help": "Stage number on the bottom strip (1 to 10). Names differ between modes; the script finds the card by its number while dragging the strip.",
+        "option_i18n": {
+          "第1关": "第1关",
+          "第2关": "第2关",
+          "第3关": "第3关",
+          "第4关": "第4关",
+          "第5关": "第5关",
+          "第6关": "第6关",
+          "第7关": "第7关",
+          "第8关": "第8关",
+          "第9关": "第9关",
+          "第10关": "第10关"
+        }
+      }
+    }
+  },
+  "CrosscoreExplore": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错每日探索设置",
+        "help": "一次只刷一个子项，不分散体力；层数自动选该子项最高的已解锁层。"
+      },
+      "en-US": {
+        "name": "Daily Explore Settings",
+        "help": "Only one sub-stage is farmed per run so stamina is not spread thin; the highest unlocked floor of that sub-stage is picked automatically"
+      }
+    },
+    "Explore": {
+      "zh-CN": {
+        "name": "探索项目",
+        "help": "要扫荡的探索子项。脚本会点它的最高已解锁层，扫荡消耗全部体力。",
+        "option_i18n": {
+          "技能磨砺": "技能磨砺",
+          "星币开采": "星币开采",
+          "技术分析": "技术分析",
+          "荒墟拾遗": "荒墟拾遗",
+          "鼓舞嵌合": "鼓舞嵌合",
+          "光枢嵌合": "光枢嵌合",
+          "注刘嵌合": "注刘嵌合",
+          "链接嵌合": "链接嵌合",
+          "体魄嵌合": "体魄嵌合",
+          "侵蚀嵌合": "侵蚀嵌合",
+          "迅刃嵌合": "迅刃嵌合",
+          "矛盾嵌合": "矛盾嵌合",
+          "自然跃升": "自然跃升",
+          "人造跃升": "人造跃升",
+          "生命跃升": "生命跃升"
+        }
+      },
+      "en-US": {
+        "name": "Explore Stage",
+        "help": "The explore sub-stage to sweep. The script picks its highest unlocked floor and sweeps until stamina runs out",
+        "option_i18n": {
+          "技能磨砺": "Skill Training",
+          "星币开采": "Star Coin Mining",
+          "技术分析": "Tech Analysis",
+          "荒墟拾遗": "Ruins Salvage",
+          "鼓舞嵌合": "Inspiration Fusion",
+          "光枢嵌合": "Light Hub Fusion",
+          "注刘嵌合": "Zhu Liu Fusion",
+          "链接嵌合": "Link Fusion",
+          "体魄嵌合": "Physique Fusion",
+          "侵蚀嵌合": "Erosion Fusion",
+          "迅刃嵌合": "Swift Blade Fusion",
+          "矛盾嵌合": "Paradox Fusion",
+          "自然跃升": "Nature Ascension",
+          "人造跃升": "Artificial Ascension",
+          "生命跃升": "Life Ascension"
+        }
+      }
+    }
+  },
+  "CrosscoreChip": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错芯片分解设置",
+        "help": "自动进入仓库芯片页进行批量分解"
+      },
+      "en-US": {
+        "name": "Chip dismantling settings",
+        "help": "Automatically batch dismantle chips in the warehouse."
+      }
+    },
+    "Rarity": {
+      "zh-CN": {
+        "name": "分解星级",
+        "help": "分解几星及以下的芯片（脚本会从 1星 依次勾选到所选星级）",
+        "option_i18n": {
+          "5星": "5星及以下",
+          "4星": "4星及以下",
+          "3星": "3星及以下",
+          "2星": "2星及以下"
+        }
+      },
+      "en-US": {
+        "name": "Maximum dismantle rarity",
+        "help": "Dismantle chips from 1 star through this rarity.",
+        "option_i18n": {
+          "5星": "5星",
+          "4星": "4星",
+          "3星": "3星",
+          "2星": "2星"
+        }
+      }
+    }
+  },
+  "CrosscoreWeekly": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错周本设置",
+        "help": "选择碎星虚影周本地图与关卡（越往后单次微晶越多；脚本假定已解锁且使用第 1 小队）。⚠️ 暂时对「诺斯虚影」和「尼克罗虚影」未完美适配，建议打「戈里刻虚影」"
+      },
+      "en-US": {
+        "name": "Weekly Phantom settings",
+        "help": "Select an unlocked map and stage. Later stages give more crystals per clear. Uses squad 1 by default. Gothik is recommended."
+      }
+    },
+    "Map": {
+      "zh-CN": {
+        "name": "周本地图",
+        "help": "选择要进入的碎星虚影区域（需用户账号已解锁）。暂时对「诺斯虚影」和「尼克罗虚影」未完美适配，建议打「戈里刻虚影」",
+        "option_i18n": {
+          "戈里刻虚影": "戈里刻虚影",
+          "诺斯虚影": "诺斯虚影",
+          "尼克罗虚影": "尼克罗虚影"
+        }
+      },
+      "en-US": {
+        "name": "Weekly map",
+        "help": "Choose an unlocked Phantom region. Gothik is recommended while the other two maps have limited support.",
+        "option_i18n": {
+          "戈里刻虚影": "戈里刻虚影",
+          "诺斯虚影": "诺斯虚影",
+          "尼克罗虚影": "尼克罗虚影"
+        }
+      }
+    },
+    "Stage": {
+      "zh-CN": {
+        "name": "周本关卡",
+        "help": "每张图共 6 关，自上而下微晶奖励递增；第 5、6 关脚本会先拖到底部再选择",
+        "option_i18n": {
+          "第1关": "第1关",
+          "第2关": "第2关",
+          "第3关": "第3关",
+          "第4关": "第4关",
+          "第5关": "第5关",
+          "第6关": "第6关"
+        }
+      },
+      "en-US": {
+        "name": "Weekly stage",
+        "help": "Each map has six stages with increasing rewards. The script scrolls down to select stages 5 and 6.",
+        "option_i18n": {
+          "第1关": "第1关",
+          "第2关": "第2关",
+          "第3关": "第3关",
+          "第4关": "第4关",
+          "第5关": "第5关",
+          "第6关": "第6关"
+        }
+      }
+    },
+    "IgnoreCap": {
+      "zh-CN": {
+        "name": "忽略微晶上限（调试）",
+        "help": "开启后不检测本周报酬微晶是否已达上限，用于测试各关卡能否正常通关"
+      },
+      "en-US": {
+        "name": "Ignore crystal cap (debug)",
+        "help": "Skip the weekly cap check when testing stage clears."
+      }
+    }
+  },
+  "CrosscoreBase": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错基地设置",
+        "help": "脚本不做混编队伍：以第一个能读到的预设为准，把所有设施统一对齐到它的另一队"
+      },
+      "en-US": {
+        "name": "Base Settings",
+        "help": "The script never mixes teams: the first readable preset decides, and every facility is aligned to the other team"
+      }
+    },
+    "Team1Hours": {
+      "zh-CN": {
+        "name": "第 1 队驻员时长",
+        "help": "第 1 队值班时长。每次运行交错基地都会换到另一队；如果这次换成了第 1 队，就按这个时长安排下次运行"
+      },
+      "en-US": {
+        "name": "Team 1 Hours",
+        "help": "How long team 1 works. Every run of Base switches to the other team; when a run leaves team 1 on duty, the next run is scheduled from this value"
+      }
+    },
+    "Team2Hours": {
+      "zh-CN": {
+        "name": "第 2 队驻员时长",
+        "help": "第 2 队值班时长。每次运行交错基地都会换到另一队；如果这次换成了第 2 队，就按这个时长安排下次运行"
+      },
+      "en-US": {
+        "name": "Team 2 Hours",
+        "help": "How long team 2 works. Every run of Base switches to the other team; when a run leaves team 2 on duty, the next run is scheduled from this value"
+      }
+    },
+    "Exchange18Order": {
+      "zh-CN": {
+        "name": "兑换18黑匣订单",
+        "help": "默认关闭：跳过需要 18 个稀有黑匣的构建订单（不交付也不合成）；开启后才兑换这类订单"
+      },
+      "en-US": {
+        "name": "Exchange 18-blackbox orders",
+        "help": "Off by default: skip construction orders that need 18 rare black boxes (neither deliver nor craft). Turn on to fulfil them."
+      }
+    }
+  },
+  "CrosscoreMain": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错启动游戏",
+        "help": "把客户端从冷启动、标题屏或二级页面带到主界面，不领取任何奖励。后面所有任务都从这一屏开始"
+      },
+      "en-US": {
+        "name": "Cross Core: Launch game",
+        "help": "Bring the client from a cold start, the title screen or a sub page to the main page, claiming nothing. Every other task of this game starts from there"
+      }
+    }
+  },
+  "CrosscoreRedeem": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错兑换码",
+        "help": "从 GameKee 抓取交错战线的兑换码，新的码在大厅「菜单 → 设置 → 补给兑换」里逐个输入提交，读游戏弹出的提示判断结果（成功 / 已使用 / 过期的码不再重试）。官服和 B服 的码都试一遍，不属于本账号的码游戏会提示错误，只浪费一次提交"
+      },
+      "en-US": {
+        "name": "Cross Core: Coupon codes",
+        "help": "Fetch the Cross Core coupon codes from GameKee and submit the new ones one by one in 菜单 → 设置 → 补给兑换; the toast the game raises decides the result and a settled code is not sent again. Codes of both the official server and B server are tried: the one that does not belong to this account is answered with an error, which only costs one press"
+      }
+    }
+  },
+  "CrosscoreMail": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错邮箱",
+        "help": "一键领取邮箱里的全部邮件。脚本按「一键领取」是否金色高亮判断还有没有可领，领到按钮变暗就回主界面"
+      },
+      "en-US": {
+        "name": "Cross Core: Mail",
+        "help": "Collect every mail with one press. Whether anything is left is read from the golden highlight of the claim button; once it greys out the task goes back to the lobby"
+      }
+    }
+  },
+  "CrosscoreTask": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错任务",
+        "help": "领取日常与周常任务奖励：先在日常页点「一键领取」领到按钮变暗，再切到周常页同样领到变暗。「剧情任务」不处理"
+      },
+      "en-US": {
+        "name": "Cross Core: Tasks",
+        "help": "Collect the daily and weekly task rewards: press 「一键领取」 on the daily tab until it greys out, then do the same on the weekly tab. Story tasks are not touched"
+      }
+    }
+  },
+  "CrosscorePass": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错通行证",
+        "help": "领取通行证（勘探指南）：打开「任务」后依次在每日、每周、本期页点每行的「领取奖励」，再点右上「全部领取」领等级奖励；没有可领的按钮会自动消失"
+      },
+      "en-US": {
+        "name": "Cross Core: Pass",
+        "help": "Collect the pass (Exploration Guide) rewards: open 「任务」 and press 「领取奖励」 on every row of the daily, weekly and season tabs, then 「全部领取」 for the level rewards; the button disappears when nothing is left"
+      }
+    }
+  },
+  "CrosscoreExercise": {
+    "_info": {
+      "zh-CN": {
+        "name": "交错模拟军演",
+        "help": "从大厅「出击 → 模拟军演 → 镜像竞技」进入，固定打对手列表第一个（不看战力），每天打满 10 次模拟次数；战斗胜负都停在同一个结算页，脚本点屏幕空白处继续。之后进「商店兑换」，从左上第一件开始买，能选数量的按「最大」买满，星币与技术点不买，直到第一件变成这两者"
+      },
+      "en-US": {
+        "name": "Cross Core: Simulation Exercise",
+        "help": "Enter via 「出擊 → 模擬軍演 → 鏡像競技」 from the lobby. Always fight the first opponent (power is ignored) for all 10 daily simulation attempts; victory and defeat both end on the same result page, which is dismissed with a tap on the blank area. Then open 「商店兌換」 and buy from the top-left item in order, using 「最大」 for stackable items and skipping 星幣 / 技術點 until only those two are left"
+      }
+    }
+  }
+}

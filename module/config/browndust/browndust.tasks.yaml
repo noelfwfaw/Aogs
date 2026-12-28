@@ -1,0 +1,54 @@
+BrowndustSummon:
+  groups:
+    Scheduler: SchedulerU08
+    BrowndustSummon:
+  displays:
+    - [{ info: BrowndustSummon }, Scheduler]
+    - BrowndustSummon
+
+BrowndustHunt:
+  groups:
+    Scheduler: SchedulerU08
+    BrowndustHunt:
+  displays:
+    - [{ info: BrowndustHunt }, Scheduler]
+    - BrowndustHunt
+
+BrowndustManager:
+  groups:
+    Scheduler: SchedulerU08
+  displays:
+    - [{ info: BrowndustManager }, Scheduler]
+
+BrowndustMail:
+  groups:
+    Scheduler: SchedulerU08
+  displays:
+    - [{ info: BrowndustMail }, Scheduler]
+
+BrowndustTask:
+  groups:
+    Scheduler: SchedulerU08
+  displays:
+    - [{ info: BrowndustTask }, Scheduler]
+
+BrowndustEvent:
+  groups:
+    Scheduler: SchedulerU08
+    BrowndustEvent:
+  displays:
+    - [{ info: BrowndustEvent }, Scheduler]
+    - BrowndustEvent
+
+BrowndustPass:
+  groups:
+    Scheduler: SchedulerU08
+  displays:
+    - [{ info: BrowndustPass }, Scheduler]
+
+BrowndustRedeem:
+  groups:
+    Scheduler: SchedulerU08
+  displays:
+    - [{ info: BrowndustRedeem }, Scheduler]
+    - [{ task: Alas, group: Coupon }]

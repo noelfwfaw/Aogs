@@ -1,0 +1,416 @@
+{
+  "card-TrickcalLogin-TrickcalLogin": {
+    "_info": {"group": "TrickcalLogin", "arg": "_info", "card": "card-TrickcalLogin-TrickcalLogin"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalLogin",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalLogin",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalMail-TrickcalMail": {
+    "_info": {"group": "TrickcalMail", "arg": "_info", "card": "card-TrickcalMail-TrickcalMail"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalMail",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalMail",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalFriend-TrickcalFriend": {
+    "_info": {"group": "TrickcalFriend", "arg": "_info", "card": "card-TrickcalFriend-TrickcalFriend"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalFriend",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalFriend",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalOrder-TrickcalOrder": {
+    "_info": {"group": "TrickcalOrder", "arg": "_info", "card": "card-TrickcalOrder-TrickcalOrder"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalOrder",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalOrder",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalDoll-TrickcalDoll": {
+    "_info": {"group": "TrickcalDoll", "arg": "_info", "card": "card-TrickcalDoll-TrickcalDoll"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalDoll",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalDoll",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalDoll-TrickcalDoll2": {
+    "_info": {"group": "TrickcalDoll", "arg": "_info", "card": "card-TrickcalDoll-TrickcalDoll2"},
+    "TrickcalDoll": {
+      "Race": {
+        "task": "TrickcalDoll",
+        "group": "TrickcalDoll",
+        "arg": "Race",
+        "dt": "select",
+        "value": "dragon",
+        "option": ["dragon", "elf", "ghost", "fairy", "witch", "elemental", "mystic", "beast"]
+      }
+    }
+  },
+  "card-TrickcalEvent-TrickcalEvent": {
+    "_info": {"group": "TrickcalEvent", "arg": "_info", "card": "card-TrickcalEvent-TrickcalEvent"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalEvent",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalEvent",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalEvent-TrickcalEvent2": {
+    "_info": {"group": "TrickcalEvent", "arg": "_info", "card": "card-TrickcalEvent-TrickcalEvent2"},
+    "TrickcalEvent": {
+      "SweepStamina": {
+        "task": "TrickcalEvent",
+        "group": "TrickcalEvent",
+        "arg": "SweepStamina",
+        "dt": "checkbox",
+        "value": true
+      }
+    }
+  },
+  "card-TrickcalDungeon-TrickcalDungeon": {
+    "_info": {"group": "TrickcalDungeon", "arg": "_info", "card": "card-TrickcalDungeon-TrickcalDungeon"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalDungeon",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalDungeon",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalDungeon-TrickcalDungeon2": {
+    "_info": {"group": "TrickcalDungeon", "arg": "_info", "card": "card-TrickcalDungeon-TrickcalDungeon2"},
+    "TrickcalDungeon": {
+      "CloneFactory": {
+        "task": "TrickcalDungeon",
+        "group": "TrickcalDungeon",
+        "arg": "CloneFactory",
+        "dt": "checkbox",
+        "value": true
+      },
+      "CloneFactoryStage": {
+        "task": "TrickcalDungeon",
+        "group": "TrickcalDungeon",
+        "arg": "CloneFactoryStage",
+        "dt": "input-int",
+        "value": 5
+      },
+      "Dungeon": {
+        "task": "TrickcalDungeon",
+        "group": "TrickcalDungeon",
+        "arg": "Dungeon",
+        "dt": "select",
+        "value": "gold",
+        "option": ["none", "gold", "bakery_macaron", "bakery_cream", "candy_red", "candy_blue", "candy_green", "crayon"]
+      },
+      "DungeonStage": {
+        "task": "TrickcalDungeon",
+        "group": "TrickcalDungeon",
+        "arg": "DungeonStage",
+        "dt": "input-int",
+        "value": 1
+      }
+    }
+  },
+  "card-TrickcalClass-TrickcalClass": {
+    "_info": {"group": "TrickcalClass", "arg": "_info", "card": "card-TrickcalClass-TrickcalClass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalClass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalClass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalClass-TrickcalClass2": {
+    "_info": {"group": "TrickcalClass", "arg": "_info", "card": "card-TrickcalClass-TrickcalClass2"},
+    "TrickcalClass": {
+      "SaturdaySubject": {
+        "task": "TrickcalClass",
+        "group": "TrickcalClass",
+        "arg": "SaturdaySubject",
+        "dt": "select",
+        "value": "green",
+        "option": ["green", "blue", "red"]
+      },
+      "SundaySubject": {
+        "task": "TrickcalClass",
+        "group": "TrickcalClass",
+        "arg": "SundaySubject",
+        "dt": "select",
+        "value": "yellow",
+        "option": ["yellow", "purple"]
+      },
+      "GreenLesson": {
+        "task": "TrickcalClass",
+        "group": "TrickcalClass",
+        "arg": "GreenLesson",
+        "dt": "input-int",
+        "value": 0
+      },
+      "BlueLesson": {
+        "task": "TrickcalClass",
+        "group": "TrickcalClass",
+        "arg": "BlueLesson",
+        "dt": "input-int",
+        "value": 0
+      },
+      "RedLesson": {
+        "task": "TrickcalClass",
+        "group": "TrickcalClass",
+        "arg": "RedLesson",
+        "dt": "input-int",
+        "value": 0
+      },
+      "YellowLesson": {
+        "task": "TrickcalClass",
+        "group": "TrickcalClass",
+        "arg": "YellowLesson",
+        "dt": "input-int",
+        "value": 0
+      },
+      "PurpleLesson": {
+        "task": "TrickcalClass",
+        "group": "TrickcalClass",
+        "arg": "PurpleLesson",
+        "dt": "input-int",
+        "value": 0
+      }
+    }
+  },
+  "card-TrickcalPvp-TrickcalPvp": {
+    "_info": {"group": "TrickcalPvp", "arg": "_info", "card": "card-TrickcalPvp-TrickcalPvp"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalPvp",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalPvp",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalPvp-TrickcalPvp2": {
+    "_info": {"group": "TrickcalPvp", "arg": "_info", "card": "card-TrickcalPvp-TrickcalPvp2"},
+    "TrickcalPvp": {
+      "Opponent": {
+        "task": "TrickcalPvp",
+        "group": "TrickcalPvp",
+        "arg": "Opponent",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3]
+      }
+    }
+  },
+  "card-TrickcalTask-TrickcalTask": {
+    "_info": {"group": "TrickcalTask", "arg": "_info", "card": "card-TrickcalTask-TrickcalTask"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalTask",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalTask",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalShop-TrickcalShop": {
+    "_info": {"group": "TrickcalShop", "arg": "_info", "card": "card-TrickcalShop-TrickcalShop"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalShop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalShop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalNormalShop-TrickcalNormalShop": {
+    "_info": {"group": "TrickcalNormalShop", "arg": "_info", "card": "card-TrickcalNormalShop-TrickcalNormalShop"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalNormalShop",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalNormalShop",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-TrickcalPass-TrickcalPass": {
+    "_info": {"group": "TrickcalPass", "arg": "_info", "card": "card-TrickcalPass-TrickcalPass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "TrickcalPass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU0518",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "TrickcalPass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU0518",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}

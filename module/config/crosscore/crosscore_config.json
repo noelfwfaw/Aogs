@@ -1,0 +1,357 @@
+{
+  "card-CrosscoreMain-CrosscoreMain": {
+    "_info": {"group": "CrosscoreMain", "arg": "_info", "card": "card-CrosscoreMain-CrosscoreMain"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreMain",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreMain",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreRedeem-CrosscoreRedeem": {
+    "_info": {"group": "CrosscoreRedeem", "arg": "_info", "card": "card-CrosscoreRedeem-CrosscoreRedeem"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreRedeem",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreRedeem",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreRedeem-Coupon": {
+    "_info": {"group": "Coupon", "arg": "_info", "card": "card-CrosscoreRedeem-Coupon"},
+    "Coupon": {
+      "ClearRecord": {
+        "task": "Alas",
+        "group": "Coupon",
+        "arg": "ClearRecord",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
+  "card-CrosscoreMail-CrosscoreMail": {
+    "_info": {"group": "CrosscoreMail", "arg": "_info", "card": "card-CrosscoreMail-CrosscoreMail"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreMail",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreMail",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreTask-CrosscoreTask": {
+    "_info": {"group": "CrosscoreTask", "arg": "_info", "card": "card-CrosscoreTask-CrosscoreTask"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreTask",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreTask",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscorePass-CrosscorePass": {
+    "_info": {"group": "CrosscorePass", "arg": "_info", "card": "card-CrosscorePass-CrosscorePass"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscorePass",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscorePass",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreEvent-CrosscoreEvent": {
+    "_info": {"group": "CrosscoreEvent", "arg": "_info", "card": "card-CrosscoreEvent-CrosscoreEvent"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreEvent",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreEvent",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreEvent-CrosscoreEvent2": {
+    "_info": {"group": "CrosscoreEvent", "arg": "_info", "card": "card-CrosscoreEvent-CrosscoreEvent2"},
+    "CrosscoreEvent": {
+      "Mode": {
+        "task": "CrosscoreEvent",
+        "group": "CrosscoreEvent",
+        "arg": "Mode",
+        "dt": "select",
+        "value": "困难模式",
+        "option": ["普通模式", "困难模式", "挑战模式"]
+      },
+      "Stage": {
+        "task": "CrosscoreEvent",
+        "group": "CrosscoreEvent",
+        "arg": "Stage",
+        "dt": "select",
+        "value": "第3关",
+        "option": ["第1关", "第2关", "第3关", "第4关", "第5关", "第6关", "第7关", "第8关", "第9关", "第10关"]
+      }
+    }
+  },
+  "card-CrosscoreExplore-CrosscoreExplore": {
+    "_info": {"group": "CrosscoreExplore", "arg": "_info", "card": "card-CrosscoreExplore-CrosscoreExplore"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreExplore",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreExplore",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreExplore-CrosscoreExplore2": {
+    "_info": {"group": "CrosscoreExplore", "arg": "_info", "card": "card-CrosscoreExplore-CrosscoreExplore2"},
+    "CrosscoreExplore": {
+      "Explore": {
+        "task": "CrosscoreExplore",
+        "group": "CrosscoreExplore",
+        "arg": "Explore",
+        "dt": "select",
+        "value": "技能磨砺",
+        "option": ["技能磨砺", "星币开采", "技术分析", "荒墟拾遗", "鼓舞嵌合", "光枢嵌合", "注刘嵌合", "链接嵌合", "体魄嵌合", "侵蚀嵌合", "迅刃嵌合", "矛盾嵌合", "自然跃升", "人造跃升", "生命跃升"]
+      }
+    }
+  },
+  "card-CrosscoreChip-CrosscoreChip": {
+    "_info": {"group": "CrosscoreChip", "arg": "_info", "card": "card-CrosscoreChip-CrosscoreChip"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreChip",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreChip",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreChip-CrosscoreChip2": {
+    "_info": {"group": "CrosscoreChip", "arg": "_info", "card": "card-CrosscoreChip-CrosscoreChip2"},
+    "CrosscoreChip": {
+      "Rarity": {
+        "task": "CrosscoreChip",
+        "group": "CrosscoreChip",
+        "arg": "Rarity",
+        "dt": "select",
+        "value": "3星",
+        "option": ["5星", "4星", "3星", "2星"]
+      }
+    }
+  },
+  "card-CrosscoreExercise-CrosscoreExercise": {
+    "_info": {"group": "CrosscoreExercise", "arg": "_info", "card": "card-CrosscoreExercise-CrosscoreExercise"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreExercise",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreExercise",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreWeekly-CrosscoreWeekly": {
+    "_info": {"group": "CrosscoreWeekly", "arg": "_info", "card": "card-CrosscoreWeekly-CrosscoreWeekly"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreWeekly",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreWeekly",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreWeekly-CrosscoreWeekly2": {
+    "_info": {"group": "CrosscoreWeekly", "arg": "_info", "card": "card-CrosscoreWeekly-CrosscoreWeekly2"},
+    "CrosscoreWeekly": {
+      "Map": {
+        "task": "CrosscoreWeekly",
+        "group": "CrosscoreWeekly",
+        "arg": "Map",
+        "dt": "select",
+        "value": "戈里刻虚影",
+        "option": ["戈里刻虚影", "诺斯虚影", "尼克罗虚影"]
+      },
+      "Stage": {
+        "task": "CrosscoreWeekly",
+        "group": "CrosscoreWeekly",
+        "arg": "Stage",
+        "dt": "select",
+        "value": "第6关",
+        "option": ["第1关", "第2关", "第3关", "第4关", "第5关", "第6关"]
+      },
+      "IgnoreCap": {
+        "task": "CrosscoreWeekly",
+        "group": "CrosscoreWeekly",
+        "arg": "IgnoreCap",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
+  "card-CrosscoreBase-CrosscoreBase": {
+    "_info": {"group": "CrosscoreBase", "arg": "_info", "card": "card-CrosscoreBase-CrosscoreBase"},
+    "Scheduler": {
+      "Enable": {
+        "task": "CrosscoreBase",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "CrosscoreBase",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  },
+  "card-CrosscoreBase-CrosscoreBase2": {
+    "_info": {"group": "CrosscoreBase", "arg": "_info", "card": "card-CrosscoreBase-CrosscoreBase2"},
+    "CrosscoreBase": {
+      "Team1Hours": {
+        "task": "CrosscoreBase",
+        "group": "CrosscoreBase",
+        "arg": "Team1Hours",
+        "dt": "input-float",
+        "value": 15.5
+      },
+      "Team2Hours": {
+        "task": "CrosscoreBase",
+        "group": "CrosscoreBase",
+        "arg": "Team2Hours",
+        "dt": "input-float",
+        "value": 8.5
+      },
+      "Exchange18Order": {
+        "task": "CrosscoreBase",
+        "group": "CrosscoreBase",
+        "arg": "Exchange18Order",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  }
+}

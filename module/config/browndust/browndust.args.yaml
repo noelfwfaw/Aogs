@@ -1,0 +1,39 @@
+BrowndustSummon:
+  args:
+    Draw: true
+
+BrowndustHunt:
+  args:
+    HuntField: 5
+    HuntCoin: 5
+    HuntSlime: 5
+    CaveFire: 2
+    CaveWater: 2
+    CaveWind: 2
+    CaveLight: 2
+    CaveDark: 2
+
+BrowndustEvent:
+  args:
+    BattleMode:
+      value: Normal
+      option: [ Normal, Challenge, Both ]
+    Times:
+      value: 3
+      range: 1~5
+    ShopFilter:
+      dt: filter
+      value: "GachaTicket > GoddessTear > EquipUR > EquipSR > EquipMaterial > AncientCrystal > Essence > RefineCrystal > Star4"
+    BuyAmount:
+      value: max
+      option: [ max, one ]
+
+BrowndustManager:
+
+BrowndustMail:
+
+BrowndustTask:
+
+BrowndustPass:
+
+BrowndustRedeem:

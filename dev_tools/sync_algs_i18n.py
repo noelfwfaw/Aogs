@@ -32,12 +32,18 @@ def sync_nav_i18n(aogs_root: Path, algs_root: Path, nav_names):
         for group_name, group_dict in data.items():
             if not isinstance(group_dict, dict):
                 continue
-            # Group _info
+            # Group _info (fallback to ALGS Task.<group_name> for empty-group task cards)
             if '_info' in group_dict and isinstance(group_dict['_info'], dict):
                 for lang in ('zh-CN', 'en-US'):
                     src_group = algs_i18n[lang].get(group_name)
+                    src_info = None
                     if isinstance(src_group, dict) and isinstance(src_group.get('_info'), dict):
                         src_info = src_group['_info']
+                    else:
+                        task_info = algs_i18n[lang].get('Task', {}).get(group_name)
+                        if isinstance(task_info, dict):
+                            src_info = task_info
+                    if isinstance(src_info, dict):
                         dst_info = group_dict['_info'].get(lang)
                         if isinstance(dst_info, dict):
                             if src_info.get('name'):

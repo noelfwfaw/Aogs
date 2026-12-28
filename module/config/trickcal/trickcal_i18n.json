@@ -1,0 +1,360 @@
+{
+  "TrickcalDoll": {
+    "_info": {
+      "zh-CN": {
+        "name": "娃娃怪破坏者设置",
+        "help": "每天最多打 4 次（每次 10 红糖 + 1 票），选择对应种族后直接速战默认可速战关卡"
+      },
+      "en-US": {
+        "name": "Doll Buster Settings",
+        "help": "Up to 4 runs/day (10 red candy + 1 ticket each); sweeps the default unlocked stage"
+      }
+    },
+    "Race": {
+      "zh-CN": {
+        "name": "选择种族",
+        "help": "从 8 个可选种族中挑一个进入并速战。",
+        "option_i18n": {
+          "dragon": "龙族",
+          "elf": "精灵",
+          "ghost": "幽灵",
+          "fairy": "仙灵",
+          "witch": "魔女",
+          "elemental": "自然灵",
+          "mystic": "秘灵",
+          "beast": "兽人"
+        }
+      },
+      "en-US": {
+        "name": "Race",
+        "help": "Which of the 8 races to enter and sweep.",
+        "option_i18n": {
+          "dragon": "Dragon (龙族)",
+          "elf": "Elf (精灵)",
+          "ghost": "Ghost (幽灵)",
+          "fairy": "Fairy (仙灵)",
+          "witch": "Witch (魔女)",
+          "elemental": "Elemental (自然灵)",
+          "mystic": "Mystic (秘灵)",
+          "beast": "Beast (兽人)"
+        }
+      }
+    }
+  },
+  "TrickcalEvent": {
+    "_info": {
+      "zh-CN": {"name": "嘟嘟活动设置", "help": ""},
+      "en-US": {"name": "Trickcal Event Settings", "help": ""}
+    },
+    "SweepStamina": {
+      "zh-CN": {
+        "name": "速战清体力",
+        "help": "开荒结束后回到「微微辣」，对已三星的末尾关卡点「速战 -> 最大 -> 速战」消耗剩余体力；关闭后只做开荒。"
+      },
+      "en-US": {
+        "name": "Sweep remaining stamina",
+        "help": "After clearing difficulties, switch back to 微微辣 and sweep the 3-starred last stage until stamina is below 10. Turn off to only clear new stages."
+      }
+    }
+  },
+  "TrickcalDungeon": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟副本设置",
+        "help": "按先克隆工厂、后主刷副本的顺序速战消耗星星糖"
+      },
+      "en-US": {
+        "name": "Trickcal Dungeon Settings",
+        "help": "Sweep Clone Factory first, then spend leftover star candy in one chosen dungeon."
+      }
+    },
+    "CloneFactory": {
+      "zh-CN": {
+        "name": "打克隆工厂",
+        "help": "开启后先进入「克隆工厂」把每日 8 次速战清完（每次消耗 20 星星糖），再去打下方所选副本。"
+      },
+      "en-US": {
+        "name": "Run Clone Factory",
+        "help": "Sweep up to 8 daily entries in 克隆工厂 (20 star candy each) before running the selected main dungeon."
+      }
+    },
+    "CloneFactoryStage": {
+      "zh-CN": {
+        "name": "克隆工厂关卡",
+        "help": "克隆工厂指定速战的关卡编号（1~12，需已三星解锁速战）。"
+      },
+      "en-US": {
+        "name": "Clone Factory stage",
+        "help": "Stage number (1-12) to sweep in 克隆工厂 (must already be 3-starred)."
+      }
+    },
+    "Dungeon": {
+      "zh-CN": {
+        "name": "主刷副本",
+        "help": "清完克隆工厂后用剩余星星糖速战的副本（五个副本里只能选其一）。",
+        "option_i18n": {
+          "none": "不打",
+          "gold": "金币大作战",
+          "bakery_macaron": "神秘面包房 - 魔卡龙",
+          "bakery_cream": "神秘面包房 - 奶卡龙",
+          "candy_red": "糖果自由 - 红机(禁防御)",
+          "candy_blue": "糖果自由 - 蓝机(禁输出)",
+          "candy_green": "糖果自由 - 绿机(禁辅助)",
+          "crayon": "到手蜡"
+        }
+      },
+      "en-US": {
+        "name": "Main dungeon",
+        "help": "Choose which main dungeon spends the remaining star-candy stamina.",
+        "option_i18n": {
+          "none": "Disabled",
+          "gold": "Gold Rush (金币大作战)",
+          "bakery_macaron": "Bakery - Macaron (魔卡龙)",
+          "bakery_cream": "Bakery - Cream Puff (奶卡龙)",
+          "candy_red": "Candy - Red (Ban Tank)",
+          "candy_blue": "Candy - Blue (Ban DPS)",
+          "candy_green": "Candy - Green (Ban Support)",
+          "crayon": "Crayon (到手蜡)"
+        }
+      }
+    },
+    "DungeonStage": {
+      "zh-CN": {
+        "name": "主刷副本关卡",
+        "help": "目标副本内要速战的关卡编号（金币大作战 1~20，其余副本填对应关号；需已三星）。"
+      },
+      "en-US": {
+        "name": "Main dungeon stage",
+        "help": "3-starred stage number to sweep in the chosen main dungeon."
+      }
+    }
+  },
+  "TrickcalClass": {
+    "_info": {
+      "zh-CN": {
+        "name": "短期速成班设置",
+        "help": "周一至周五自动进入当天唯一开放的课堂；周末多开时按下方选项进入"
+      },
+      "en-US": {
+        "name": "Short Class Settings",
+        "help": "Auto-picks the single open class Mon-Fri; uses weekend selections on Sat/Sun"
+      }
+    },
+    "SaturdaySubject": {
+      "zh-CN": {
+        "name": "周六课程选择",
+        "help": "周六同时开放纯粹(绿)、冷静(蓝)、狂乱(红)三个课堂时优先进入哪一个。",
+        "option_i18n": {
+          "green": "纯粹 (绿)",
+          "blue": "冷静 (蓝)",
+          "red": "狂乱 (红)"
+        }
+      },
+      "en-US": {
+        "name": "Saturday subject",
+        "help": "Which subject to enter on Saturday when green/blue/red are open together.",
+        "option_i18n": {
+          "green": "Green (纯粹)",
+          "blue": "Blue (冷静)",
+          "red": "Red (狂乱)"
+        }
+      }
+    },
+    "SundaySubject": {
+      "zh-CN": {
+        "name": "周日课程选择",
+        "help": "周日同时开放活泼(黄)、忧郁(紫)两个课堂时优先进入哪一个。",
+        "option_i18n": {
+          "yellow": "活泼 (黄)",
+          "purple": "忧郁 (紫)"
+        }
+      },
+      "en-US": {
+        "name": "Sunday subject",
+        "help": "Which subject to enter on Sunday when yellow/purple are open together.",
+        "option_i18n": {
+          "yellow": "Yellow (活泼)",
+          "purple": "Purple (忧郁)"
+        }
+      }
+    },
+    "GreenLesson": {
+      "zh-CN": {
+        "name": "纯粹 (绿) 课数",
+        "help": "周六/周一纯粹班速战第几课（1~25 需已三星；填 0 自动选最高三星课）。"
+      },
+      "en-US": {
+        "name": "Green lesson",
+        "help": "Lesson (1-25) to sweep for Green (0 = highest 3-starred lesson)."
+      }
+    },
+    "BlueLesson": {
+      "zh-CN": {
+        "name": "冷静 (蓝) 课数",
+        "help": "周六/周二冷静班速战第几课（1~25 需已三星；填 0 自动选最高三星课）。"
+      },
+      "en-US": {
+        "name": "Blue lesson",
+        "help": "Lesson (1-25) to sweep for Blue (0 = highest 3-starred lesson)."
+      }
+    },
+    "RedLesson": {
+      "zh-CN": {
+        "name": "狂乱 (红) 课数",
+        "help": "周六/周三狂乱班速战第几课（1~25 需已三星；填 0 自动选最高三星课）。"
+      },
+      "en-US": {
+        "name": "Red lesson",
+        "help": "Lesson (1-25) to sweep for Red (0 = highest 3-starred lesson)."
+      }
+    },
+    "YellowLesson": {
+      "zh-CN": {
+        "name": "活泼 (黄) 课数",
+        "help": "周日/周四活泼班速战第几课（1~25 需已三星；填 0 自动选最高三星课）。"
+      },
+      "en-US": {
+        "name": "Yellow lesson",
+        "help": "Lesson (1-25) to sweep for Yellow (0 = highest 3-starred lesson)."
+      }
+    },
+    "PurpleLesson": {
+      "zh-CN": {
+        "name": "忧郁 (紫) 课数",
+        "help": "周日/周五忧郁班速战第几课（1~25 需已三星；填 0 自动选最高三星课）。"
+      },
+      "en-US": {
+        "name": "Purple lesson",
+        "help": "Lesson (1-25) to sweep for Purple (0 = highest 3-starred lesson)."
+      }
+    }
+  },
+  "TrickcalPvp": {
+    "_info": {
+      "zh-CN": {
+        "name": "巅峰对决设置",
+        "help": "进入「胜利者的竞技场」每日挑战 5 次（默认打第 1 个对手）"
+      },
+      "en-US": {
+        "name": "Arena Settings",
+        "help": "Run 5 daily matches in 胜利者的竞技场 (defaults to opponent 1)"
+      }
+    },
+    "Opponent": {
+      "zh-CN": {
+        "name": "挑战对手顺位",
+        "help": "选择对手列表中从上到下挑战哪一个对手（1 = 第 1 个对手，2 = 第 2 个，3 = 第 3 个）。",
+        "option_i18n": {
+          "1": "第 1 个对手",
+          "2": "第 2 个对手",
+          "3": "第 3 个对手"
+        }
+      },
+      "en-US": {
+        "name": "Opponent slot",
+        "help": "Which opponent row from top to bottom to challenge.",
+        "option_i18n": {
+          "1": "Opponent 1",
+          "2": "Opponent 2",
+          "3": "Opponent 3"
+        }
+      }
+    }
+  },
+  "TrickcalLogin": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟登录",
+        "help": "启动客户端并走完标题屏与登录，领取当天签到奖励、关闭获得奖励弹窗与公告，最后停在主界面。正常不会经过回归活动；回归活动面板弹出时只把它关掉，不领取回归奖励。每天日更后跑一次。"
+      },
+      "en-US": {
+        "name": "Trickcal Login",
+        "help": "Launch the client, walk through the title screen and login, claim the daily sign-in reward, dismiss the reward and announcement popups, and stop at the lobby. A return-event panel normally does not appear; if it does, it is only closed and no return rewards are claimed. Runs once after the daily reset."
+      }
+    }
+  },
+  "TrickcalMail": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟邮箱",
+        "help": "从主界面右上角的信封进入邮箱，用右下角「一键领取」把附件全领掉，弹出的「确认领取」弹窗自动点掉，最后回到主界面。每天日更后跑一次。"
+      },
+      "en-US": {
+        "name": "Trickcal Mail",
+        "help": "Open the mailbox from the envelope at the top right of the lobby, claim every attachment with the bottom-right claim-all button, dismiss the confirmation reward popup, and return to the lobby. Runs once after the daily reset."
+      }
+    }
+  },
+  "TrickcalFriend": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟好友",
+        "help": "进主界面右上角的好友页，有叶子可领时「一键领取」会亮起来，亮着才点；随后点「一键发送」给好友回礼，最后返回主界面。这两个按钮都不弹窗，点完即走。"
+      },
+      "en-US": {
+        "name": "Trickcal Friends",
+        "help": "Open the friend list from the top right of the lobby. The claim-all button lights up when friends have sent leaves, and is only clicked while lit; then send one back with the send-all button and return to the lobby. Neither button opens a popup, so the run does not wait for one."
+      }
+    }
+  },
+  "TrickcalOrder": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟圣团",
+        "help": "从主界面右下角进入「圣团 -> 总部 -> 世界树圣物」，每日领取圣物奖励（不消耗体力，调度在消耗体力任务前）。"
+      },
+      "en-US": {
+        "name": "Trickcal Order",
+        "help": "Enter bottom-right 圣团 -> 总部 -> 世界树圣物 from the lobby to claim the daily relic reward (0 stamina, scheduled before stamina tasks)."
+      }
+    }
+  },
+  "TrickcalTask": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟任务",
+        "help": "从主界面右上角的清单进入任务页（默认停在每日任务），先点右下角「全部领取」，再看左下角的「领取」能不能领；然后切到「收获满满的一周」，照同样顺序领一遍，最后返回主界面。按钮亮着才点，灰的说明没得领。"
+      },
+      "en-US": {
+        "name": "Trickcal Tasks",
+        "help": "Open the task list from the checklist at the top right of the lobby (it opens on the daily tab), claim with the bottom-right claim-all button, then claim the bottom-left point-track reward if it is lit; switch to the weekly tab and repeat the same order, then return to the lobby. A button is only clicked while lit; grey means there is nothing to claim."
+      }
+    }
+  },
+  "TrickcalShop": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟尊享商店",
+        "help": "从主界面底部进入尊享商店，依次到「水晶叶商店」（每日免费礼包）、「每周礼包」、「每月礼包」三个页签，各领一次左上角的免费礼包（价格 0）。点完价格条会弹通用奖励弹窗，弹窗出现说明领到了；没有弹窗说明这个周期已经领过，直接跳过。三个页签走完返回主界面。"
+      },
+      "en-US": {
+        "name": "Trickcal Shop",
+        "help": "Open the premium shop from the bottom bar of the lobby and visit the three tabs in order - 水晶葉商店 (the daily free pack), 每週禮包 and 每月禮包 - claiming the free pack in the top-left slot of each (price 0). Claiming pops the generic reward panel; the panel showing up is the receipt, and no panel means that pack was already taken this period, so it is skipped. The task then returns to the lobby."
+      }
+    }
+  },
+  "TrickcalNormalShop": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟普通商店",
+        "help": "从主界面底部的「商店」进入普通商店，只买「日常商店」这一页签（其他页签花的是别的货币，不会去点）。先用「全选」把 6 件商品全部勾上，再点「一键购买」，购买确认与获得奖励弹窗自动处理，最后返回主界面。"
+      },
+      "en-US": {
+        "name": "Trickcal Normal Shop",
+        "help": "Open the normal shop from the 商店 icon at the bottom of the lobby and buy only the 日常商店 tab - the other tabs spend different currencies and are never touched. Tick all six items with 全選, press 一鍵購買, confirm the purchase dialog, dismiss the reward panel and return to the lobby."
+      }
+    }
+  },
+  "TrickcalPass": {
+    "_info": {
+      "zh-CN": {
+        "name": "嘟嘟通行证",
+        "help": "从主界面左上角分别进入「冒险通行证」与「便装通行证」（存在时），点右下角「一键领取」把能领的奖励一次领完；没有奖励时按钮变暗或置灰直接返回，获得奖励弹窗自动点掉，最后回到主界面。"
+      },
+      "en-US": {
+        "name": "Trickcal Pass",
+        "help": "Open 冒险通行证 and 便装通行证 (when active) at the top left of the lobby and press bottom-right 一键领取 to collect available rewards. Skips cleanly when grey/dim or inactive, dismisses reward popups, and returns to the lobby."
+      }
+    }
+  }
+}

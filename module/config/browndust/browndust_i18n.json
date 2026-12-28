@@ -1,0 +1,240 @@
+{
+  "BrowndustSummon": {
+    "_info": {
+      "zh-CN": {"name": "免费抽抽乐设置", "help": ""},
+      "en-US": {"name": "Daily free gacha settings", "help": ""}
+    },
+    "Draw": {
+      "zh-CN": {
+        "name": "抽取两个分类的免费次数",
+        "help": "关闭后不抽卡，任务仍然排期"
+      },
+      "en-US": {
+        "name": "Take both free pulls",
+        "help": "When off, nothing is pulled, the task is still scheduled"
+      }
+    }
+  },
+  "BrowndustHunt": {
+    "_info": {
+      "zh-CN": {
+        "name": "快速狩猎设置",
+        "help": "两组各自的每日上限不同，见各项说明"
+      },
+      "en-US": {
+        "name": "Quick Hunt Settings",
+        "help": "The two groups have separate daily caps, see each entry"
+      }
+    },
+    "HuntField": {
+      "zh-CN": {
+        "name": "狩猎场次数",
+        "help": "每天在狩猎场打几次，0 = 不打。狩猎场、金币、史莱姆共用一条体力，三者合计不能超过 15 次"
+      },
+      "en-US": {
+        "name": "Hunting Field runs",
+        "help": "Runs per day in 狩猎场, 0 = skip. The field, coin and slime areas share one stamina bar, so the three together cannot exceed 15"
+      }
+    },
+    "HuntCoin": {
+      "zh-CN": {
+        "name": "金币次数",
+        "help": "每天在金币区打几次，0 = 不打。和狩猎场、史莱姆共用体力，合计不能超过 15 次"
+      },
+      "en-US": {
+        "name": "Coin Area runs",
+        "help": "Runs per day in the coin area, 0 = skip. Shares stamina with the field and slime areas, 15 in total"
+      }
+    },
+    "HuntSlime": {
+      "zh-CN": {
+        "name": "史莱姆次数",
+        "help": "每天在史莱姆区打几次，0 = 不打。和狩猎场、金币共用体力，合计不能超过 15 次"
+      },
+      "en-US": {
+        "name": "Slime Area runs",
+        "help": "Runs per day in the slime area, 0 = skip. Shares stamina with the field and coin areas, 15 in total"
+      }
+    },
+    "CaveFire": {
+      "zh-CN": {
+        "name": "火之洞穴次数",
+        "help": "圣石洞穴 · 火，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+      },
+      "en-US": {
+        "name": "Fire Cave runs",
+        "help": "Sacred stone cave, fire. 0 = skip. The five caves share the torch, 10 in total"
+      }
+    },
+    "CaveWater": {
+      "zh-CN": {
+        "name": "水之洞穴次数",
+        "help": "圣石洞穴 · 水，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+      },
+      "en-US": {
+        "name": "Water Cave runs",
+        "help": "Sacred stone cave, water. 0 = skip. The five caves share the torch, 10 in total"
+      }
+    },
+    "CaveWind": {
+      "zh-CN": {
+        "name": "风之洞穴次数",
+        "help": "圣石洞穴 · 风，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+      },
+      "en-US": {
+        "name": "Wind Cave runs",
+        "help": "Sacred stone cave, wind. 0 = skip. The five caves share the torch, 10 in total"
+      }
+    },
+    "CaveLight": {
+      "zh-CN": {
+        "name": "光之洞穴次数",
+        "help": "圣石洞穴 · 光，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+      },
+      "en-US": {
+        "name": "Light Cave runs",
+        "help": "Sacred stone cave, light. 0 = skip. The five caves share the torch, 10 in total"
+      }
+    },
+    "CaveDark": {
+      "zh-CN": {
+        "name": "暗之洞穴次数",
+        "help": "圣石洞穴 · 暗，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+      },
+      "en-US": {
+        "name": "Dark Cave runs",
+        "help": "Sacred stone cave, dark. 0 = skip. The five caves share the torch, 10 in total"
+      }
+    }
+  },
+  "BrowndustEvent": {
+    "_info": {
+      "zh-CN": {
+        "name": "活动",
+        "help": "一期的五件事一个任务跑完，按「剧情 → 活动战斗 → 魔兽追踪者 → 活动任务 → 活动商店」的顺序：剧情不花任何资源；战斗花活动 AP 并产出活动币；魔兽从最低难度往上推；领奖要等上面几步把任务做出来；商店最后花币。只进一次活动页，连着做完，哪一步走不通只跳过那一步，不会带塌其它几步。"
+      },
+      "en-US": {
+        "name": "Event",
+        "help": "The five things the running event offers, in one task and in this order: story → battles → world boss → missions → shop. The story spends nothing, the battles spend event AP and earn the currency, the boss climbs from the easiest difficulty, the missions are claimed after the steps that finish them, and the shop spends the currency last. One trip into the event page; a step that fails is skipped without taking the others down."
+      }
+    },
+    "BattleMode": {
+      "zh-CN": {
+        "name": "打哪个模式",
+        "help": "Normal = 只打普通战斗（首通给抽卡资源，开荒期建议开着）；Challenge = 只打挑战战斗；Both = 两个都打，各按下面的场次分。",
+        "option_i18n": {
+          "Normal": "Normal",
+          "Challenge": "Challenge",
+          "Both": "Both"
+        }
+      },
+      "en-US": {
+        "name": "Which mode",
+        "help": "Normal = normal battles only (first clears pay gacha currency, keep it on early); Challenge = challenge only; Both = play both, split by the fights below.",
+        "option_i18n": {
+          "Normal": "Normal",
+          "Challenge": "Challenge",
+          "Both": "Both"
+        }
+      }
+    },
+    "Times": {
+      "zh-CN": {
+        "name": "每个模式打几场",
+        "help": "普通战斗和挑战战斗共用每天那 5 次。选「两个都打」时两边各按这个场次分，只开一个模式时 5 次全给它。"
+      },
+      "en-US": {
+        "name": "Fights per mode",
+        "help": "Normal and challenge battles share the same 5 daily AP. With Both, each mode gets this many; with a single mode it gets all 5."
+      }
+    },
+    "ShopFilter": {
+      "zh-CN": {
+        "name": "兑换优先级",
+        "help": "用 > 分隔，越靠前越优先，没写的就是不买。可用代号：Paid（钻石付费道具）、EquipUR / EquipSR（活动限定装备）、EquipMaterial（装备强化材料）、GachaTicket（抽抽乐券）、GoddessTear（女神之泪）、AncientCrystal（远古水晶）、Essence（各种精髓）、RefineCrystal（精炼水晶）、Star4（4★升星之星）。除代号之外的项按商品名匹配，中文名直接写也行。"
+      },
+      "en-US": {
+        "name": "Purchase priority",
+        "help": "Separated by >, leftmost is bought first, anything not listed is never bought. Codes: Paid (diamond-priced goods), EquipUR / EquipSR (event equipment), EquipMaterial (equipment upgrade material), GachaTicket, GoddessTear, AncientCrystal, Essence, RefineCrystal, Star4 (4-star star-up). Anything else is matched against the item name, so writing the name in your own language works too."
+      }
+    },
+    "BuyAmount": {
+      "zh-CN": {
+        "name": "每种买多少",
+        "help": "max = 把这一档的限购次数买满（活动币不够时游戏自己会拦）；one = 每种只买一个。",
+        "option_i18n": {
+          "max": "买满",
+          "one": "只买一个"
+        }
+      },
+      "en-US": {
+        "name": "How many per entry",
+        "help": "max = buy the whole limit of that entry (the game refuses when coins run out); one = buy a single one.",
+        "option_i18n": {
+          "max": "To the limit",
+          "one": "One only"
+        }
+      }
+    }
+  },
+  "BrowndustManager": {
+    "_info": {
+      "zh-CN": {
+        "name": "棕尘经营管理",
+        "help": "进入「每日結算」页点「一鍵進行」领取当日结算与累计奖励，按钮变灰即结束"
+      },
+      "en-US": {
+        "name": "Brown Dust: Management",
+        "help": "Enter the 「每日結算」 page and press 「一鍵進行」 to claim the daily settlement and accumulated rewards; stop when the button turns grey"
+      }
+    }
+  },
+  "BrowndustMail": {
+    "_info": {
+      "zh-CN": {
+        "name": "棕尘邮箱领取",
+        "help": "领取普通邮箱里的全部附件（商品邮箱与记录页不动）"
+      },
+      "en-US": {
+        "name": "Brown Dust: Mail",
+        "help": "Claim every attachment in 普通邮箱 (shop mail and the log page are left alone)"
+      }
+    }
+  },
+  "BrowndustTask": {
+    "_info": {
+      "zh-CN": {
+        "name": "棕尘日常任务",
+        "help": "领取每日任务与每周任务的奖励（全部获得）"
+      },
+      "en-US": {
+        "name": "Brown Dust: Daily Quests",
+        "help": "Claim the daily and weekly quest rewards (全部获得)"
+      }
+    }
+  },
+  "BrowndustPass": {
+    "_info": {
+      "zh-CN": {
+        "name": "棕尘通行证领取",
+        "help": "领取每一张带红点的通行证里的任务与奖励（全部获得）"
+      },
+      "en-US": {
+        "name": "Brown Dust: Pass Rewards",
+        "help": "Claim the missions and rewards of every pass with a red dot (全部获得)"
+      }
+    }
+  },
+  "BrowndustRedeem": {
+    "_info": {
+      "zh-CN": {
+        "name": "棕尘兑换码",
+        "help": "每天从 GameKee 抓一次兑换码，新的在游戏里兑换掉；已兑换和过期的跳过"
+      },
+      "en-US": {
+        "name": "Brown Dust: Coupon codes",
+        "help": "Fetch the coupon codes of the game from GameKee once a day and redeem the new ones; used and expired codes are skipped"
+      }
+    }
+  }
+}
