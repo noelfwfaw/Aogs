@@ -94,7 +94,10 @@
       toolsNoData: '暂无记录',
       toolsRogueTitle: '卡厄思肉鸽事件选择器',
       toolsRogueDesc: '直接读取并原子保存到 config/rogue/rogue_event_picks.json。',
-      toolsRogueOpen: '打开事件选择器 ↗',
+      toolsRogueOpen: '在当前窗口打开',
+      toolsRogueClose: '收起选择器',
+      toolsRoguePopout: '新标签打开 ↗',
+      dispatchLabels: { drill: '战斗演习', enhance: '强化材料', collect: '思维搜集', materialize: '思维具现' },
       toolsCliTitle: '独立工具（CLI 启动）',
       toolsCliDesc: '独立工具不参与自动排期。Starsavior2 可在 WebUI 修改参数；两个工具均需通过命令行启动：',
       toolsCopyBtn: '复制命令',
@@ -161,7 +164,10 @@
       toolsNoData: 'No data yet',
       toolsRogueTitle: 'Chaos Zero Rogue Event Selector',
       toolsRogueDesc: 'Reads and atomically saves directly to config/rogue/rogue_event_picks.json.',
-      toolsRogueOpen: 'Open Event Selector ↗',
+      toolsRogueOpen: 'Open in Panel',
+      toolsRogueClose: 'Hide Selector',
+      toolsRoguePopout: 'Open in New Tab ↗',
+      dispatchLabels: { drill: 'Drill', enhance: 'Enhance', collect: 'Collect', materialize: 'Materialize' },
       toolsCliTitle: 'Standalone Tools (CLI)',
       toolsCliDesc: 'Standalone tools are excluded from auto-scheduling. Starsavior2 settings are editable in WebUI; launch both via CLI:',
       toolsCopyBtn: 'Copy',
@@ -181,6 +187,9 @@
   let searchQuery = '';
   let activeModalTab = 'schedule';
   let runGameStatus = '';
+  let runGamePending = false;
+  let rogueIframeOpen = false;
+  let pendingForceRefresh = false;
   let serialData = null;
   let serialStatusMsg = '';
   let serialDraft = null;
@@ -566,12 +575,12 @@
     renderModalContent();
   }
 
-  async function triggerGameRunNow(gameNs, gameLabel, btn) {
+  async function triggerGameRunNow(gameNs, gameLabel) {
     const cfg = parseConfigName();
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
-    if (!cfg || !gameNs) return;
-    btn.disabled = true;
+    if (!cfg || !gameNs || runGamePending) return;
+    runGamePending = true;
     runGameStatus = labels.runGameRunning;
     renderModalContent();
     try {
@@ -589,7 +598,7 @@
     } catch (err) {
       runGameStatus = `${labels.saveFailed}${err && err.message ? err.message : err}`;
     } finally {
-      btn.disabled = false;
+      runGamePending = false;
       renderModalContent();
     }
   }
@@ -858,7 +867,8 @@
       dispatchCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsDispatchTitle));
       const dispatch = toolsData && toolsData.dispatch;
       if (dispatch && dispatch.stock) {
-        const parts = Object.entries(dispatch.stock).map(([k, v]) => `${k}: ${v}`);
+        const dMap = labels.dispatchLabels || {};
+        const parts = Object.entries(dispatch.stock).map(([k, v]) => `${dMap[k] || k}: ${v}`);
         dispatchCard.appendChild(el('div', 'aogs-q-kv-text', parts.join(' · ')));
         if (dispatch.updated_at || dispatch.day) {
           dispatchCard.appendChild(el('div', 'aogs-q-muted', String(dispatch.updated_at || dispatch.day)));
@@ -899,20 +909,39 @@
     const rogueCard = el('div', 'aogs-q-card');
     rogueCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsRogueTitle));
     rogueCard.appendChild(el('div', 'aogs-q-muted', labels.toolsRogueDesc));
-    const rogueBtn = el('button', 'aogs-q-primary-btn', labels.toolsRogueOpen);
+    const rogueActions = el('div', 'aogs-q-rogue-actions');
+    const rogueBtn = el('button', 'aogs-q-primary-btn', rogueIframeOpen ? labels.toolsRogueClose : labels.toolsRogueOpen);
     rogueBtn.type = 'button';
     rogueBtn.addEventListener('click', () => {
+      rogueIframeOpen = !rogueIframeOpen;
+      renderModalContent();
+    });
+    rogueActions.appendChild(rogueBtn);
+    const popoutBtn = el('button', 'aogs-q-action-btn', labels.toolsRoguePopout);
+    popoutBtn.type = 'button';
+    popoutBtn.addEventListener('click', () => {
       window.open('/api/aogs/rogue-events/', '_blank', 'noopener,noreferrer');
     });
-    rogueCard.appendChild(rogueBtn);
+    rogueActions.appendChild(popoutBtn);
+    rogueCard.appendChild(rogueActions);
+    if (rogueIframeOpen) {
+      const frameWrap = el('div', 'aogs-q-rogue-frame-wrap');
+      const frame = document.createElement('iframe');
+      frame.className = 'aogs-q-rogue-frame';
+      frame.src = '/api/aogs/rogue-events/';
+      frame.title = labels.toolsRogueTitle;
+      frameWrap.appendChild(frame);
+      rogueCard.appendChild(frameWrap);
+    }
     wrap.appendChild(rogueCard);
 
     const cliCard = el('div', 'aogs-q-card');
     cliCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsCliTitle));
     cliCard.appendChild(el('div', 'aogs-q-muted', labels.toolsCliDesc));
+    const pyCmd = (toolsData && toolsData.python_cmd) || '.\\.venv\\Scripts\\python.exe';
     const cmds = [
-      { name: 'Starsavior2', cmd: '.\\.venv\\Scripts\\python.exe -m dev_tools.run_tool Starsavior2' },
-      { name: 'CrosscoreStory', cmd: '.\\.venv\\Scripts\\python.exe -m dev_tools.run_tool CrosscoreStory' },
+      { name: 'Starsavior2', cmd: `${pyCmd} -m dev_tools.run_tool Starsavior2` },
+      { name: 'CrosscoreStory', cmd: `${pyCmd} -m dev_tools.run_tool CrosscoreStory` },
     ];
     for (const item of cmds) {
       const row = el('div', 'aogs-q-cli-row');
@@ -924,7 +953,7 @@
           navigator.clipboard.writeText(item.cmd).then(() => {
             copyBtn.textContent = labels.toolsCopied;
             setTimeout(() => { copyBtn.textContent = labels.toolsCopyBtn; }, 1500);
-          }).catch(() => {});
+          }).catch(() => { });
         }
       });
       row.appendChild(copyBtn);
@@ -1026,31 +1055,39 @@
         }
       }
       gamesWrap.innerHTML = '';
-      if (gameMap.size > 1) {
+      const nonAlasGames = Array.from(gameMap.keys()).filter((k) => k !== 'alas');
+      if (gameMap.size > 1 || nonAlasGames.length === 1) {
         gamesWrap.style.display = 'flex';
-        const allChip = el('button', activeGame === 'all' ? 'aogs-q-game-chip active' : 'aogs-q-game-chip', labels.allGames);
-        allChip.type = 'button';
-        allChip.addEventListener('click', () => {
-          activeGame = 'all';
-          runGameStatus = '';
-          renderModalContent();
-        });
-        gamesWrap.appendChild(allChip);
-        for (const [gk, gn] of gameMap.entries()) {
-          const chip = el('button', activeGame === gk ? 'aogs-q-game-chip active' : 'aogs-q-game-chip', gn);
-          chip.type = 'button';
-          chip.addEventListener('click', () => {
-            activeGame = gk;
+        if (gameMap.size > 1) {
+          const allChip = el('button', activeGame === 'all' ? 'aogs-q-game-chip active' : 'aogs-q-game-chip', labels.allGames);
+          allChip.type = 'button';
+          allChip.addEventListener('click', () => {
+            activeGame = 'all';
             runGameStatus = '';
             renderModalContent();
           });
-          gamesWrap.appendChild(chip);
+          gamesWrap.appendChild(allChip);
+          for (const [gk, gn] of gameMap.entries()) {
+            const chip = el('button', activeGame === gk ? 'aogs-q-game-chip active' : 'aogs-q-game-chip', gn);
+            chip.type = 'button';
+            chip.addEventListener('click', () => {
+              activeGame = gk;
+              runGameStatus = '';
+              renderModalContent();
+            });
+            gamesWrap.appendChild(chip);
+          }
         }
-        if (activeGame !== 'all' && activeGame !== 'alas') {
-          const activeLabel = gameMap.get(activeGame) || activeGame;
+        const targetGame =
+          gameMap.size === 1 && nonAlasGames.length === 1
+            ? nonAlasGames[0]
+            : (activeGame !== 'all' && activeGame !== 'alas' ? activeGame : '');
+        if (targetGame) {
+          const activeLabel = gameMap.get(targetGame) || targetGame;
           const runBtn = el('button', 'aogs-q-primary-btn aogs-q-run-game-btn', labels.runGameBtn(activeLabel));
           runBtn.type = 'button';
-          runBtn.addEventListener('click', () => triggerGameRunNow(activeGame, activeLabel, runBtn));
+          runBtn.disabled = runGamePending;
+          runBtn.addEventListener('click', () => triggerGameRunNow(targetGame, activeLabel));
           gamesWrap.appendChild(runBtn);
         }
         if (runGameStatus) {
@@ -1243,22 +1280,36 @@
     }, wait);
   }
 
+  function resetPerConfigState() {
+    latestData = null;
+    latestSig = '';
+    toolsData = null;
+    toolsStatusMsg = '';
+    serialData = null;
+    serialStatusMsg = '';
+    serialDraft = null;
+    runGameStatus = '';
+    runGamePending = false;
+    rogueIframeOpen = false;
+  }
+
   async function fetchQueue(force) {
     const cfg = parseConfigName();
     if (!cfg) {
       activeConfig = '';
-      latestData = null;
-      latestSig = '';
+      resetPerConfigState();
       return;
     }
     if (cfg !== activeConfig) {
       activeConfig = cfg;
-      latestData = null;
-      latestSig = '';
+      resetPerConfigState();
       if (modalOpen) closeModal();
     }
     if (document.hidden && !force) return;
-    if (inFlight) return;
+    if (inFlight) {
+      if (force) pendingForceRefresh = true;
+      return;
+    }
     const now = Date.now();
     if (!force && now - lastFetchAt < 1200) return;
 
@@ -1266,7 +1317,8 @@
     lastFetchAt = now;
     try {
       const lang = detectLang();
-      const url = `/api/aogs/queue?config=${encodeURIComponent(cfg)}&lang=${encodeURIComponent(lang)}`;
+      const refreshParam = force ? '&refresh=1' : '';
+      const url = `/api/aogs/queue?config=${encodeURIComponent(cfg)}&lang=${encodeURIComponent(lang)}${refreshParam}`;
       const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
@@ -1289,6 +1341,10 @@
       // Leave native Svelte scheduler UI untouched as graceful fallback.
     } finally {
       inFlight = false;
+      if (pendingForceRefresh) {
+        pendingForceRefresh = false;
+        setTimeout(() => fetchQueue(true), 0);
+      }
     }
   }
 

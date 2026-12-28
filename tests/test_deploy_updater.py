@@ -1199,6 +1199,7 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                 assert status == 200
                 r_payload = json.loads(body.decode('utf-8'))
                 assert r_payload['ok'] is True
+                assert r_payload.get('python_cmd')
                 for key in ('market', 'profit', 'dispatch', 'material_planner', 'winter_tower'):
                     assert key in r_payload
 
@@ -1243,12 +1244,17 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
 
         trio.run(_check_extended_apis)
 
-        # 6) Verify queue_ui.js scopes jumpToTask lookups inside accordion-item
+        # 6) Verify queue_ui.js fixes: scoped jumpToTask, refresh=1, config reset, double-click guard, iframe
         js_src = (Path(__file__).resolve().parents[1] / 'deploy' / 'frontend_overlay' / 'queue_ui.js').read_text(
             encoding='utf-8'
         )
         assert "trig.closest('[data-slot=\"accordion-item\"]')" in js_src
         assert "container.querySelectorAll('[data-slot=\"button\"]')" in js_src
+        assert '&refresh=1' in js_src
+        assert 'toolsData = null;' in js_src
+        assert 'runGamePending' in js_src
+        assert "document.createElement('iframe')" in js_src
+        assert "frame.src = '/api/aogs/rogue-events/';" in js_src
     finally:
         scan_src.data = saved_scan
         worker_src.data = saved_worker

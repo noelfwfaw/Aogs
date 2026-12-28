@@ -15,7 +15,7 @@ and an explicitly configured choice. Unavailable or uncertain choices stop for u
 import gzip
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from difflib import SequenceMatcher
 
 from filelock import FileLock, Timeout
@@ -480,7 +480,7 @@ def save_event_picks_payload(payload, path=None):
             raise ValueError(f'Invalid rule for event {event_id}')
     generated = payload.get('generated')
     if not isinstance(generated, str) or not generated:
-        generated = datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%S.000Z')
+        generated = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
     document = {'generated': generated, 'version': 1, 'picks': raw_picks}
     target = EVENT_PICKS_FILE if path is None else str(path)
     folder = os.path.dirname(target)

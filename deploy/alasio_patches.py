@@ -26,6 +26,7 @@ import gzip
 import hashlib
 import os
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -662,6 +663,20 @@ async def _aogs_rogue_events_picks_post(request):
     return JSONResponse({'ok': True, 'count': count}, headers=_NO_CACHE_HEADERS)
 
 
+def _display_python_cmd() -> str:
+    """Format the running Python interpreter relative to PROJECT_ROOT when inside it."""
+    from alasio.ext import env
+
+    exe = Path(sys.executable)
+    try:
+        rel = exe.resolve().relative_to(Path(str(env.PROJECT_ROOT)).resolve())
+        if os.name == 'nt':
+            return f'.\\{rel}'
+        return f'./{rel}'
+    except Exception:
+        return str(exe)
+
+
 def _read_resonance_status_sync(config_name: str) -> dict:
     market_data = None
     try:
@@ -730,7 +745,11 @@ def _read_resonance_status_sync(config_name: str) -> dict:
         )
 
         cfg = Config(config_name)
-        raw_targets = cfg.cross_get(PLANNER_TASK, PLANNER_TASK, 'Targets', default='')
+        try:
+            raw_targets = cfg.cross_get(PLANNER_TASK, PLANNER_TASK, 'Targets', default='')
+        finally:
+            if hasattr(cfg, 'release'):
+                cfg.release()
         targets, parse_err = parse_targets(raw_targets or '')
         progress = load_progress(config_name)
         rows = []
@@ -768,6 +787,7 @@ def _read_resonance_status_sync(config_name: str) -> dict:
     return {
         'ok': True,
         'config': config_name,
+        'python_cmd': _display_python_cmd(),
         'market': market_data,
         'profit': profit_data,
         'dispatch': dispatch_data,
@@ -804,23 +824,27 @@ def _trigger_game_tasks_sync(config_name: str, game_ns: str) -> list[str]:
     from module.scheduler.constants import ARCHIVED_TASKS
 
     cfg = Config(config_name)
-    task_index = cfg.mod.task_index_data() or {}
-    now = getnow()
-    triggered: list[str] = []
-    with cfg.batch_set():
-        for task_name, task_ref in task_index.items():
-            if not task_name or task_name.startswith('_') or task_name in ARCHIVED_TASKS:
-                continue
-            if _task_game_namespace(task_name) != game_ns:
-                continue
-            groups = getattr(task_ref, 'group', None) or {}
-            if 'Scheduler' not in groups:
-                continue
-            if not cfg.cross_get(task_name, 'Scheduler', 'Enable', default=False):
-                continue
-            cfg.task_delay(target=now, task=task_name)
-            triggered.append(task_name)
-    return triggered
+    try:
+        task_index = cfg.mod.task_index_data() or {}
+        now = getnow()
+        triggered: list[str] = []
+        with cfg.batch_set():
+            for task_name, task_ref in task_index.items():
+                if not task_name or task_name.startswith('_') or task_name in ARCHIVED_TASKS:
+                    continue
+                if _task_game_namespace(task_name) != game_ns:
+                    continue
+                groups = getattr(task_ref, 'group', None) or {}
+                if 'Scheduler' not in groups:
+                    continue
+                if not cfg.cross_get(task_name, 'Scheduler', 'Enable', default=False):
+                    continue
+                cfg.task_delay(target=now, task=task_name)
+                triggered.append(task_name)
+        return triggered
+    finally:
+        if hasattr(cfg, 'release'):
+            cfg.release()
 
 
 async def _aogs_game_run_now_endpoint(request):

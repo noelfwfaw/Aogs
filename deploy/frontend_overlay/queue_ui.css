@@ -903,3 +903,25 @@
   font-size: 11px;
   overflow-x: auto;
 }
+
+.aogs-q-rogue-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aogs-q-rogue-frame-wrap {
+  margin-top: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--background);
+}
+
+.aogs-q-rogue-frame {
+  display: block;
+  width: 100%;
+  height: 520px;
+  border: 0;
+}
