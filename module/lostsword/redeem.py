@@ -273,6 +273,36 @@ class LostswordRedeem(LostswordUI, CouponInput):
             if timeout.reached():
                 return False
 
+    def _dismiss_result_popup(self, timeout=8, settled=False):
+        """
+        Dismiss the coupon result popup and confirm it stayed gone.
+
+        The modal matches on the first frame of its fade-in animation and
+        swallows taps until settled, while a 1-frame disappearance check can
+        return early on the tap-ripple frame right after tapping `确认`.
+
+        Returns:
+            bool: True if `REDEEM_BTN_CONFIRM` stayed absent.
+        """
+        timer = Timer(timeout).start()
+        for _ in self.loop():
+            if not self.appear(REDEEM_BTN_CONFIRM, offset=30):  # alas-lint: allow - confirm popup already gone
+                if self.wait_overlay_gone(REDEEM_BTN_CONFIRM, timeout=3):
+                    return True
+                continue
+            if not settled:
+                if not self.wait_overlay_settle(REDEEM_BTN_CONFIRM, timeout=3):
+                    if timer.reached():
+                        return False
+                    continue
+            settled = False
+            self.tap_asset(REDEEM_BTN_CONFIRM)
+            if self.wait_overlay_gone(REDEEM_BTN_CONFIRM, timeout=3):
+                return True
+            if timer.reached():
+                return False
+            logger.info('The result popup did not close, press 确认 again')
+
     def coupon_redeem(self, code):
         """
         Type one code into the dialog and read the answer.
@@ -292,6 +322,9 @@ class LostswordRedeem(LostswordUI, CouponInput):
         # 清掉上一条的原话：这一条要是根本没能提交（输入条没弹、按钮没了），
         # 账本的 `detail` 会拿到上一条的「已使用过」，把失败写成像用过了。
         self.coupon_said = ''
+
+        if self.appear(REDEEM_BTN_CONFIRM, offset=30):
+            self._dismiss_result_popup(timeout=8)
 
         # 上一个码刚处理完就点输入框，那一下会落在结果弹窗的关闭动画上被吞掉
         # （实测 2026-10-29 10:35：五个码交替成功和失败，相邻两次点击只隔 7 ms）。
@@ -323,8 +356,8 @@ class LostswordRedeem(LostswordUI, CouponInput):
             logger.warning('The input bar does not close')
             return FAILED
 
-        # 输入条收起后弹窗要过一帧才重新画出来，等它一下。
-        if not self.wait_until_appear(REDEEM_BTN_SUBMIT, offset=30, timeout=5):
+        # 输入条收起后弹窗要过一帧才重新画出来，等它稳住再点。
+        if not self.wait_overlay_settle(REDEEM_BTN_SUBMIT, frames=2, timeout=5):
             logger.warning('The redeem button is gone')
             return FAILED
         self.tap_asset(REDEEM_BTN_SUBMIT)
@@ -350,18 +383,20 @@ class LostswordRedeem(LostswordUI, CouponInput):
         timeout = Timer(timeout).start()
         for _ in self.loop():
             if self.appear(REDEEM_BTN_CONFIRM, offset=30):
+                if not self.wait_overlay_settle(REDEEM_BTN_CONFIRM, timeout=3):
+                    continue
                 said = read_text(self.device.image, REDEEM_RESULT_AREA)
                 self.coupon_said = said
                 logger.info(f'The game said: {said or "(nothing readable)"}')
-                self.tap_asset(REDEEM_BTN_CONFIRM)
-                self.wait_until_disappear(REDEEM_BTN_CONFIRM, offset=30, timeout=5)
+                if not self._dismiss_result_popup(timeout=8, settled=True):
+                    logger.warning('The result popup did not close after confirm')
                 return classify_result(said)
 
             if timeout.reached():
                 logger.warning('The game does not answer the redeem press')
                 return FAILED
 
-    def coupon_exit(self, rounds=4, timeout=40):
+    def coupon_exit(self, rounds=6, timeout=40):
         """
         Close the coupon dialog and the settings page, end on the lobby.
 
@@ -402,15 +437,18 @@ class LostswordRedeem(LostswordUI, CouponInput):
 
             if self.appear(page_main.check_button, offset=30):
                 return True
+            if self.appear(REDEEM_BTN_CONFIRM, offset=30):
+                self._dismiss_result_popup(timeout=8)
+                continue
             if self.appear(REDEEM_DIALOG_TITLE, offset=30):
                 self.wait_until_still(REDEEM_DIALOG_BODY, timeout=3)
                 self.tap_point(*REDEEM_DIALOG_CLOSE)
-                self.wait_until_disappear(REDEEM_DIALOG_TITLE, offset=30, timeout=5)
+                self.wait_overlay_gone(REDEEM_DIALOG_TITLE, timeout=5)
                 continue
             if self.appear(REDEEM_TITLE_SETTING, offset=30):
                 self.wait_until_still(REDEEM_PAGE_BODY, timeout=3)
                 self.tap_asset(ARENA_BTN_CLOSE)
-                self.wait_until_disappear(REDEEM_TITLE_SETTING, offset=30, timeout=5)
+                self.wait_overlay_gone(REDEEM_TITLE_SETTING, timeout=5)
                 continue
             # 换页途中的一帧，哪个检测点都认不出来。等它停稳再看，别瞎点。
             self.wait_until_still(REDEEM_PAGE_BODY, timeout=3)
