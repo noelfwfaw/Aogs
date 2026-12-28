@@ -299,7 +299,6 @@ class EventSelectionTest(unittest.TestCase):
         self.assertIsNone(self.task.event_pending_choice)
         self.assertEqual(self.task.event_visit, {})
 
-    @unittest.skip('dev_tools.gen_chaoszero_rogue_db belongs to Layer 4')
     def test_missing_random_option_still_stops_with_classified_source(self):
         from dev_tools.gen_chaoszero_rogue_db import parse_encounter
 
@@ -460,9 +459,8 @@ class EventSelectionTest(unittest.TestCase):
         self.assertEqual(self.task.rogue_event_manual_index(texts, packs_for_world('藍壺')), 1)
         self.assertEqual(self.task.event_choice['order'], 4)
 
-    @unittest.skip('dev_tools/rogue_events/index.html belongs to Layer 4')
     def test_shared_groups_have_equivalent_terminal_outcomes_in_source(self):
-        selector = Path(__file__).with_name('rogue_events') / 'index.html'
+        selector = Path(__file__).resolve().parents[1] / 'dev_tools' / 'rogue_events' / 'index.html'
         groups = re.search(r'const sharedPickGroups = (\[.*?\]);', selector.read_text(encoding='utf-8'), re.S)
         self.assertIsNotNone(groups)
         self.assertEqual(tuple(map(tuple, ast.literal_eval(groups[1]))), SHARED_CHOICE_GROUPS)
@@ -742,7 +740,6 @@ class EventSelectionTest(unittest.TestCase):
         self.assertIsNone(self.task.event_choice['order'])
         self.assertEqual(self.task.event_choice['target'], '打破混亂')
 
-    @unittest.skip('dev_tools/rogue_events/events.json belongs to Layer 4')
     def test_event_recorder_counts_unique_confirmed_root_events_without_screenshots(self):
         from module.chaoszero.rogue import events as rogue_events
 
@@ -1003,9 +1000,8 @@ class EventSelectionTest(unittest.TestCase):
         self.confirm()
         self.task.rogue_event_record_seen.assert_called_with('uk_000_s01_05', '不明能量的祭壇')
         summary = {item['world']: item for item in summarize_seen_events({'uk_000_s01_05'})}
-        if '其他' in summary:
-            self.assertEqual(summary['其他']['seen'], 1)
-            self.assertEqual(summary['其他']['total'], 13)
+        self.assertEqual(summary['其他']['seen'], 1)
+        self.assertEqual(summary['其他']['total'], 13)
 
     def test_priority_tier_order_and_classifiers(self):
         expected_names = [

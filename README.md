@@ -1,6 +1,16 @@
 # Aogs
 
-新一代多游戏自动化框架（将 `ALGS` 分层迁移至 `Alasio` 底座）。
+新一代多游戏自动化框架，将 `ALGS`（v1.87.0，9 款游戏）分层迁移至 `Alasio`（v2.0.10）底座。
+
+## 架构概览
+
+| 层级 | 内容 |
+| --- | --- |
+| Layer 0 | 仓库骨架、Python 3.12 环境、`mod_entry.yaml`、生命周期任务入口 |
+| Layer 1 | 核心运行时、`ConfigCompatMixin`（SQLite 配置桥接）、设备驱动、纯 ONNX OCR（移除 `cnocr 1.x + mxnet`）、通知/兑换码/日志留存等共享服务 |
+| Layer 2 | `AogsScheduler` 多游戏调度器与 `emulator_queue` 串行模拟器队列 |
+| Layer 3 | 全部 9 款游戏业务模块、资产与回归测试：`hazeworld`、`lostsword`、`browndust`、`chaoszero`（含 `rogue`）、`crosscore`、`starsavior`、`trickcal`、`resonance`、`promilia` |
+| Layer 4 | `dev_tools/` 工具链（代码检查、模板校验、素材提取、离线数据生成、单任务/工具 CLI）、JS 选择器测试与 GitHub Actions CI 工作流 |
 
 ## 开发环境
 
@@ -19,10 +29,38 @@
 .\.venv\Scripts\python.exe -m module.config.gen
 ```
 
-运行测试：
+导入旧版 ALGS JSON 配置到 Alasio SQLite 数据库：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m dev_tools.import_algs_config path\to\algs.json aogs
+```
+
+静态检查与模板完整性校验：
+
+```powershell
+.\.venv\Scripts\python.exe -B -m dev_tools.alas_lint --severity high
+.\.venv\Scripts\python.exe -B -m dev_tools.check_button_templates
+```
+
+提取按钮/模板素材（`assets/` -> `module/<game>/assets.py`）：
+
+```powershell
+.\.venv\Scripts\python.exe -m dev_tools.button_extract
+```
+
+直接运行单个任务或独立工具：
+
+```powershell
+.\.venv\Scripts\python.exe -m dev_tools.run_task LostswordShop
+.\.venv\Scripts\python.exe -m dev_tools.run_task LostswordAffection --no-boot --config aogs
+.\.venv\Scripts\python.exe -m dev_tools.run_tool Starsavior2
+```
+
+运行测试与 JS 选择器测试：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+node dev_tools/test_rogue_event_selector.js
 ```
 
 启动后端服务：

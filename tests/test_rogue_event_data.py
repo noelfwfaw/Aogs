@@ -8,17 +8,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-try:
-    from dev_tools import gen_chaoszero_rogue_db as generator
-    from dev_tools import gen_chaoszero_rogue_db_inline as inline
-    from dev_tools.gen_chaoszero_rogue_db import OUTCOME_KEYS, parse_option, parse_encounter
-    from dev_tools.gen_chaoszero_rogue_db_inline import classify_selector
-    _HAS_GENERATOR = True
-except ImportError:
-    _HAS_GENERATOR = False
+from dev_tools import gen_chaoszero_rogue_db as generator
+from dev_tools import gen_chaoszero_rogue_db_inline as inline
+from dev_tools.gen_chaoszero_rogue_db import OUTCOME_KEYS, parse_option, parse_encounter
+from dev_tools.gen_chaoszero_rogue_db_inline import classify_selector
 
 
-@unittest.skipUnless(_HAS_GENERATOR, 'dev_tools.gen_chaoszero_rogue_db belongs to Layer 4')
 class EventDataTest(unittest.TestCase):
     def setUp(self):
         source = Path(__file__).resolve().parents[1] / 'dev_tools' / 'fixtures' / 'chaoszero' / 'rogue_residue.json'

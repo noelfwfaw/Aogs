@@ -35,7 +35,6 @@ class TestResonanceOcr(unittest.TestCase):
         self.addCleanup(server.set_server, server.server)
         server.set_server('resonance')
 
-    @unittest.skip('dev_tools.ocr_train_resonance belongs to Layer 4')
     def test_training_corpus_includes_exchange_labels_and_characters(self):
         from dev_tools.ocr_train_resonance.build_corpus import collect_corpus
 

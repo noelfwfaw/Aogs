@@ -1,0 +1,52 @@
+name: Offline regression checks
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONIOENCODING: utf-8
+      ALASIO_SPEC: alasio[image,backend,test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $deps = Get-Content requirements.txt | Where-Object { $_ -and $_ -notmatch '^\s*#' -and $_ -notmatch '^\s*-e\s' }
+          python -m pip install $env:ALASIO_SPEC @deps pytest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check game code and button templates
+        shell: pwsh
+        run: |
+          python -B -m dev_tools.alas_lint --severity high
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m dev_tools.check_button_templates
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run offline pytest suite
+        shell: pwsh
+        run: |
+          python -B -m pytest -q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run Rogue event selector JS tests
+        shell: pwsh
+        run: |
+          node dev_tools/test_rogue_event_selector.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

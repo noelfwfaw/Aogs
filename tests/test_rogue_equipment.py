@@ -12,10 +12,7 @@ from module.config.server import set_server
 
 set_server('chaoszero')
 
-try:
-    from dev_tools.gen_chaoszero_rogue_relics import records
-except ImportError:
-    records = None
+from dev_tools.gen_chaoszero_rogue_relics import records
 from module.chaoszero.rogue.task import ChaoszeroRogue, REST_WAIT
 from module.chaoszero.rogue.equipment import DETAIL_TITLE, Equipment, RelicLibrary
 from module.chaoszero.assets import ROGUE_EQUIP_ASSAULT_BOOTS, ROGUE_REST_SHOP
@@ -77,8 +74,6 @@ class RelicLibraryTest(unittest.TestCase):
         source = [{'id': 'a', 'name': 'a', 'relic_type': 'EQUIP_WEAPON', 'rarity': 'RARITY_UNIQUE',
                    'reward_tag': ['delang']},
                   {'id': 'b', 'name': 'b', 'relic_type': 'RELIC', 'rarity': 'RARITY_RARE'}]
-        if records is None:
-            self.skipTest('dev_tools.gen_chaoszero_rogue_relics belongs to Layer 4')
         result = records(source, [{'id': 'c', 'name': '角色', 'char_type': 'CHAR_COMBATANT'}])
         self.assertEqual(result['items'], [
             {'id': 'a', 'name': 'a', 'names': {}, 'slot': 0, 'unique': True, 'rarity': 3, 'icon': '', 'shop': True}])

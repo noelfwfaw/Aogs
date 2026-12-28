@@ -27,3 +27,6 @@ uiautomator2cache
 # Pure-ONNX OCR (replaces legacy cnocr 1.x + mxnet)
 onnxruntime
 rapidocr-onnxruntime
+
+# Layer 4: Dev tools
+tqdm
