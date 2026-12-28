@@ -235,12 +235,27 @@ def _stage_python(src_python: Path, toolkit_dir: Path) -> Path:
     return py_exe
 
 
+def _resolve_pypi_mirrors(explicit: str | None = None) -> list[str]:
+    """Choose PyPI mirror priority: explicit override, CI (pypi.org first), or CN defaults."""
+    if explicit:
+        mirrors = [explicit.strip()]
+        for item in DEFAULT_PYPI_MIRRORS:
+            if item not in mirrors:
+                mirrors.append(item)
+        return mirrors
+    if os.environ.get('GITHUB_ACTIONS', '').lower() == 'true':
+        official = 'https://pypi.org/simple'
+        return [official, *[m for m in DEFAULT_PYPI_MIRRORS if m != official]]
+    return list(DEFAULT_PYPI_MIRRORS)
+
+
 def _install_alasio_and_deps(
     py_exe: Path,
     toolkit_dir: Path,
     *,
     mode: str,
     alasio_wheel: Path | None,
+    pypi_mirror: str | None = None,
 ) -> None:
     site_packages = toolkit_dir / 'Lib' / 'site-packages'
     site_packages.mkdir(parents=True, exist_ok=True)
@@ -291,7 +306,7 @@ def _install_alasio_and_deps(
 
     print(f'==> Installing {len(packages)} Python packages into toolkit/ (mode={mode})...', flush=True)
     last_err = ''
-    for mirror in DEFAULT_PYPI_MIRRORS:
+    for mirror in _resolve_pypi_mirrors(pypi_mirror):
         print(f'    Trying mirror: {mirror}', flush=True)
         cmd = [
             str(py_exe),
@@ -321,7 +336,11 @@ def _install_alasio_and_deps(
 
 def _download_mingit(zip_dest: Path) -> Path:
     api_url = 'https://api.github.com/repos/git-for-windows/git/releases/latest'
-    req = urllib.request.Request(api_url, headers={'User-Agent': 'Aogs-Portable-Builder'})
+    headers = {'User-Agent': 'Aogs-Portable-Builder'}
+    token = os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN')
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    req = urllib.request.Request(api_url, headers=headers)
     with urllib.request.urlopen(req, timeout=20) as resp:
         release = json.loads(resp.read().decode('utf-8'))
     asset = next(
@@ -540,6 +559,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument('--git-zip', type=Path, default=None, help='Local MinGit zip archive.')
     parser.add_argument('--git-from-7z', type=Path, default=None, help='Extract toolkit/Git from AlasApp .7z.')
     parser.add_argument('--alasio-wheel', type=Path, default=None, help='Install explicit alasio .whl.')
+    parser.add_argument('--pypi-mirror', type=str, default=None, help='Preferred PyPI simple index URL.')
     parser.add_argument('--rebuild-desktop', action='store_true', help='Run build_desktop before packaging.')
     parser.add_argument('--ultra', action='store_true', help='Use 7z -mx=9 compression.')
     parser.add_argument('--keep-staging', action='store_true', help='Keep build/portable/stage after packing.')
@@ -559,7 +579,13 @@ def main(argv: list[str] | None = None) -> int:
 
     src_python = _ensure_standalone_python(args.python_dir)
     py_exe = _stage_python(src_python, toolkit_dir)
-    _install_alasio_and_deps(py_exe, toolkit_dir, mode=args.mode, alasio_wheel=args.alasio_wheel)
+    _install_alasio_and_deps(
+        py_exe,
+        toolkit_dir,
+        mode=args.mode,
+        alasio_wheel=args.alasio_wheel,
+        pypi_mirror=args.pypi_mirror,
+    )
     git_source = _stage_git(
         toolkit_dir,
         git_dir=args.git_dir,

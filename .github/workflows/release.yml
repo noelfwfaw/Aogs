@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v0.1.0)'
+        description: 'Release tag to publish (e.g. v0.2.0)'
         required: true
-        default: 'v0.1.0'
+        default: 'v0.2.0'
+      alasio_ref:
+        description: 'LmeSzinc/Alasio commit SHA or tag for desktop build'
+        required: false
+        default: 'e72a71e4b32078de7e379c304ba94d52334012bc'
 
 permissions:
   contents: write
@@ -20,54 +24,163 @@ concurrency:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: Aogs
     steps:
-      - name: Resolve tag
+      - name: Resolve tag and Alasio ref
         id: meta
+        working-directory: .
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_ALASIO_REF: ${{ inputs.alasio_ref }}
           EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            TAG="$INPUT_TAG"
-          else
-            TAG="$REF_NAME"
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Publishing release for $TAG"
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            $tag = $env:INPUT_TAG
+            $alasioRef = if ([string]::IsNullOrWhiteSpace($env:INPUT_ALASIO_REF)) {
+              'e72a71e4b32078de7e379c304ba94d52334012bc'
+            } else {
+              $env:INPUT_ALASIO_REF
+            }
+          } else {
+            $tag = $env:REF_NAME
+            $alasioRef = 'e72a71e4b32078de7e379c304ba94d52334012bc'
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "alasio_ref=$alasioRef" >> $env:GITHUB_OUTPUT
+          Write-Host "Publishing release $tag (Alasio: $alasioRef)"
 
-      - name: Checkout repository
+      - name: Checkout Aogs
         uses: actions/checkout@v4
         with:
+          path: Aogs
           ref: ${{ steps.meta.outputs.tag }}
           fetch-depth: 0
+
+      - name: Checkout Alasio
+        uses: actions/checkout@v4
+        with:
+          repository: LmeSzinc/Alasio
+          ref: ${{ steps.meta.outputs.alasio_ref }}
+          path: Alasio
+          fetch-depth: 1
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Prepare build virtual environment
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install -e ..\Alasio[image,backend] pillow "pyproject-metadata>=0.11.0,<=0.12.1" PyYAML packaging
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build desktop UI, branded alasio wheel, and Aogs.exe
+        env:
+          CI: 'true'
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          .\.venv\Scripts\python.exe -m dev_tools.build_desktop
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Download MinGit 64-bit archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $cacheDir = 'build\portable\cache'
+          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+          $zipPath = Join-Path $cacheDir 'MinGit-64-bit.zip'
+          $headers = @{
+            'User-Agent'    = 'Aogs-Release-Workflow'
+            'Authorization' = "Bearer $env:GH_TOKEN"
+          }
+          $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest' -Headers $headers -TimeoutSec 30
+          $asset = $release.assets | Where-Object {
+            $_.name -like 'MinGit-*-64-bit.zip' -and $_.name -notlike '*busybox*'
+          } | Select-Object -First 1
+          if (-not $asset) {
+            throw 'MinGit 64-bit zip asset not found in latest git-for-windows release.'
+          }
+          Write-Host "Downloading $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB)..."
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath -TimeoutSec 180
+
+      - name: Build portable full and lite archives
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $fullOut = "dist\Aogs_Portable_${env:TAG}_full.7z"
+          $liteOut = "dist\Aogs_Portable_${env:TAG}_lite.7z"
+          $gitZip = 'build\portable\cache\MinGit-64-bit.zip'
+
+          .\.venv\Scripts\python.exe -m dev_tools.build_portable --mode full --git-zip $gitZip --output $fullOut
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          .\.venv\Scripts\python.exe -m dev_tools.build_portable --mode lite --git-zip $gitZip --output $liteOut
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          7z t $fullOut
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          7z t $liteOut
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $lines = foreach ($path in @($fullOut, $liteOut)) {
+            $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $path -Leaf)"
+          }
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'dist\SHA256SUMS.txt'), ($lines -join "`n") + "`n", $utf8NoBom)
+          Get-Content 'dist\SHA256SUMS.txt'
 
       - name: Extract release notes
         env:
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          BODY="$(git log -1 --format=%b "$TAG")"
-          if [ -n "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
-            printf '%s\n' "$BODY" > release-notes.md
-          else
-            git log -1 --format=%B "$TAG" > release-notes.md
-          fi
-          cat release-notes.md
+          $body = (git -c i18n.logOutputEncoding=utf-8 log -1 --format=%b $env:TAG) -join "`n"
+          if ([string]::IsNullOrWhiteSpace($body)) {
+            $body = (git -c i18n.logOutputEncoding=utf-8 log -1 --format=%B $env:TAG) -join "`n"
+          }
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          [System.IO.File]::WriteAllText((Join-Path (Get-Location) 'release-notes.md'), $body.Trim() + "`n", $utf8NoBom)
+          Get-Content 'release-notes.md'
 
-      - name: Create or update GitHub Release
+      - name: Create or update GitHub Release and upload assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          EXTRA_ARGS=()
-          if printf '%s' "$TAG" | grep -Eq -- '-(alpha|beta|rc|dev)'; then
-            EXTRA_ARGS+=(--prerelease)
-          fi
+          $fullOut = "dist\Aogs_Portable_${env:TAG}_full.7z"
+          $liteOut = "dist\Aogs_Portable_${env:TAG}_lite.7z"
+          $sumsOut = 'dist\SHA256SUMS.txt'
+          $extraArgs = @()
+          if ($env:TAG -match '-(alpha|beta|rc|dev)') {
+            $extraArgs += '--prerelease'
+          }
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --title "Aogs $TAG" --notes-file release-notes.md "${EXTRA_ARGS[@]}"
-          else
-            gh release create "$TAG" --verify-tag --title "Aogs $TAG" --notes-file release-notes.md "${EXTRA_ARGS[@]}"
-          fi
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release edit $env:TAG --title "Aogs $($env:TAG)" --notes-file release-notes.md @extraArgs
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release upload $env:TAG $fullOut $liteOut $sumsOut --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release create $env:TAG --verify-tag --title "Aogs $($env:TAG)" --notes-file release-notes.md @extraArgs $fullOut $liteOut $sumsOut
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

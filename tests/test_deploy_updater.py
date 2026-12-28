@@ -223,3 +223,25 @@ def test_launcher_exe_gui_subsystem():
     if not exe.is_file() or find_csc_exe() is None:
         pytest.skip('Aogs.exe or csc.exe not present')
     assert read_pe_subsystem(exe) == 2
+
+
+def test_resolve_pypi_mirrors_and_release_workflow_yaml():
+    import yaml
+
+    from deploy.config import DEFAULT_PYPI_MIRRORS
+    from dev_tools.build_portable import _resolve_pypi_mirrors
+
+    with mock.patch.dict('os.environ', {'GITHUB_ACTIONS': 'false'}, clear=False):
+        assert _resolve_pypi_mirrors() == DEFAULT_PYPI_MIRRORS
+        explicit = _resolve_pypi_mirrors('https://custom.example/simple')
+        assert explicit[0] == 'https://custom.example/simple'
+
+    with mock.patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}, clear=False):
+        ci_mirrors = _resolve_pypi_mirrors()
+        assert ci_mirrors[0] == 'https://pypi.org/simple'
+
+    wf_path = Path(__file__).resolve().parents[1] / '.github' / 'workflows' / 'release.yml'
+    wf = yaml.safe_load(wf_path.read_text(encoding='utf-8'))
+    assert wf['jobs']['release']['runs-on'] == 'windows-latest'
+    step_names = [step.get('name', '') for step in wf['jobs']['release']['steps']]
+    assert any('portable full and lite' in name for name in step_names)

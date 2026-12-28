@@ -105,6 +105,7 @@ node dev_tools/test_rogue_event_selector.js
 2. 后续启动会自动拉取仓库最新提交并按需同步依赖；离线或拉取失败时警告并使用本地版本继续启动。
 3. 如需关闭启动自动更新，将 `config/deploy.yaml` 的 `Update.AutoUpdate` 设为 `false`，或运行 `.\Aogs.exe --no-update`；也可双击 `update.bat` 手动更新。
 4. 国内网络如需代理，可在 `config/deploy.yaml` 设置 `Repo.GitProxy: http://127.0.0.1:7890`；如需额外配置 PyPI 镜像或备用 Git 镜像，可创建可选的 `config/updater.yaml`（不会被 Alasio 覆盖）。
+5. 推送 `v*` 标签（或在 Actions 中手动触发 `Release` 工作流）会自动在 `windows-latest` 构建并上传 `Aogs_Portable_<tag>_full.7z`、`Aogs_Portable_<tag>_lite.7z` 与 `SHA256SUMS.txt` 至 GitHub Release。
 
 ### Aogs 界面
 
