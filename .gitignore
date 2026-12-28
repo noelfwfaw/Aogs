@@ -16,6 +16,13 @@ build/
 log/
 temp/
 screenshots/
+/toolkit/
+*.lock
+adb_port.txt
+adb_port.ini
+console.bat
+test.py
+test/
 
 # Desktop UI build artifacts
 /desktop/
@@ -27,8 +34,41 @@ config/*.db-wal
 config/*.db-shm
 config/deploy.yaml
 config/deploy.yaml.*
+config/backup/*
+config/rogue/*
+config/tmp*
+config/reloadflag
+config/reloadalas
 config/state/*.json
 !config/state/.gitkeep
+
+# Local dev tools, probes, samples, and generated manifests
+dev_tools/debug_tools
+dev_tools/probe_*.py
+dev_tools/samples/
+dev_tools/link_*_skills.bat
+dev_tools/.tool_last.json
+dev_tools/ocr_train/work/
+dev_tools/ocr_train_resonance/work/
+assets/*/*/manifest.json
+.venv_ocr/
+
+# Local AI agent workspaces, skills, and handovers (never commit)
+/.agents/
+/.agent/
+.workbuddy/
+.workbuddy-ai/
+.codebuddy/skills/
+.codebuddy/settings.local.json
+.codebuddy/settings.json
+.trae/
+.opencode/
+.model-desk/
+/.t3-collab/
+.screenshots/
+/AGENT_STATE.md
+CODEBUDDY.md
+HANDOVER-*.md
 
 # Editors
 .idea/

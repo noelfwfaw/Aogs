@@ -12,6 +12,11 @@
 | Layer 3 | 全部 9 款游戏业务模块、资产与回归测试：`hazeworld`、`lostsword`、`browndust`、`chaoszero`（含 `rogue`）、`crosscore`、`starsavior`、`trickcal`、`resonance`、`promilia` |
 | Layer 4 | `dev_tools/` 工具链（代码检查、模板校验、素材提取、离线数据生成、单任务/工具 CLI）、JS 选择器测试与 GitHub Actions CI 工作流 |
 
+## AI 协作与开发技能
+
+- 项目开发约束见 [AGENTS.md](AGENTS.md)（Python 3.12、Alasio 配置链、纯 ONNX OCR、`adbutils 2.x`、默认端口 `22277` 与验证清单）。
+- 本机多游戏开发技能位于 `.agents/skills/aogs-multigame-dev/`（已列入 `.gitignore`，仅保存在本地工作区，不随仓库提交）。
+
 ## 开发环境
 
 建议使用独立 Python 3.12 虚拟环境，并以可编辑模式安装本地 `../Alasio`：
