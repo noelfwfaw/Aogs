@@ -63,10 +63,18 @@
 node dev_tools/test_rogue_event_selector.js
 ```
 
-启动后端服务：
+启动后端服务（推荐直接双击 `start_backend.bat`，也可手动传参）：
 
 ```powershell
-.\.venv\Scripts\python.exe gui.py
+.\start_backend.bat
+.\start_backend.bat --host 127.0.0.1 --port 8000
 ```
 
-> 说明：以可编辑源码模式挂载本地 `../Alasio` 时，后端不包含打包进 wheel 的 `deploy_data/frontend` 静态资源；如需完整前端页面，请在 `../Alasio/frontend` 中运行 `pnpm run dev`，或安装已构建好的 Alasio wheel。
+构建并启动 Electron 桌面 UI（`Aogs.exe`）：
+
+```powershell
+.\.venv\Scripts\python.exe -m dev_tools.build_desktop
+.\Aogs.exe
+```
+
+> 说明：默认后端端口为 `22277`（`config/deploy.template.yaml`，避开 ALAS 默认的 `22267`）。`dev_tools.build_desktop` 会从 `../Alasio` 构建前端与 Electron 桌面壳、打包带静态资源的 `alasio` wheel 安装到 `.venv`，并编译生成无控制台弹窗的 `Aogs.exe`（转发至 `desktop\Alasio.exe`）。如需仅重新编译启动器，可传入 `--launcher-only`。开发调试前端时仍可在 `../Alasio/frontend` 中运行 `pnpm run dev`。

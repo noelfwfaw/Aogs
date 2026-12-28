@@ -1,0 +1,72 @@
+"""Tests for Aogs Windows backend batch launcher and desktop UI executable builder."""
+
+from __future__ import annotations
+
+import importlib.util
+import sysconfig
+import unittest
+from pathlib import Path
+
+import yaml
+
+from dev_tools.build_desktop import find_csc_exe, quote_windows_arg, read_pe_subsystem, sha256_file
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class LauncherTest(unittest.TestCase):
+    def test_start_backend_bat_exists_and_invokes_gui(self):
+        bat = ROOT / 'start_backend.bat'
+        self.assertTrue(bat.is_file())
+        content = bat.read_text(encoding='utf-8')
+        self.assertIn(r'.venv\Scripts\python.exe', content)
+        self.assertIn(r'toolkit\python.exe', content)
+        self.assertIn('gui.py %*', content)
+        self.assertIn('AOGS_NO_PAUSE', content)
+
+    def test_deploy_template_points_to_venv_python(self):
+        template = ROOT / 'config' / 'deploy.template.yaml'
+        data = yaml.safe_load(template.read_text(encoding='utf-8'))
+        self.assertEqual(data['Python']['PythonExecutable'], './.venv/Scripts/python.exe')
+        self.assertEqual(
+            data['Adb']['AdbExecutable'],
+            './.venv/Lib/site-packages/adbutils/binaries/adb.exe',
+        )
+        self.assertEqual(data['Backend']['Port'], 22277)
+
+    def test_build_desktop_helpers_and_launcher_source(self):
+        cs = ROOT / 'dev_tools' / 'launcher' / 'AogsLauncher.cs'
+        self.assertTrue(cs.is_file())
+        source = cs.read_text(encoding='utf-8')
+        self.assertIn('"desktop"', source)
+        self.assertIn('"Alasio.exe"', source)
+
+        self.assertEqual(quote_windows_arg('plain'), 'plain')
+        self.assertEqual(quote_windows_arg('two words'), '"two words"')
+        self.assertEqual(quote_windows_arg(r'a"b\c'), r'"a\"b\c"')
+        self.assertEqual(quote_windows_arg(r'C:\dir with space\\'), r'"C:\dir with space\\\\"')
+
+        csc = find_csc_exe()
+        if csc is not None:
+            self.assertTrue(csc.is_file())
+
+    def test_built_desktop_artifacts_if_present(self):
+        launcher_exe = ROOT / 'Aogs.exe'
+        desktop_exe = ROOT / 'desktop' / 'Alasio.exe'
+        if not launcher_exe.is_file() or not desktop_exe.is_file():
+            self.skipTest('Desktop UI artifacts are not built in this checkout')
+
+        self.assertEqual(read_pe_subsystem(launcher_exe), 2)
+        desktop_asar = ROOT / 'desktop' / 'resources' / 'app.asar'
+        self.assertTrue(desktop_asar.is_file())
+
+        site_packages = Path(sysconfig.get_paths()['purelib'])
+        manifest = site_packages / 'alasio' / 'deploy_data' / 'frontend-manifest.pack'
+        bundled_asar = site_packages / 'alasio' / 'deploy_data' / 'webapp' / 'app.asar'
+        self.assertTrue(manifest.is_file(), f'Missing {manifest}')
+        self.assertTrue(bundled_asar.is_file(), f'Missing {bundled_asar}')
+        self.assertEqual(sha256_file(desktop_asar), sha256_file(bundled_asar))
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -17,6 +17,10 @@ log/
 temp/
 screenshots/
 
+# Desktop UI build artifacts
+/desktop/
+/Aogs.exe
+
 # Runtime configs & databases
 config/*.db
 config/*.db-wal
