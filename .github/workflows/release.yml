@@ -13,7 +13,7 @@ on:
       alasio_ref:
         description: 'LmeSzinc/Alasio commit SHA or tag for desktop build'
         required: false
-        default: 'e72a71e4b32078de7e379c304ba94d52334012bc'
+        default: '55728c604b5b9ccc7f0536d2807a458c29f4b459'
 
 permissions:
   contents: write
@@ -43,13 +43,13 @@ jobs:
           if ($env:EVENT_NAME -eq 'workflow_dispatch') {
             $tag = $env:INPUT_TAG
             $alasioRef = if ([string]::IsNullOrWhiteSpace($env:INPUT_ALASIO_REF)) {
-              'e72a71e4b32078de7e379c304ba94d52334012bc'
+              '55728c604b5b9ccc7f0536d2807a458c29f4b459'
             } else {
               $env:INPUT_ALASIO_REF
             }
           } else {
             $tag = $env:REF_NAME
-            $alasioRef = 'e72a71e4b32078de7e379c304ba94d52334012bc'
+            $alasioRef = '55728c604b5b9ccc7f0536d2807a458c29f4b459'
           }
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "alasio_ref=$alasioRef" >> $env:GITHUB_OUTPUT
@@ -89,7 +89,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\.venv\Scripts\python.exe -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\.venv\Scripts\python.exe -m pip install -e ..\Alasio[image,backend] pillow "pyproject-metadata>=0.11.0,<=0.12.1" PyYAML packaging
+          .\.venv\Scripts\python.exe -m pip install -e ..\Alasio[image,backend,pack] pillow
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build desktop UI, branded alasio wheel, and Aogs.exe
