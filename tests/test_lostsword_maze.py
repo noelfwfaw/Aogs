@@ -316,6 +316,40 @@ class LostswordMazeBossResultTest(unittest.TestCase):
         self.task.tap_asset.assert_not_called()
         self.task.tap_point.assert_called_once_with(*MAZE_BOSS_NODE)
 
+    def test_choice_screen_during_boss_wait_is_answered_and_returns_none(self):
+        self.task.maze_sortie_appear = Mock(return_value=False)
+        self.task.maze_choice_appear = Mock(return_value=True)
+        self.task.maze_choose = Mock(return_value=True)
+        with patch('module.lostsword.maze_run.Timer', self.ReachedTimer), \
+                patch('module.lostsword.maze_run.read_text', return_value=''):
+            self.assertIsNone(self.task.maze_fight_boss())
+
+        self.task.maze_choose.assert_called_once_with()
+        self.task.tap_point.assert_not_called()
+
+    def test_unanswerable_choice_during_boss_wait_returns_false(self):
+        self.task.maze_sortie_appear = Mock(return_value=False)
+        self.task.maze_choice_appear = Mock(return_value=True)
+        self.task.maze_choose = Mock(return_value=False)
+        with patch('module.lostsword.maze_run.Timer', self.ReachedTimer), \
+                patch('module.lostsword.maze_run.read_text', return_value=''):
+            self.assertFalse(self.task.maze_fight_boss())
+
+        self.task.maze_choose.assert_called_once_with()
+        self.task.tap_point.assert_not_called()
+
+    def test_reward_popup_during_boss_wait_is_dismissed_and_returns_none(self):
+        self.task.maze_sortie_appear = Mock(return_value=False)
+        self.task.maze_choice_appear = Mock(return_value=False)
+        self.task.reward_appear = Mock(return_value=True)
+        self.task.handle_reward_popup = Mock()
+        with patch('module.lostsword.maze_run.Timer', self.ReachedTimer), \
+                patch('module.lostsword.maze_run.read_text', return_value=''):
+            self.assertIsNone(self.task.maze_fight_boss())
+
+        self.task.handle_reward_popup.assert_called_once_with()
+        self.task.tap_point.assert_not_called()
+
 
 class LostswordMazeMapOrLobbyTest(unittest.TestCase):
     """The screen after a result: a 50 层 map has only its 「迷宫N层」 title."""
@@ -405,6 +439,20 @@ class LostswordMazeRunTest(unittest.TestCase):
 
         self.assertFalse(result)
         mocks['maze_fight_boss'].assert_called_once_with()
+
+    def test_interrupted_boss_wait_resumes_auto_run_and_retries_boss_later(self):
+        mocks = {
+            'maze_finished': Mock(return_value=False),
+            'maze_answer_overlay': Mock(return_value=False),
+            'maze_choice_appear': Mock(return_value=False),
+            'maze_current_node': Mock(return_value=None),
+            'maze_fight_boss': Mock(side_effect=[None, True]),
+        }
+        with patch.multiple(self.task, **mocks):
+            result = self.task.maze_wait_finish()
+
+        self.assertTrue(result)
+        self.assertEqual(mocks['maze_fight_boss'].call_count, 2)
 
     def test_repeated_still_frames_have_bounded_current_node_taps(self):
         result, mocks = self.run_wait(current=self.current)

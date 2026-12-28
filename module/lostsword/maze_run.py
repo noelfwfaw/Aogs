@@ -317,8 +317,10 @@ class MazeAutoRun:
         must return before the outcome is accepted.
 
         Returns:
-            bool: True only for a confirmed victory; False on defeat or when the
-                result and return to the map/lobby cannot be confirmed.
+            bool | None: True only for a confirmed victory; False on defeat or
+                when the result and return to the map/lobby cannot be confirmed;
+                None when interrupted before entering the boss room by a
+                mid-maze choice/reward/talk screen so the caller can resume.
         """
         logger.hr('Start the last room', level=2)
         # Press the King node until the move dialog asks or the sortie page is
@@ -334,6 +336,16 @@ class MazeAutoRun:
             if '是否移动' in read_text(self.device.image, MAZE_MOVE_ASK_AREA, log=False):
                 asked = True
                 break
+            if self.maze_choice_appear():
+                logger.info('Choice screen appeared while waiting for boss node')
+                return None if self.maze_choose() else False
+            if self.reward_appear():
+                logger.info('Reward popup appeared while waiting for boss node')
+                self.handle_reward_popup()
+                return None
+            if self.maze_talk_appear():
+                self.tap_point(*MAZE_TALK_TAP)
+                return None
             if retry.reached():
                 retry.reset()
                 self.tap_point(*MAZE_BOSS_NODE)
@@ -629,8 +641,15 @@ class MazeAutoRun:
                         continue
                     logger.warning('The current maze node does not answer, try the last room')
                 if not boss_tried:
+                    boss_result = self.maze_fight_boss()
+                    if boss_result is None:
+                        previous = None
+                        still = 0
+                        current_tried = 0
+                        current_origin = None
+                        continue
                     boss_tried = True
-                    if self.maze_fight_boss():
+                    if boss_result:
                         previous = None
                         still = 0
                         current_tried = 0

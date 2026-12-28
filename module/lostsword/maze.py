@@ -66,6 +66,9 @@ class LostswordMaze(MazeAutoRun, MazePriority, LostswordUI):
         # anything else = the run is not confirmed and comes back in a few
         # hours (an auto run that stopped early can be continued the same way).
         spent = self.maze_finished()
+        if not spent and not self.maze_on_map():
+            self.maze_settle(timeout=30)
+            spent = self.maze_finished()
         self.maze_exit()
         self.ui_goto_main()
         if spent:
