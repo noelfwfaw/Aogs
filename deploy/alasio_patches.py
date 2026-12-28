@@ -14,13 +14,31 @@ Fixes covered:
 3. ``ScanTable.config_rename`` passes ``_cursor_=c`` and commits explicitly
    when updating ``gui.db`` (fixes self-deadlock under ``pool_size == 1``) and
    removes any orphan stale row occupying ``new_name``.
+4. ``/api/aogs/queue`` endpoint + ``/aogs_ui/queue_ui.{css,js}`` overlay
+   assets injected into ``FrontendSite._prepare('index.html', ...)`` so clients
+   get localized queue labels, readable status badges, and an expandable task
+   schedule modal without rebuilding Electron or editing ``.venv``.
 """
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import os
 import stat
 import time
+from pathlib import Path
+
+_OVERLAY_DIR = Path(__file__).resolve().parent / 'frontend_overlay'
+_OVERLAY_FILES = {
+    'queue_ui.css': 'text/css; charset=utf-8',
+    'queue_ui.js': 'text/javascript; charset=utf-8',
+}
+_OVERLAY_TAGS = (
+    '\n    <link rel="stylesheet" href="/aogs_ui/queue_ui.css" />'
+    '\n    <script defer src="/aogs_ui/queue_ui.js"></script>\n'
+)
+_TASK_NAV_CACHE: dict[str, dict[str, dict[str, str]]] = {}
 
 _STOPPED_WORKER_STATES = frozenset({'idle', 'error'})
 # 6 attempts on Windows (total sleep 1.15s), strictly below frontend 5.0s RPC timeout.
@@ -280,20 +298,250 @@ def _patched_config_del(self, name):
     _clear_stopped_worker_state(name)
 
 
+def _build_task_nav_map(mod) -> dict[str, dict[str, str]]:
+    cached = _TASK_NAV_CACHE.get(mod.name)
+    if cached is not None:
+        return cached
+    nav_data = mod.nav_index_data() or {}
+    mapping: dict[str, dict[str, str]] = {}
+    for nav_name, cards in nav_data.items():
+        if not isinstance(cards, dict):
+            continue
+        info_i18n = cards.get('_info', {}).get('i18n', {}) if isinstance(cards.get('_info'), dict) else {}
+        game_zh = info_i18n.get('zh-CN', nav_name) if isinstance(info_i18n, dict) else nav_name
+        game_en = info_i18n.get('en-US', nav_name) if isinstance(info_i18n, dict) else nav_name
+        for card_name in cards:
+            if card_name == '_info' or not card_name.startswith('card-'):
+                continue
+            parts = card_name.split('-', 2)
+            if len(parts) != 3:
+                continue
+            _, task_part, group_part = parts
+            if task_part == group_part or task_part == f'{group_part}Display':
+                mapping[group_part] = {
+                    'nav': nav_name,
+                    'card': card_name,
+                    'game_zh': str(game_zh),
+                    'game_en': str(game_en),
+                }
+    _TASK_NAV_CACHE[mod.name] = mapping
+    return mapping
+
+
+def _format_task_item(task_item, *, i18n_map: dict, nav_map: dict, lang: str) -> dict:
+    key = getattr(task_item, 'TaskName', '') if not isinstance(task_item, str) else task_item
+    next_run_obj = None if isinstance(task_item, str) else getattr(task_item, 'NextRun', None)
+    next_run = None
+    if next_run_obj is not None:
+        try:
+            next_run = next_run_obj.isoformat()
+        except AttributeError:
+            next_run = str(next_run_obj)
+    meta = nav_map.get(key) or {}
+    game = meta.get('nav', 'alas')
+    if game == 'alas':
+        game_name = '系统' if lang == 'zh-CN' else 'System'
+    else:
+        game_name = meta.get('game_zh' if lang == 'zh-CN' else 'game_en', game)
+    return {
+        'key': key,
+        'name': i18n_map.get(key, key),
+        'game': game,
+        'game_name': game_name,
+        'nav': meta.get('nav', ''),
+        'card': meta.get('card', ''),
+        'next_run': next_run,
+    }
+
+
+async def _aogs_queue_endpoint(request):
+    from starlette.responses import JSONResponse
+
+    from alasio.backend.topic._worker import WorkerSource
+    from alasio.backend.topic.que import TaskQueueSource, TaskRunningSource
+    from alasio.backend.topic.scan import ConfigScanSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from alasio.config.entry.preload import MOD_PRELOAD
+
+    config_name = request.query_params.get('config', '').strip()
+    lang = request.query_params.get('lang', '').strip() or 'zh-CN'
+    if not config_name:
+        return JSONResponse({'error': 'Missing config'}, status_code=400)
+
+    info = ConfigScanSource().data.get(config_name)
+    if info is None:
+        await ConfigScanSource().reinit()
+        info = ConfigScanSource().data.get(config_name)
+    if info is None:
+        return JSONResponse({'error': 'Config not found'}, status_code=404)
+
+    mod = MOD_LOADER.dict_mod.get(info.mod)
+    if mod is None:
+        return JSONResponse({'error': 'Mod not found'}, status_code=404)
+
+    resolved_lang = mod.resolve_gui_lang(lang)
+    await MOD_PRELOAD.wait(info.mod)
+
+    queue_src = TaskQueueSource(config_name)
+    await queue_src.reinit()
+    data = queue_src.data or {}
+    pending_raw = list(data.get('pending') or ())
+    waiting_raw = list(data.get('waiting') or ())
+
+    worker_state = (WorkerSource().data or {}).get(config_name, 'idle')
+    running_key = TaskRunningSource(config_name).data if worker_state != 'idle' else None
+
+    i18n_map = MOD_LOADER.get_queue_i18n(info.mod, resolved_lang)
+    nav_map = _build_task_nav_map(mod)
+
+    running_item = None
+    if running_key:
+        running_item = _format_task_item(running_key, i18n_map=i18n_map, nav_map=nav_map, lang=resolved_lang)
+        pending_raw = [t for t in pending_raw if getattr(t, 'TaskName', '') != running_key]
+
+    pending = [
+        _format_task_item(t, i18n_map=i18n_map, nav_map=nav_map, lang=resolved_lang)
+        for t in pending_raw
+    ]
+    waiting = [
+        _format_task_item(t, i18n_map=i18n_map, nav_map=nav_map, lang=resolved_lang)
+        for t in waiting_raw
+    ]
+    return JSONResponse(
+        {
+            'config': config_name,
+            'lang': resolved_lang,
+            'worker_state': worker_state,
+            'running': running_item,
+            'pending': pending,
+            'waiting': waiting,
+            'pending_total': len(pending),
+            'waiting_total': len(waiting),
+            'server_time': time.time(),
+        },
+        headers={'Cache-Control': 'no-cache, no-store, private, must-revalidate, max-age=0'},
+    )
+
+
+async def _aogs_overlay_asset(request):
+    from starlette.responses import Response
+
+    filename = request.path_params.get('filename', '')
+    media_type = _OVERLAY_FILES.get(filename)
+    if media_type is None:
+        return Response('Not found', status_code=404)
+    path = _OVERLAY_DIR / filename
+    if not path.is_file():
+        return Response('Not found', status_code=404)
+    return Response(
+        path.read_bytes(),
+        media_type=media_type,
+        headers={'Cache-Control': 'no-cache, no-store, private, must-revalidate, max-age=0'},
+    )
+
+
+def _overlay_digest_salt() -> bytes:
+    hasher = hashlib.sha1()
+    for name in sorted(_OVERLAY_FILES):
+        p = _OVERLAY_DIR / name
+        if p.is_file():
+            hasher.update(name.encode('utf-8'))
+            hasher.update(p.read_bytes())
+    return hasher.digest()
+
+
+def _install_frontend_overlay_patches() -> bool:
+    from alasio.backend.app import app as app_mod
+    from alasio.backend.app import frontend as frontend_mod
+    from starlette.routing import Route
+
+    changed = False
+
+    if not getattr(frontend_mod.FrontendSite._prepare, '_aogs_overlay_patched', False):
+        orig_prepare = frontend_mod.FrontendSite._prepare
+
+        def _prepare_with_overlay(self, path, record):
+            body = orig_prepare(self, path, record)
+            if path != frontend_mod.INDEX_HTML or not isinstance(body, frontend_mod.FrontendBody):
+                return body
+            raw = gzip.decompress(body.body) if body.encoding == 'gzip' else body.body
+            html = raw.decode('utf-8', errors='replace')
+            if '/aogs_ui/queue_ui.js' in html or '</head>' not in html:
+                return body
+            patched_html = html.replace('</head>', f'{_OVERLAY_TAGS}</head>', 1)
+            content = patched_html.encode('utf-8')
+            digest = hashlib.sha1(content + _overlay_digest_salt()).hexdigest()
+            compressed = gzip.compress(content, compresslevel=9)
+            if len(compressed) < len(content):
+                return frontend_mod.FrontendBody(
+                    body=compressed,
+                    encoding='gzip',
+                    media_type=body.media_type,
+                    csp=body.csp,
+                    digest=digest,
+                )
+            return frontend_mod.FrontendBody(
+                body=content,
+                encoding='',
+                media_type=body.media_type,
+                csp=body.csp,
+                digest=digest,
+            )
+
+        _prepare_with_overlay._aogs_overlay_patched = True
+        frontend_mod.FrontendSite._prepare = _prepare_with_overlay
+        changed = True
+
+    if not getattr(app_mod.create_app, '_aogs_overlay_patched', False):
+        orig_create_app = app_mod.create_app
+
+        def _create_app_with_overlay():
+            app = orig_create_app()
+            queue_route = Route('/api/aogs/queue', _aogs_queue_endpoint, methods=['GET'])
+            overlay_route = Route('/aogs_ui/{filename}', _aogs_overlay_asset, methods=['GET', 'HEAD'])
+
+            # Insert /api/aogs/queue before the /api/{path:path} catch-all,
+            # and /aogs_ui/* before the static "/" mount.
+            api_insert_idx = len(app.routes)
+            static_insert_idx = len(app.routes)
+            for idx, route in enumerate(app.routes):
+                rpath = getattr(route, 'path', '')
+                if api_insert_idx == len(app.routes) and rpath in ('/api', '/api/{path:path}'):
+                    api_insert_idx = idx
+                if static_insert_idx == len(app.routes) and rpath == '/':
+                    static_insert_idx = idx
+            app.routes.insert(api_insert_idx, queue_route)
+            if static_insert_idx >= api_insert_idx:
+                static_insert_idx += 1
+            app.routes.insert(static_insert_idx, overlay_route)
+            return app
+
+        _create_app_with_overlay._aogs_overlay_patched = True
+        app_mod.create_app = _create_app_with_overlay
+        changed = True
+
+    return changed
+
+
 def install_alasio_patches() -> bool:
-    """Idempotently patch Alasio's ``ScanTable.config_rename`` and ``config_del``."""
+    """Idempotently patch Alasio's ``ScanTable`` and mount Aogs's queue UI overlay."""
     from alasio.config.table.scan import ScanTable
     from alasio.logger import logger
 
-    if (
+    changed = False
+    if not (
         getattr(ScanTable.config_rename, '_aogs_patched', False)
         and getattr(ScanTable.config_del, '_aogs_patched', False)
     ):
-        return False
+        _patched_config_rename._aogs_patched = True
+        _patched_config_del._aogs_patched = True
+        ScanTable.config_rename = _patched_config_rename
+        ScanTable.config_del = _patched_config_del
+        logger.info('[AlasioPatch] Installed ScanTable config_rename/config_del patches')
+        changed = True
 
-    _patched_config_rename._aogs_patched = True
-    _patched_config_del._aogs_patched = True
-    ScanTable.config_rename = _patched_config_rename
-    ScanTable.config_del = _patched_config_del
-    logger.info('[AlasioPatch] Installed ScanTable config_rename/config_del patches')
-    return True
+    if _install_frontend_overlay_patches():
+        logger.info('[AlasioPatch] Installed Aogs queue API and frontend overlay patches')
+        changed = True
+
+    return changed

@@ -821,3 +821,18 @@ class TestSharedServices:
             data = json.loads((REPO_ROOT / rel).read_text(encoding='utf-8'))
             for card_name, groups in data.items():
                 assert 'Storage' not in groups, f'Storage exposed in {rel}:{card_name}'
+
+    def test_queue_index_has_readable_i18n_for_all_tasks(self):
+        queue_index = json.loads(
+            (REPO_ROOT / 'module' / 'config' / '_index' / 'queue.index.json').read_text(encoding='utf-8')
+        )
+        assert len(queue_index) == 97
+        for task_name, langs in queue_index.items():
+            for lang in ('zh-CN', 'en-US'):
+                label = langs.get(lang, '')
+                assert label, f'Missing {lang} label for {task_name}'
+                assert label != task_name, f'Raw key leaked as {lang} label for {task_name}'
+        assert queue_index['RestartDevice']['zh-CN'] == '重启设备'
+        assert queue_index['HazeworldMail']['zh-CN'] == '苍雾·邮件'
+        assert queue_index['LostswordTreasure']['zh-CN'] == '失落·宝藏探索'
+        assert queue_index['ResonanceTrade']['zh-CN'] == '雷索·跑商'

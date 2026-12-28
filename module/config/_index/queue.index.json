@@ -1,390 +1,390 @@
 {
   "RestartDevice": {
-    "zh-CN": "RestartDevice",
-    "en-US": "RestartDevice"
+    "zh-CN": "重启设备",
+    "en-US": "Restart Device"
   },
   "RestartGame": {
-    "zh-CN": "RestartGame",
-    "en-US": "RestartGame"
+    "zh-CN": "重启游戏",
+    "en-US": "Restart Game"
   },
   "BrowndustSummon": {
-    "zh-CN": "BrowndustSummon",
-    "en-US": "BrowndustSummon"
+    "zh-CN": "棕尘·免费抽抽乐",
+    "en-US": "Brown Dust: Daily free gacha"
   },
   "BrowndustHunt": {
-    "zh-CN": "BrowndustHunt",
-    "en-US": "BrowndustHunt"
+    "zh-CN": "棕尘·快速狩猎",
+    "en-US": "Brown Dust: Quick Hunt"
   },
   "BrowndustManager": {
-    "zh-CN": "BrowndustManager",
-    "en-US": "BrowndustManager"
+    "zh-CN": "棕尘·经营管理",
+    "en-US": "Brown Dust: Management"
   },
   "BrowndustMail": {
-    "zh-CN": "BrowndustMail",
-    "en-US": "BrowndustMail"
+    "zh-CN": "棕尘·邮箱领取",
+    "en-US": "Brown Dust: Mail"
   },
   "BrowndustTask": {
-    "zh-CN": "BrowndustTask",
-    "en-US": "BrowndustTask"
+    "zh-CN": "棕尘·日常任务",
+    "en-US": "Brown Dust: Daily Quests"
   },
   "BrowndustEvent": {
-    "zh-CN": "BrowndustEvent",
-    "en-US": "BrowndustEvent"
+    "zh-CN": "棕尘·活动",
+    "en-US": "Brown Dust: Event"
   },
   "BrowndustPass": {
-    "zh-CN": "BrowndustPass",
-    "en-US": "BrowndustPass"
+    "zh-CN": "棕尘·通行证领取",
+    "en-US": "Brown Dust: Pass Rewards"
   },
   "BrowndustRedeem": {
-    "zh-CN": "BrowndustRedeem",
-    "en-US": "BrowndustRedeem"
+    "zh-CN": "棕尘·兑换码",
+    "en-US": "Brown Dust: Coupon codes"
   },
   "ChaoszeroArk": {
-    "zh-CN": "ChaoszeroArk",
-    "en-US": "ChaoszeroArk"
+    "zh-CN": "卡厄思·方舟都市",
+    "en-US": "Chaos Zero: Ark City"
   },
   "ChaoszeroSimulation": {
-    "zh-CN": "ChaoszeroSimulation",
-    "en-US": "ChaoszeroSimulation"
+    "zh-CN": "卡厄思·战斗训练",
+    "en-US": "Chaos Zero: Battle training"
   },
   "ChaoszeroWeekly": {
-    "zh-CN": "ChaoszeroWeekly",
-    "en-US": "ChaoszeroWeekly"
+    "zh-CN": "卡厄思·周本",
+    "en-US": "Chaos Zero: Weekly"
   },
   "ChaoszeroTwilight": {
-    "zh-CN": "ChaoszeroTwilight",
-    "en-US": "ChaoszeroTwilight"
+    "zh-CN": "卡厄思·次元黄昏",
+    "en-US": "Chaos Zero: Dimensional Twilight"
   },
   "ChaoszeroDaily": {
-    "zh-CN": "ChaoszeroDaily",
-    "en-US": "ChaoszeroDaily"
+    "zh-CN": "卡厄思·日常领取",
+    "en-US": "Chaos Zero: Daily claim"
   },
   "ChaoszeroPass": {
-    "zh-CN": "ChaoszeroPass",
-    "en-US": "ChaoszeroPass"
+    "zh-CN": "卡厄思·通行证",
+    "en-US": "Chaos Zero: Pass"
   },
   "ChaoszeroRedeem": {
-    "zh-CN": "ChaoszeroRedeem",
-    "en-US": "ChaoszeroRedeem"
+    "zh-CN": "卡厄思·兑换码",
+    "en-US": "Chaos Zero: Coupon codes"
   },
   "ChaoszeroMain": {
-    "zh-CN": "ChaoszeroMain",
-    "en-US": "ChaoszeroMain"
+    "zh-CN": "卡厄思·唤起游戏",
+    "en-US": "Chaos Zero: Launch game"
   },
   "ChaoszeroRogue": {
-    "zh-CN": "ChaoszeroRogue",
-    "en-US": "ChaoszeroRogue"
+    "zh-CN": "卡厄思·肉鸽",
+    "en-US": "Chaos Zero: Roguelike"
   },
   "CrosscoreMain": {
-    "zh-CN": "CrosscoreMain",
-    "en-US": "CrosscoreMain"
+    "zh-CN": "交错·启动游戏",
+    "en-US": "Cross Core: Launch game"
   },
   "CrosscoreRedeem": {
-    "zh-CN": "CrosscoreRedeem",
-    "en-US": "CrosscoreRedeem"
+    "zh-CN": "交错·兑换码",
+    "en-US": "Cross Core: Coupon codes"
   },
   "CrosscoreMail": {
-    "zh-CN": "CrosscoreMail",
-    "en-US": "CrosscoreMail"
+    "zh-CN": "交错·邮箱",
+    "en-US": "Cross Core: Mail"
   },
   "CrosscoreTask": {
-    "zh-CN": "CrosscoreTask",
-    "en-US": "CrosscoreTask"
+    "zh-CN": "交错·任务",
+    "en-US": "Cross Core: Tasks"
   },
   "CrosscorePass": {
-    "zh-CN": "CrosscorePass",
-    "en-US": "CrosscorePass"
+    "zh-CN": "交错·通行证",
+    "en-US": "Cross Core: Pass"
   },
   "CrosscoreEvent": {
-    "zh-CN": "CrosscoreEvent",
-    "en-US": "CrosscoreEvent"
+    "zh-CN": "交错·活动",
+    "en-US": "Cross Core: Winter Chaos event"
   },
   "CrosscoreExplore": {
-    "zh-CN": "CrosscoreExplore",
-    "en-US": "CrosscoreExplore"
+    "zh-CN": "交错·每日探索",
+    "en-US": "Cross Core: Daily Explore"
   },
   "CrosscoreChip": {
-    "zh-CN": "CrosscoreChip",
-    "en-US": "CrosscoreChip"
+    "zh-CN": "交错·芯片分解",
+    "en-US": "Cross Core: Chip dismantling"
   },
   "CrosscoreExercise": {
-    "zh-CN": "CrosscoreExercise",
-    "en-US": "CrosscoreExercise"
+    "zh-CN": "交错·模拟军演",
+    "en-US": "Cross Core: Simulation Exercise"
   },
   "CrosscoreWeekly": {
-    "zh-CN": "CrosscoreWeekly",
-    "en-US": "CrosscoreWeekly"
+    "zh-CN": "交错·周本",
+    "en-US": "Cross Core: Weekly Phantom"
   },
   "CrosscoreBase": {
-    "zh-CN": "CrosscoreBase",
-    "en-US": "CrosscoreBase"
+    "zh-CN": "交错·基地",
+    "en-US": "Cross Core: Base"
   },
   "HazeworldMail": {
-    "zh-CN": "HazeworldMail",
-    "en-US": "HazeworldMail"
+    "zh-CN": "苍雾·邮件",
+    "en-US": "Hazeworld: Mail"
   },
   "HazeworldRoom": {
-    "zh-CN": "HazeworldRoom",
-    "en-US": "HazeworldRoom"
+    "zh-CN": "苍雾·指挥室",
+    "en-US": "Hazeworld: Command room"
   },
   "HazeworldExercise": {
-    "zh-CN": "HazeworldExercise",
-    "en-US": "HazeworldExercise"
+    "zh-CN": "苍雾·演习",
+    "en-US": "Hazeworld: Exercise"
   },
   "HazeworldFriend": {
-    "zh-CN": "HazeworldFriend",
-    "en-US": "HazeworldFriend"
+    "zh-CN": "苍雾·好友",
+    "en-US": "Hazeworld: Friend"
   },
   "HazeworldTask": {
-    "zh-CN": "HazeworldTask",
-    "en-US": "HazeworldTask"
+    "zh-CN": "苍雾·任务",
+    "en-US": "Hazeworld: Mission"
   },
   "HazeworldPass": {
-    "zh-CN": "HazeworldPass",
-    "en-US": "HazeworldPass"
+    "zh-CN": "苍雾·通行证",
+    "en-US": "Hazeworld: Battle pass"
   },
   "HazeworldSupport": {
-    "zh-CN": "HazeworldSupport",
-    "en-US": "HazeworldSupport"
+    "zh-CN": "苍雾·支援角色",
+    "en-US": "Hazeworld: Support character"
   },
   "HazeworldArmor": {
-    "zh-CN": "HazeworldArmor",
-    "en-US": "HazeworldArmor"
+    "zh-CN": "苍雾·装甲进阶",
+    "en-US": "Hazeworld: Armor advancement"
   },
   "HazeworldCore": {
-    "zh-CN": "HazeworldCore",
-    "en-US": "HazeworldCore"
+    "zh-CN": "苍雾·核心制造",
+    "en-US": "Hazeworld: Core material"
   },
   "HazeworldSnowstorm": {
-    "zh-CN": "HazeworldSnowstorm",
-    "en-US": "HazeworldSnowstorm"
+    "zh-CN": "苍雾·风雪薄明",
+    "en-US": "Hazeworld: Snowstorm event"
   },
   "HazeworldShop": {
-    "zh-CN": "HazeworldShop",
-    "en-US": "HazeworldShop"
+    "zh-CN": "苍雾·精英商店",
+    "en-US": "Hazeworld: Elite shop"
   },
   "HazeworldLogistics": {
-    "zh-CN": "HazeworldLogistics",
-    "en-US": "HazeworldLogistics"
+    "zh-CN": "苍雾·后勤商店",
+    "en-US": "Hazeworld: Logistics shop"
   },
   "HazeworldHonor": {
-    "zh-CN": "HazeworldHonor",
-    "en-US": "HazeworldHonor"
+    "zh-CN": "苍雾·荣誉凭证",
+    "en-US": "Hazeworld: Honor shop"
   },
   "LostswordTreasure": {
-    "zh-CN": "LostswordTreasure",
-    "en-US": "LostswordTreasure"
+    "zh-CN": "失落·宝藏探索",
+    "en-US": "Lost Sword: Treasure"
   },
   "LostswordSummon": {
-    "zh-CN": "LostswordSummon",
-    "en-US": "LostswordSummon"
+    "zh-CN": "失落·每日免费召唤",
+    "en-US": "Lost Sword: Daily free summon"
   },
   "LostswordShop": {
-    "zh-CN": "LostswordShop",
-    "en-US": "LostswordShop"
+    "zh-CN": "失落·商店与交易所",
+    "en-US": "Lost Sword: Shop and exchange"
   },
   "LostswordMail": {
-    "zh-CN": "LostswordMail",
-    "en-US": "LostswordMail"
+    "zh-CN": "失落·邮箱",
+    "en-US": "Lost Sword: Mailbox"
   },
   "LostswordGuild": {
-    "zh-CN": "LostswordGuild",
-    "en-US": "LostswordGuild"
+    "zh-CN": "失落·公会",
+    "en-US": "Lost Sword: Guild"
   },
   "LostswordFriend": {
-    "zh-CN": "LostswordFriend",
-    "en-US": "LostswordFriend"
+    "zh-CN": "失落·好友",
+    "en-US": "Lost Sword: Friends"
   },
   "LostswordAvalon": {
-    "zh-CN": "LostswordAvalon",
-    "en-US": "LostswordAvalon"
+    "zh-CN": "失落·公会战",
+    "en-US": "Lost Sword: Guild War"
   },
   "LostswordBoss": {
-    "zh-CN": "LostswordBoss",
-    "en-US": "LostswordBoss"
+    "zh-CN": "失落·领主突袭",
+    "en-US": "Lost Sword: Boss raid"
   },
   "LostswordDungeon": {
-    "zh-CN": "LostswordDungeon",
-    "en-US": "LostswordDungeon"
+    "zh-CN": "失落·小队副本",
+    "en-US": "Lost Sword: Squad dungeon"
   },
   "LostswordCopy": {
-    "zh-CN": "LostswordCopy",
-    "en-US": "LostswordCopy"
+    "zh-CN": "失落·副本扫荡",
+    "en-US": "Lost Sword: Stage sweep"
   },
   "LostswordEvent": {
-    "zh-CN": "LostswordEvent",
-    "en-US": "LostswordEvent"
+    "zh-CN": "失落·活动",
+    "en-US": "Lost Sword: Event"
   },
   "LostswordStar": {
-    "zh-CN": "LostswordStar",
-    "en-US": "LostswordStar"
+    "zh-CN": "失落·星辰轮回",
+    "en-US": "Lost Sword: Star cycle"
   },
   "LostswordWorldBoss": {
-    "zh-CN": "LostswordWorldBoss",
-    "en-US": "LostswordWorldBoss"
+    "zh-CN": "失落·世界领主",
+    "en-US": "Lost Sword: World Boss"
   },
   "LostswordArena": {
-    "zh-CN": "LostswordArena",
-    "en-US": "LostswordArena"
+    "zh-CN": "失落·竞技场",
+    "en-US": "Lost Sword: Arena"
   },
   "LostswordMaze": {
-    "zh-CN": "LostswordMaze",
-    "en-US": "LostswordMaze"
+    "zh-CN": "失落·迷宫",
+    "en-US": "Lost Sword: Maze"
   },
   "LostswordMain": {
-    "zh-CN": "LostswordMain",
-    "en-US": "LostswordMain"
+    "zh-CN": "失落·推主线",
+    "en-US": "Lost Sword: Main story"
   },
   "LostswordRound": {
-    "zh-CN": "LostswordRound",
-    "en-US": "LostswordRound"
+    "zh-CN": "失落·圆桌升级",
+    "en-US": "Lost Sword: Round table"
   },
   "LostswordAffection": {
-    "zh-CN": "LostswordAffection",
-    "en-US": "LostswordAffection"
+    "zh-CN": "失落·好感对话",
+    "en-US": "Lost Sword: Affection talk"
   },
   "LostswordTask": {
-    "zh-CN": "LostswordTask",
-    "en-US": "LostswordTask"
+    "zh-CN": "失落·任务",
+    "en-US": "Lost Sword: Mission"
   },
   "LostswordRoulette": {
-    "zh-CN": "LostswordRoulette",
-    "en-US": "LostswordRoulette"
+    "zh-CN": "失落·轮盘",
+    "en-US": "Lost Sword: Roulette"
   },
   "LostswordSlime": {
-    "zh-CN": "LostswordSlime",
-    "en-US": "LostswordSlime"
+    "zh-CN": "失落·史莱姆竞速",
+    "en-US": "Lost Sword: Slime Race"
   },
   "LostswordPass": {
-    "zh-CN": "LostswordPass",
-    "en-US": "LostswordPass"
+    "zh-CN": "失落·通行证",
+    "en-US": "Lost Sword: Battle pass"
   },
   "LostswordRedeem": {
-    "zh-CN": "LostswordRedeem",
-    "en-US": "LostswordRedeem"
+    "zh-CN": "失落·兑换码",
+    "en-US": "Lost Sword: Coupon codes"
   },
   "PromiliaActivity": {
-    "zh-CN": "PromiliaActivity",
-    "en-US": "PromiliaActivity"
+    "zh-CN": "星原·活跃度奖励",
+    "en-US": "Promilia: Activity Rewards"
   },
   "ResonanceMail": {
-    "zh-CN": "ResonanceMail",
-    "en-US": "ResonanceMail"
+    "zh-CN": "雷索·邮件领取",
+    "en-US": "Resonance: Mail"
   },
   "ResonanceDispatch": {
-    "zh-CN": "ResonanceDispatch",
-    "en-US": "ResonanceDispatch"
+    "zh-CN": "雷索·派遣委托",
+    "en-US": "Resonance: Dispatch"
   },
   "ResonanceDaily": {
-    "zh-CN": "ResonanceDaily",
-    "en-US": "ResonanceDaily"
+    "zh-CN": "雷索·每日活跃领取",
+    "en-US": "Resonance: Daily Activity Rewards"
   },
   "ResonanceDailyLike": {
-    "zh-CN": "ResonanceDailyLike",
-    "en-US": "ResonanceDailyLike"
+    "zh-CN": "雷索·每日点赞",
+    "en-US": "Resonance: Daily Likes"
   },
   "ResonanceMaterialPlanner": {
-    "zh-CN": "ResonanceMaterialPlanner",
-    "en-US": "ResonanceMaterialPlanner"
+    "zh-CN": "雷索·材料规划",
+    "en-US": "Resonance: Material Planner"
   },
   "ResonanceOperations": {
-    "zh-CN": "ResonanceOperations",
-    "en-US": "ResonanceOperations"
+    "zh-CN": "雷索·行动汇总",
+    "en-US": "Resonance: Operations"
   },
   "ResonancePreparation": {
-    "zh-CN": "ResonancePreparation",
-    "en-US": "ResonancePreparation"
+    "zh-CN": "雷索·全域整备",
+    "en-US": "Resonance: Regional Preparation"
   },
   "ResonanceIsland": {
-    "zh-CN": "ResonanceIsland",
-    "en-US": "ResonanceIsland"
+    "zh-CN": "雷索·海岛物语",
+    "en-US": "Resonance: Island Story"
   },
   "ResonancePrison": {
-    "zh-CN": "ResonancePrison",
-    "en-US": "ResonancePrison"
+    "zh-CN": "雷索·整顿中心",
+    "en-US": "Resonance: Reforming Center"
   },
   "ResonanceBookMaze": {
-    "zh-CN": "ResonanceBookMaze",
-    "en-US": "ResonanceBookMaze"
+    "zh-CN": "雷索·书林迷津",
+    "en-US": "Resonance: Book Maze"
   },
   "ResonanceWinterTower": {
-    "zh-CN": "ResonanceWinterTower",
-    "en-US": "ResonanceWinterTower"
+    "zh-CN": "雷索·冬之塔",
+    "en-US": "Resonance: Winter Tower"
   },
   "ResonanceDeepDive": {
-    "zh-CN": "ResonanceDeepDive",
-    "en-US": "ResonanceDeepDive"
+    "zh-CN": "雷索·识海深潜",
+    "en-US": "Resonance: Unbewusstes Diver"
   },
   "ResonancePass": {
-    "zh-CN": "ResonancePass",
-    "en-US": "ResonancePass"
+    "zh-CN": "雷索·通行证领取",
+    "en-US": "Resonance: Pass Rewards"
   },
   "ResonanceShop": {
-    "zh-CN": "ResonanceShop",
-    "en-US": "ResonanceShop"
+    "zh-CN": "雷索·总部商店扫货",
+    "en-US": "Resonance: HQ Shop"
   },
   "ResonanceExchange": {
-    "zh-CN": "ResonanceExchange",
-    "en-US": "ResonanceExchange"
+    "zh-CN": "雷索·赴命商店兑换",
+    "en-US": "Resonance: Exchange"
   },
   "ResonanceLocalShop": {
-    "zh-CN": "ResonanceLocalShop",
-    "en-US": "ResonanceLocalShop"
+    "zh-CN": "雷索·扫货",
+    "en-US": "Resonance: Shopping"
   },
   "ResonanceTrade": {
-    "zh-CN": "ResonanceTrade",
-    "en-US": "ResonanceTrade"
+    "zh-CN": "雷索·跑商",
+    "en-US": "Resonance: Trading"
   },
   "TrickcalLogin": {
-    "zh-CN": "TrickcalLogin",
-    "en-US": "TrickcalLogin"
+    "zh-CN": "嘟嘟·登录",
+    "en-US": "Trickcal: Login"
   },
   "TrickcalMail": {
-    "zh-CN": "TrickcalMail",
-    "en-US": "TrickcalMail"
+    "zh-CN": "嘟嘟·邮箱",
+    "en-US": "Trickcal: Mail"
   },
   "TrickcalFriend": {
-    "zh-CN": "TrickcalFriend",
-    "en-US": "TrickcalFriend"
+    "zh-CN": "嘟嘟·好友",
+    "en-US": "Trickcal: Friends"
   },
   "TrickcalOrder": {
-    "zh-CN": "TrickcalOrder",
-    "en-US": "TrickcalOrder"
+    "zh-CN": "嘟嘟·圣团",
+    "en-US": "Trickcal: Order"
   },
   "TrickcalDoll": {
-    "zh-CN": "TrickcalDoll",
-    "en-US": "TrickcalDoll"
+    "zh-CN": "嘟嘟·娃娃怪破坏者",
+    "en-US": "Trickcal: Doll Buster"
   },
   "TrickcalEvent": {
-    "zh-CN": "TrickcalEvent",
-    "en-US": "TrickcalEvent"
+    "zh-CN": "嘟嘟·活动",
+    "en-US": "Trickcal: Event"
   },
   "TrickcalDungeon": {
-    "zh-CN": "TrickcalDungeon",
-    "en-US": "TrickcalDungeon"
+    "zh-CN": "嘟嘟·副本",
+    "en-US": "Trickcal: Dungeon"
   },
   "TrickcalClass": {
-    "zh-CN": "TrickcalClass",
-    "en-US": "TrickcalClass"
+    "zh-CN": "嘟嘟·短期速成班",
+    "en-US": "Trickcal: Short Class"
   },
   "TrickcalPvp": {
-    "zh-CN": "TrickcalPvp",
-    "en-US": "TrickcalPvp"
+    "zh-CN": "嘟嘟·巅峰对决",
+    "en-US": "Trickcal: Arena"
   },
   "TrickcalTask": {
-    "zh-CN": "TrickcalTask",
-    "en-US": "TrickcalTask"
+    "zh-CN": "嘟嘟·任务",
+    "en-US": "Trickcal: Tasks"
   },
   "TrickcalShop": {
-    "zh-CN": "TrickcalShop",
-    "en-US": "TrickcalShop"
+    "zh-CN": "嘟嘟·尊享商店",
+    "en-US": "Trickcal: Shop"
   },
   "TrickcalNormalShop": {
-    "zh-CN": "TrickcalNormalShop",
-    "en-US": "TrickcalNormalShop"
+    "zh-CN": "嘟嘟·普通商店",
+    "en-US": "Trickcal: Normal Shop"
   },
   "TrickcalPass": {
-    "zh-CN": "TrickcalPass",
-    "en-US": "TrickcalPass"
+    "zh-CN": "嘟嘟·通行证",
+    "en-US": "Trickcal: Pass"
   }
 }

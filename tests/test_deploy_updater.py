@@ -813,3 +813,143 @@ def test_alasio_patch_config_rename_and_del_locked_file_fast_fail(tmp_path):
         assert (tmp_path / 'config' / '苍雾.db').is_file()
     finally:
         _reset_alasio_scan_state(old_root, pool_size=old_pool_size)
+
+
+def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
+    import gzip
+    import hashlib
+    import json
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    import trio
+    from starlette.requests import Request
+
+    from alasio.backend.app import frontend as frontend_mod
+    from alasio.backend.topic._worker import WorkerSource
+    from alasio.backend.topic.que import TaskQueueSource, TaskRunningSource
+    from alasio.backend.topic.scan import ConfigScanSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from alasio.config.entry.model import TaskItem
+    from alasio.config.entry.preload import MOD_PRELOAD
+    from deploy import alasio_patches
+
+    alasio_patches.install_alasio_patches()
+    assert alasio_patches.install_alasio_patches() is False
+
+    # 1) Verify FrontendSite._prepare injects external CSS/JS without inline script or CSP change.
+    frontend_dir = tmp_path / 'alasio' / 'deploy_data' / 'frontend'
+    frontend_dir.mkdir(parents=True)
+    html = (
+        '<!doctype html><html><head>'
+        '<meta http-equiv="content-security-policy" content="default-src \'self\'; script-src \'self\'">'
+        '</head><body><div id="app"></div></body></html>'
+    )
+    html_bytes = html.encode('utf-8')
+    (frontend_dir / 'index.html').write_bytes(html_bytes)
+    record = SimpleNamespace(size=len(html_bytes), sha1=hashlib.sha1(html_bytes).digest())
+    site = frontend_mod.FrontendSite(root=str(tmp_path), manifest='alasio/deploy_data/frontend-manifest.pack')
+    orig_body = site._prepare('index.html', record)
+    decoded = (gzip.decompress(orig_body.body) if orig_body.encoding == 'gzip' else orig_body.body).decode('utf-8')
+    assert '<link rel="stylesheet" href="/aogs_ui/queue_ui.css" />' in decoded
+    assert '<script defer src="/aogs_ui/queue_ui.js"></script>' in decoded
+    assert decoded.count('<script') == 1
+    assert "script-src 'self'" in orig_body.csp
+    assert orig_body.digest != hashlib.sha1(html_bytes).hexdigest()
+
+    # 2) Verify overlay asset route serves queue_ui.css & queue_ui.js and blocks unknown names.
+    async def _check_overlay():
+        req_css = Request({'type': 'http', 'method': 'GET', 'path': '/aogs_ui/queue_ui.css', 'headers': [], 'path_params': {'filename': 'queue_ui.css'}})
+        resp_css = await alasio_patches._aogs_overlay_asset(req_css)
+        assert resp_css.status_code == 200
+        assert 'aogs-q-modal' in resp_css.body.decode('utf-8')
+
+        req_js = Request({'type': 'http', 'method': 'GET', 'path': '/aogs_ui/queue_ui.js', 'headers': [], 'path_params': {'filename': 'queue_ui.js'}})
+        resp_js = await alasio_patches._aogs_overlay_asset(req_js)
+        assert resp_js.status_code == 200
+        assert '/api/aogs/queue' in resp_js.body.decode('utf-8')
+
+        req_bad = Request({'type': 'http', 'method': 'GET', 'path': '/aogs_ui/nope.js', 'headers': [], 'path_params': {'filename': 'nope.js'}})
+        resp_bad = await alasio_patches._aogs_overlay_asset(req_bad)
+        assert resp_bad.status_code == 404
+
+    trio.run(_check_overlay)
+
+    # 3) Verify /api/aogs/queue returns Chinese names, excludes running from pending, handles 404.
+    scan_src = ConfigScanSource()
+    saved_scan = scan_src.data
+    worker_src = WorkerSource()
+    saved_worker = worker_src.data
+    saved_mod_loader_root = MOD_LOADER.root
+    q_src = TaskQueueSource('苍雾')
+    r_src = TaskRunningSource('苍雾')
+    saved_q_data = q_src.data
+    saved_r_data = r_src.data
+    now_dt = datetime(2026, 12, 28, 13, 0, 0, tzinfo=timezone.utc)
+    later_dt = datetime(2026, 12, 28, 21, 0, 0, tzinfo=timezone.utc)
+
+    try:
+        scan_src.data = {'苍雾': SimpleNamespace(mod='aogs')}
+        worker_src.data = {'苍雾': 'running'}
+        q_src.data = {
+            'pending': [
+                TaskItem(TaskName='LostswordTreasure', NextRun=now_dt),
+                TaskItem(TaskName='LostswordSummon', NextRun=now_dt),
+            ],
+            'waiting': [
+                TaskItem(TaskName='HazeworldMail', NextRun=later_dt),
+            ],
+        }
+        r_src.data = 'LostswordTreasure'
+
+        async def _noop_reinit(*args, **kwargs):
+            return None
+
+        async def _noop_wait(*args, **kwargs):
+            return None
+
+        async def _check_api():
+            with mock.patch.object(q_src, 'reinit', side_effect=_noop_reinit), \
+                    mock.patch.object(scan_src, 'reinit', side_effect=_noop_reinit), \
+                    mock.patch.object(MOD_PRELOAD, 'wait', side_effect=_noop_wait):
+                req_ok = Request({
+                    'type': 'http',
+                    'method': 'GET',
+                    'path': '/api/aogs/queue',
+                    'query_string': 'config=%E8%8B%8D%E9%9B%BE&lang=zh-CN'.encode('ascii'),
+                    'headers': [],
+                })
+                resp_ok = await alasio_patches._aogs_queue_endpoint(req_ok)
+                assert resp_ok.status_code == 200
+                payload = json.loads(resp_ok.body.decode('utf-8'))
+                assert payload['config'] == '苍雾'
+                assert payload['worker_state'] == 'running'
+                assert payload['running']['key'] == 'LostswordTreasure'
+                assert payload['running']['name'] == '失落·宝藏探索'
+                assert payload['running']['game_name'] == '失落之剑'
+                assert [x['key'] for x in payload['pending']] == ['LostswordSummon']
+                assert payload['pending'][0]['name'] == '失落·每日免费召唤'
+                assert payload['waiting'][0]['key'] == 'HazeworldMail'
+                assert payload['waiting'][0]['name'] == '苍雾·邮件'
+                assert payload['waiting'][0]['nav'] == 'hazeworld'
+                assert payload['waiting'][0]['card'] == 'card-HazeworldMail-HazeworldMail'
+                assert payload['pending_total'] == 1
+                assert payload['waiting_total'] == 1
+
+                req_missing = Request({
+                    'type': 'http',
+                    'method': 'GET',
+                    'path': '/api/aogs/queue',
+                    'query_string': b'config=missing_cfg&lang=zh-CN',
+                    'headers': [],
+                })
+                resp_missing = await alasio_patches._aogs_queue_endpoint(req_missing)
+                assert resp_missing.status_code == 404
+
+        trio.run(_check_api)
+    finally:
+        scan_src.data = saved_scan
+        worker_src.data = saved_worker
+        q_src.data = saved_q_data
+        r_src.data = saved_r_data
+        MOD_LOADER.root = saved_mod_loader_root
