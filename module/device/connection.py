@@ -611,6 +611,13 @@ class Connection(ConnectionAttr):
             self.adb.forward(forward.local, forward.remote)
             return port
 
+    def _adb_client_connect(self, timeout=None):
+        """Open a raw ADB server connection compatible with adbutils 2.x (`make_connection`) and 1.x (`_connect`)."""
+        connect_fn = getattr(self.adb_client, 'make_connection', None) or self.adb_client._connect
+        if timeout is None:
+            return connect_fn()
+        return connect_fn(timeout=timeout)
+
     def _adb_reverse_transport(self, remote: str, local: str, norebind: bool = False):
         """
         Backport fixes from https://github.com/openatx/adbutils/pull/116
@@ -621,7 +628,7 @@ class Connection(ConnectionAttr):
             args.append("norebind")
         args.append(remote + ";" + local)
         cmd = ":".join(args)
-        with self.adb_client._connect() as c:
+        with self._adb_client_connect() as c:
             c.send_command(f'host:transport:{self.serial}')
             c.check_okay()
             c.send_command(cmd)
@@ -660,7 +667,7 @@ class Connection(ConnectionAttr):
             local (str): Such as 'tcp:2437'
         """
         try:
-            with self.adb_client._connect() as c:
+            with self._adb_client_connect() as c:
                 list_cmd = f"host-serial:{self.serial}:killforward:{local}"
                 c.send_command(list_cmd)
                 c.check_okay()
@@ -682,7 +689,7 @@ class Connection(ConnectionAttr):
             local (str): Such as 'tcp:2437'
         """
         try:
-            with self.adb_client._connect() as c:
+            with self._adb_client_connect() as c:
                 c.send_command(f"host:transport:{self.serial}")
                 c.check_okay()
                 list_cmd = f"reverse:killforward:{local}"
@@ -900,7 +907,7 @@ class Connection(ConnectionAttr):
         """Measure local `adb` daemon `host:version` roundtrip in seconds."""
         start = time.monotonic()
         try:
-            with self.adb_client._connect(timeout=timeout) as c:
+            with self._adb_client_connect(timeout=timeout) as c:
                 c.send_command('host:version')
                 c.check_okay()
                 c.read_string_block()
@@ -1090,7 +1097,7 @@ class Connection(ConnectionAttr):
         """
         devices = []
         try:
-            with self.adb_client._connect() as c:
+            with self._adb_client_connect() as c:
                 c.send_command("host:devices")
                 c.check_okay()
                 output = c.read_string_block()

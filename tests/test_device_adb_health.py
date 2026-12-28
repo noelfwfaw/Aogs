@@ -3,7 +3,9 @@
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
+
+import adbutils
 
 from module.base.decorator import has_cached_property
 from module.device.connection import (
@@ -118,6 +120,54 @@ class DeviceAdbHealthTest(unittest.TestCase):
         conn.adb_connect.assert_called_once_with(wait_device=False)
         conn.detect_device.assert_called_once_with()
         conn.adb_disconnect.assert_not_called()
+
+    def test_adbutils_v2_make_connection_used_across_raw_commands(self):
+        client = adbutils.AdbClient('127.0.0.1', 5037)
+        self.assertFalse(hasattr(client, '_connect'))
+        self.assertTrue(callable(getattr(client, 'make_connection', None)))
+
+        conn = Connection.__new__(Connection)
+        conn.serial = '127.0.0.1:16544'
+        conn.__dict__['adb_client'] = client
+
+        raw_conn = MagicMock()
+        raw_conn.__enter__.return_value = raw_conn
+        raw_conn.read_string_block.side_effect = [
+            '127.0.0.1:16544\tdevice\n',
+            '0029',
+        ]
+
+        with patch.object(client, 'make_connection', return_value=raw_conn) as make_conn:
+            devices = conn.list_device()
+            self.assertEqual([d.serial for d in devices], ['127.0.0.1:16544'])
+            latency = conn._adb_server_version_latency(timeout=1.5)
+            self.assertGreaterEqual(latency, 0.0)
+            conn._adb_reverse_transport('localabstract:scrcpy', 'tcp:20001')
+            conn.adb_forward_remove('tcp:20001')
+            conn.adb_reverse_remove('localabstract:scrcpy')
+
+        self.assertEqual(make_conn.call_count, 5)
+        self.assertEqual(make_conn.call_args_list[0].kwargs, {})
+        self.assertEqual(make_conn.call_args_list[1].kwargs, {'timeout': 1.5})
+        self.assertEqual(make_conn.call_args_list[2].kwargs, {})
+        self.assertEqual(make_conn.call_args_list[3].kwargs, {})
+        self.assertEqual(make_conn.call_args_list[4].kwargs, {})
+
+    def test_adbutils_v1_connect_fallback(self):
+        raw_conn = MagicMock()
+        raw_conn.__enter__.return_value = raw_conn
+        raw_conn.read_string_block.return_value = '0029'
+
+        legacy_connect = Mock(return_value=raw_conn)
+        legacy_client = SimpleNamespace(_connect=legacy_connect)
+
+        conn = Connection.__new__(Connection)
+        conn.serial = '127.0.0.1:16544'
+        conn.__dict__['adb_client'] = legacy_client
+
+        latency = conn._adb_server_version_latency(timeout=2.0)
+        self.assertGreaterEqual(latency, 0.0)
+        legacy_connect.assert_called_once_with(timeout=2.0)
 
 
 if __name__ == '__main__':
