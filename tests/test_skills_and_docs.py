@@ -106,6 +106,27 @@ class SkillsAndDocsTest(unittest.TestCase):
             text = path.read_text(encoding='utf-8')
             self.assertNotIn(r'C:\Users\14494', text, f'Stale personal path in {path}')
 
+    def test_readme_and_docs_links_exist(self):
+        readme_text = (ROOT / 'README.md').read_text(encoding='utf-8')
+        readme_doc_links = sorted(set(re.findall(r'\((docs/[^)#]+\.md)(?:#[^)]*)?\)', readme_text)))
+        self.assertIn('docs/游戏服务器适配说明.md', readme_doc_links)
+        self.assertIn('docs/游戏功能说明/README.md', readme_doc_links)
+        self.assertIn('docs/游戏设置要求说明.md', readme_doc_links)
+        self.assertIn('docs/雷索纳斯使用说明.md', readme_doc_links)
+        for rel in readme_doc_links:
+            self.assertTrue((ROOT / rel).is_file(), f'Missing README doc link target: {rel}')
+
+        guides_dir = ROOT / 'docs' / '游戏功能说明'
+        guides_readme = (guides_dir / 'README.md').read_text(encoding='utf-8')
+        local_links = sorted(set(re.findall(r'\]\((?!https?://)([^)#]+\.md)(?:#[^)]*)?\)', guides_readme)))
+        self.assertGreaterEqual(len(local_links), 9)
+        for rel in local_links:
+            target = (guides_dir / rel).resolve()
+            self.assertTrue(target.is_file(), f'Missing guide link target: {rel} -> {target}')
+
+        handoff_docs = [p.name for p in (ROOT / 'docs').rglob('*优化交接*.md')]
+        self.assertEqual(handoff_docs, [], f'Internal handoff docs should not be copied: {handoff_docs}')
+
 
 if __name__ == '__main__':
     unittest.main()

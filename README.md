@@ -31,6 +31,12 @@ Aogs 是基于 [Alasio](https://github.com/LmeSzinc/Alasio)（v2.0.10）与 Pyth
 
 当前支持 **8 个游戏、95 个任务**，另有 **2 个不参与排期的独立工具**。各游戏的页面导航相互独立，切换游戏时不会误用其它游戏的页面路径。
 
+各游戏支持的服务器版本见 [游戏服务器适配说明](docs/游戏服务器适配说明.md)。
+
+各游戏的任务、准备条件和运行说明见 [游戏功能说明](docs/游戏功能说明/README.md)。
+
+各游戏对游戏内画面与战斗设置的要求见 [游戏设置要求说明](docs/游戏设置要求说明.md)。
+
 ## 📖 目录
 
 - [支持的游戏](#games)
@@ -200,6 +206,8 @@ Aogs 是基于 [Alasio](https://github.com/LmeSzinc/Alasio)（v2.0.10）与 Pyth
 
 ### 雷索纳斯
 
+> 跑商、客运、海岛、整顿中心与肉鸽玩法的准备条件和细节见 [雷索纳斯使用说明](docs/雷索纳斯使用说明.md)。
+
 - 界面恢复：普通弹窗可按「点击空白处退出」提示关闭，识海深潜积分奖励页会先处理待领奖励。兑换商店可用返回键退出，排球误入治安巡逻地图时会返回海岛。
 - 整顿中心补位：原料车间核对人数上限和逐次点选结果，候选列表会等卡片稳定后再继续识别。
 
@@ -311,8 +319,10 @@ Aogs 是基于 [Alasio](https://github.com/LmeSzinc/Alasio)（v2.0.10）与 Pyth
 - **首次启动与自动更新**：
   1. 解压后双击 `Aogs.exe`，首次启动会自动执行 `deploy.installer`，从 `config/deploy.yaml` 配置的 `Repo.Repository` / `Repo.Branch`（默认 `https://github.com/noelfwfaw/Aogs.git`、`main`）浅克隆（`--depth 1`）最新代码与资源，不覆盖本地 `toolkit/`、`desktop/`、`Aogs.exe`、`config/deploy.yaml` 与 `config/*.db`。
   2. 后续启动会自动拉取仓库最新提交并按需同步缺失依赖；离线或拉取失败时仅警告并使用本地版本继续启动。
-  3. 如需关闭启动自动更新，将 `config/deploy.yaml` 的 `Update.AutoUpdate` 设为 `false`，或运行 `.\Aogs.exe --no-update`；也可双击 `update.bat` 手动触发更新。
-  4. 国内网络如需代理，可在 `config/deploy.yaml` 设置 `Repo.GitProxy: http://127.0.0.1:7890`。如需自定义 PyPI 镜像、备用 Git 镜像或关闭依赖自动安装，可创建可选的 `config/updater.yaml`（不会被 Alasio 覆盖）：
+  3. 桌面端内置的「Alasio 工具 → 更新器」已桥接至 Git 仓库，可直接查看提交记录、当前版本并一键检查/应用更新。
+  4. 便携客户端拉取更新时自动启用 Git 稀疏检出，跳过 `tests/`、`.github/` 与 `dev_tools/fixtures/` 等开发测试文件（仅保留运行所需文件及常用迁移/事件选择器入口）；开发端与 CI 仍保留完整仓库。
+  5. 如需关闭启动自动更新，将 `config/deploy.yaml` 的 `Update.AutoUpdate` 设为 `false`，或运行 `.\Aogs.exe --no-update`；也可双击 `update.bat` 手动触发更新。
+  6. 国内网络如需代理，可在 `config/deploy.yaml` 设置 `Repo.GitProxy: http://127.0.0.1:7890`。如需自定义 PyPI 镜像、备用 Git 镜像或关闭依赖自动安装，可创建可选的 `config/updater.yaml`（不会被 Alasio 覆盖）：
      ```yaml
      InstallDependencies: true
      PypiMirrors:
@@ -321,7 +331,7 @@ Aogs 是基于 [Alasio](https://github.com/LmeSzinc/Alasio)（v2.0.10）与 Pyth
        - https://pypi.org/simple
      GitMirrors: []
      ```
-  5. 非便携开发模式下，若工作区存在未提交改动，更新器会跳过自动 `reset`，保护本地开发代码。
+  7. 非便携开发模式下，若工作区存在未提交改动，更新器会跳过自动 `reset`，保护本地开发代码。
 - **维护者自动发版**：
   - 推送 `v*` 标签（或在 GitHub Actions 手动触发 `Release` 工作流）会自动在 `windows-latest` 上构建桌面端、打包 `Aogs_Portable_<tag>_full.7z`、`Aogs_Portable_<tag>_lite.7z` 与 `SHA256SUMS.txt` 并上传至对应 GitHub Release（工作流见 [`.github/workflows/release.yml`](.github/workflows/release.yml)）。
   - 也可在本机通过 `dev_tools.build_portable` 手动打包，见下方[开发与构建](#dev)。
@@ -332,7 +342,7 @@ Aogs 是基于 [Alasio](https://github.com/LmeSzinc/Alasio)（v2.0.10）与 Pyth
 
 ### 通用设置
 
-- 在「Aogs 设置 → 优化设置 → 当任务队列清空后」可选择停在原处、前往主界面、关闭游戏（默认）或关闭模拟器。选择「关闭模拟器」时，仅对可确认的 Windows 本地模拟器生效；队列空闲且距下一任务至少 180 秒时关闭模拟器，否则继续待机，下一任务到点自动启动。无法确认模拟器实例时不会关机。
+- 在「Aogs 设置 → 优化设置 → 当任务队列清空后」可选择停在原处（`stay_there`）、前往主界面（`goto_main`）或关闭游戏（`stop_game`）；同卡片下方的 **「空闲时关闭模拟器」**（`IdleOptimization.CloseEmulatorWhenEmpty`）用于非串行模式下的长等待关机：开启后队列空闲且距下一任务至少 180 秒、同时可确认 Windows 本地模拟器实例时关闭游戏和模拟器，否则继续待机，下一任务到点自动启动；无法确认目标实例或共用模拟器时不会关机。串行调度模式始终由队列规则自动管理模拟器启停。
 
 ### 苍雾世界
 
