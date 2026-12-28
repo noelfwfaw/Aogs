@@ -8,7 +8,7 @@ import numpy as np
 
 from module.config._index.mod_entry import MOD_ENTRY
 from module.config.server import set_server
-from module.config.utils import get_server_next_update
+from module.config.utils import get_server_next_update, server_time_offset
 
 # Bind trickcal assets/config before importing module.trickcal.*
 set_server('trickcal')
@@ -229,7 +229,8 @@ class TestTrickcalOrder(unittest.TestCase):
             self.assertEqual(tasks_cfg[task]['groups']['Scheduler'], 'SchedulerU05', task)
 
         next_run = get_server_next_update('05:00, 18:00')
-        self.assertIn((next_run.hour, next_run.minute), ((5, 0), (18, 0)))
+        server_next = next_run - server_time_offset()
+        self.assertIn((server_next.hour, server_next.minute), ((5, 0), (18, 0)))
 
 
 if __name__ == '__main__':
