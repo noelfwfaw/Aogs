@@ -1,0 +1,43 @@
+import typing as t
+
+import alasio.config.alasio.group_export as a
+import msgspec as m
+import typing_extensions as e
+
+
+# This file was auto-generated, do not modify it manually. To generate:
+# ``` python -m module.config.gen ```
+
+LITERAL_Starsavior2_TargetMode = t.Literal['any', 'all']
+LITERAL_Starsavior2_Target = t.Literal[
+    'none', '亚瑟菈@偏爱魔女', '露娜@航行者救援团', '卡奈莉亚@流浪者', '赛拉@梦魇', '艾莉莎@莫诺利斯教团', '莉迪亚@西部收复部队', '莱希@流浪者', '亚瑟菈@星光华尔兹',
+    '阿莫拉@斯特拉尼斯伯爵家', '罗莎莉亚@堕落之鹰', '亚瑟菈@航行者救援团', '微笑@航行者救援团', '贝尔·莉丝@烛光广场', '埃米莉@烛光广场', '夏尔@莫纳斯提尔骑士团', '卡蜜@莫纳斯提尔骑士团',
+    '芙蕾@莫纳斯提尔骑士团', '崔瑞丝@阿塞卢斯协会', '凌@风月堂', '克莉丝特@莫雷尔海运商会', '艾黛@莫雷尔海运商会', '瑟乐芬@风月堂', '达娜@卡诺普斯警备队', '缪莉尔@莫诺利斯教团',
+    '缇莉雅@执行者', '萝贝塔@轨道搜索队', '卢格@轨道搜索队', '霏@流浪者', '艾芬黛尔@奥尔兰家族', '奥米嘉@航行者救援团', '夏尔@莫纳斯提尔之心', '瑟莱丝@西部收复部队', 'M教授@兰帕迪斯',
+    '克温@兰帕迪斯', '哈莉@地狱救援者', '佩特拉@佩特拉联合', '丝卡蕾@小暴君', '克莱儿@无瑕蓝玫瑰', '露娜@白珍珠', '微笑@阳光猫娘', '塔妮娅@佩特拉联合', '莉莉@兰帕迪斯',
+    '绮拉@绮拉根本没有朋友', '艾芬黛尔@花绽祝福', '芙蕾@贵族公主', '希尔德@芬里尔小队', '刘米娜@芬里尔小队',
+]
+LITERAL_Starsavior2_StopAt = t.Literal['none', 'nickname', 'guide', 'verify']
+
+
+class Starsavior2(a.GroupBase):
+    Nickname: str = ''
+    TargetMode: LITERAL_Starsavior2_TargetMode = 'any'
+    Target: LITERAL_Starsavior2_Target = 'none'
+    Target2: LITERAL_Starsavior2_Target = 'none'
+    Target3: LITERAL_Starsavior2_Target = 'none'
+    Target4: LITERAL_Starsavior2_Target = 'none'
+    Target5: LITERAL_Starsavior2_Target = 'none'
+    Target6: LITERAL_Starsavior2_Target = 'none'
+    Target7: LITERAL_Starsavior2_Target = 'none'
+    TargetCount: int = 1
+    TargetCount2: int = 1
+    TargetCount3: int = 1
+    TargetCount4: int = 1
+    TargetCount5: int = 1
+    TargetCount6: int = 1
+    TargetCount7: int = 1
+    StopAt: LITERAL_Starsavior2_StopAt = 'none'
+    RerollCount: int = 0
+    StopSSRCount: int = 0
+    Round: int = 0

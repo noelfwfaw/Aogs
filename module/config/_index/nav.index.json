@@ -62,5 +62,34 @@
         "en-US": "Restart Game"
       }
     }
+  },
+  "promilia": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "蓝色星原：旅谣",
+        "en-US": "Azur Promilia"
+      }
+    },
+    "card-PromiliaActivity-PromiliaActivity": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "PromiliaActivity",
+        "en-US": "PromiliaActivity"
+      }
+    }
+  },
+  "starsavior": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "星之救援者",
+        "en-US": "Star Savior"
+      }
+    },
+    "card-Starsavior2-Starsavior2": {
+      "i18n": {
+        "zh-CN": "刷初始设置",
+        "en-US": "Reroll settings"
+      }
+    }
   }
 }

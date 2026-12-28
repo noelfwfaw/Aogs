@@ -10,5 +10,26 @@
       "task": ["Alas", "Device", "RestartDevice", "RestartGame"],
       "group": []
     }
+  },
+  "promilia": {
+    "file": "promilia/promilia_config.json",
+    "i18n": [
+      "alasio/alasio_i18n.json",
+      "promilia/promilia_i18n.json"
+    ],
+    "config": {
+      "task": ["PromiliaActivity"],
+      "group": []
+    }
+  },
+  "starsavior": {
+    "file": "starsavior/starsavior_config.json",
+    "i18n": [
+      "starsavior/starsavior_i18n.json"
+    ],
+    "config": {
+      "task": ["Starsavior2"],
+      "group": []
+    }
   }
 }

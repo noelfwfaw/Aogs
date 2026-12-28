@@ -28,6 +28,18 @@
     },
     "config": {"task": ["Alas"], "group": []}
   },
+  "PromiliaActivity": {
+    "group": {
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "PromiliaActivity"}
+    },
+    "config": {"task": ["PromiliaActivity"], "group": []}
+  },
+  "Starsavior2": {
+    "group": {
+      "Starsavior2": {"file": "starsavior/starsavior_model.py", "cls": "Starsavior2", "task": "Starsavior2"}
+    },
+    "config": {"task": ["Starsavior2"], "group": []}
+  },
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},

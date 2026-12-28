@@ -27,3 +27,10 @@ class DropRecord(a.GroupBase):
 
 class Coupon(a.GroupBase):
     ClearRecord: bool = False
+
+
+LITERAL_SchedulerU05_ServerUpdate = t.Literal['05:00']
+
+
+class SchedulerU05(a.Scheduler):
+    ServerUpdate: LITERAL_SchedulerU05_ServerUpdate = '05:00'

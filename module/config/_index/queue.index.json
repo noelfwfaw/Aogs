@@ -6,5 +6,9 @@
   "RestartGame": {
     "zh-CN": "RestartGame",
     "en-US": "RestartGame"
+  },
+  "PromiliaActivity": {
+    "zh-CN": "PromiliaActivity",
+    "en-US": "PromiliaActivity"
   }
 }

@@ -1,0 +1,5 @@
+PromiliaActivity:
+  groups:
+    Scheduler: SchedulerU05
+  displays:
+    - [{ info: PromiliaActivity }, Scheduler]

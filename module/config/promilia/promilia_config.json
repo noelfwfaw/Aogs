@@ -1,0 +1,24 @@
+{
+  "card-PromiliaActivity-PromiliaActivity": {
+    "_info": {"group": "PromiliaActivity", "arg": "_info", "card": "card-PromiliaActivity-PromiliaActivity"},
+    "Scheduler": {
+      "Enable": {
+        "task": "PromiliaActivity",
+        "group": "Scheduler",
+        "arg": "Enable",
+        "cls": "SchedulerU05",
+        "dt": "enable",
+        "value": false,
+        "option": ["true", "false"]
+      },
+      "NextRun": {
+        "task": "PromiliaActivity",
+        "group": "Scheduler",
+        "arg": "NextRun",
+        "cls": "SchedulerU05",
+        "dt": "datetime",
+        "value": "2020-01-01T00:00:00Z"
+      }
+    }
+  }
+}

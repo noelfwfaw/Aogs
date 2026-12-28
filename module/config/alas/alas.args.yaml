@@ -26,3 +26,10 @@ DropRecord:
 Coupon:
   args:
     ClearRecord: false
+
+SchedulerU05:
+  parent: Scheduler
+  args:
+    ServerUpdate:
+      dt: static-hide
+      value: "05:00"
