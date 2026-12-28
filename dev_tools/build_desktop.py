@@ -23,6 +23,7 @@ from pathlib import Path
 AOGS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ALASIO_DIR = AOGS_ROOT.parent / 'Alasio'
 LAUNCHER_SOURCE = AOGS_ROOT / 'dev_tools' / 'launcher' / 'AogsLauncher.cs'
+LAUNCHER_ICON = AOGS_ROOT / 'dev_tools' / 'launcher' / 'aogs.ico'
 LAUNCHER_EXE = AOGS_ROOT / 'Aogs.exe'
 DESKTOP_DIR = AOGS_ROOT / 'desktop'
 PNPM_SPEC = 'pnpm@10'
@@ -243,7 +244,7 @@ def _compile_launcher(alasio_dir: Path) -> None:
         '/optimize+',
         '/r:System.Windows.Forms.dll',
     ]
-    icon = alasio_dir / 'webapp' / 'resources' / 'app-icon.ico'
+    icon = LAUNCHER_ICON if LAUNCHER_ICON.is_file() else (alasio_dir / 'webapp' / 'resources' / 'app-icon.ico')
     if icon.is_file():
         cmd.append(f'/win32icon:{icon}')
     cmd.append(f'/out:{LAUNCHER_EXE}')

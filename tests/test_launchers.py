@@ -8,8 +8,15 @@ import unittest
 from pathlib import Path
 
 import yaml
+from PIL import Image
 
-from dev_tools.build_desktop import find_csc_exe, quote_windows_arg, read_pe_subsystem, sha256_file
+from dev_tools.build_desktop import (
+    LAUNCHER_ICON,
+    find_csc_exe,
+    quote_windows_arg,
+    read_pe_subsystem,
+    sha256_file,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,6 +56,18 @@ class LauncherTest(unittest.TestCase):
         csc = find_csc_exe()
         if csc is not None:
             self.assertTrue(csc.is_file())
+
+    def test_custom_launcher_icon_assets(self):
+        ico_path = ROOT / 'dev_tools' / 'launcher' / 'aogs.ico'
+        png_path = ROOT / 'dev_tools' / 'launcher' / 'aogs.png'
+        self.assertEqual(LAUNCHER_ICON, ico_path)
+        self.assertTrue(ico_path.is_file())
+        self.assertTrue(png_path.is_file())
+        with Image.open(ico_path) as ico:
+            self.assertEqual(ico.format, 'ICO')
+            sizes = ico.info.get('sizes') or set()
+            self.assertIn((16, 16), sizes)
+            self.assertIn((256, 256), sizes)
 
     def test_built_desktop_artifacts_if_present(self):
         launcher_exe = ROOT / 'Aogs.exe'
