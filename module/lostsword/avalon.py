@@ -12,7 +12,7 @@ from module.lostsword.assets import (AVALON_BTN_CHALLENGE,
                                      AVALON_BTN_CONFIRM, AVALON_BTN_ENTER,
                                      AVALON_CARD, AVALON_CITY_CONFIRM,
                                      AVALON_RANK_REWARD, AVALON_TITLE,
-                                     BATTLE_TITLE, BOSS_VICTORY,
+                                     BATTLE_TITLE, BOSS_BTN_TEAM, BOSS_VICTORY,
                                      DUNGEON_BTN_CONFIRM, EVENT_BTN_OK,
                                      MAIN_DEFEAT, REWARD_POPUP_TITLE)
 from module.lostsword.lostsword_ui import (BATTLE_TAB_GUILD,
@@ -233,6 +233,26 @@ class LostswordAvalon(LostswordUI):
                 return tries
         return -1
 
+    def _avalon_sortie_left(self, timeout=5, settle=None):
+        """Return True only when confirm popup and sortie page are gone for `settle` frames."""
+        settle = settle or self.SETTLE_FRAMES
+        timer = Timer(timeout).start()
+        absent = 0
+        for _ in self.loop(skip_first=False):
+            for btn in (EVENT_BTN_OK, DUNGEON_BTN_CONFIRM, AVALON_CITY_CONFIRM):
+                if self.appear(btn, offset=30):
+                    return False
+            if (not self.appear(AVALON_BTN_CONFIRM, offset=30)
+                    and not self.appear(AVALON_BTN_ENTER, offset=30)
+                    and not self.appear(BOSS_BTN_TEAM, offset=30)):  # alas-lint: allow - require confirm dialog and sortie page both gone
+                absent += 1
+                if absent >= settle:
+                    return True
+            else:
+                absent = 0
+            if timer.reached():
+                return False
+
     def avalon_start_sortie(self, timeout=15):
         """
         Advance from `<城市> 现状` -> `<城市>城墙` -> confirm dialog -> start battle.
@@ -242,7 +262,6 @@ class LostswordAvalon(LostswordUI):
         """
         self.interval_clear(AVALON_BTN_CHALLENGE)
         self.interval_clear(AVALON_BTN_ENTER)
-        self.interval_clear(AVALON_BTN_CONFIRM)
         notices = 0
         timeout = Timer(timeout).start()
         for _ in self.loop():
@@ -261,19 +280,28 @@ class LostswordAvalon(LostswordUI):
             if self.appear_then_click(AVALON_BTN_CHALLENGE, offset=30, interval=2):
                 continue
 
-        timeout = Timer(12).start()
+        timeout = Timer(20).start()
         for _ in self.loop():
             if self._dismiss_notice():
                 return False
-            if self.appear_then_click(AVALON_BTN_CONFIRM, offset=30, interval=2):
-                if self.wait_until_disappear(AVALON_BTN_ENTER, offset=30, timeout=5, settle=2):
+            if self.appear(AVALON_BTN_CONFIRM, offset=30):
+                if not self.wait_overlay_settle(AVALON_BTN_CONFIRM, timeout=4):
+                    continue
+                logger.info('[Avalon] Confirm challenge')
+                self.tap_asset(AVALON_BTN_CONFIRM)
+                if not self.wait_overlay_gone(AVALON_BTN_CONFIRM, timeout=4):
+                    logger.info('[Avalon] Confirm popup still visible, retry')
+                    continue
+                if self._avalon_sortie_left(timeout=5, settle=self.SETTLE_FRAMES):
                     logger.info('[Avalon] Battle started')
                     return True
                 continue
             if self.appear_then_click(AVALON_BTN_ENTER, offset=30, interval=2):
                 continue
-            if not self.appear(AVALON_BTN_ENTER, offset=30):  # alas-lint: allow - check if sortie page left after click
-                if self.wait_until_disappear(AVALON_BTN_ENTER, offset=30, timeout=3, settle=2):
+            if (not self.appear(AVALON_BTN_CONFIRM, offset=30)
+                    and not self.appear(AVALON_BTN_ENTER, offset=30)
+                    and not self.appear(BOSS_BTN_TEAM, offset=30)):  # alas-lint: allow - check if sortie page left without confirm dialog
+                if self._avalon_sortie_left(timeout=3, settle=self.SETTLE_FRAMES):
                     logger.info('[Avalon] Battle started')
                     return True
             if timeout.reached():

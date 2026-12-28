@@ -12,7 +12,9 @@ from module.config.server import set_server
 
 set_server('lostsword')
 
-from module.lostsword.assets import AVALON_CITY_CONFIRM
+from module.lostsword.assets import (AVALON_BTN_CONFIRM, AVALON_BTN_ENTER,
+                                     AVALON_CITY_CONFIRM, BOSS_BTN_TEAM,
+                                     EVENT_BTN_OK)
 from module.lostsword.avalon import LostswordAvalon
 
 
@@ -107,6 +109,99 @@ class AvalonTest(unittest.TestCase):
         self.assertEqual(opened, ['埃塞尔城', '埃塞尔城', '爱尔亚城', '爱尔亚城', '爱尔亚城'])
         self.assertEqual(task.avalon_wait_battle.call_count, 4)
         self.assertEqual(task.ui_ensure.call_count, 2)
+
+    def test_avalon_sortie_left_requires_confirm_enter_and_team_gone(self):
+        # Confirm visible while ENTER is False must reset absent count, not pass.
+        task = LostswordAvalon.__new__(LostswordAvalon)
+        frames = iter([
+            {AVALON_BTN_CONFIRM},  # ENTER missing, confirm still up
+            set(),                 # 1st clean frame
+            {BOSS_BTN_TEAM},       # ENTER missing, team still up -> resets count
+            set(),                 # 1st clean frame again
+            set(),                 # 2nd clean frame -> gone
+        ])
+        current = [set()]
+
+        def fake_loop(skip_first=True, timeout=None):
+            for f in frames:
+                current[0] = f
+                yield None
+
+        task.loop = fake_loop
+        task.appear = lambda btn, **kwargs: btn in current[0]
+        self.assertTrue(task._avalon_sortie_left(timeout=5, settle=2))
+
+        # Blocking notice aborts immediately.
+        task_notice = LostswordAvalon.__new__(LostswordAvalon)
+        notice_frames = iter([set(), {EVENT_BTN_OK}])
+        notice_cur = [set()]
+
+        def fake_notice_loop(skip_first=True, timeout=None):
+            for f in notice_frames:
+                notice_cur[0] = f
+                yield None
+
+        task_notice.loop = fake_notice_loop
+        task_notice.appear = lambda btn, **kwargs: btn in notice_cur[0]
+        self.assertFalse(task_notice._avalon_sortie_left(timeout=5, settle=2))
+
+    def test_start_sortie_settles_taps_and_retries_swallowed_confirm(self):
+        task = LostswordAvalon.__new__(LostswordAvalon)
+        # First loop yields sortie page ready; second loop yields confirm twice (ENTER False).
+        frames = [
+            {AVALON_BTN_ENTER},
+            {AVALON_BTN_CONFIRM},
+            {AVALON_BTN_CONFIRM},
+        ]
+        state = {'idx': 0}
+
+        def fake_loop(skip_first=True, timeout=None):
+            while state['idx'] < len(frames):
+                state['idx'] += 1
+                yield None
+
+        task.loop = fake_loop
+        task.interval_clear = Mock()
+        task.appear = lambda btn, **kwargs: btn in frames[state['idx'] - 1]
+        task.appear_then_click = Mock(return_value=False)
+        task._dismiss_notice = Mock(return_value=False)
+        task.wait_overlay_settle = Mock(return_value=True)
+        task.tap_asset = Mock()
+        task.wait_overlay_gone = Mock(side_effect=[False, True])
+        task._avalon_sortie_left = Mock(return_value=True)
+
+        self.assertTrue(task.avalon_start_sortie())
+        task.wait_overlay_settle.assert_any_call(AVALON_BTN_CONFIRM, timeout=4)
+        self.assertEqual(task.tap_asset.call_count, 2)
+        task.tap_asset.assert_called_with(AVALON_BTN_CONFIRM)
+        task._avalon_sortie_left.assert_called_once_with(timeout=5, settle=task.SETTLE_FRAMES)
+
+    def test_start_sortie_returns_false_when_notice_replaces_confirm(self):
+        task = LostswordAvalon.__new__(LostswordAvalon)
+        frames = [
+            {AVALON_BTN_ENTER},
+            {AVALON_BTN_CONFIRM},
+            {EVENT_BTN_OK},
+        ]
+        state = {'idx': 0}
+
+        def fake_loop(skip_first=True, timeout=None):
+            while state['idx'] < len(frames):
+                state['idx'] += 1
+                yield None
+
+        task.loop = fake_loop
+        task.interval_clear = Mock()
+        task.appear = lambda btn, **kwargs: btn in frames[state['idx'] - 1]
+        task.appear_then_click = Mock(return_value=False)
+        task._dismiss_notice = lambda: EVENT_BTN_OK in frames[state['idx'] - 1]
+        task.wait_overlay_settle = Mock(return_value=True)
+        task.tap_asset = Mock()
+        task.wait_overlay_gone = Mock(return_value=True)
+        task._avalon_sortie_left = Mock(return_value=False)
+
+        self.assertFalse(task.avalon_start_sortie())
+        task.tap_asset.assert_called_once_with(AVALON_BTN_CONFIRM)
 
 
 if __name__ == '__main__':
