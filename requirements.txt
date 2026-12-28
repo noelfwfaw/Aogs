@@ -1,3 +1,29 @@
 # Development dependency: local editable checkout of Alasio.
 # For release builds, replace this line with a pinned PyPI version, e.g. alasio==2.0.10.
 -e ../Alasio[image,backend,test]
+
+# Layer 1: Base / UI / Device / OCR / Shared services
+scipy
+pillow
+imageio
+lxml
+inflection
+jellyfish
+filelock
+pydantic
+requests
+onepush
+lz4
+av
+retrying
+wrapt
+websockets
+
+# Keep uiautomator2 / adbutils < 3 (device layer uses u2.init.Initer, u2._Service, uiautomator2cache)
+adbutils<3
+uiautomator2<3
+uiautomator2cache
+
+# Pure-ONNX OCR (replaces legacy cnocr 1.x + mxnet)
+onnxruntime
+rapidocr-onnxruntime
