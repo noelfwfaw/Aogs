@@ -78,35 +78,35 @@
         "group": "BrowndustHunt",
         "arg": "CaveFire",
         "dt": "input-int",
-        "value": 2
+        "value": 4
       },
       "CaveWater": {
         "task": "BrowndustHunt",
         "group": "BrowndustHunt",
         "arg": "CaveWater",
         "dt": "input-int",
-        "value": 2
+        "value": 4
       },
       "CaveWind": {
         "task": "BrowndustHunt",
         "group": "BrowndustHunt",
         "arg": "CaveWind",
         "dt": "input-int",
-        "value": 2
+        "value": 4
       },
       "CaveLight": {
         "task": "BrowndustHunt",
         "group": "BrowndustHunt",
         "arg": "CaveLight",
         "dt": "input-int",
-        "value": 2
+        "value": 4
       },
       "CaveDark": {
         "task": "BrowndustHunt",
         "group": "BrowndustHunt",
         "arg": "CaveDark",
         "dt": "input-int",
-        "value": 2
+        "value": 4
       }
     }
   },

@@ -59,51 +59,51 @@
     "CaveFire": {
       "zh-CN": {
         "name": "火之洞穴次数",
-        "help": "圣石洞穴 · 火，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+        "help": "圣石洞穴 · 火，0 = 不打。五种洞穴共用火把，合计不能超过 20 次"
       },
       "en-US": {
         "name": "Fire Cave runs",
-        "help": "Sacred stone cave, fire. 0 = skip. The five caves share the torch, 10 in total"
+        "help": "Sacred stone cave, fire. 0 = skip. The five caves share the torch, 20 in total"
       }
     },
     "CaveWater": {
       "zh-CN": {
         "name": "水之洞穴次数",
-        "help": "圣石洞穴 · 水，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+        "help": "圣石洞穴 · 水，0 = 不打。五种洞穴共用火把，合计不能超过 20 次"
       },
       "en-US": {
         "name": "Water Cave runs",
-        "help": "Sacred stone cave, water. 0 = skip. The five caves share the torch, 10 in total"
+        "help": "Sacred stone cave, water. 0 = skip. The five caves share the torch, 20 in total"
       }
     },
     "CaveWind": {
       "zh-CN": {
         "name": "风之洞穴次数",
-        "help": "圣石洞穴 · 风，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+        "help": "圣石洞穴 · 风，0 = 不打。五种洞穴共用火把，合计不能超过 20 次"
       },
       "en-US": {
         "name": "Wind Cave runs",
-        "help": "Sacred stone cave, wind. 0 = skip. The five caves share the torch, 10 in total"
+        "help": "Sacred stone cave, wind. 0 = skip. The five caves share the torch, 20 in total"
       }
     },
     "CaveLight": {
       "zh-CN": {
         "name": "光之洞穴次数",
-        "help": "圣石洞穴 · 光，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+        "help": "圣石洞穴 · 光，0 = 不打。五种洞穴共用火把，合计不能超过 20 次"
       },
       "en-US": {
         "name": "Light Cave runs",
-        "help": "Sacred stone cave, light. 0 = skip. The five caves share the torch, 10 in total"
+        "help": "Sacred stone cave, light. 0 = skip. The five caves share the torch, 20 in total"
       }
     },
     "CaveDark": {
       "zh-CN": {
         "name": "暗之洞穴次数",
-        "help": "圣石洞穴 · 暗，0 = 不打。五种洞穴共用火把，合计不能超过 10 次"
+        "help": "圣石洞穴 · 暗，0 = 不打。五种洞穴共用火把，合计不能超过 20 次"
       },
       "en-US": {
         "name": "Dark Cave runs",
-        "help": "Sacred stone cave, dark. 0 = skip. The five caves share the torch, 10 in total"
+        "help": "Sacred stone cave, dark. 0 = skip. The five caves share the torch, 20 in total"
       }
     }
   },

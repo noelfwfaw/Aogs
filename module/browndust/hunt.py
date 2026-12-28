@@ -14,10 +14,10 @@ gate at all:
 
 - 狩猎场 / 金币 / 史莱姆 share one stamina bar (⚔ 90, 6 per run) -> at most 15
   runs a day between the three of them.
-- 圣石洞穴 burns 火把 instead (🔥 60, 6 per run) -> at most 10 runs, split
+- 圣石洞穴 burns 火把 instead -> at most 20 runs (doubled from 10 in game), split
   between its five caves (火 / 水 / 风 / 光 / 暗).
 
-Both caps are exactly `resource / 6`. The config is rejected up front rather
+Both caps match the game's daily budget. The config is rejected up front rather
 than clamped, because "I asked for 8+8 and silently got 15" is the kind of
 surprise that makes people distrust the scheduler.
 
@@ -158,9 +158,9 @@ HUNT_COST_PIXELS = 15
 HUNT_REWARD_TAP = Button(area=(610, 580, 670, 620), color=(0, 0, 0),  # alas-lint: allow - the reward screen says 点击画面即可返回, there is no button to match
                          button=(610, 580, 670, 620), name='HUNT_REWARD_TAP')
 
-# 每日上限 = 资源 / 6（⚔90、🔥60）。用户配超了直接拒，见模块 docstring。
+# 每日上限：体力（狩猎场/金币/史莱姆）15 次，火把（圣石洞穴）20 次。用户配超了直接拒，见模块 docstring。
 HUNT_TIMES_CAP_HUNT = 15
-HUNT_TIMES_CAP_CAVE = 10
+HUNT_TIMES_CAP_CAVE = 20
 
 # 两条预算的名字，只用在日志里。
 HUNT_BUDGET_NAMES = {
@@ -199,7 +199,7 @@ HUNT_ANIMATION_TIMEOUT = 120
 HUNT_RESULT_TIMEOUT = 60
 # 结算页是"点一下才走"，节流一下，免得被框架判成连点。
 HUNT_REWARD_INTERVAL = 2
-# 15 次要按 14 下 +1，而框架在 15 次窗口内同键 12 次就报 GameTooManyClickError。
+# 20 次要按 19 下 +1，而框架在 15 次窗口内同键 12 次就报 GameTooManyClickError。
 HUNT_CLICK_BURST = 5
 # 整个任务的总时限。
 #
@@ -207,7 +207,7 @@ HUNT_CLICK_BURST = 5
 # 花 12 秒（面板打不开）+ 40 秒（切洞穴）+ 120 秒（等结算页）+ 60 秒（点不掉结算页），
 # 加一起能磨掉一个多小时。资源见底的时候更是如此 —— 面板不说话，脚本就一个一个目标
 # 地重走全套等待。给它一个硬上限，超了就带着已完成的次数收工。
-# 正常打满 25 次（⚔15 + 🔥10）实测 8 分钟左右，30 分钟是 3 倍余量。
+# 正常打满 35 次（⚔15 + 🔥20），30 分钟仍有充足余量。
 HUNT_TASK_TIMEOUT = 30 * 60
 # 连续这么多个目标的页签都打不开，就认定页面已经不对劲了。
 #
@@ -549,7 +549,7 @@ class BrowndustHunt(BrowndustUI):
         The panel has no number field: MIN / -10 / +10 / MAX and two ±1 round
         buttons, that is it. Measured on the real device (2026-10-28):
 
-            1 --+10--> 10 --+10--> 10    (10 is the cap here: 60 火把 / 6)
+            1 --+10--> 10 --+10--> 10    (old 10-run cap before doubling to 20: 60 火把 / 6)
               --MAX--> 10
               --MIN-->  1
               -- +1 -->  2 --+1-->  3 -- -1 --> 2

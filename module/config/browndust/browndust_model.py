@@ -16,11 +16,11 @@ class BrowndustHunt(a.GroupBase):
     HuntField: int = 5
     HuntCoin: int = 5
     HuntSlime: int = 5
-    CaveFire: int = 2
-    CaveWater: int = 2
-    CaveWind: int = 2
-    CaveLight: int = 2
-    CaveDark: int = 2
+    CaveFire: int = 4
+    CaveWater: int = 4
+    CaveWind: int = 4
+    CaveLight: int = 4
+    CaveDark: int = 4
 
 
 LITERAL_BrowndustEvent_BattleMode = t.Literal['Normal', 'Challenge', 'Both']
