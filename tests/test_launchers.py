@@ -60,14 +60,24 @@ class LauncherTest(unittest.TestCase):
     def test_custom_launcher_icon_assets(self):
         ico_path = ROOT / 'dev_tools' / 'launcher' / 'aogs.ico'
         png_path = ROOT / 'dev_tools' / 'launcher' / 'aogs.png'
+        circle_png = ROOT / 'dev_tools' / 'launcher' / 'aogs-circle.png'
+        circle_svg = ROOT / 'dev_tools' / 'launcher' / 'aogs-circle.svg'
         self.assertEqual(LAUNCHER_ICON, ico_path)
         self.assertTrue(ico_path.is_file())
         self.assertTrue(png_path.is_file())
+        self.assertTrue(circle_png.is_file())
+        self.assertTrue(circle_svg.is_file())
         with Image.open(ico_path) as ico:
             self.assertEqual(ico.format, 'ICO')
             sizes = ico.info.get('sizes') or set()
             self.assertIn((16, 16), sizes)
             self.assertIn((256, 256), sizes)
+        with Image.open(circle_png) as img:
+            self.assertEqual(img.size, (256, 256))
+            self.assertEqual(img.mode, 'RGBA')
+        svg_text = circle_svg.read_text(encoding='utf-8')
+        self.assertIn('<svg', svg_text)
+        self.assertIn('data:image/png;base64,', svg_text)
 
     def test_built_desktop_artifacts_if_present(self):
         launcher_exe = ROOT / 'Aogs.exe'
@@ -85,6 +95,11 @@ class LauncherTest(unittest.TestCase):
         self.assertTrue(manifest.is_file(), f'Missing {manifest}')
         self.assertTrue(bundled_asar.is_file(), f'Missing {bundled_asar}')
         self.assertEqual(sha256_file(desktop_asar), sha256_file(bundled_asar))
+
+        mod_icon = site_packages / 'alasio' / 'deploy_data' / 'frontend' / 'static' / 'icon' / 'aogs.svg'
+        circle_svg = ROOT / 'dev_tools' / 'launcher' / 'aogs-circle.svg'
+        self.assertTrue(mod_icon.is_file(), f'Missing {mod_icon}')
+        self.assertEqual(sha256_file(mod_icon), sha256_file(circle_svg))
 
 
 if __name__ == '__main__':

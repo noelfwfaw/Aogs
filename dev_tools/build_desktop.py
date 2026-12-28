@@ -8,6 +8,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -19,11 +20,15 @@ import sys
 import sysconfig
 import zipfile
 from pathlib import Path
+from typing import Iterator
 
 AOGS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ALASIO_DIR = AOGS_ROOT.parent / 'Alasio'
 LAUNCHER_SOURCE = AOGS_ROOT / 'dev_tools' / 'launcher' / 'AogsLauncher.cs'
 LAUNCHER_ICON = AOGS_ROOT / 'dev_tools' / 'launcher' / 'aogs.ico'
+LAUNCHER_PNG = AOGS_ROOT / 'dev_tools' / 'launcher' / 'aogs.png'
+UI_CIRCLE_PNG = AOGS_ROOT / 'dev_tools' / 'launcher' / 'aogs-circle.png'
+UI_CIRCLE_SVG = AOGS_ROOT / 'dev_tools' / 'launcher' / 'aogs-circle.svg'
 LAUNCHER_EXE = AOGS_ROOT / 'Aogs.exe'
 DESKTOP_DIR = AOGS_ROOT / 'desktop'
 PNPM_SPEC = 'pnpm@10'
@@ -104,6 +109,64 @@ def _run(cmd: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
 
 def _site_packages_dir() -> Path:
     return Path(sysconfig.get_paths()['purelib'])
+
+
+def _inject_frontend_icons(alasio_dir: Path) -> None:
+    """Place circular Aogs mod icon and favicon into gitignored frontend/build output."""
+    build_dir = alasio_dir / 'frontend' / 'build'
+    if not build_dir.is_dir():
+        return
+    if UI_CIRCLE_SVG.is_file():
+        icon_dest = build_dir / 'static' / 'icon' / 'aogs.svg'
+        icon_dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(UI_CIRCLE_SVG, icon_dest)
+        print(f'==> Injected UI mod icon -> {icon_dest}', flush=True)
+    if UI_CIRCLE_PNG.is_file():
+        favicon_dest = build_dir / 'favicon.png'
+        shutil.copy2(UI_CIRCLE_PNG, favicon_dest)
+        print(f'==> Injected favicon -> {favicon_dest}', flush=True)
+
+
+@contextlib.contextmanager
+def _temporary_webapp_icons(alasio_dir: Path) -> Iterator[None]:
+    """Temporarily swap Electron app/tray icons during packaging, restoring Alasio afterward."""
+    if not LAUNCHER_ICON.is_file() or not LAUNCHER_PNG.is_file():
+        yield
+        return
+
+    from PIL import Image
+
+    res_dir = alasio_dir / 'webapp' / 'resources'
+    targets = [
+        res_dir / 'app-icon.ico',
+        res_dir / 'app-icon.png',
+        res_dir / 'tray' / 'icon.ico',
+        res_dir / 'tray' / 'icon.png',
+        res_dir / 'tray' / 'icon@2x.png',
+    ]
+    backups: dict[Path, bytes] = {}
+    for target in targets:
+        if target.is_file():
+            backups[target] = target.read_bytes()
+
+    try:
+        shutil.copy2(LAUNCHER_ICON, res_dir / 'app-icon.ico')
+        shutil.copy2(LAUNCHER_ICON, res_dir / 'tray' / 'icon.ico')
+        shutil.copy2(LAUNCHER_PNG, res_dir / 'app-icon.png')
+        with Image.open(LAUNCHER_PNG) as im:
+            im.convert('RGBA').resize((32, 32), Image.Resampling.LANCZOS).save(
+                res_dir / 'tray' / 'icon.png', format='PNG'
+            )
+            im.convert('RGBA').resize((64, 64), Image.Resampling.LANCZOS).save(
+                res_dir / 'tray' / 'icon@2x.png', format='PNG'
+            )
+        print('==> Temporarily applied Aogs icons to webapp/resources for packaging', flush=True)
+        yield
+    finally:
+        for target, data in backups.items():
+            target.write_bytes(data)
+        if backups:
+            print('==> Restored original Alasio webapp/resources icons', flush=True)
 
 
 def _build_frontend(alasio_dir: Path, npx: str, env: dict[str, str]) -> None:
@@ -285,10 +348,12 @@ def main(argv: list[str] | None = None) -> int:
 
         if not args.skip_frontend:
             _build_frontend(alasio_dir, npx, env)
+        _inject_frontend_icons(alasio_dir)
 
         unpacked = alasio_dir / 'webapp' / 'release' / 'win-unpacked'
         if not args.skip_webapp:
-            unpacked = _build_webapp(alasio_dir, npx, env)
+            with _temporary_webapp_icons(alasio_dir):
+                unpacked = _build_webapp(alasio_dir, npx, env)
 
         if not args.skip_wheel:
             _build_and_install_wheel(alasio_dir)
