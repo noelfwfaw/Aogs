@@ -104,6 +104,9 @@
   let activeGame = 'all';
   let searchQuery = '';
   let pollTimer = null;
+  let scrollingUntil = 0;
+  let scrollDeferTimer = null;
+  let domTickTimer = null;
 
   function detectLang() {
     const htmlLang = (document.documentElement.lang || '').toLowerCase();
@@ -521,6 +524,7 @@
 
     const body = modalBackdrop.querySelector('.aogs-q-body');
     if (!body) return;
+    const prevScrollTop = body.scrollTop;
     body.innerHTML = '';
 
     const q = searchQuery.trim();
@@ -534,8 +538,11 @@
 
     if (!showRun && filteredPending.length === 0 && filteredWaiting.length === 0) {
       body.appendChild(el('div', 'aogs-q-modal-empty', labels.emptyFilter));
+      body.scrollTop = 0;
       return;
     }
+
+    const bodyFrag = document.createDocumentFragment();
 
     if (showRun) {
       const sec = el('div', 'aogs-q-section');
@@ -546,7 +553,7 @@
       head.appendChild(title);
       sec.appendChild(head);
       sec.appendChild(buildTaskItemEl(running, 'running', 0, labels));
-      body.appendChild(sec);
+      bodyFrag.appendChild(sec);
     }
 
     if (filteredPending.length > 0) {
@@ -559,11 +566,13 @@
       head.appendChild(el('span', '', String(filteredPending.length)));
       sec.appendChild(head);
       const list = el('div', 'aogs-q-list');
+      const frag = document.createDocumentFragment();
       filteredPending.forEach((item, idx) => {
-        list.appendChild(buildTaskItemEl(item, 'pending', idx, labels));
+        frag.appendChild(buildTaskItemEl(item, 'pending', idx, labels));
       });
+      list.appendChild(frag);
       sec.appendChild(list);
-      body.appendChild(sec);
+      bodyFrag.appendChild(sec);
     }
 
     if (filteredWaiting.length > 0) {
@@ -576,12 +585,17 @@
       head.appendChild(el('span', '', String(filteredWaiting.length)));
       sec.appendChild(head);
       const list = el('div', 'aogs-q-list');
+      const frag = document.createDocumentFragment();
       filteredWaiting.forEach((item, idx) => {
-        list.appendChild(buildTaskItemEl(item, 'waiting', idx, labels));
+        frag.appendChild(buildTaskItemEl(item, 'waiting', idx, labels));
       });
+      list.appendChild(frag);
       sec.appendChild(list);
-      body.appendChild(sec);
+      bodyFrag.appendChild(sec);
     }
+
+    body.appendChild(bodyFrag);
+    body.scrollTop = prevScrollTop;
   }
 
   function openModal() {
@@ -635,7 +649,15 @@
     toolbar.appendChild(el('div', 'aogs-q-games'));
     modal.appendChild(toolbar);
 
-    modal.appendChild(el('div', 'aogs-q-body'));
+    const modalBody = el('div', 'aogs-q-body');
+    modalBody.addEventListener(
+      'scroll',
+      () => {
+        scrollingUntil = Date.now() + 500;
+      },
+      { passive: true },
+    );
+    modal.appendChild(modalBody);
     backdrop.appendChild(modal);
 
     backdrop.addEventListener('click', (e) => {
@@ -651,11 +673,29 @@
   function closeModal() {
     if (!modalOpen) return;
     modalOpen = false;
+    if (scrollDeferTimer) {
+      clearTimeout(scrollDeferTimer);
+      scrollDeferTimer = null;
+    }
     if (modalBackdrop) {
       modalBackdrop.remove();
       modalBackdrop = null;
     }
     schedulePoll();
+  }
+
+  function scheduleDeferredModalRender() {
+    if (scrollDeferTimer) return;
+    const wait = Math.max(60, scrollingUntil - Date.now());
+    scrollDeferTimer = setTimeout(() => {
+      scrollDeferTimer = null;
+      if (!modalOpen) return;
+      if (Date.now() < scrollingUntil) {
+        scheduleDeferredModalRender();
+        return;
+      }
+      renderModalContent();
+    }, wait);
   }
 
   async function fetchQueue(force) {
@@ -692,7 +732,13 @@
       latestSig = sig;
       if (changed || !document.querySelector('[data-slot="scheduler"].aogs-q-enhanced')) {
         renderSidebar();
-        if (modalOpen) renderModalContent();
+        if (modalOpen) {
+          if (Date.now() < scrollingUntil) {
+            scheduleDeferredModalRender();
+          } else {
+            renderModalContent();
+          }
+        }
       }
     } catch {
       // Leave native Svelte scheduler UI untouched as graceful fallback.
@@ -734,7 +780,24 @@
     if (!document.hidden && parseConfigName()) fetchQueue(true);
   });
 
-  const observer = new MutationObserver(() => onDomTick());
+  function isOwnOverlayNode(node) {
+    if (!node) return false;
+    const target = node.nodeType === 1 ? node : node.parentElement;
+    return !!(target && target.closest && target.closest('.aogs-q-backdrop, .aogs-q-box'));
+  }
+
+  function scheduleDomTick() {
+    if (domTickTimer) return;
+    domTickTimer = setTimeout(() => {
+      domTickTimer = null;
+      onDomTick();
+    }, 120);
+  }
+
+  const observer = new MutationObserver((mutations) => {
+    if (mutations.every((m) => isOwnOverlayNode(m.target))) return;
+    scheduleDomTick();
+  });
   if (document.documentElement) {
     observer.observe(document.documentElement, { childList: true, subtree: true });
   }
