@@ -96,10 +96,12 @@ class LauncherTest(unittest.TestCase):
         self.assertTrue(bundled_asar.is_file(), f'Missing {bundled_asar}')
         self.assertEqual(sha256_file(desktop_asar), sha256_file(bundled_asar))
 
-        mod_icon = site_packages / 'alasio' / 'deploy_data' / 'frontend' / 'static' / 'icon' / 'aogs.svg'
+        brand_icon = site_packages / 'alasio' / 'deploy_data' / 'frontend' / 'static' / 'icon' / 'aogs-brand.svg'
+        legacy_mod_icon = site_packages / 'alasio' / 'deploy_data' / 'frontend' / 'static' / 'icon' / 'aogs.svg'
         circle_svg = ROOT / 'dev_tools' / 'launcher' / 'aogs-circle.svg'
-        self.assertTrue(mod_icon.is_file(), f'Missing {mod_icon}')
-        self.assertEqual(sha256_file(mod_icon), sha256_file(circle_svg))
+        self.assertTrue(brand_icon.is_file(), f'Missing {brand_icon}')
+        self.assertEqual(sha256_file(brand_icon), sha256_file(circle_svg))
+        self.assertFalse(legacy_mod_icon.exists(), f'Unexpected per-instance icon: {legacy_mod_icon}')
 
 
 if __name__ == '__main__':

@@ -112,19 +112,78 @@ def _site_packages_dir() -> Path:
 
 
 def _inject_frontend_icons(alasio_dir: Path) -> None:
-    """Place circular Aogs mod icon and favicon into gitignored frontend/build output."""
+    """Place circular Aogs brand logo and favicon into gitignored frontend/build output."""
     build_dir = alasio_dir / 'frontend' / 'build'
     if not build_dir.is_dir():
         return
     if UI_CIRCLE_SVG.is_file():
-        icon_dest = build_dir / 'static' / 'icon' / 'aogs.svg'
-        icon_dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(UI_CIRCLE_SVG, icon_dest)
-        print(f'==> Injected UI mod icon -> {icon_dest}', flush=True)
+        icon_dir = build_dir / 'static' / 'icon'
+        icon_dir.mkdir(parents=True, exist_ok=True)
+        brand_dest = icon_dir / 'aogs-brand.svg'
+        shutil.copy2(UI_CIRCLE_SVG, brand_dest)
+        print(f'==> Injected UI brand logo -> {brand_dest}', flush=True)
+        # Ensure per-instance ModIcon never repeats the portrait on every config row.
+        legacy_mod_icon = icon_dir / 'aogs.svg'
+        if legacy_mod_icon.exists():
+            legacy_mod_icon.unlink()
+            print(f'==> Removed legacy per-instance mod icon -> {legacy_mod_icon}', flush=True)
     if UI_CIRCLE_PNG.is_file():
         favicon_dest = build_dir / 'favicon.png'
         shutil.copy2(UI_CIRCLE_PNG, favicon_dest)
         print(f'==> Injected favicon -> {favicon_dest}', flush=True)
+
+
+@contextlib.contextmanager
+def _temporary_frontend_branding(alasio_dir: Path) -> Iterator[None]:
+    """Temporarily display circular Aogs logo once at the top-left of ConfigAside, restoring Alasio afterward."""
+    if not UI_CIRCLE_SVG.is_file():
+        yield
+        return
+
+    fe_src = alasio_dir / 'frontend' / 'src'
+    config_aside = fe_src / 'lib' / 'components' / 'aside' / 'ConfigAside.svelte'
+    mod_icon = fe_src / 'lib' / 'components' / 'aside' / 'ModIcon.svelte'
+    private_layout = fe_src / 'routes' / '(private)' / '+layout.svelte'
+
+    patches = [
+        (
+            config_aside,
+            '  <ScrollArea class="min-h-0 flex-1">',
+            '  <div class="flex h-12 shrink-0 items-center justify-center border-b border-border" title="Aogs">\n'
+            '    <img src="/static/icon/aogs-brand.svg" alt="Aogs" class="h-9 w-9 rounded-full object-contain" />\n'
+            '  </div>\n'
+            '  <ScrollArea class="min-h-0 flex-1">',
+        ),
+        (
+            private_layout,
+            '<ConfigAside class="pt-1 xl:pt-0" />',
+            '<ConfigAside />',
+        ),
+        (
+            mod_icon,
+            '{#if mod && !failed}',
+            '{#if mod && mod !== "aogs" && !failed}',
+        ),
+    ]
+
+    backups: dict[Path, bytes] = {}
+    try:
+        for file_path, old, new in patches:
+            if not file_path.is_file():
+                raise RuntimeError(f'Expected frontend source file not found: {file_path}')
+            raw = file_path.read_bytes()
+            backups[file_path] = raw
+            text = raw.decode('utf-8')
+            if old not in text:
+                raise RuntimeError(f'Expected patch anchor not found in {file_path}: {old!r}')
+            file_path.write_text(text.replace(old, new, 1), encoding='utf-8')
+        print('==> Temporarily applied Aogs top-left brand overlay to frontend/src', flush=True)
+        yield
+    finally:
+        for file_path, raw in backups.items():
+            file_path.write_bytes(raw)
+        if backups:
+            print('==> Restored original Alasio frontend/src files', flush=True)
 
 
 @contextlib.contextmanager
@@ -347,7 +406,8 @@ def main(argv: list[str] | None = None) -> int:
         env['CI'] = 'true'
 
         if not args.skip_frontend:
-            _build_frontend(alasio_dir, npx, env)
+            with _temporary_frontend_branding(alasio_dir):
+                _build_frontend(alasio_dir, npx, env)
         _inject_frontend_icons(alasio_dir)
 
         unpacked = alasio_dir / 'webapp' / 'release' / 'win-unpacked'
