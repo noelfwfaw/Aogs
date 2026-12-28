@@ -16,6 +16,18 @@ from deploy.config import DeployConfig
 
 _SHA1_RE = re.compile(r'^[0-9a-fA-F]{40}$')
 
+CLIENT_SPARSE_CHECKOUT_PATTERNS = (
+    '/*',
+    '!/tests/',
+    '!/.github/',
+    '!/dev_tools/*',
+    '/dev_tools/__init__.py',
+    '/dev_tools/import_algs_config.py',
+    '/dev_tools/run_task.py',
+    '/dev_tools/run_tool.py',
+    '/dev_tools/rogue_events/',
+)
+
 
 class GitUpdateError(RuntimeError):
     """Raised when git bootstrap or update fails."""
@@ -181,6 +193,26 @@ class GitManager:
         else:
             self._run_git(git, ['config', '--local', '--unset', 'http.proxy'], check=False, capture=True)
             self._run_git(git, ['config', '--local', '--unset', 'https.proxy'], check=False, capture=True)
+
+    def _configure_client_sparse_checkout(self, git: str) -> bool:
+        """Apply sparse-checkout rules on portable clients to exclude dev/test files."""
+        if not self.config.is_portable:
+            return False
+
+        sparse_file = self.root / '.git' / 'info' / 'sparse-checkout'
+        sparse_file.parent.mkdir(parents=True, exist_ok=True)
+        expected = '\n'.join(CLIENT_SPARSE_CHECKOUT_PATTERNS) + '\n'
+        existing = sparse_file.read_text(encoding='utf-8') if sparse_file.is_file() else None
+        enabled_res = self._run_git(
+            git, ['config', '--local', '--get', 'core.sparseCheckout'], check=False, capture=True
+        )
+        was_enabled = (enabled_res.stdout or '').strip().lower() == 'true'
+        changed = (existing != expected) or (not was_enabled)
+        if existing != expected:
+            sparse_file.write_text(expected, encoding='utf-8')
+        self._run_git(git, ['config', '--local', 'core.sparseCheckout', 'true'], check=False, capture=True)
+        self._run_git(git, ['config', '--local', 'core.sparseCheckoutCone', 'false'], check=False, capture=True)
+        return changed
 
     def _set_origin(self, git: str, repo_url: str) -> None:
         res = self._run_git(git, ['remote', 'set-url', 'origin', repo_url], check=False, capture=True)
@@ -354,6 +386,9 @@ class GitManager:
 
         local_head = self._rev_parse(git, 'HEAD') or ''
         remote_head = self._rev_parse(git, 'FETCH_HEAD') or ''
+        if self.config.is_portable and local_head and remote_head and local_head == remote_head:
+            if self._configure_client_sparse_checkout(git):
+                self._run_git(git, ['reset', '--hard', 'HEAD'], check=False, capture=True)
         is_ahead = bool(
             local_head
             and remote_head
@@ -365,6 +400,7 @@ class GitManager:
     def apply_fetched_head(self) -> str:
         """Reset working tree to `FETCH_HEAD` and return the resulting `HEAD` SHA1."""
         git = self.find_git()
+        self._configure_client_sparse_checkout(git)
         self._run_git(git, ['reset', '--hard', 'FETCH_HEAD'], check=True, capture=True)
         return self._rev_parse(git, 'HEAD') or ''
 
@@ -403,6 +439,7 @@ class GitManager:
             if not (self.root / '.git').exists():
                 self._run_git(git, ['init'], capture=True)
             self._configure_repo(git, set_autocrlf=True)
+            self._configure_client_sparse_checkout(git)
             self._fetch_with_fallback(git, branch, shallow=True)
             self._run_git(git, ['checkout', '-f', '-B', branch, 'FETCH_HEAD'])
             head_info = self._run_git(git, ['log', '-1', '--oneline'], check=False, capture=True)
@@ -416,12 +453,15 @@ class GitManager:
             return False
 
         self._configure_repo(git, set_autocrlf=self.config.is_portable)
+        sparse_changed = self._configure_client_sparse_checkout(git)
         is_shallow = (self.root / '.git' / 'shallow').is_file()
         self._fetch_with_fallback(git, branch, shallow=is_shallow)
 
         local_head = self._rev_parse(git, 'HEAD')
         remote_head = self._rev_parse(git, 'FETCH_HEAD')
         if local_head and remote_head and local_head == remote_head:
+            if sparse_changed:
+                self._run_git(git, ['reset', '--hard', 'HEAD'], check=False, capture=True)
             print(f'[Git] Already up to date ({local_head[:7]}).', flush=True)
             return False
 

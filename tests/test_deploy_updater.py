@@ -515,3 +515,101 @@ def test_backend_entry_picklable_and_wraps_create_config():
         aogs_backend_entry([])
 
     assert events == ['create_config', 'install_bridge', 'backend_entry']
+
+
+def test_portable_client_sparse_checkout_excludes_dev_and_tests(tmp_path):
+    if shutil.which('git') is None:
+        pytest.skip('git not available')
+
+    bare, seed = _create_temp_remote(tmp_path)
+    layout_files = {
+        'tests/test_sample.py': 'def test_ok(): pass\n',
+        '.github/workflows/ci.yml': 'name: CI\n',
+        'dev_tools/__init__.py': '',
+        'dev_tools/import_algs_config.py': '# cli\n',
+        'dev_tools/run_task.py': '# cli\n',
+        'dev_tools/run_tool.py': '# cli\n',
+        'dev_tools/rogue_events/events.json': '{}\n',
+        'dev_tools/fixtures/sample.png': 'png-stub',
+        'dev_tools/alas_lint.py': '# dev\n',
+        'dev_tools/test_rogue_event_selector.js': '// test\n',
+    }
+    for rel, content in layout_files.items():
+        target = seed / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding='utf-8')
+    _git(seed, 'add', '.')
+    _git(seed, 'commit', '-m', 'add dev and test layout')
+    _git(seed, 'push', 'origin', 'main')
+
+    keep_rel = (
+        'gui.py',
+        'module/__init__.py',
+        'dev_tools/__init__.py',
+        'dev_tools/import_algs_config.py',
+        'dev_tools/run_task.py',
+        'dev_tools/run_tool.py',
+        'dev_tools/rogue_events/events.json',
+    )
+    exclude_rel = (
+        'tests/test_sample.py',
+        '.github/workflows/ci.yml',
+        'dev_tools/fixtures/sample.png',
+        'dev_tools/alas_lint.py',
+        'dev_tools/test_rogue_event_selector.js',
+    )
+
+    # 1) Fresh portable bootstrap applies sparse-checkout
+    app = _make_portable_stub(tmp_path, str(bare), name='sparse_bootstrap')
+    cfg = DeployConfig.load(root=app, create_deploy_yaml=True)
+    assert GitManager(cfg).git_install() is True
+    for rel in keep_rel:
+        assert (app / rel).is_file(), f'Expected runtime file missing: {rel}'
+    for rel in exclude_rel:
+        assert not (app / rel).exists(), f'Dev/test file leaked into portable client: {rel}'
+    assert (app / 'config' / 'aogs.db').read_bytes() == b'user-db'
+    assert (app / 'toolkit' / 'python.exe').read_bytes() == b'stub'
+
+    # 2) Existing non-sparse portable install prunes dev/test files even at same HEAD
+    old_app = tmp_path / 'sparse_upgrade'
+    _git(tmp_path, 'clone', str(bare), str(old_app))
+    (old_app / 'toolkit').mkdir()
+    (old_app / 'toolkit' / 'python.exe').write_bytes(b'stub')
+    (old_app / 'config').mkdir(exist_ok=True)
+    (old_app / 'config' / 'aogs.db').write_bytes(b'user-db')
+    (old_app / 'config' / 'deploy.yaml').write_text(
+        f'Repo:\n  Repository: {bare}\n  Branch: main\n  GitExecutable: git\n'
+        'Python:\n  PythonExecutable: ./toolkit/python.exe\n',
+        encoding='utf-8',
+    )
+    assert (old_app / 'tests' / 'test_sample.py').is_file()
+    assert (old_app / 'dev_tools' / 'fixtures' / 'sample.png').is_file()
+
+    old_cfg = DeployConfig.load(root=old_app, create_deploy_yaml=False)
+    old_mgr = GitManager(old_cfg)
+    assert old_mgr.git_install() is False
+    for rel in keep_rel:
+        assert (old_app / rel).is_file(), f'Expected runtime file missing after prune: {rel}'
+    for rel in exclude_rel:
+        assert not (old_app / rel).exists(), f'Dev/test file not pruned on upgrade: {rel}'
+    assert (old_app / 'config' / 'aogs.db').read_bytes() == b'user-db'
+
+    # Pushing a new commit and applying via fetch_for_update + apply_fetched_head keeps exclusions
+    (seed / 'gui.py').write_text('VERSION = 9\n', encoding='utf-8')
+    _git(seed, 'add', 'gui.py')
+    _git(seed, 'commit', '-m', 'bump v9')
+    _git(seed, 'push', 'origin', 'main')
+    old_mgr.fetch_for_update()
+    old_mgr.apply_fetched_head()
+    assert (old_app / 'gui.py').read_text(encoding='utf-8') == 'VERSION = 9\n'
+    for rel in exclude_rel:
+        assert not (old_app / rel).exists(), f'Dev/test file reappeared after update: {rel}'
+
+    # 3) Dev checkout keeps full repository without sparse-checkout
+    dev_dir = tmp_path / 'dev_full'
+    _git(tmp_path, 'clone', str(bare), str(dev_dir))
+    dev_cfg = DeployConfig(root=dev_dir, repository=str(bare), branch='main', git_executable='git')
+    assert dev_cfg.is_portable is False
+    GitManager(dev_cfg).git_install()
+    for rel in (*keep_rel, *exclude_rel):
+        assert (dev_dir / rel).is_file(), f'Dev checkout lost file: {rel}'

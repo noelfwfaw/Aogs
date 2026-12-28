@@ -70,6 +70,7 @@ assets/*/*/manifest.json
 /AGENT_STATE.md
 CODEBUDDY.md
 HANDOVER-*.md
+MIGRATION_HANDOFF.md
 
 # Editors
 .idea/
