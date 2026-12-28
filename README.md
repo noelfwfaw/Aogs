@@ -83,3 +83,9 @@ node dev_tools/test_rogue_event_selector.js
 ```
 
 > 说明：默认后端端口为 `22277`（`config/deploy.template.yaml`，避开 ALAS 默认的 `22267`）。`dev_tools.build_desktop` 会从 `../Alasio` 构建前端与 Electron 桌面壳、打包带静态资源的 `alasio` wheel 安装到 `.venv`，并编译生成无控制台弹窗的 `Aogs.exe`（转发至 `desktop\Alasio.exe`）。如需仅重新编译启动器，可传入 `--launcher-only`。开发调试前端时仍可在 `../Alasio/frontend` 中运行 `pnpm run dev`。
+
+### Aogs 界面
+
+主题、总览组件、待机插画与翻译位于 `dev_tools/frontend/`。`dev_tools/frontend_branding.py` 在构建时临时接入这些文件，结束后恢复 Alasio 源码。直接运行 Alasio 的开发服务器会显示原版界面。
+
+本机已有 Electron 打包产物时，可以通过 `.\.venv\Scripts\python.exe -m dev_tools.build_desktop --skip-webapp` 重新构建前端并安装。下次启动 Aogs 即可看到更新。

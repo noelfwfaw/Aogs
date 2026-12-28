@@ -22,6 +22,8 @@ import zipfile
 from pathlib import Path
 from typing import Iterator
 
+from dev_tools.frontend_branding import frontend_branding
+
 AOGS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ALASIO_DIR = AOGS_ROOT.parent / 'Alasio'
 LAUNCHER_SOURCE = AOGS_ROOT / 'dev_tools' / 'launcher' / 'AogsLauncher.cs'
@@ -131,59 +133,6 @@ def _inject_frontend_icons(alasio_dir: Path) -> None:
         favicon_dest = build_dir / 'favicon.png'
         shutil.copy2(UI_CIRCLE_PNG, favicon_dest)
         print(f'==> Injected favicon -> {favicon_dest}', flush=True)
-
-
-@contextlib.contextmanager
-def _temporary_frontend_branding(alasio_dir: Path) -> Iterator[None]:
-    """Temporarily display circular Aogs logo once at the top-left of ConfigAside, restoring Alasio afterward."""
-    if not UI_CIRCLE_SVG.is_file():
-        yield
-        return
-
-    fe_src = alasio_dir / 'frontend' / 'src'
-    config_aside = fe_src / 'lib' / 'components' / 'aside' / 'ConfigAside.svelte'
-    mod_icon = fe_src / 'lib' / 'components' / 'aside' / 'ModIcon.svelte'
-    private_layout = fe_src / 'routes' / '(private)' / '+layout.svelte'
-
-    patches = [
-        (
-            config_aside,
-            '  <ScrollArea class="min-h-0 flex-1">',
-            '  <div class="flex h-12 shrink-0 items-center justify-center border-b border-border" title="Aogs">\n'
-            '    <img src="/static/icon/aogs-brand.svg" alt="Aogs" class="h-9 w-9 rounded-full object-contain" />\n'
-            '  </div>\n'
-            '  <ScrollArea class="min-h-0 flex-1">',
-        ),
-        (
-            private_layout,
-            '<ConfigAside class="pt-1 xl:pt-0" />',
-            '<ConfigAside />',
-        ),
-        (
-            mod_icon,
-            '{#if mod && !failed}',
-            '{#if mod && mod !== "aogs" && !failed}',
-        ),
-    ]
-
-    backups: dict[Path, bytes] = {}
-    try:
-        for file_path, old, new in patches:
-            if not file_path.is_file():
-                raise RuntimeError(f'Expected frontend source file not found: {file_path}')
-            raw = file_path.read_bytes()
-            backups[file_path] = raw
-            text = raw.decode('utf-8')
-            if old not in text:
-                raise RuntimeError(f'Expected patch anchor not found in {file_path}: {old!r}')
-            file_path.write_text(text.replace(old, new, 1), encoding='utf-8')
-        print('==> Temporarily applied Aogs top-left brand overlay to frontend/src', flush=True)
-        yield
-    finally:
-        for file_path, raw in backups.items():
-            file_path.write_bytes(raw)
-        if backups:
-            print('==> Restored original Alasio frontend/src files', flush=True)
 
 
 @contextlib.contextmanager
@@ -406,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
         env['CI'] = 'true'
 
         if not args.skip_frontend:
-            with _temporary_frontend_branding(alasio_dir):
+            with frontend_branding(alasio_dir):
                 _build_frontend(alasio_dir, npx, env)
         _inject_frontend_icons(alasio_dir)
 

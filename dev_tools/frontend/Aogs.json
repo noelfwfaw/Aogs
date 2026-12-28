@@ -1,0 +1,10 @@
+{
+  "Preview": {"zh-CN":"设备预览","en-US":"Device preview","ja-JP":"デバイスプレビュー","zh-TW":"裝置預覽","es-ES":"Vista previa"},
+  "Games": {"zh-CN":"游戏快捷入口","en-US":"Game shortcuts","ja-JP":"ゲーム一覧","zh-TW":"遊戲捷徑","es-ES":"Accesos a juegos"},
+  "Logs": {"zh-CN":"运行日志","en-US":"Run log","ja-JP":"実行ログ","zh-TW":"執行記錄","es-ES":"Registro"},
+  "Search": {"zh-CN":"搜索日志","en-US":"Search log","ja-JP":"ログ検索","zh-TW":"搜尋記錄","es-ES":"Buscar"},
+  "NoMatches": {"zh-CN":"没有匹配的日志","en-US":"No matching entries","ja-JP":"一致するログなし","zh-TW":"沒有符合的記錄","es-ES":"Sin coincidencias"},
+  "Pending": {"zh-CN":"队列中","en-US":"Queued","ja-JP":"キュー","zh-TW":"佇列中","es-ES":"En cola"},
+  "Waiting": {"zh-CN":"等待中","en-US":"Scheduled","ja-JP":"待機中","zh-TW":"等待中","es-ES":"En espera"},
+  "Tasks": {"zh-CN":"已排期","en-US":"Total","ja-JP":"合計","zh-TW":"已排程","es-ES":"Total"}
+}
