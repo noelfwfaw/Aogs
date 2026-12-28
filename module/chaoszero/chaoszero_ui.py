@@ -267,7 +267,8 @@ class ChaoszeroUI(Maintenance, UI):
         else:
             self.device.app_start()
         task = getattr(self.config, 'task', None)
-        self.handle_app_boot(allow_rogue_entry=getattr(task, 'command', None) == 'ChaoszeroRogue')
+        task_name = task if isinstance(task, str) else getattr(task, 'command', None)
+        self.handle_app_boot(allow_rogue_entry=task_name == 'ChaoszeroRogue')
 
     def handle_app_boot(self, skip_first_screenshot=True, *, allow_rogue_entry=False):
         """

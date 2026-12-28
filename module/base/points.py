@@ -5,7 +5,6 @@ Extracted from module/map_detection/utils.py (map detection is game specific),
 keeping only the generic parts.
 """
 import numpy as np
-from scipy import optimize
 
 from module.base.utils import area_pad
 
@@ -361,6 +360,7 @@ def fit_points(points, mod, encourage=1):
     # return result['x'] % mod
 
     # Brute-force global minimizer
+    from scipy import optimize
     area = np.append(-mod - 10, mod + 10)
     result = optimize.brute(cal_distance, ((area[0], area[2]), (area[1], area[3])))
     return result % mod

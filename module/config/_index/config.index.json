@@ -43,8 +43,8 @@
       "crosscore/crosscore_i18n.json"
     ],
     "config": {
-      "task": ["CrosscoreMain", "CrosscoreRedeem", "CrosscoreMail", "CrosscoreTask", "CrosscorePass", "CrosscoreEvent", "CrosscoreExplore", "CrosscoreChip", "CrosscoreExercise", "CrosscoreWeekly", "CrosscoreBase"],
-      "group": [["Alas", "Coupon"]]
+      "task": ["CrosscoreMain", "CrosscoreRedeem", "CrosscoreMail", "CrosscoreTask", "CrosscorePass", "CrosscoreEvent", "CrosscoreExplore", "CrosscoreChip", "CrosscoreExercise", "CrosscoreWeekly"],
+      "group": [["Alas", "Coupon"], ["CrosscoreBase", "CrosscoreBase"], ["CrosscoreBase", "Scheduler"]]
     }
   },
   "hazeworld": {

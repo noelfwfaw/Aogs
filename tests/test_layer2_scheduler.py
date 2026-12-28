@@ -5,12 +5,24 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from alasio.base.scheduler.scheduler import AlasioScheduler
+from alasio.base.scheduler.scheduler import AlasioScheduler, SchedulerStop
+from alasio.base.state import TaskState
 from alasio.base.timer import getnow
 
+from module.base.decorator import has_cached_property
 from module.config import server
 from module.config._index.task_entry import TaskEntryGenerated
-from module.exception import EmulatorNotRunningError, GameStuckError, TaskEnd, TaskFailed
+from module.exception import (
+    EmulatorNotRunningError,
+    GameNotRunningError,
+    GamePageUnknownError,
+    GameStuckError,
+    GameTooManyClickError,
+    RequestHumanTakeover,
+    TaskEnd,
+    TaskFailed,
+    TaskStop,
+)
 from module.main import Scheduler
 from module.notify import notify as notify_mod
 from module.scheduler import (
@@ -136,6 +148,94 @@ class TestSwitchGameAndLifecycle:
         assert sched.boot_declined is True
         assert sched.game_in_foreground is False
 
+    def test_cold_boot_failure_skips_task_and_schedules_restart(self):
+        original = server.server
+        cases = [
+            (GameNotRunningError('not running'), 1),
+            (GameStuckError('boot stuck'), 2),
+            (GameTooManyClickError('too many clicks'), 1),
+        ]
+        try:
+            for exc, expected_starts in cases:
+                server.set_server('lostsword')
+                sched = AogsScheduler('template')
+                sched.game = 'lostsword'
+                sched.game_in_foreground = False
+                sched.device = Mock(package='com.wemadeconnect.aos.lostdgl')
+                sched.config = Mock(Error_HandleError=True, _serial_yielded=False)
+                sched._save_error_log = Mock()
+                sched.notify_warning = Mock()
+                ui = Mock()
+                ui.app_start.side_effect = exc
+                sched.game_ui = Mock(return_value=ui)
+                shop_fn = Mock()
+                sched.LostswordShop = shop_fn
+
+                with patch('module.scheduler.scheduler.time.sleep'), \
+                        patch('alasio.base.scheduler.scheduler.interruptable_sleep'):
+                    ok = sched._run_task('LostswordShop')
+
+                assert ok is False
+                assert ui.app_start.call_count == expected_starts
+                assert shop_fn.call_count == 0
+                sched.config.task_call.assert_called_once_with('RestartGame')
+                sched.notify_warning.assert_called_once()
+                assert sched.game_in_foreground is False
+        finally:
+            server.set_server(original)
+
+    def test_cold_boot_retry_success_runs_task_once(self):
+        original = server.server
+        try:
+            server.set_server('lostsword')
+            sched = AogsScheduler('template')
+            sched.game = 'lostsword'
+            sched.game_in_foreground = False
+            sched.device = Mock(package='com.wemadeconnect.aos.lostdgl')
+            sched.config = Mock(Error_HandleError=True, _serial_yielded=False)
+            ui = Mock()
+            ui.app_start.side_effect = [GameStuckError('first glitch'), None]
+            sched.game_ui = Mock(return_value=ui)
+            shop_fn = Mock()
+            sched.LostswordShop = shop_fn
+
+            with patch('module.scheduler.scheduler.time.sleep'):
+                ok = sched._run_task('LostswordShop')
+
+            assert ok is True
+            assert ui.app_start.call_count == 2
+            assert shop_fn.call_count == 1
+            sched.config.task_call.assert_not_called()
+            assert sched.game_in_foreground is True
+        finally:
+            server.set_server(original)
+
+    def test_cold_boot_maintenance_skips_task_without_restart(self):
+        original = server.server
+        try:
+            server.set_server('lostsword')
+            sched = AogsScheduler('template')
+            sched.game = 'lostsword'
+            sched.game_in_foreground = True
+            sched.device = Mock(package='com.wemadeconnect.aos.lostdgl')
+            sched.device.app_is_running.return_value = False
+            sched.config = Mock(Error_HandleError=True, _serial_yielded=False)
+            ui = Mock()
+            ui.app_start.side_effect = TaskStop('maintenance')
+            sched.game_ui = Mock(return_value=ui)
+            shop_fn = Mock()
+            sched.LostswordShop = shop_fn
+
+            ok = sched._run_task('LostswordShop')
+
+            assert ok is True
+            assert ui.app_start.call_count == 1
+            assert shop_fn.call_count == 0
+            sched.config.task_call.assert_not_called()
+            assert sched.game_in_foreground is False
+        finally:
+            server.set_server(original)
+
 
 class TestIdleStopDevice:
     def test_short_wait_skips_emulator_stop(self):
@@ -159,6 +259,110 @@ class TestIdleStopDevice:
         with patch('module.device.device.Device', side_effect=EmulatorNotRunningError('offline')) as mock_dev:
             sched._handle_stop_device_idle(future)
             mock_dev.assert_called_once_with(config=sched.config, start_emulator=False)
+
+    def test_non_serial_idle_close_emulator_option_and_guards(self):
+        # 1) CloseEmulatorWhenEmpty=True overrides stop_game -> stop_device
+        sched = AogsScheduler('template')
+        sched.config = SimpleNamespace(
+            Emulator_Serial='127.0.0.1:16384',
+            Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+            IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+            release=Mock(),
+        )
+        assert sched._resolve_idle_method() == 'stop_device'
+
+        fake_dev = Mock()
+        fake_dev.emulator_instance_matches_config.return_value = True
+        fake_dev.emulator_stop_and_wait.return_value = True
+        sched.__dict__['device'] = fake_dev
+        fake_backend = Mock()
+        fake_backend.scheduler_stopping.wait.return_value = True
+        with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+            mock_watcher.return_value.init.return_value.is_modified.return_value = False
+            try:
+                sched._wait_future('HazeworldMail', getnow() + timedelta(hours=1))
+            except SchedulerStop:
+                pass
+        fake_dev.app_stop.assert_called_once()
+        fake_dev.emulator_stop_and_wait.assert_called_once()
+
+        # 2) Short wait skips shutdown
+        sched_short = AogsScheduler('template')
+        sched_short.config = SimpleNamespace(
+            Emulator_Serial='127.0.0.1:16384',
+            Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+            IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+        )
+        with patch('module.device.device.Device') as mock_dev:
+            sched_short._handle_stop_device_idle(getnow() + timedelta(seconds=EMULATOR_CLOSE_MIN_WAIT - 10))
+            mock_dev.assert_not_called()
+
+        # 3) Unconfirmed target (Serial='auto') skips probe & shutdown
+        sched_auto = AogsScheduler('template')
+        sched_auto.config = SimpleNamespace(
+            Emulator_Serial='auto',
+            Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+            IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+        )
+        with patch('module.device.device.Device') as mock_dev:
+            sched_auto._handle_stop_device_idle(getnow() + timedelta(hours=1))
+            mock_dev.assert_not_called()
+
+        # 4) CloseEmulatorWhenEmpty=False preserves stop_game only
+        sched_game = AogsScheduler('template')
+        sched_game.config = SimpleNamespace(
+            Emulator_Serial='127.0.0.1:16384',
+            Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+            IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=False),
+            release=Mock(),
+        )
+        assert sched_game._resolve_idle_method() == 'stop_game'
+        dev_game = Mock()
+        sched_game.__dict__['device'] = dev_game
+        sched_game._run_task = Mock(return_value=True)
+        with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+            mock_watcher.return_value.init.return_value.is_modified.return_value = False
+            try:
+                sched_game._wait_future('HazeworldMail', getnow() + timedelta(hours=1))
+            except SchedulerStop:
+                pass
+        sched_game._run_task.assert_called_once_with('StopGame')
+        dev_game.emulator_stop_and_wait.assert_not_called()
+
+        # 5) Serial mode regression: holder still forces stop_device even when CloseEmulatorWhenEmpty=False
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+                target_reader_fn=lambda name: {'serial': '127.0.0.1:16384'},
+            )
+            q.save_config({'enabled': True, 'max_emulators': 1, 'members': ['a']})
+            assert q.try_acquire('a', 'HazeworldMail', pid=os.getpid()) == (True, 'acquired')
+            sched_ser = AogsScheduler('a')
+            sched_ser._emulator_queue = q
+            sched_ser.config = SimpleNamespace(
+                Emulator_Serial='127.0.0.1:16384',
+                Optimization=SimpleNamespace(WhenTaskQueueEmpty='stay_there'),
+                IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=False),
+                release=Mock(),
+            )
+            dev_ser = Mock()
+            dev_ser.emulator_instance_matches_config.return_value = True
+            dev_ser.emulator_stop_and_wait.return_value = True
+            sched_ser.__dict__['device'] = dev_ser
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                try:
+                    sched_ser._wait_future('HazeworldMail', getnow() + timedelta(hours=1))
+                except SchedulerStop:
+                    pass
+            dev_ser.emulator_stop_and_wait.assert_called_once()
+            assert q.is_holding('a') is False
 
 
 class TestEmulatorQueueIntegration:
@@ -246,3 +450,461 @@ class TestNotifyDeduplication:
                 assert mock_push.call_count == 2
         finally:
             notify_mod._error_pushed = orig_flag
+
+
+class TestDeviceCreationAndIdleLifecycle:
+    def test_run_does_not_create_device_on_startup_or_stop(self):
+        events = []
+        sched = Scheduler('template')
+
+        def fake_create_device():
+            events.append('create_device')
+            return Mock()
+
+        def fake_task_loop():
+            events.append('task_loop')
+            raise SchedulerStop
+
+        sched.create_device = fake_create_device
+        sched._task_loop = fake_task_loop
+        sched._send_scheduler_running = Mock(side_effect=lambda task: events.append(('running', task)))
+
+        with patch('module.scheduler.scheduler.TaskState') as mock_state:
+            sched.run()
+
+        assert events == [('running', None), 'task_loop', ('running', None), ('running', None)]
+        assert not has_cached_property(sched, 'device')
+        assert mock_state.reset_all_subclasses.call_count >= 2
+
+    def test_idle_shutdown_does_not_recreate_device_on_idle_callback(self):
+        events = []
+        sched = Scheduler('template')
+        sched.config = SimpleNamespace(
+            Emulator_Serial='127.0.0.1:16384',
+            Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_device'),
+            release=Mock(),
+        )
+        fake_dev = Mock()
+        fake_dev.emulator_instance_matches_config.return_value = True
+        fake_dev.emulator_stop_and_wait.return_value = True
+        sched.__dict__['device'] = fake_dev
+
+        def fake_create_device():
+            events.append('create_device')
+            return Mock()
+
+        sched.create_device = fake_create_device
+        future = getnow() + timedelta(hours=1)
+        fake_backend = Mock()
+        fake_backend.scheduler_stopping.wait.return_value = True
+
+        with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+            mock_watcher.return_value.init.return_value.is_modified.return_value = False
+            try:
+                sched._wait_future('HazeworldMail', future)
+            except SchedulerStop:
+                pass
+
+        assert events == []
+        assert not has_cached_property(sched, 'device')
+        fake_dev.emulator_stop_and_wait.assert_called_once()
+        fake_dev.backend_send_preview_stop.assert_called_once_with()
+
+    def test_idle_shutdown_failure_halts_serial_queue_and_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+            )
+            q.save_config({'enabled': True, 'max_emulators': 1, 'members': ['a', 'b']})
+            assert q.try_acquire('a', 'HazeworldMail', pid=os.getpid()) == (True, 'acquired')
+
+            sched = Scheduler('a')
+            sched._emulator_queue = q
+            sched.config = SimpleNamespace(
+                Emulator_Serial='127.0.0.1:16384',
+                Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_device'),
+                release=Mock(),
+            )
+            fake_dev = Mock()
+            fake_dev.emulator_instance_matches_config.return_value = True
+            fake_dev.emulator_stop_and_wait.return_value = False
+            sched.__dict__['device'] = fake_dev
+            sched.create_device = Mock(side_effect=AssertionError('must not recreate device'))
+
+            future = getnow() + timedelta(hours=1)
+            fake_backend = Mock()
+            fake_backend.scheduler_stopping.wait.return_value = True
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                try:
+                    sched._wait_future('HazeworldMail', future)
+                except SchedulerStop:
+                    pass
+
+            assert q.is_halted() is True
+            assert q.is_halted_by('a') is True
+            assert not has_cached_property(sched, 'device')
+
+    def test_waiting_serial_instance_does_not_stop_shared_emulator(self):
+        cases = [
+            (
+                {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+                {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            ),
+            (
+                {'serial': '127.0.0.1:5555', 'emulator': 'LDPlayer9', 'name': 'LD-0', 'path': 'E:/LD/dnplayer.exe'},
+                {'serial': 'emulator-5554', 'emulator': 'LDPlayer9', 'name': 'LD-0', 'path': 'E:/LD/dnplayer.exe'},
+            ),
+            (
+                {'serial': 'localhost:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+                {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            ),
+            (
+                {'serial': 'auto', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-0', 'path': r'E:\MuMu\MuMuNxMain.exe'},
+                {'serial': '', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            ),
+        ]
+        fake_backend = Mock()
+        fake_backend.scheduler_stopping.wait.return_value = True
+        for target_a, target_b in cases:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                targets = {'a': target_a, 'b': target_b}
+                q = EmulatorQueue(
+                    config_path=os.path.join(tmpdir, 'q.json'),
+                    runtime_path=os.path.join(tmpdir, 'rt.json'),
+                    pid_alive_fn=lambda pid: True,
+                    now_fn=lambda: 1000.0,
+                    target_reader_fn=lambda name, _t=targets: dict(_t.get(name, {})),
+                )
+                q.save_config({'enabled': True, 'max_emulators': 1, 'members': ['a', 'b']})
+                assert q.try_acquire('a', 'HazeworldMail', pid=os.getpid()) == (True, 'acquired')
+
+                sched_b = Scheduler('b')
+                sched_b._emulator_queue = q
+                sched_b.config = SimpleNamespace(
+                    Emulator_Serial=target_b['serial'],
+                    EmulatorInfo=SimpleNamespace(
+                        Emulator=target_b['emulator'],
+                        Name=target_b['name'],
+                        Path=target_b['path'],
+                    ),
+                    Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+                    IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+                    release=Mock(),
+                )
+                sched_b.create_device = Mock(side_effect=AssertionError('must not recreate device'))
+                fake_dev = Mock()
+                with patch('module.device.device.Device', return_value=fake_dev) as mock_dev_cls, \
+                        patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                        patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                    mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                    try:
+                        sched_b._wait_future('LostswordShop', getnow() + timedelta(hours=1))
+                    except SchedulerStop:
+                        pass
+
+                mock_dev_cls.assert_not_called()
+                fake_dev.app_stop.assert_not_called()
+                fake_dev.emulator_stop_and_wait.assert_not_called()
+                assert q.is_holding('a') is True
+                assert not has_cached_property(sched_b, 'device')
+
+    def test_holder_skips_shutdown_when_sharing_emulator_with_other_holder(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            targets = {
+                'a': {'serial': '127.0.0.1:5555', 'emulator': 'LDPlayer9', 'name': 'LD-0', 'path': 'E:/LD/dnplayer.exe'},
+                'b': {'serial': 'emulator-5554', 'emulator': 'LDPlayer9', 'name': 'LD-0', 'path': 'E:/LD/dnplayer.exe'},
+            }
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+                target_reader_fn=lambda name: dict(targets.get(name, {})),
+            )
+            q.save_config({'enabled': True, 'max_emulators': 2, 'members': ['a', 'b']})
+            # Seed both holders directly to simulate legacy/external shared-emulator collision
+            with q._lock():
+                rt = q._load_runtime_locked()
+                rt['holders'] = {
+                    'a': {'pid': os.getpid(), 'task': 'TaskA', 'is_long_task': False, 'acquired_at': 1000.0, 'task_started_at': 1000.0, 'closing': False},
+                    'b': {'pid': os.getpid(), 'task': 'TaskB', 'is_long_task': False, 'acquired_at': 1000.0, 'task_started_at': 1000.0, 'closing': False},
+                }
+                q._save_runtime_locked(rt)
+
+            sched_a = Scheduler('a')
+            sched_a._emulator_queue = q
+            sched_a.config = SimpleNamespace(
+                Emulator_Serial='127.0.0.1:5555',
+                EmulatorInfo=SimpleNamespace(Emulator='LDPlayer9', Name='LD-0', Path='E:/LD/dnplayer.exe'),
+                Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+                release=Mock(),
+            )
+            fake_dev = Mock()
+            sched_a.__dict__['device'] = fake_dev
+            sched_a.create_device = Mock(side_effect=AssertionError('must not recreate device'))
+            fake_backend = Mock()
+            fake_backend.scheduler_stopping.wait.return_value = True
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                try:
+                    sched_a._wait_future('HazeworldMail', getnow() + timedelta(hours=1))
+                except SchedulerStop:
+                    pass
+
+            fake_dev.app_stop.assert_not_called()
+            fake_dev.emulator_stop_and_wait.assert_not_called()
+            assert q.is_halted() is False
+            assert q.is_holding('a') is False
+            assert q.is_holding('b') is True
+            assert not has_cached_property(sched_a, 'device')
+
+    def test_serial_instance_acquires_slot_before_create_device(self):
+        events = []
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+            )
+            q.save_config({'enabled': True, 'max_emulators': 1, 'members': ['a']})
+            q.close_idle_member_emulators = Mock(return_value=(True, ''))
+
+            sched = Scheduler('a')
+            sched._emulator_queue = q
+            sched.config = SimpleNamespace(
+                Error_HandleError=True,
+                _serial_yielded=False,
+            )
+
+            orig_acquire = sched._acquire_emulator_slot
+
+            def track_acquire(task):
+                events.append(('acquire', task))
+                return orig_acquire(task)
+
+            def track_create_device():
+                events.append('create_device')
+                assert q.is_holding('a') is True
+                return Mock(package='com.feimo.hazeworld.bilibili')
+
+            sched._acquire_emulator_slot = track_acquire
+            sched.create_device = track_create_device
+            sched.switch_game = Mock(side_effect=lambda game, boot=True: events.append(('switch', game, boot)))
+            sched.FakeTask = Mock(side_effect=lambda: (sched.device, events.append('run_task')))
+
+            assert sched._run_task('FakeTask') is True
+            assert events == [('acquire', 'FakeTask'), 'create_device', 'run_task']
+
+
+class TestRecoveryPriorityAndActions:
+    def test_restart_task_at_head_beats_current_game(self):
+        sched = AogsScheduler('template')
+        sched.game = 'lostsword'
+        pending = [
+            SimpleNamespace(TaskName='RestartGame'),
+            SimpleNamespace(TaskName='LostswordShop'),
+        ]
+        assert sched.select_next_task(pending).TaskName == 'RestartGame'
+
+        pending_dev = [
+            SimpleNamespace(TaskName='RestartDevice'),
+            SimpleNamespace(TaskName='LostswordShop'),
+        ]
+        assert sched.select_next_task(pending_dev).TaskName == 'RestartDevice'
+
+        # Normal tasks still prefer current game
+        normal = [
+            SimpleNamespace(TaskName='HazeworldMail'),
+            SimpleNamespace(TaskName='LostswordShop'),
+        ]
+        assert sched.select_next_task(normal).TaskName == 'LostswordShop'
+
+        # Startup skip_first_tasks still skips default restarts
+        pending_startup = [
+            SimpleNamespace(TaskName='RestartDevice'),
+            SimpleNamespace(TaskName='RestartGame'),
+            SimpleNamespace(TaskName='LostswordShop'),
+        ]
+        sched.config = Mock()
+        sched.config.batch_set.return_value.__enter__ = Mock()
+        sched.config.batch_set.return_value.__exit__ = Mock(return_value=False)
+        assert sched._skip_first_tasks(pending_startup, pending_startup[0]) is True
+        assert sched.config.task_delay.call_count == 2
+
+    def test_restart_device_entry_restarts_reconnects_and_checks_pong(self):
+        sched = Scheduler('template')
+        sched.config = Mock(Error_HandleError=True)
+        dev = Mock()
+        dev.is_emulator = True
+        dev.emulator_instance_matches_config.return_value = True
+        dev.emulator_stop_and_wait.return_value = True
+        dev.emulator_start.return_value = True
+        dev.adb_shell.return_value = 'pong'
+        dev.adb = 'old_adb'
+        dev.u2 = 'old_u2'
+        sched.__dict__['device'] = dev
+
+        sched.RestartDevice()
+        dev.emulator_stop_and_wait.assert_called_once()
+        dev.emulator_start.assert_called_once()
+        dev.adb_reconnect.assert_called_once()
+        dev.adb_shell.assert_called_once_with(['echo', 'pong'])
+        sched.config.task_delay.assert_called_once_with(server_update=True, task='RestartDevice')
+        assert 'adb' not in dev.__dict__
+        assert 'u2' not in dev.__dict__
+
+        # Failure: stop returns False -> raises without delaying
+        sched.config.task_delay.reset_mock()
+        dev.emulator_stop_and_wait.return_value = False
+        try:
+            sched.RestartDevice()
+            raise AssertionError('Expected EmulatorNotRunningError')
+        except EmulatorNotRunningError:
+            pass
+        sched.config.task_delay.assert_not_called()
+
+        # Failure: pong missing -> raises without delaying
+        dev.emulator_stop_and_wait.return_value = True
+        dev.adb_shell.return_value = 'dead'
+        try:
+            sched.RestartDevice()
+            raise AssertionError('Expected EmulatorNotRunningError')
+        except EmulatorNotRunningError:
+            pass
+        sched.config.task_delay.assert_not_called()
+
+        # Failure: emulator target mismatch -> RequestHumanTakeover without stopping
+        dev.emulator_instance_matches_config.return_value = False
+        dev.emulator_stop_and_wait.reset_mock()
+        try:
+            sched.RestartDevice()
+            raise AssertionError('Expected RequestHumanTakeover')
+        except RequestHumanTakeover:
+            pass
+        dev.emulator_stop_and_wait.assert_not_called()
+
+    def test_restart_game_entry_verifies_launch_and_handles_maintenance(self):
+        original = server.server
+        try:
+            server.set_server('hazeworld')
+            sched = Scheduler('template')
+            sched.config = Mock(
+                Game=SimpleNamespace(PackageName='com.wemadeconnect.aos.lostdgl'),
+                Error_HandleError=True,
+                is_template_config=True,
+                pending_task=(),
+            )
+            dev = Mock()
+            dev.package = 'com.wemadeconnect.aos.lostdgl'
+            dev.app_is_running.return_value = True
+            sched.__dict__['device'] = dev
+
+            import importlib
+            orig_import = importlib.import_module
+            fake_ui = Mock()
+            fake_ui.app_start.return_value = None
+            fake_mod = SimpleNamespace(LostswordUI=Mock(return_value=fake_ui))
+
+            def fake_import(name, package=None):
+                if name == 'module.lostsword.lostsword_ui':
+                    assert server.server == 'lostsword'
+                    return fake_mod
+                return orig_import(name, package)
+
+            with patch('module.device.scheduler_tasks.importlib.import_module', side_effect=fake_import):
+                sched.RestartGame()
+            dev.app_stop.assert_called_once()
+            fake_ui.app_start.assert_called_once()
+            sched.config.task_delay.assert_called_once_with(server_update=True, task='RestartGame')
+            assert server.server == 'lostsword'
+
+            # Maintenance decline reschedules and re-raises TaskStop
+            sched.config.task_delay.reset_mock()
+            fake_ui.app_start.side_effect = TaskStop('maintenance')
+            with patch('module.device.scheduler_tasks.importlib.import_module', side_effect=fake_import):
+                try:
+                    sched.RestartGame()
+                    raise AssertionError('Expected TaskStop')
+                except TaskStop:
+                    pass
+            sched.config.task_delay.assert_called_once_with(server_update=True, task='RestartGame')
+
+            # Via _run_task(): maintenance sets boot_declined and clears foreground
+            with patch('module.device.scheduler_tasks.importlib.import_module', side_effect=fake_import):
+                assert sched._run_task('RestartGame') is True
+            assert sched.boot_declined is True
+            assert sched.game_in_foreground is False
+
+            # Boot failure raises GameStuckError without delaying
+            sched.config.task_delay.reset_mock()
+            fake_ui.app_start.side_effect = GameStuckError('boot stuck')
+            with patch('module.device.scheduler_tasks.importlib.import_module', side_effect=fake_import):
+                try:
+                    sched.RestartGame()
+                    raise AssertionError('Expected GameStuckError')
+                except GameStuckError:
+                    pass
+            sched.config.task_delay.assert_not_called()
+
+            # App not running after app_start raises GameNotRunningError without delaying
+            fake_ui.app_start.side_effect = None
+            dev.app_is_running.return_value = False
+            with patch('module.device.scheduler_tasks.importlib.import_module', side_effect=fake_import):
+                try:
+                    sched.RestartGame()
+                    raise AssertionError('Expected GameNotRunningError')
+                except GameNotRunningError:
+                    pass
+            sched.config.task_delay.assert_not_called()
+        finally:
+            server.set_server(original)
+
+    def test_goto_main_entry_calls_game_ui_and_verifies_arrival(self):
+        original = server.server
+        try:
+            server.set_server('hazeworld')
+            sched = Scheduler('template')
+            sched.config = Mock(
+                Game=SimpleNamespace(PackageName='com.wemadeconnect.aos.lostdgl'),
+                is_template_config=True,
+            )
+            dev = Mock(package='com.wemadeconnect.aos.lostdgl')
+            sched.__dict__['device'] = dev
+
+            import importlib
+            orig_import = importlib.import_module
+            fake_page_main = object()
+            fake_ui = Mock(page_main=fake_page_main, ui_current=fake_page_main)
+            fake_mod = SimpleNamespace(LostswordUI=Mock(return_value=fake_ui))
+
+            def fake_import(name, package=None):
+                if name == 'module.lostsword.lostsword_ui':
+                    assert server.server == 'lostsword'
+                    return fake_mod
+                return orig_import(name, package)
+
+            with patch('module.device.scheduler_tasks.importlib.import_module', side_effect=fake_import):
+                sched.GotoMain()
+            fake_ui.ui_goto_main.assert_called_once()
+            assert server.server == 'lostsword'
+
+            # Unverified arrival raises GamePageUnknownError
+            bad_ui = Mock(page_main=fake_page_main, ui_current=object())
+            bad_ui.is_in_main.return_value = False
+            bad_mod = SimpleNamespace(LostswordUI=Mock(return_value=bad_ui))
+            with patch('module.device.scheduler_tasks.importlib.import_module', return_value=bad_mod):
+                try:
+                    sched.GotoMain()
+                    raise AssertionError('Expected GamePageUnknownError')
+                except GamePageUnknownError:
+                    pass
+        finally:
+            server.set_server(original)

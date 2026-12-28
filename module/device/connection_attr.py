@@ -22,6 +22,7 @@ class ConnectionAttr(DeviceBase):
     adb_binary_list = [
         './bin/adb/adb.exe',
         './toolkit/Lib/site-packages/adbutils/binaries/adb.exe',
+        './.venv/Lib/site-packages/adbutils/binaries/adb.exe',
         '/usr/bin/adb'
     ]
 
@@ -316,12 +317,24 @@ class ConnectionAttr(DeviceBase):
             if os.path.exists(file):
                 return os.path.abspath(file)
 
-        # Try adb in python environment
+        # Try adb in python environment (works for both portable toolkit/ and .venv/)
         import sys
-        file = os.path.join(sys.executable, '../Lib/site-packages/adbutils/binaries/adb.exe')
-        file = os.path.abspath(file).replace('\\', '/')
-        if os.path.exists(file):
-            return file
+        import sysconfig
+
+        candidates = [
+            os.path.join(sys.executable, '../Lib/site-packages/adbutils/binaries/adb.exe'),
+            os.path.join(sys.prefix, 'Lib/site-packages/adbutils/binaries/adb.exe'),
+        ]
+        try:
+            purelib = sysconfig.get_paths().get('purelib')
+            if purelib:
+                candidates.append(os.path.join(purelib, 'adbutils/binaries/adb.exe'))
+        except Exception:
+            pass
+        for candidate in candidates:
+            file = os.path.abspath(candidate).replace('\\', '/')
+            if os.path.exists(file):
+                return file
 
         # Use adb in system PATH
         file = 'adb'

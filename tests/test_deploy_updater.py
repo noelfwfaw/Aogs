@@ -245,3 +245,19 @@ def test_resolve_pypi_mirrors_and_release_workflow_yaml():
     assert wf['jobs']['release']['runs-on'] == 'windows-latest'
     step_names = [step.get('name', '') for step in wf['jobs']['release']['steps']]
     assert any('portable full and lite' in name for name in step_names)
+
+
+def test_git_manager_find_git_supports_cmd_and_ucrt64_layouts(tmp_path):
+    app = tmp_path / 'app'
+    cmd_git = app / 'toolkit' / 'Git' / 'cmd' / 'git.exe'
+    ucrt_git = app / 'toolkit' / 'Git' / 'ucrt64' / 'bin' / 'git.exe'
+    ucrt_git.parent.mkdir(parents=True)
+    ucrt_git.write_bytes(b'stub')
+
+    cfg = DeployConfig(root=app, git_executable='./toolkit/Git/mingw64/bin/git.exe')
+    mgr = GitManager(cfg)
+    assert Path(mgr.find_git()) == ucrt_git
+
+    cmd_git.parent.mkdir(parents=True)
+    cmd_git.write_bytes(b'stub')
+    assert Path(mgr.find_git()) == cmd_git

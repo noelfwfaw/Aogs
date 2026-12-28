@@ -13,6 +13,10 @@ from alasio.backport.patch import patch_startup
 
 patch_startup()
 
+from module.logger import install_log_redaction
+
+install_log_redaction()
+
 if __name__ == '__main__':
     import os
 

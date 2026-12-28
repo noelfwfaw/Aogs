@@ -11,8 +11,11 @@ from alasio.backend.worker.bridge import BackendBridge
 from alasio.base.scheduler.configwatcher import ConfigWatcher
 from alasio.base.scheduler.scheduler import AlasioScheduler, SchedulerError, SchedulerStop
 from alasio.base.scheduler.task_record import TaskRecord, TaskTooManyExecutionsError, TaskTooManyFailuresError
+from alasio.base.state import TaskState
 from alasio.base.timer import getnow
+from alasio.ext import env
 from alasio.ext.cache import cached_property
+from alasio.logger.error import ErrorZipWriter
 
 from module.base.decorator import del_cached_property, has_cached_property
 from module.config.config import Config
@@ -56,6 +59,7 @@ class AogsScheduler(AlasioScheduler):
     games = dict(GAME_REGISTRY)
     tool_tasks = TOOL_TASKS
     archived_tasks = ARCHIVED_TASKS
+    RESTART_TASKS = frozenset(('Restart', 'RestartDevice', 'RestartGame'))
 
     stop_event: threading.Event = None
     session_claim_time: datetime = None
@@ -68,6 +72,7 @@ class AogsScheduler(AlasioScheduler):
         super().__init__(config_name)
         self.game = None
         self._yielded_last_task = False
+        self._last_pending_tasks = ()
 
     def create_config(self):
         return Config(self.config_name)
@@ -120,8 +125,11 @@ class AogsScheduler(AlasioScheduler):
 
     def select_next_task(self, pending_tasks):
         """
-        Pick the next task from Alasio's sorted pending list, preferring tasks
-        belonging to `self.game` so its due queue drains before switching games.
+        Pick the next task from Alasio's sorted pending list.
+
+        Exception-triggered restart tasks at the head of the queue keep priority
+        over normal tasks; otherwise tasks belonging to `self.game` are preferred
+        so its due queue drains before switching games.
         """
         active = [
             t for t in pending_tasks
@@ -129,6 +137,9 @@ class AogsScheduler(AlasioScheduler):
         ]
         if not active:
             return None
+        first_name = getattr(active[0], 'TaskName', getattr(active[0], 'command', ''))
+        if first_name in self.RESTART_TASKS:
+            return active[0]
         if self.game is not None:
             for item in active:
                 name = getattr(item, 'TaskName', getattr(item, 'command', ''))
@@ -139,15 +150,34 @@ class AogsScheduler(AlasioScheduler):
     def peek_next_game(self, pending_tasks=None):
         """Return the game namespace of the next due task, or None."""
         if pending_tasks is None:
-            pending_tasks = getattr(self.config, 'pending_task', ())
+            if self._last_pending_tasks:
+                pending_tasks = self._last_pending_tasks
+            elif (
+                hasattr(self.config, 'get_task_schedule')
+                and not getattr(self.config, 'is_template_config', False)
+            ):
+                try:
+                    pending_tasks, _ = self.config.get_task_schedule()
+                except Exception:
+                    pending_tasks = getattr(self.config, 'pending_task', ())
+            else:
+                pending_tasks = getattr(self.config, 'pending_task', ())
+
+        if not isinstance(pending_tasks, (list, tuple)):
+            return None
+
+        candidates = []
         for func in pending_tasks:
             name = getattr(func, 'TaskName', getattr(func, 'command', ''))
-            if self.is_archived_task(name):
+            if self.is_archived_task(name) or name in self.RESTART_TASKS:
                 continue
             game = self.task_game(name)
             if game is not None:
-                return game
-        return None
+                candidates.append(game)
+
+        if not candidates:
+            return None
+        return candidates[0]
 
     # ==================== Serial Emulator Queue ====================
 
@@ -357,14 +387,12 @@ class AogsScheduler(AlasioScheduler):
             logger.info(f'Game `{self.game}` is not in the foreground, start it')
 
         if boot:
-            try:
-                self.start()
-            except (GameStuckError, GameNotRunningError, GameTooManyClickError) as e:
-                logger.warning(f'Game `{self.game}` did not come up: {e}')
+            self.start()
         return True
 
     def start(self, restart=False):
         """Launch current game via its UI class, retrying once on boot stuck/bug."""
+        self.game_in_foreground = False
         try:
             if not restart:
                 try:
@@ -385,11 +413,22 @@ class AogsScheduler(AlasioScheduler):
         self.game_in_foreground = True
 
     def restart(self):
-        self.start(restart=True)
-        self.config.task_delay(server_update=True)
+        from module.device.scheduler_tasks import DeviceSchedulerTasks
+
+        self.game_in_foreground = False
+        try:
+            DeviceSchedulerTasks(config=self.config, device=self.device).restart_game()
+        except (TaskEnd, TaskStop) as e:
+            logger.warning(f'Game `{self.game}` declined to boot: {e}')
+            self.boot_declined = True
+            self.game_in_foreground = False
+            return
+        self.game_in_foreground = True
 
     def goto_main(self):
-        self.game_ui().ui_goto_main()
+        from module.device.scheduler_tasks import DeviceSchedulerTasks
+
+        DeviceSchedulerTasks(config=self.config, device=self.device).goto_main()
 
     def session_claim(self):
         now = datetime.now()
@@ -412,7 +451,88 @@ class AogsScheduler(AlasioScheduler):
 
     # ==================== AlasioScheduler Overrides ====================
 
+    def _on_task_switch(self, task):
+        TaskState.reset_all_subclasses()
+        if has_cached_property(self, 'device'):
+            self.device.on_task_switch()
+        self._send_scheduler_running(task)
+
+    def _on_game_stop(self):
+        if has_cached_property(self, 'device'):
+            self.device.backend_send_preview_stop()
+
+    def _on_idle(self):
+        TaskState.reset_all_subclasses()
+        if has_cached_property(self, 'device'):
+            self.device.backend_send_preview(force=True)
+            self.device.on_idle()
+        self._send_scheduler_running(None)
+
+    def _save_error_log(self):
+        now = datetime.now().strftime('%Y-%m-%d_%H-%M-%S-%f')
+        path = f'log/error/{now}_{self.config_name}.zip'
+        logger.warning(f'Saving error: {path}')
+
+        path = env.PROJECT_ROOT.joinpath(path)
+        with ErrorZipWriter(path) as zipfile:
+            zipfile.add_log(logger._writer.file)
+            if has_cached_property(self, 'device'):
+                for file, image in self.device.screenshot_deque_iter():
+                    zipfile.add_image(image, file)
+
+    def run(self):
+        self._in_loop = True
+        try:
+            return super().run()
+        finally:
+            self._in_loop = False
+            if self._is_serial_enabled():
+                queue = self._serial_queue()
+                if queue.is_holding(self.config_name) and not queue.is_halted():
+                    self._release_emulator_slot(yielded=self._yielded_last_task)
+                    self._yielded_last_task = False
+                else:
+                    queue.cancel_wait(self.config_name)
+
+    def _current_emulator_target(self):
+        cfg = getattr(self, 'config', None)
+        if cfg is None:
+            return {}
+        emu = getattr(cfg, 'Emulator', None)
+        info = getattr(cfg, 'EmulatorInfo', None)
+        serial = getattr(cfg, 'Emulator_Serial', None)
+        if serial is None and emu is not None:
+            serial = getattr(emu, 'Serial', '')
+        emulator = getattr(info, 'Emulator', None) if info is not None else None
+        if emulator is None:
+            emulator = getattr(cfg, 'EmulatorInfo_Emulator', '')
+        name = getattr(info, 'Name', None) if info is not None else None
+        if name is None:
+            name = getattr(cfg, 'EmulatorInfo_name', '')
+        path = getattr(info, 'Path', None) if info is not None else None
+        if path is None:
+            path = getattr(cfg, 'EmulatorInfo_path', '')
+        return {
+            'serial': str(serial or '').strip(),
+            'emulator': str(emulator or '').strip(),
+            'name': str(name or '').strip(),
+            'path': str(path or '').strip(),
+        }
+
+    def _cleanup_cached_device_without_stop(self):
+        if has_cached_property(self, 'device'):
+            try:
+                self._on_game_stop()
+            except Exception as e:
+                logger.warning(f'Failed to stop preview during idle cleanup: {e}')
+            del_cached_property(self, 'device')
+        self.game = None
+        self.game_in_foreground = False
+
     def _resolve_idle_method(self):
+        idle_opt = getattr(self.config, 'IdleOptimization', None)
+        if getattr(idle_opt, 'CloseEmulatorWhenEmpty', False):
+            return 'stop_device'
         method = self.config.Optimization.WhenTaskQueueEmpty
         if method == 'close_game':
             return 'stop_game'
@@ -423,6 +543,13 @@ class AogsScheduler(AlasioScheduler):
     def _handle_stop_device_idle(self, future, holding_slot=False, other_waiting=False):
         """Safely shut down the emulator during long idle without waking an offline one."""
         from module.base.resource import release_resources
+
+        serial_enabled = self._is_serial_enabled()
+        if serial_enabled and not holding_slot:
+            logger.info('Serial queue active without holding slot: skip emulator shutdown')
+            release_resources()
+            self._cleanup_cached_device_without_stop()
+            return
 
         has_device = has_cached_property(self, 'device')
         wait_seconds = (future - getnow()).total_seconds()
@@ -436,67 +563,101 @@ class AogsScheduler(AlasioScheduler):
                 self.device.release_during_wait()
             return
 
+        queue = self._serial_queue()
+        target = self._current_emulator_target()
+        reserved = False
+        if holding_slot:
+            reserved, reason = queue.begin_holder_shutdown(self.config_name, target=target)
+            if not reserved:
+                release_resources()
+                self._cleanup_cached_device_without_stop()
+                if reason == 'shared_with_holder':
+                    logger.warning(
+                        'Another active serial holder shares this emulator, skip shutdown and release slot'
+                    )
+                    self._release_emulator_slot(yielded=self._yielded_last_task)
+                    self._yielded_last_task = False
+                else:
+                    logger.info(f'Serial queue: no longer holding slot ({reason}), skip emulator shutdown')
+                return
+        elif queue.is_enabled() and queue.has_active_holder_on_same_emulator(
+            self.config_name, target=target
+        ):
+            logger.warning(
+                'Another active serial holder is using this emulator, skip idle shutdown'
+            )
+            release_resources()
+            self._cleanup_cached_device_without_stop()
+            return
+
         stop_device = self.device if has_device else None
         emulator_not_running = False
         probe_failed = False
-        if stop_device is None:
-            serial = getattr(self.config, 'Emulator_Serial', None)
-            if not serial or serial == 'auto':
-                logger.info('Emulator target is unconfirmed, wait without probing a device')
-                probe_failed = True
-            else:
-                from module.device.device import Device
-                try:
-                    stop_device = Device(config=self.config, start_emulator=False)
-                except EmulatorNotRunningError:
-                    logger.info('Emulator is not running, wait without starting it')
-                    emulator_not_running = True
-                except RequestHumanTakeover as e:
-                    logger.warning(f'No device available for idle shutdown: {e}')
-                    probe_failed = True
-
         close_attempted = False
         close_failed = False
-        if stop_device is not None:
-            close_attempted = True
-            logger.info('Stop device during wait')
-            try:
-                if not stop_device.emulator_instance_matches_config():
-                    logger.warning('Emulator target is unconfirmed, skip app and emulator stop')
-                    close_failed = True
+        try:
+            if stop_device is None:
+                serial = getattr(self.config, 'Emulator_Serial', None)
+                if not serial or serial == 'auto':
+                    logger.info('Emulator target is unconfirmed, wait without probing a device')
+                    probe_failed = True
                 else:
+                    from module.device.device import Device
                     try:
-                        stop_device.app_stop()
-                    except Exception as e:
-                        logger.warning(f'App stop failed, still try stopping emulator: {e}')
-                    try:
-                        release_resources()
-                    except Exception as e:
-                        logger.warning(f'Resource release failed, still try stopping emulator: {e}')
-                    try:
-                        stop_device.release_during_wait()
-                    except Exception as e:
-                        logger.warning(f'Wait release failed, still try stopping emulator: {e}')
-                    try:
-                        deadline = future.replace(tzinfo=None) if future.tzinfo else future
-                        stopped = stop_device.emulator_stop_and_wait(deadline=deadline)
-                        if not stopped:
-                            logger.warning('Failed to stop emulator, fallback to closed-game wait')
-                            close_failed = True
-                    except Exception as e:
-                        logger.warning(f'Failed to stop emulator, fallback to closed-game wait: {e}')
-                        close_failed = True
-            except Exception as e:
-                logger.warning(f'Failed to confirm emulator target, fallback to wait: {e}')
-                close_failed = True
-            finally:
-                if has_device:
-                    del_cached_property(self, 'device')
-                self.game = None
-                self.game_in_foreground = False
+                        stop_device = Device(config=self.config, start_emulator=False)
+                    except EmulatorNotRunningError:
+                        logger.info('Emulator is not running, wait without starting it')
+                        emulator_not_running = True
+                    except RequestHumanTakeover as e:
+                        logger.warning(f'No device available for idle shutdown: {e}')
+                        probe_failed = True
 
-        if holding_slot:
-            queue = self._serial_queue()
+            if stop_device is not None:
+                close_attempted = True
+                logger.info('Stop device during wait')
+                try:
+                    if not stop_device.emulator_instance_matches_config():
+                        logger.warning('Emulator target is unconfirmed, skip app and emulator stop')
+                        close_failed = True
+                    else:
+                        try:
+                            stop_device.app_stop()
+                        except Exception as e:
+                            logger.warning(f'App stop failed, still try stopping emulator: {e}')
+                        try:
+                            release_resources()
+                        except Exception as e:
+                            logger.warning(f'Resource release failed, still try stopping emulator: {e}')
+                        try:
+                            stop_device.release_during_wait()
+                        except Exception as e:
+                            logger.warning(f'Wait release failed, still try stopping emulator: {e}')
+                        try:
+                            deadline = future.replace(tzinfo=None) if future.tzinfo else future
+                            stopped = stop_device.emulator_stop_and_wait(deadline=deadline)
+                            if not stopped:
+                                logger.warning('Failed to stop emulator, fallback to closed-game wait')
+                                close_failed = True
+                        except Exception as e:
+                            logger.warning(f'Failed to stop emulator, fallback to closed-game wait: {e}')
+                            close_failed = True
+                except Exception as e:
+                    logger.warning(f'Failed to confirm emulator target, fallback to wait: {e}')
+                    close_failed = True
+                finally:
+                    if has_device:
+                        try:
+                            self._on_game_stop()
+                        except Exception as e:
+                            logger.warning(f'Failed to stop preview during idle shutdown: {e}')
+                        del_cached_property(self, 'device')
+                    self.game = None
+                    self.game_in_foreground = False
+        except Exception as e:
+            logger.warning(f'Unexpected error during idle emulator shutdown: {e}')
+            close_failed = True
+
+        if reserved:
             if (close_attempted and not close_failed) or emulator_not_running:
                 self._release_emulator_slot(yielded=self._yielded_last_task)
                 self._yielded_last_task = False
@@ -506,6 +667,9 @@ class AogsScheduler(AlasioScheduler):
                     kind='shutdown',
                     reason='空闲时关闭模拟器失败，已暂停串行调度以避免多开',
                 )
+            else:
+                self._release_emulator_slot(yielded=self._yielded_last_task)
+                self._yielded_last_task = False
 
     def _wait_future(self, task: str, future: datetime):
         if future <= getnow():
@@ -517,32 +681,40 @@ class AogsScheduler(AlasioScheduler):
         holding_slot = bool(serial_enabled and queue.is_holding(self.config_name))
         other_waiting = bool(serial_enabled and queue.has_waiters(exclude=self.config_name))
 
-        method = self._resolve_idle_method()
-        if serial_enabled and method != 'stop_device':
-            logger.info(f'Serial queue active: overriding WhenTaskQueueEmpty `{method}` -> `stop_device`')
-            method = 'stop_device'
-
         from module.base.resource import release_resources
 
-        if method == 'stop_game':
-            logger.info('Stop game during wait')
-            if has_cached_property(self, 'device'):
-                self._run_task('StopGame')
-                self._on_game_stop()
+        if serial_enabled and not holding_slot:
+            logger.info('Serial queue active without holding slot: wait without touching emulator')
             release_resources()
-        elif method == 'stop_device':
-            self._handle_stop_device_idle(future, holding_slot=holding_slot, other_waiting=other_waiting)
-        elif method == 'goto_main':
-            if has_cached_property(self, 'device') and self.device.app_is_running():
-                logger.info('Goto main page during wait')
-                self._run_task('GotoMain')
-            release_resources()
-        elif method == 'stay_there':
-            logger.info('Stay there during wait')
-            release_resources()
+            self._cleanup_cached_device_without_stop()
         else:
-            logger.warning(f'Unknown Optimization.WhenTaskQueueEmpty={method}, treat as stay_there')
-            release_resources()
+            method = self._resolve_idle_method()
+            if serial_enabled and method != 'stop_device':
+                logger.info(f'Serial queue active: overriding WhenTaskQueueEmpty `{method}` -> `stop_device`')
+                method = 'stop_device'
+
+            if method == 'stop_game':
+                logger.info('Stop game during wait')
+                if has_cached_property(self, 'device'):
+                    self._run_task('StopGame')
+                    self._on_game_stop()
+                release_resources()
+            elif method == 'stop_device':
+                self._handle_stop_device_idle(future, holding_slot=holding_slot, other_waiting=other_waiting)
+            elif method == 'goto_main':
+                if has_cached_property(self, 'device') and self.device.app_is_running():
+                    logger.info('Goto main page during wait')
+                    self._run_task('GotoMain')
+                release_resources()
+            elif method == 'stay_there':
+                logger.info('Stay there during wait')
+                release_resources()
+            else:
+                logger.warning(f'Unknown Optimization.WhenTaskQueueEmpty={method}, treat as stay_there')
+                release_resources()
+
+        if serial_enabled:
+            holding_slot = bool(queue.is_holding(self.config_name))
 
         self._on_idle()
         self.config.release()
@@ -611,7 +783,19 @@ class AogsScheduler(AlasioScheduler):
                 if game is not None:
                     self.switch_game(game)
                 elif task in ('Restart', 'RestartGame'):
-                    self.switch_game(self.peek_next_game(), boot=False)
+                    next_game = self.peek_next_game()
+                    if self.game is not None and any(
+                        not self.is_archived_task(getattr(t, 'TaskName', getattr(t, 'command', '')))
+                        and getattr(t, 'TaskName', getattr(t, 'command', '')) not in self.RESTART_TASKS
+                        and self.task_game(getattr(t, 'TaskName', getattr(t, 'command', ''))) == self.game
+                        for t in self._last_pending_tasks
+                    ):
+                        next_game = self.game
+                    self.switch_game(next_game, boot=False)
+                    self.game_in_foreground = False
+                elif task == 'RestartDevice':
+                    self.game = None
+                    self.game_in_foreground = False
                 if self.boot_declined:
                     self.boot_declined = False
                     logger.info(f'Skip task `{task}`, the game declined to boot')
@@ -619,14 +803,25 @@ class AogsScheduler(AlasioScheduler):
 
             self.config._serial_yielded = False
             func()
+            if task in ('Restart', 'RestartGame'):
+                self.game_in_foreground = True
             self._yielded_last_task = bool(getattr(self.config, '_serial_yielded', False))
             return True
         except (TaskStop, TaskEnd):
+            if task in ('Restart', 'RestartGame'):
+                self.boot_declined = True
+                self.game_in_foreground = False
             self._yielded_last_task = bool(getattr(self.config, '_serial_yielded', False))
             return True
         except TaskFailed as e:
             logger.warning(e or 'Task stopped on failure')
             self.notify(f'{e or "任务主动中止"}', task=self.task_label(task))
+            return False
+        except EmulatorNotRunningError as e:
+            logger.warning(e)
+            self.notify_warning(f'EmulatorNotRunningError: {e or "模拟器不在运行"}', task=self.task_label(task))
+            if task != 'RestartDevice':
+                self.config.task_call('RestartDevice')
             return False
         except GameNotRunningError as e:
             logger.warning(e)
@@ -669,6 +864,7 @@ class AogsScheduler(AlasioScheduler):
         except SchedulerStop:
             raise
         except SchedulerError:
+            self._fail_serial_instance(f'SchedulerError in task `{task}`')
             raise
         except Exception as e:
             logger.exception(e)
@@ -676,6 +872,10 @@ class AogsScheduler(AlasioScheduler):
             self.notify(f'{type(e).__name__}: {e}', task=self.task_label(task))
             self._fail_serial_instance(f'{type(e).__name__}: {e}')
             raise SchedulerError
+        finally:
+            if task == 'RestartDevice':
+                self.game = None
+                self.game_in_foreground = False
 
     def _task_loop(self):
         backend = BackendBridge()
@@ -688,6 +888,8 @@ class AogsScheduler(AlasioScheduler):
             pending_tasks, waiting_tasks, task = self.config.get_next_task()
         except RequestHumanTakeover:
             raise SchedulerError
+
+        self._last_pending_tasks = tuple(pending_tasks)
 
         preferred = self.select_next_task(pending_tasks) if pending_tasks else None
         if preferred is not None:

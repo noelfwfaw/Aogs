@@ -137,23 +137,24 @@ def _normalize_runtime(raw: Optional[Dict]) -> Dict:
 def _serial_aliases(serial: str) -> Set[str]:
     """Return known local ADB serial aliases (e.g. emulator-5554 <-> 127.0.0.1:5555)."""
     s = str(serial or '').strip()
-    if not s or s == 'auto':
+    if not s or s.lower() == 'auto':
         return set()
-    aliases = {s}
-    if s.startswith('localhost:'):
-        aliases.add('127.0.0.1:' + s[len('localhost:'):])
-    elif s.startswith('127.0.0.1:'):
-        aliases.add('localhost:' + s[len('127.0.0.1:'):])
-    if s.startswith('emulator-'):
+    s_low = s.lower()
+    aliases = {s_low}
+    if s_low.startswith('localhost:'):
+        aliases.add('127.0.0.1:' + s_low[len('localhost:'):])
+    elif s_low.startswith('127.0.0.1:'):
+        aliases.add('localhost:' + s_low[len('127.0.0.1:'):])
+    if s_low.startswith('emulator-'):
         try:
-            port = int(s[9:])
+            port = int(s_low[9:])
             aliases.add(f'127.0.0.1:{port + 1}')
             aliases.add(f'localhost:{port + 1}')
         except ValueError:
             pass
-    elif s.startswith('127.0.0.1:') or s.startswith('localhost:'):
+    elif s_low.startswith('127.0.0.1:') or s_low.startswith('localhost:'):
         try:
-            port = int(s.split(':', 1)[1])
+            port = int(s_low.split(':', 1)[1])
             if 5555 <= port <= 5585 and port % 2 == 1:
                 aliases.add(f'emulator-{port - 1}')
         except ValueError:
@@ -161,10 +162,29 @@ def _serial_aliases(serial: str) -> Set[str]:
     return aliases
 
 
+def _normalize_target_path(path: str) -> str:
+    raw = str(path or '').strip()
+    if not raw:
+        return ''
+    return os.path.normcase(os.path.normpath(raw)).replace('\\', '/').rstrip('/')
+
+
 def _same_emulator(target: Dict, other: Dict) -> bool:
+    if not isinstance(target, dict) or not isinstance(other, dict):
+        return False
     if _serial_aliases(target.get('serial')) & _serial_aliases(other.get('serial')):
         return True
-    return all(target.get(k) and target[k] == other.get(k) for k in ('emulator', 'name', 'path'))
+    emu_a = str(target.get('emulator') or '').strip()
+    emu_b = str(other.get('emulator') or '').strip()
+    if not emu_a or emu_a.lower() == 'auto' or emu_a != emu_b:
+        return False
+    name_a = str(target.get('name') or '').strip()
+    name_b = str(other.get('name') or '').strip()
+    if not name_a or name_a != name_b:
+        return False
+    path_a = _normalize_target_path(target.get('path', ''))
+    path_b = _normalize_target_path(other.get('path', ''))
+    return bool(path_a and path_a == path_b)
 
 
 def _read_instance_emulator_target(config_name: str, config_dir: str = 'config') -> Dict:
@@ -432,6 +452,75 @@ class EmulatorQueue:
     def is_long_task_name(task: str) -> bool:
         return str(task or '') in LONG_TASKS
 
+    def _matches_target_against_holders_locked(
+        self,
+        runtime: Dict,
+        instance: str,
+        extra_target: Optional[Dict] = None,
+        target_cache: Optional[Dict[str, Dict]] = None,
+    ) -> bool:
+        others = [name for name in runtime['holders'] if name != instance]
+        if not others:
+            return False
+        cache = target_cache if target_cache is not None else {}
+        if instance not in cache:
+            cache[instance] = self._target_reader(instance) or {}
+        candidates = [cache[instance]]
+        if isinstance(extra_target, dict) and any(str(v or '').strip() for v in extra_target.values()):
+            candidates.append(extra_target)
+        for other in others:
+            if other not in cache:
+                cache[other] = self._target_reader(other) or {}
+            other_target = cache[other]
+            if any(_same_emulator(cand, other_target) for cand in candidates):
+                return True
+        return False
+
+    def has_active_holder_on_same_emulator(
+        self,
+        instance: str,
+        target: Optional[Dict] = None,
+    ) -> bool:
+        if not self.is_enabled():
+            return False
+        with self._lock():
+            runtime = self._load_runtime_locked()
+            if self._prune_dead_locked(runtime, enabled=True):
+                self._save_runtime_locked(runtime)
+            return self._matches_target_against_holders_locked(
+                runtime, instance, extra_target=target
+            )
+
+    def begin_holder_shutdown(
+        self,
+        instance: str,
+        target: Optional[Dict] = None,
+    ) -> Tuple[bool, str]:
+        """Atomically reserve `closing` on `instance` if it still holds an unshared slot."""
+        with self._lock():
+            cfg = self.load_config()
+            runtime = self._load_runtime_locked()
+            changed = self._prune_dead_locked(runtime, enabled=cfg['enabled'])
+            if not self._is_member(cfg, instance):
+                if changed:
+                    self._save_runtime_locked(runtime)
+                return False, 'unmanaged'
+            holder = runtime['holders'].get(instance)
+            if holder is None or holder.get('closing', False):
+                if changed:
+                    self._save_runtime_locked(runtime)
+                return False, 'not_holder'
+            if self._matches_target_against_holders_locked(
+                runtime, instance, extra_target=target
+            ):
+                if changed:
+                    self._save_runtime_locked(runtime)
+                return False, 'shared_with_holder'
+            holder['closing'] = True
+            holder['pid'] = os.getpid()
+            self._save_runtime_locked(runtime)
+            return True, 'reserved'
+
     def _fail_locked(self, runtime: Dict, instance: str, reason: str) -> bool:
         """Record the first failure and return whether this caller owns shutdown."""
         waiter = runtime['waiters'].pop(instance, None)
@@ -591,7 +680,17 @@ class EmulatorQueue:
                 return False, 'queued'
 
             ranked = self._rank_waiters(runtime['waiters'], cfg['order'], now)
-            if instance in ranked[:free]:
+            if runtime['holders']:
+                target_cache: Dict[str, Dict] = {}
+                eligible = [
+                    name for name in ranked
+                    if not self._matches_target_against_holders_locked(
+                        runtime, name, target_cache=target_cache
+                    )
+                ]
+            else:
+                eligible = ranked
+            if instance in eligible[:free]:
                 runtime['waiters'].pop(instance, None)
                 runtime['last_yield_until'].pop(instance, None)
                 runtime['holders'][instance] = {
@@ -862,8 +961,11 @@ class EmulatorQueue:
             return True, ''
 
         mumu_info_cache = {}
+        closed_targets: List[Dict] = []
         for member in candidates:
             t = targets[member]
+            if any(_same_emulator(t, ct) for ct in closed_targets):
+                continue
             if not self._probe_running(t, mumu_info_cache):
                 continue
 
@@ -871,13 +973,28 @@ class EmulatorQueue:
             with self._lock():
                 cur_cfg = self.load_config()
                 runtime = self._load_runtime_locked()
+                self._prune_dead_locked(runtime, enabled=True)
+                active_now = set(runtime['holders'].keys())
+                if exclude_instance:
+                    active_now.add(exclude_instance)
                 if (
                     not cur_cfg['enabled']
                     or runtime['halted']
                     or not self._is_member(cur_cfg, member)
-                    or member in runtime['holders']
+                    or member in active_now
                     or member in runtime['failures']
                 ):
+                    self._save_runtime_locked(runtime)
+                    continue
+                shared_with_active = False
+                for other in active_now:
+                    if other not in targets:
+                        targets[other] = self._target_reader(other) or {}
+                    if _same_emulator(t, targets[other]):
+                        shared_with_active = True
+                        break
+                if shared_with_active:
+                    self._save_runtime_locked(runtime)
                     continue
                 runtime['holders'][member] = {
                     'pid': os.getpid(),
@@ -903,6 +1020,7 @@ class EmulatorQueue:
 
             if not stopped:
                 return False, member
+            closed_targets.append(t)
 
         return True, ''
 

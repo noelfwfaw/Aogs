@@ -22,8 +22,9 @@ class GitManager:
         """Locate git executable: configured -> portable toolkit -> system PATH."""
         candidates = [
             self.config.resolve_path(self.config.git_executable),
-            self.root / 'toolkit' / 'Git' / 'mingw64' / 'bin' / 'git.exe',
             self.root / 'toolkit' / 'Git' / 'cmd' / 'git.exe',
+            self.root / 'toolkit' / 'Git' / 'ucrt64' / 'bin' / 'git.exe',
+            self.root / 'toolkit' / 'Git' / 'mingw64' / 'bin' / 'git.exe',
         ]
         for candidate in candidates:
             if candidate.is_file():

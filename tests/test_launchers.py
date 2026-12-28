@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-import importlib.util
+import subprocess
 import sysconfig
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 from PIL import Image
@@ -31,15 +33,86 @@ class LauncherTest(unittest.TestCase):
         self.assertIn('gui.py %*', content)
         self.assertIn('AOGS_NO_PAUSE', content)
 
-    def test_deploy_template_points_to_venv_python(self):
+    def test_deploy_template_uses_portable_defaults(self):
         template = ROOT / 'config' / 'deploy.template.yaml'
         data = yaml.safe_load(template.read_text(encoding='utf-8'))
-        self.assertEqual(data['Python']['PythonExecutable'], './.venv/Scripts/python.exe')
+        self.assertEqual(data['Repo']['Repository'], 'https://github.com/noelfwfaw/Aogs.git')
+        self.assertEqual(data['Repo']['Branch'], 'main')
+        self.assertEqual(data['Repo']['GitExecutable'], './toolkit/Git/cmd/git.exe')
+        self.assertEqual(data['Python']['PythonExecutable'], './toolkit/python.exe')
         self.assertEqual(
             data['Adb']['AdbExecutable'],
-            './.venv/Lib/site-packages/adbutils/binaries/adb.exe',
+            './toolkit/Lib/site-packages/adbutils/binaries/adb.exe',
         )
         self.assertEqual(data['Backend']['Port'], 22277)
+
+    def test_start_backend_bat_portable_priority_and_dev_fallback(self):
+        bat_src = (ROOT / 'start_backend.bat').read_text(encoding='utf-8')
+        # Rewrite the final execution line so we can probe which PY path was selected without starting gui.py
+        probe_bat = bat_src.replace('"%PY%" gui.py %*', 'echo SELECTED_PY=%PY%\nexit /b 0')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bat = root / 'start_backend.bat'
+            bat.write_text(probe_bat, encoding='utf-8')
+            env = dict(**__import__('os').environ, AOGS_NO_PAUSE='1')
+
+            # Neither exists -> non-zero error exit
+            res_missing = subprocess.run(['cmd', '/c', str(bat)], cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertNotEqual(res_missing.returncode, 0)
+
+            # Dev fallback (.venv only)
+            venv_py = root / '.venv' / 'Scripts' / 'python.exe'
+            venv_py.parent.mkdir(parents=True)
+            venv_py.write_bytes(b'stub')
+            res_dev = subprocess.run(['cmd', '/c', str(bat)], cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertEqual(res_dev.returncode, 0, res_dev.stdout + res_dev.stderr)
+            self.assertIn(f'SELECTED_PY={venv_py}', res_dev.stdout)
+
+            # Portable priority (both toolkit and .venv exist)
+            toolkit_py = root / 'toolkit' / 'python.exe'
+            toolkit_py.parent.mkdir(parents=True)
+            toolkit_py.write_bytes(b'stub')
+            res_portable = subprocess.run(['cmd', '/c', str(bat)], cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertEqual(res_portable.returncode, 0, res_portable.stdout + res_portable.stderr)
+            self.assertIn(f'SELECTED_PY={toolkit_py}', res_portable.stdout)
+
+    def test_adb_binary_resolution_for_portable_and_dev(self):
+        from module.device.connection_attr import ConnectionAttr
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Case 1: portable toolkit layout via sys.executable/../Lib/...
+            portable_adb = root / 'toolkit' / 'Lib' / 'site-packages' / 'adbutils' / 'binaries' / 'adb.exe'
+            portable_adb.parent.mkdir(parents=True)
+            portable_adb.write_bytes(b'adb')
+            fake_portable_py = root / 'toolkit' / 'python.exe'
+            fake_portable_py.write_bytes(b'py')
+
+            obj = ConnectionAttr.__new__(ConnectionAttr)
+            obj.adb_binary_list = []
+            with mock.patch('sys.executable', str(fake_portable_py)), \
+                    mock.patch('sys.prefix', str(root / 'toolkit')), \
+                    mock.patch('sysconfig.get_paths', return_value={'purelib': str(root / 'toolkit' / 'Lib' / 'site-packages')}):
+                resolved = obj.adb_binary
+            self.assertEqual(Path(resolved), portable_adb)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Case 2: dev venv layout where sys.executable is under Scripts/
+            venv_adb = root / '.venv' / 'Lib' / 'site-packages' / 'adbutils' / 'binaries' / 'adb.exe'
+            venv_adb.parent.mkdir(parents=True)
+            venv_adb.write_bytes(b'adb')
+            fake_venv_py = root / '.venv' / 'Scripts' / 'python.exe'
+            fake_venv_py.parent.mkdir(parents=True)
+            fake_venv_py.write_bytes(b'py')
+
+            obj = ConnectionAttr.__new__(ConnectionAttr)
+            obj.adb_binary_list = []
+            with mock.patch('sys.executable', str(fake_venv_py)), \
+                    mock.patch('sys.prefix', str(root / '.venv')), \
+                    mock.patch('sysconfig.get_paths', return_value={'purelib': str(root / '.venv' / 'Lib' / 'site-packages')}):
+                resolved = obj.adb_binary
+            self.assertEqual(Path(resolved), venv_adb)
 
     def test_build_desktop_helpers_and_launcher_source(self):
         cs = ROOT / 'dev_tools' / 'launcher' / 'AogsLauncher.cs'

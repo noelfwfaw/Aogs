@@ -8,6 +8,7 @@ import re
 import numpy as np
 from requests import RequestException
 
+from module.config.config import _to_aware_local_datetime
 from module.exception import GameStuckError, TaskFailed
 from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr
@@ -1179,15 +1180,15 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             return False
         next_run = cross_get('ResonancePrison.Scheduler.NextRun', None)
         if isinstance(next_run, datetime):
-            due = next_run
+            due = _to_aware_local_datetime(next_run)
         elif isinstance(next_run, str) and next_run.strip():
             try:
-                due = datetime.strptime(next_run.strip()[:19], '%Y-%m-%d %H:%M:%S')
+                due = _to_aware_local_datetime(datetime.strptime(next_run.strip()[:19], '%Y-%m-%d %H:%M:%S'))
             except ValueError:
                 return False
         else:
             return False
-        return due <= datetime.now()
+        return due <= _to_aware_local_datetime(datetime.now())
 
     def _execute_one_leg(self, current_city, prices, player_cfg, state, opts):
         """Sell arrived cargo, plan next leg, buy if needed, and travel to next city."""

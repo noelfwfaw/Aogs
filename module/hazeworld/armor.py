@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from module.base.button import Button
 from module.base.timer import Timer
+from module.config.config import _to_aware_local_datetime
 from module.config.deep import deep_get
 from module.hazeworld.assets import (ARMOR_WEEKLY_LABEL, CORE_BTN_SWEEP,
                                      CORE_TYPE_ARMOR, CORE_TYPE_ATTACK,
@@ -234,11 +235,17 @@ class HazeworldArmor(HazeworldCore):
     def armor_defer_lower_priority(self, retry_at):
         """Push enabled `HazeworldCore` and `HazeworldSnowstorm` after `retry_at`."""
         defer_to = retry_at + timedelta(minutes=DEFER_MARGIN_MINUTES)
+        defer_cmp = _to_aware_local_datetime(defer_to)
         for task in ARMOR_DEFER_TASKS:
             if not deep_get(self.config.data, f'{task}.Scheduler.Enable', default=False):
                 continue
             next_run = deep_get(self.config.data, f'{task}.Scheduler.NextRun')
-            if next_run is None or next_run < defer_to:
+            if next_run is not None:
+                try:
+                    next_run = _to_aware_local_datetime(next_run)
+                except ValueError:
+                    next_run = None
+            if next_run is None or next_run < defer_cmp:
                 logger.info(f'Deferring {task} to {defer_to} behind HazeworldArmor retry')
                 self.config.task_delay(target=defer_to, task=task)
 

@@ -5,7 +5,13 @@ from alasio.logger import logger
 
 
 class Generator(IndexGenerator):
-    pass
+    def generate_gui_file(self, gitadd=None):
+        """Keep Aogs's customized gui.py (with process-wide log redaction) instead of Alasio defaults."""
+        return
+
+    def _generate_deploy_template(self, gitadd=None):
+        """Keep Aogs's customized deploy.template.yaml instead of Alasio defaults."""
+        return
 
 
 if __name__ == '__main__':

@@ -23,6 +23,7 @@
   "Alas": {
     "group": {
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
+      "IdleOptimization": {"file": "alas/alas_model.py", "cls": "IdleOptimization", "task": "Alas"},
       "DropRecord": {"file": "alas/alas_model.py", "cls": "DropRecord", "task": "Alas"},
       "Coupon": {"file": "alas/alas_model.py", "cls": "Coupon", "task": "Alas"}
     },
@@ -205,7 +206,8 @@
   "CrosscoreBase": {
     "group": {
       "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreBase"},
-      "CrosscoreBase": {"file": "crosscore/crosscore_model.py", "cls": "CrosscoreBase", "task": "CrosscoreBase"}
+      "CrosscoreBase": {"file": "crosscore/crosscore_model.py", "cls": "CrosscoreBase", "task": "CrosscoreBase"},
+      "Storage": {"file": "chaoszero/chaoszero_model.py", "cls": "Storage", "task": "CrosscoreBase"}
     },
     "config": {"task": ["CrosscoreBase"], "group": []}
   },
@@ -662,6 +664,7 @@
       "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
+      "IdleOptimization": {"file": "alas/alas_model.py", "cls": "IdleOptimization", "task": "Alas"},
       "DropRecord": {"file": "alas/alas_model.py", "cls": "DropRecord", "task": "Alas"},
       "Coupon": {"file": "alas/alas_model.py", "cls": "Coupon", "task": "Alas"}
     },

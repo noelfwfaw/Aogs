@@ -29,6 +29,10 @@ class Coupon(a.GroupBase):
     ClearRecord: bool = False
 
 
+class IdleOptimization(a.GroupBase):
+    CloseEmulatorWhenEmpty: bool = False
+
+
 LITERAL_SchedulerU05_ServerUpdate = t.Literal['05:00']
 
 

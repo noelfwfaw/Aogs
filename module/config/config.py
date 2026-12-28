@@ -51,24 +51,28 @@ def _normalize_legacy_key(keys):
     return (task, group, arg)
 
 
+def _to_aware_local_datetime(value):
+    """Convert a datetime or ISO string to a tz-aware local datetime without shifting wall-clock time."""
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.strip())
+    if not isinstance(value, datetime):
+        return value
+    if value.tzinfo is not None:
+        return value
+    try:
+        return value.astimezone()
+    except (OSError, ValueError):
+        return value.replace(tzinfo=datetime.now().astimezone().tzinfo)
+
+
 def _normalize_target_datetime(target):
     """Convert ALGS target (datetime, str, or list thereof) to a tz-aware datetime."""
     if isinstance(target, list):
-        items = []
-        for item in target:
-            if isinstance(item, str):
-                item = datetime.fromisoformat(item)
-            if item.tzinfo is None:
-                item = item.astimezone()
-            items.append(item)
+        items = [_to_aware_local_datetime(item) for item in target]
         if not items:
             return None
         return alasio_nearest_future(items)
-    if isinstance(target, str):
-        target = datetime.fromisoformat(target)
-    if isinstance(target, datetime) and target.tzinfo is None:
-        target = target.astimezone()
-    return target
+    return _to_aware_local_datetime(target)
 
 
 class _TaskDataView:
@@ -77,6 +81,26 @@ class _TaskDataView:
     def __init__(self, config, task):
         self._config = config
         self._task = task
+
+    def _group_names(self):
+        task_ref = self._config.mod.task_index_data().get(self._task)
+        if task_ref is None:
+            return ()
+        return tuple(task_ref.group.keys())
+
+    def keys(self):
+        return self._group_names()
+
+    def __iter__(self):
+        return iter(self._group_names())
+
+    def __contains__(self, group):
+        task_ref = self._config.mod.task_index_data().get(self._task)
+        return task_ref is not None and group in task_ref.group
+
+    def items(self):
+        for group in self._group_names():
+            yield group, self.get(group)
 
     def get(self, group, default=None):
         obj = self._config._cross_get_group(self._task, group)
@@ -103,6 +127,25 @@ class _ConfigDataView:
 
     def __init__(self, config):
         self._config = config
+
+    def _task_names(self):
+        return tuple(
+            name for name in self._config.mod.task_index_data()
+            if not name.startswith('_')
+        )
+
+    def keys(self):
+        return self._task_names()
+
+    def __iter__(self):
+        return iter(self._task_names())
+
+    def __contains__(self, task):
+        return not str(task).startswith('_') and task in self._config.mod.task_index_data()
+
+    def items(self):
+        for task in self._task_names():
+            yield task, _TaskDataView(self._config, task)
 
     def get(self, task, default=None):
         return _TaskDataView(self._config, task)
@@ -259,7 +302,16 @@ class ConfigCompatMixin:
     def cross_set(self, *args, **kwargs):
         """Support both Alasio (task, group, arg, value) and ALGS (keys, value)."""
         if 'task' in kwargs or 'group' in kwargs or 'arg' in kwargs or len(args) >= 4:
-            return super().cross_set(*args, **kwargs)
+            if len(args) >= 4:
+                task, group, arg, value = args[0], args[1], args[2], args[3]
+            else:
+                task = args[0] if len(args) > 0 else kwargs['task']
+                group = args[1] if len(args) > 1 else kwargs['group']
+                arg = args[2] if len(args) > 2 else kwargs['arg']
+                value = args[3] if len(args) > 3 else kwargs['value']
+            if group == 'Storage' and arg == 'Storage' and isinstance(value, (dict, list)):
+                value = json.dumps(value, ensure_ascii=False)
+            return super().cross_set(task, group, arg, value)
         if 'keys' in kwargs:
             keys = kwargs.pop('keys')
             value = args[0] if args else kwargs.pop('value')

@@ -71,6 +71,7 @@ CrosscoreBase:
   groups:
     Scheduler: SchedulerU05
     CrosscoreBase:
+    Storage:
   displays:
     - [{ info: CrosscoreBase }, Scheduler]
     - CrosscoreBase

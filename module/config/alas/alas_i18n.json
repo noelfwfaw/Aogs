@@ -104,5 +104,27 @@
         "help": "Ignore redeemed history and retry codes on the next run"
       }
     }
+  },
+  "IdleOptimization": {
+    "_info": {
+      "zh-CN": {
+        "name": "空闲关机设置",
+        "help": "非串行模式下的长等待关机选项"
+      },
+      "en-US": {
+        "name": "Idle Shutdown Settings",
+        "help": "Long-idle emulator shutdown option for non-serial mode"
+      }
+    },
+    "CloseEmulatorWhenEmpty": {
+      "zh-CN": {
+        "name": "空闲时关闭模拟器",
+        "help": "启用后，非串行模式长等待将关闭游戏和模拟器（覆盖上方“当任务队列清空后”选项）；关闭则遵循上方设置。串行队列模式始终由串行规则管理模拟器"
+      },
+      "en-US": {
+        "name": "Close Emulator When Queue Is Empty",
+        "help": "When enabled, long idle waits in non-serial mode close both the game and the emulator (overriding 'When Task Queue is Empty' above); when disabled, follow the option above. Serial queue mode always manages emulators via serial rules"
+      }
+    }
   }
 }

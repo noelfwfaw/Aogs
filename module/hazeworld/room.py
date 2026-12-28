@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 from module.base.button import Button
 from module.base.timer import Timer
+from module.config.config import _to_aware_local_datetime
 from module.config.deep import deep_get
 from module.hazeworld.assets import BACK_ARROW, ROOM_BTN_COLLECT_ALL
 from module.hazeworld.core import CORE_TYPES, CORE_WEEKDAY_KEYS, StaminaCounter
@@ -120,12 +121,18 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
             out: page_main
         """
         now = datetime.now()
+        cutoff = _to_aware_local_datetime(now + timedelta(minutes=PULL_MARGIN))
         for task in ('HazeworldTask', 'HazeworldPass'):
             if not deep_get(self.config.data, f'{task}.Scheduler.Enable', default=False):
                 logger.info(f'{task} is disabled, the pull skips it')
                 continue
             next_run = deep_get(self.config.data, f'{task}.Scheduler.NextRun')
-            if next_run is None or next_run < now + timedelta(minutes=PULL_MARGIN):
+            if next_run is not None:
+                try:
+                    next_run = _to_aware_local_datetime(next_run)
+                except ValueError:
+                    next_run = None
+            if next_run is None or next_run < cutoff:
                 logger.info(f'{task} runs anyway at {next_run}, the pull skips it')
                 continue
             self.config.task_delay(target=now, task=task)
@@ -190,7 +197,12 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
             if total <= 0:
                 return False
         next_run = deep_get(self.config.data, 'HazeworldArmor.Scheduler.NextRun')
-        return next_run is None or next_run < next_week_refresh()
+        if next_run is not None:
+            try:
+                next_run = _to_aware_local_datetime(next_run)
+            except ValueError:
+                next_run = None
+        return next_run is None or next_run < _to_aware_local_datetime(next_week_refresh())
 
     def _core_farms_today(self):
         """Return True when HazeworldCore is enabled and configured to farm today."""
@@ -239,8 +251,14 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
             logger.info('HazeworldArmor, HazeworldCore and HazeworldSnowstorm are disabled, the pull skips it')
             return
         now = datetime.now()
+        cutoff = _to_aware_local_datetime(now + timedelta(minutes=PULL_MARGIN))
         next_run = deep_get(self.config.data, f'{target}.Scheduler.NextRun')
-        if next_run is None or next_run < now + timedelta(minutes=PULL_MARGIN):
+        if next_run is not None:
+            try:
+                next_run = _to_aware_local_datetime(next_run)
+            except ValueError:
+                next_run = None
+        if next_run is None or next_run < cutoff:
             logger.info(f'{target} runs anyway at {next_run}, the pull skips it')
             return
         self.config.task_delay(target=now, task=target)

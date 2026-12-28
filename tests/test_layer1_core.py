@@ -12,7 +12,7 @@ from alasio.base.base import ModuleBase as AlasioModuleBase
 from alasio.device.base import DeviceBase
 from alasio.ext import env
 
-from dev_tools.import_algs_config import import_algs_json
+from dev_tools.import_algs_config import ConfigImportError, import_algs_json
 from module.base.base import ModuleBase
 from module.base.button import Button
 from module.base.resource import release_resources
@@ -149,6 +149,486 @@ class TestConfigCompatBridge:
             for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
                 p.unlink(missing_ok=True)
 
+    def test_import_algs_json_minimal_naive_datetime_repro(self, tmp_path):
+        src = tmp_path / 'minimal.json'
+        src.write_text(
+            json.dumps({
+                'LostswordShop': {
+                    'Scheduler': {
+                        'Enable': True,
+                        'NextRun': '2020-01-01 00:00:00',
+                    }
+                }
+            }),
+            encoding='utf-8',
+        )
+        mod_root = tmp_path / 'root'
+        (mod_root / 'config').mkdir(parents=True)
+        orig_root = env.PROJECT_ROOT
+        try:
+            imported, skipped = import_algs_json(src, 'probe', mod_root=mod_root)
+            assert imported == 2
+            assert skipped == []
+
+            reloaded = Config('probe')
+            assert reloaded.cross_get('LostswordShop.Scheduler.Enable') is True
+            next_run = reloaded.cross_get('LostswordShop.Scheduler.NextRun')
+            assert isinstance(next_run, datetime)
+            assert next_run.tzinfo is not None
+            assert next_run.astimezone().replace(tzinfo=None) == datetime(2020, 1, 1, 0, 0, 0)
+
+            pending, _ = reloaded.get_task_schedule()
+            assert 'LostswordShop' in [item.TaskName for item in pending]
+        finally:
+            from alasio.db.conn import SQLITE_POOL
+            SQLITE_POOL.release_all()
+            env.set_project_root(str(orig_root))
+
+    def test_import_algs_json_multi_legacy_types(self, tmp_path):
+        src = tmp_path / 'multi.json'
+        src.write_text(
+            json.dumps({
+                'Alas': {
+                    'EmulatorInfo': {'name': None, 'path': 'E:/MuMu/MuMuNxMain.exe'},
+                    'Optimization': {'WhenTaskQueueEmpty': 'close_emulator'},
+                },
+                'LostswordAffection': {
+                    'LostswordAffection': {'Name1': None},
+                },
+                'LostswordShop': {
+                    'Scheduler': {'Enable': True, 'NextRun': '2020-01-02 03:04:05'},
+                },
+                'BrowndustEvent': {
+                    'BrowndustEvent': {'ShopFilter': 'GachaTicket > GoddessTear ＞ EquipUR'},
+                },
+                'ChaoszeroRogue': {
+                    'ChaoszeroRogue': {'RogueSparkFilter': None},
+                },
+                'ChaoszeroArk': {
+                    'Storage': {'Storage': {'day': '2026-12-28', 'approved': 2}},
+                },
+                'CrosscoreBase': {
+                    'Storage': {'Storage': {'team': 1, 'last': '2026-12-28T05:00:00'}},
+                },
+                'DeprecatedTask': {
+                    'Scheduler': {'Enable': True},
+                },
+            }),
+            encoding='utf-8',
+        )
+        config_name = '_tmp_test_import_multi'
+        db_path = REPO_ROOT / 'config' / f'{config_name}.db'
+        for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+            p.unlink(missing_ok=True)
+        orig_root = env.PROJECT_ROOT
+        try:
+            imported, skipped = import_algs_json(src, config_name, mod_root=REPO_ROOT)
+            assert imported == 11
+            assert skipped == ['DeprecatedTask.Scheduler.Enable']
+
+            reloaded = Config(config_name)
+            assert reloaded.EmulatorInfo.Name == ''
+            assert reloaded.Optimization.WhenTaskQueueEmpty == 'stop_game'
+            assert reloaded.IdleOptimization.CloseEmulatorWhenEmpty is True
+            assert reloaded.cross_get('LostswordAffection.LostswordAffection.Name1') == ''
+            assert reloaded.cross_get('ChaoszeroRogue.ChaoszeroRogue.RogueSparkFilter') == ''
+            assert reloaded.cross_get('BrowndustEvent.BrowndustEvent.ShopFilter') == (
+                'GachaTicket', 'GoddessTear', 'EquipUR',
+            )
+            assert reloaded.cross_get('ChaoszeroArk.Storage.Storage') == {
+                'day': '2026-12-28', 'approved': 2,
+            }
+            assert reloaded.cross_get('CrosscoreBase.Storage.Storage') == {
+                'team': 1, 'last': '2026-12-28T05:00:00',
+            }
+            assert reloaded.cross_get('LostswordShop.Scheduler.Enable') is True
+            pending, _ = reloaded.get_task_schedule()
+            assert 'LostswordShop' in [item.TaskName for item in pending]
+        finally:
+            from alasio.db.conn import SQLITE_POOL
+            SQLITE_POOL.release_all()
+            env.set_project_root(str(orig_root))
+            for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+                p.unlink(missing_ok=True)
+
+    def test_import_algs_json_validation_error_preserves_db_and_cli_exits_nonzero(self, tmp_path):
+        import subprocess
+        import sys
+
+        config_name = '_tmp_test_import_fail'
+        db_path = REPO_ROOT / 'config' / f'{config_name}.db'
+        for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+            p.unlink(missing_ok=True)
+        orig_root = env.PROJECT_ROOT
+        try:
+            seed = tmp_path / 'seed.json'
+            seed.write_text(
+                json.dumps({'Alas': {'Emulator': {'Serial': '127.0.0.1:16384'}}}),
+                encoding='utf-8',
+            )
+            imported, _ = import_algs_json(seed, config_name, mod_root=REPO_ROOT)
+            assert imported == 1
+
+            bad = tmp_path / 'bad.json'
+            bad.write_text(
+                json.dumps({
+                    'Alas': {'Emulator': {'Serial': '127.0.0.1:16416'}},
+                    'LostswordShop': {'Scheduler': {'NextRun': 'not-a-date'}},
+                    'BrowndustEvent': {'BrowndustEvent': {'Times': 99}},
+                    'DeprecatedTask': {'Scheduler': {'Enable': True}},
+                }),
+                encoding='utf-8',
+            )
+            with pytest.raises(ConfigImportError) as exc_info:
+                import_algs_json(bad, config_name, mod_root=REPO_ROOT)
+            err = exc_info.value
+            failed_keys = [raw for raw, _, _ in err.errors]
+            assert 'LostswordShop.Scheduler.NextRun' in failed_keys
+            assert 'BrowndustEvent.BrowndustEvent.Times' in failed_keys
+            assert err.skipped == ['DeprecatedTask.Scheduler.Enable']
+
+            reloaded = Config(config_name)
+            assert reloaded.Emulator.Serial == '127.0.0.1:16384'
+
+            from alasio.db.conn import SQLITE_POOL
+            SQLITE_POOL.release_all()
+
+            cli = subprocess.run(
+                [
+                    sys.executable, '-m', 'dev_tools.import_algs_config',
+                    '--json', str(bad), '--name', config_name,
+                ],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+            )
+            assert cli.returncode != 0
+            assert 'LostswordShop.Scheduler.NextRun' in (cli.stderr + cli.stdout)
+            assert 'deprecated/skipped' in (cli.stderr + cli.stdout)
+        finally:
+            from alasio.db.conn import SQLITE_POOL
+            SQLITE_POOL.release_all()
+            env.set_project_root(str(orig_root))
+            for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+                p.unlink(missing_ok=True)
+
+    def test_cross_set_four_arg_storage_and_data_view_items(self):
+        config_name = '_tmp_test_storage_4arg'
+        db_path = REPO_ROOT / 'config' / f'{config_name}.db'
+        for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+            p.unlink(missing_ok=True)
+        try:
+            env.set_project_root(str(REPO_ROOT))
+            cfg = Config(config_name)
+            cfg.cross_set('ChaoszeroArk', 'Storage', 'Storage', {'day': '2026-12-28', 'approved': 1})
+            cfg.cross_set('CrosscoreBase', 'Storage', 'Storage', {'team': 2})
+
+            reloaded = Config(config_name)
+            assert reloaded.cross_get('ChaoszeroArk.Storage.Storage') == {
+                'day': '2026-12-28', 'approved': 1,
+            }
+            assert reloaded.cross_get('CrosscoreBase.Storage.Storage') == {'team': 2}
+
+            items = dict(reloaded.data.items())
+            assert 'LostswordShop' in items
+            assert 'Scheduler' in items['LostswordShop']
+            assert 'Enable' in items['LostswordShop'].get('Scheduler', {})
+        finally:
+            from alasio.db.conn import SQLITE_POOL
+            SQLITE_POOL.release_all()
+            for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+                p.unlink(missing_ok=True)
+
+    def test_tz_aware_next_run_comparisons_and_chaoszero_task_str(self):
+        from module.config import server
+
+        orig_server = server.server
+        future_aware = datetime.now().astimezone() + timedelta(hours=3)
+        past_aware = datetime.now().astimezone() - timedelta(hours=1)
+        try:
+            # LostswordUI._delay_for_maintenance
+            server.set_server('lostsword')
+            from module.lostsword.lostsword_ui import LostswordUI
+            ls = LostswordUI.__new__(LostswordUI)
+            ls.config = Mock()
+            ls.config.data = {
+                'LostswordShop': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
+                'LostswordMail': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
+            }
+            ls.config.multi_set.return_value.__enter__ = Mock()
+            ls.config.multi_set.return_value.__exit__ = Mock(return_value=False)
+            ls.config.task_stop.side_effect = TaskStop('maintenance')
+            with pytest.raises(TaskStop):
+                ls._delay_for_maintenance()
+            ls.config.task_delay.assert_called_once()
+            assert ls.config.task_delay.call_args.kwargs['task'] == 'LostswordShop'
+
+            # HazeworldArmor.armor_defer_lower_priority & HazeworldRoom
+            server.set_server('hazeworld')
+            from module.hazeworld.armor import HazeworldArmor
+            from module.hazeworld.room import HazeworldRoom
+            armor = HazeworldArmor.__new__(HazeworldArmor)
+            armor.config = Mock()
+            armor.config.data = {
+                'HazeworldCore': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
+                'HazeworldSnowstorm': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
+            }
+            armor.armor_defer_lower_priority(datetime.now() + timedelta(minutes=10))
+            armor.config.task_delay.assert_called_once()
+            assert armor.config.task_delay.call_args.kwargs['task'] == 'HazeworldCore'
+
+            room = HazeworldRoom.__new__(HazeworldRoom)
+            room.config = Mock()
+            room.config.data = {
+                'HazeworldTask': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
+                'HazeworldPass': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
+                'HazeworldArmor': {
+                    'Scheduler': {'Enable': True, 'NextRun': past_aware},
+                    'HazeworldArmor': {'NiaiCount': 2, 'SobekCount': 0, 'LeviathanCount': 0},
+                },
+            }
+            room.room_pull_claim_tasks()
+            room.config.task_delay.assert_called_once()
+            assert room.config.task_delay.call_args.kwargs['task'] == 'HazeworldTask'
+            assert room._armor_pending_this_week() is True
+
+            # ResonanceCaravan._should_yield_to_prison
+            server.set_server('resonance')
+            from module.resonance.caravan import ResonanceCaravan
+            caravan = ResonanceCaravan.__new__(ResonanceCaravan)
+            caravan._passenger = {}
+            caravan.config = Mock()
+            caravan.config.cross_get.side_effect = lambda key, default=None: (
+                True if key == 'ResonancePrison.Scheduler.Enable' else past_aware
+            )
+            assert caravan._should_yield_to_prison() is True
+
+            # ChaoszeroUI.app_start reads string config.task
+            server.set_server('chaoszero')
+            from module.chaoszero.chaoszero_ui import ChaoszeroUI
+            cz = ChaoszeroUI.__new__(ChaoszeroUI)
+            cz.config = SimpleNamespace(task='ChaoszeroRogue')
+            cz.device = Mock(app_is_running=Mock(return_value=True))
+            cz.handle_app_boot = Mock()
+            cz.app_start()
+            cz.handle_app_boot.assert_called_once_with(allow_rogue_entry=True)
+        finally:
+            server.set_server(orig_server)
+
+    def test_onepush_config_redacted_in_logs_single_batch_and_validation_failure(self, tmp_path, capsys):
+        import subprocess
+        import sys
+
+        from alasio.db.conn import SQLITE_POOL
+        from alasio.logger import logger as alasio_logger
+
+        from module.logger import install_log_redaction, redact_sensitive_log_text
+
+        install_log_redaction()
+        assert 'TOK_UNIT' not in redact_sensitive_log_text(
+            "config_set \"x\": Device.Error.OnePushConfig='provider: custom\\nurl: https://example.invalid/TOK_UNIT'"
+        )
+        assert "Device.Error.OnePushConfig='<redacted>'" in redact_sensitive_log_text(
+            "config_set \"x\": Device.Error.OnePushConfig='provider: custom\\nurl: https://example.invalid/TOK_UNIT', Device.Emulator.Serial='127.0.0.1:16384'"
+        )
+        assert "Device.Emulator.Serial='127.0.0.1:16384'" in redact_sensitive_log_text(
+            "config_set \"x\": Device.Error.OnePushConfig='provider: custom\\nurl: https://example.invalid/TOK_UNIT', Device.Emulator.Serial='127.0.0.1:16384'"
+        )
+
+        token_single = 'SYNTHETIC_ONEPUSH_TOKEN_SINGLE_9f8e7d'
+        token_batch = 'SYNTHETIC_ONEPUSH_TOKEN_BATCH_1a2b3c'
+        token_fail_valid = 'SYNTHETIC_ONEPUSH_TOKEN_FAILVALID_4d5e6f'
+        token_fail_dict = 'SYNTHETIC_ONEPUSH_TOKEN_FAILDICT_7g8h9i'
+
+        raw_single = f"provider: custom\nurl: https://example.invalid/hook?t={token_single}"
+        raw_batch = (
+            f"provider: custom\n"
+            f"url: \"https://example.invalid/hook?a=1,b=2&t={token_batch}\"\n"
+            f"note: 'hello, world'"
+        )
+        raw_fail_valid = f"provider: custom\ntoken: {token_fail_valid}"
+
+        mod_root = tmp_path / 'root'
+        (mod_root / 'config').mkdir(parents=True)
+        orig_root = env.PROJECT_ROOT
+        try:
+            env.set_project_root(str(mod_root))
+            alasio_logger._writer.close()
+
+            # 1) Single-field import
+            single_json = tmp_path / 'single.json'
+            single_json.write_text(
+                json.dumps({'Alas': {'Error': {'OnePushConfig': raw_single}}}),
+                encoding='utf-8',
+            )
+            imported, skipped = import_algs_json(single_json, 'p1_single', mod_root=mod_root)
+            assert imported == 1 and skipped == []
+            assert Config('p1_single').Error.OnePushConfig == raw_single
+
+            # 2) Batch import (with commas, quotes, newlines + sibling field)
+            batch_json = tmp_path / 'batch.json'
+            batch_json.write_text(
+                json.dumps({
+                    'Alas': {
+                        'Error': {'OnePushConfig': raw_batch},
+                        'Emulator': {'Serial': '127.0.0.1:16384'},
+                    }
+                }),
+                encoding='utf-8',
+            )
+            imported, skipped = import_algs_json(batch_json, 'p1_batch', mod_root=mod_root)
+            assert imported == 2 and skipped == []
+            reloaded_batch = Config('p1_batch')
+            assert reloaded_batch.Error.OnePushConfig == raw_batch
+            assert reloaded_batch.Emulator.Serial == '127.0.0.1:16384'
+
+            # 3) Validation failure: valid OnePushConfig + invalid sibling field
+            fail_valid_json = tmp_path / 'fail_valid.json'
+            fail_valid_json.write_text(
+                json.dumps({
+                    'Alas': {'Error': {'OnePushConfig': raw_fail_valid}},
+                    'LostswordShop': {'Scheduler': {'NextRun': 'not-a-date'}},
+                }),
+                encoding='utf-8',
+            )
+            with pytest.raises(ConfigImportError) as exc1:
+                import_algs_json(fail_valid_json, 'p1_fail_valid', mod_root=mod_root)
+            assert token_fail_valid not in str(exc1.value)
+
+            # 4) Validation failure: invalid dict OnePushConfig containing token
+            fail_dict_json = tmp_path / 'fail_dict.json'
+            fail_dict_json.write_text(
+                json.dumps({
+                    'Alas': {'Error': {'OnePushConfig': {'token': token_fail_dict}}},
+                }),
+                encoding='utf-8',
+            )
+            with pytest.raises(ConfigImportError) as exc2:
+                import_algs_json(fail_dict_json, 'p1_fail_dict', mod_root=mod_root)
+            assert token_fail_dict not in str(exc2.value)
+
+            # Flush and inspect captured stdout, stderr, and all log/*.txt files
+            captured = capsys.readouterr()
+            alasio_logger._writer.close()
+            log_texts = [
+                p.read_text(encoding='utf-8', errors='replace')
+                for p in (mod_root / 'log').glob('*.txt')
+            ]
+            assert log_texts, 'Expected log/*.txt to be created'
+            combined_logs = '\n'.join([captured.out, captured.err, *log_texts])
+            for tok in (token_single, token_batch, token_fail_valid, token_fail_dict):
+                assert tok not in combined_logs, f'Synthetic token leaked into logs: {tok}'
+            assert "Device.Error.OnePushConfig='<redacted>'" in combined_logs
+            assert "Device.Emulator.Serial='127.0.0.1:16384'" in combined_logs
+        finally:
+            SQLITE_POOL.release_all()
+            alasio_logger._writer.close()
+            env.set_project_root(str(orig_root))
+
+        # 5) CLI subprocess validation-failure path against temporary config under REPO_ROOT
+        cli_name = '_tmp_test_p1_cli'
+        cli_db = REPO_ROOT / 'config' / f'{cli_name}.db'
+        for p in (cli_db, cli_db.with_suffix('.db-wal'), cli_db.with_suffix('.db-shm')):
+            p.unlink(missing_ok=True)
+        try:
+            cli_json = tmp_path / 'cli_fail.json'
+            cli_token = 'SYNTHETIC_ONEPUSH_TOKEN_CLI_0z9y8x'
+            cli_json.write_text(
+                json.dumps({
+                    'Alas': {'Error': {'OnePushConfig': {'token': cli_token}}},
+                    'LostswordShop': {'Scheduler': {'NextRun': 'bad-date'}},
+                }),
+                encoding='utf-8',
+            )
+            res = subprocess.run(
+                [
+                    sys.executable, '-m', 'dev_tools.import_algs_config',
+                    '--json', str(cli_json), '--name', cli_name,
+                ],
+                cwd=str(REPO_ROOT),
+                capture_output=True,
+                text=True,
+            )
+            assert res.returncode != 0
+            assert cli_token not in (res.stdout + res.stderr)
+        finally:
+            SQLITE_POOL.release_all()
+            for p in (cli_db, cli_db.with_suffix('.db-wal'), cli_db.with_suffix('.db-shm')):
+                p.unlink(missing_ok=True)
+
+    def test_idle_emulator_shutdown_config_import_persistence_and_webui(self, tmp_path):
+        from alasio.config.entry.loader import ModLoader
+        from alasio.db.conn import SQLITE_POOL
+
+        config_name = '_tmp_test_p2_idle'
+        db_path = REPO_ROOT / 'config' / f'{config_name}.db'
+        for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+            p.unlink(missing_ok=True)
+        orig_root = env.PROJECT_ROOT
+        try:
+            env.set_project_root(str(REPO_ROOT))
+            # 1) Legacy close_emulator enables CloseEmulatorWhenEmpty and keeps WhenTaskQueueEmpty='stop_game'
+            src_close_emu = tmp_path / 'close_emu.json'
+            src_close_emu.write_text(
+                json.dumps({'Alas': {'Optimization': {'WhenTaskQueueEmpty': 'close_emulator'}}}),
+                encoding='utf-8',
+            )
+            import_algs_json(src_close_emu, config_name, mod_root=REPO_ROOT)
+            cfg = Config(config_name)
+            assert cfg.Optimization.WhenTaskQueueEmpty == 'stop_game'
+            assert cfg.IdleOptimization.CloseEmulatorWhenEmpty is True
+
+            # 2) Legacy close_game sets stop_game and disables CloseEmulatorWhenEmpty
+            src_close_game = tmp_path / 'close_game.json'
+            src_close_game.write_text(
+                json.dumps({'Alas': {'Optimization': {'WhenTaskQueueEmpty': 'close_game'}}}),
+                encoding='utf-8',
+            )
+            import_algs_json(src_close_game, config_name, mod_root=REPO_ROOT)
+            cfg = Config(config_name)
+            assert cfg.Optimization.WhenTaskQueueEmpty == 'stop_game'
+            assert cfg.IdleOptimization.CloseEmulatorWhenEmpty is False
+
+            # 3) WebUI edit persists across reload and renders i18n in card-Alas-Optimization
+            loader = ModLoader(env.PROJECT_ROOT)
+            ok, _ = loader.gui_config_set(
+                'aogs', config_name, 'Alas', 'IdleOptimization', 'CloseEmulatorWhenEmpty', True
+            )
+            assert ok is True
+            assert Config(config_name).IdleOptimization.CloseEmulatorWhenEmpty is True
+
+            zh_view = loader.get_gui_config('aogs', config_name, 'alas', 'zh-CN')
+            zh_item = zh_view['card-Alas-Optimization']['IdleOptimization']['CloseEmulatorWhenEmpty']
+            assert zh_item['value'] is True
+            assert '关闭模拟器' in zh_item['name']
+            assert '串行' in zh_item['help']
+
+            en_view = loader.get_gui_config('aogs', config_name, 'alas', 'en-US')
+            en_item = en_view['card-Alas-Optimization']['IdleOptimization']['CloseEmulatorWhenEmpty']
+            assert en_item['value'] is True
+            assert 'Close Emulator' in en_item['name']
+
+            # 4) Already-downgraded instance with only stop_game keeps CloseEmulatorWhenEmpty=False
+            downgraded_name = '_tmp_test_p2_downgraded'
+            downgraded_db = REPO_ROOT / 'config' / f'{downgraded_name}.db'
+            for p in (downgraded_db, downgraded_db.with_suffix('.db-wal'), downgraded_db.with_suffix('.db-shm')):
+                p.unlink(missing_ok=True)
+            try:
+                d_cfg = Config(downgraded_name)
+                d_cfg.cross_set('Device', 'Optimization', 'WhenTaskQueueEmpty', 'stop_game')
+                d_reloaded = Config(downgraded_name)
+                assert d_reloaded.Optimization.WhenTaskQueueEmpty == 'stop_game'
+                assert d_reloaded.IdleOptimization.CloseEmulatorWhenEmpty is False
+            finally:
+                SQLITE_POOL.release_all()
+                for p in (downgraded_db, downgraded_db.with_suffix('.db-wal'), downgraded_db.with_suffix('.db-shm')):
+                    p.unlink(missing_ok=True)
+        finally:
+            SQLITE_POOL.release_all()
+            env.set_project_root(str(orig_root))
+            for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+                p.unlink(missing_ok=True)
+
 
 class TestBaseAndUI:
     def test_inheritance_and_release_resources(self):
@@ -282,3 +762,27 @@ class TestSharedServices:
 
     def test_prune_diagnostics_empty_dir(self, tmp_path):
         assert prune_diagnostics(str(tmp_path), 'screenshot') == 0
+
+    def test_ui_import_does_not_eagerly_import_scipy(self):
+        import subprocess
+        import sys
+
+        code = (
+            "import sys\n"
+            "import module.base.points\n"
+            "import module.ui.scroll\n"
+            "import module.hazeworld.hazeworld_ui\n"
+            "assert 'scipy' not in sys.modules, 'scipy was imported eagerly'\n"
+            "import numpy as np\n"
+            "pt = module.base.points.fit_points(np.array([[10, 20], [10, 20]]), mod=(100, 100))\n"
+            "assert pt.shape == (2,)\n"
+            "assert 'scipy' in sys.modules\n"
+        )
+        res = subprocess.run(
+            [sys.executable, '-B', '-c', code],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert res.returncode == 0, res.stdout + res.stderr

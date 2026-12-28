@@ -16,7 +16,7 @@ from typing import Any
 
 DEFAULT_REPOSITORY = 'https://github.com/noelfwfaw/Aogs.git'
 DEFAULT_BRANCH = 'main'
-DEFAULT_GIT_EXECUTABLE = './toolkit/Git/mingw64/bin/git.exe'
+DEFAULT_GIT_EXECUTABLE = './toolkit/Git/cmd/git.exe'
 DEFAULT_PYTHON_EXECUTABLE = './toolkit/python.exe'
 DEFAULT_ADB_EXECUTABLE = './toolkit/Lib/site-packages/adbutils/binaries/adb.exe'
 DEFAULT_PYPI_MIRRORS = [

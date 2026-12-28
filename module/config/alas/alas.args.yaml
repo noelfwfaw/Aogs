@@ -27,6 +27,10 @@ Coupon:
   args:
     ClearRecord: false
 
+IdleOptimization:
+  args:
+    CloseEmulatorWhenEmpty: false
+
 SchedulerU05:
   parent: Scheduler
   args:

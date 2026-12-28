@@ -30,6 +30,7 @@ class ConfigGenerated(AlasioConfigBase):
     """
     # ----- Alas -----
     Game: "alas.Game"
+    IdleOptimization: "alas.IdleOptimization"
     DropRecord: "alas.DropRecord"
     Coupon: "alas.Coupon"
 
@@ -115,6 +116,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- CrosscoreBase -----
     # Scheduler: "alas.SchedulerU05"
     CrosscoreBase: "crosscore.CrosscoreBase"
+    Storage: "chaoszero.Storage"
 
     """
     ========== nav: trickcal ==========
@@ -303,7 +305,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- ChaoszeroArk -----
     # Scheduler: "alas.SchedulerU05"
     ChaoszeroArk: "chaoszero.ChaoszeroArk"
-    Storage: "chaoszero.Storage"
+    # Storage: "chaoszero.Storage"
 
     # ----- ChaoszeroSimulation -----
     # Scheduler: "alas.SchedulerU05"

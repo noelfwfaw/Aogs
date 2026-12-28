@@ -191,16 +191,25 @@ SHOP_FILTER_DEFAULT = (
 
 def shop_filter_parse(string):
     """
-    把过滤器字符串拆成优先级列表。
+    把过滤器字符串或序列拆成优先级列表。
 
     顺手把全角/相似的 `>` 和空白都归一化 —— 用户从 wiki 上抄下来的是 `＞`。
 
     Args:
-        string (str):
+        string (str | list[str] | tuple[str, ...] | None):
 
     Returns:
         list[str]: 从左到右，越靠前越优先。
     """
+    if string is None:
+        return []
+    if isinstance(string, (list, tuple)):
+        rules = []
+        for entry in string:
+            if entry is None:
+                continue
+            rules.extend(shop_filter_parse(entry))
+        return rules
     string = str(string)
     string = re.sub(r'[＞﹥›˃ᐳ❯]', '>', string)
     string = re.sub(r'[ \t\r\n]', '', string)

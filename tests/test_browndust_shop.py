@@ -33,3 +33,45 @@ class TestBrowndustShop(unittest.TestCase):
                 self.assertEqual(clicks, [item.icon, SHOP_AMOUNT_MAX] + ([SHOP_CONFIRM, SHOP_DONE_OK] if enabled else []))
                 self.assertEqual(waits, [SHOP_BUY_PANEL] + ([SHOP_BUY_DONE] if enabled else []))
                 self.assertEqual(shop.shop_dismiss_dialog.call_count, 1 if enabled else 2)
+
+    def test_shop_filter_parse_and_pick_with_generated_model_default(self):
+        self.addCleanup(server.set_server, server.server)
+        server.set_server('browndust')
+        from module.browndust.shop import EventShop, ShopGoods, shop_filter_parse
+        from module.config.config import Config
+
+        cfg = Config('template')
+        default_filter = cfg.BrowndustEvent.ShopFilter
+        self.assertIsInstance(default_filter, tuple)
+
+        expected = [
+            'GachaTicket', 'GoddessTear', 'EquipUR', 'EquipSR', 'EquipMaterial',
+            'AncientCrystal', 'Essence', 'RefineCrystal', 'Star4',
+        ]
+        rules = shop_filter_parse(default_filter)
+        self.assertEqual(rules, expected)
+
+        ticket = ShopGoods(col=0, top=92)
+        ticket.code = 'GachaTicket'
+        ticket.sold_out = False
+        essence = ShopGoods(col=1, top=92)
+        essence.code = 'Essence'
+        essence.sold_out = False
+
+        shop = EventShop.__new__(EventShop)
+        self.assertIs(shop.shop_pick([essence, ticket], rules), ticket)
+
+    def test_shop_filter_parse_legacy_strings_fullwidth_and_empty(self):
+        self.addCleanup(server.set_server, server.server)
+        server.set_server('browndust')
+        from module.browndust.shop import shop_filter_parse
+
+        self.assertEqual(
+            shop_filter_parse('GachaTicket > GoddessTear ＞ EquipUR ❯ Star4'),
+            ['GachaTicket', 'GoddessTear', 'EquipUR', 'Star4'],
+        )
+        self.assertEqual(shop_filter_parse(''), [])
+        self.assertEqual(shop_filter_parse('   '), [])
+        self.assertEqual(shop_filter_parse(()), [])
+        self.assertEqual(shop_filter_parse([]), [])
+        self.assertEqual(shop_filter_parse(None), [])

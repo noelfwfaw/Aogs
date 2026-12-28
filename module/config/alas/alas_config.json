@@ -156,6 +156,15 @@
         "value": "goto_main",
         "option": ["stay_there", "goto_main", "stop_game"]
       }
+    },
+    "IdleOptimization": {
+      "CloseEmulatorWhenEmpty": {
+        "task": "Alas",
+        "group": "IdleOptimization",
+        "arg": "CloseEmulatorWhenEmpty",
+        "dt": "checkbox",
+        "value": false
+      }
     }
   },
   "card-Alas-DropRecord": {

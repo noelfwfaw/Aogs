@@ -48,9 +48,10 @@ cd /d "%_root%"
 set "PYTHONUTF8=1"
 set "_pyBin=%_root%\\toolkit"
 set "_gitBin=%_root%\\toolkit\\Git\\mingw64\\bin"
+set "_gitUcrtBin=%_root%\\toolkit\\Git\\ucrt64\\bin"
 set "_gitCmd=%_root%\\toolkit\\Git\\cmd"
 set "_adbBin=%_root%\\toolkit\\Lib\\site-packages\\adbutils\\binaries"
-set "PATH=%_pyBin%;%_pyBin%\\Scripts;%_gitBin%;%_gitCmd%;%_adbBin%;%PATH%"
+set "PATH=%_pyBin%;%_pyBin%\\Scripts;%_gitBin%;%_gitUcrtBin%;%_gitCmd%;%_adbBin%;%PATH%"
 title Aogs Console
 cmd /k
 """
@@ -415,7 +416,16 @@ def _stage_git(
         if not extracted.is_dir():
             # Fallback search for any */toolkit/Git directory
             matches = list(extract_tmp.rglob('Git'))
-            extracted = next((m for m in matches if (m / 'mingw64' / 'bin' / 'git.exe').is_file()), None)  # type: ignore[assignment]
+            extracted = next(
+                (
+                    m for m in matches
+                    if any(
+                        (m / rel).is_file()
+                        for rel in ('cmd/git.exe', 'ucrt64/bin/git.exe', 'mingw64/bin/git.exe')
+                    )
+                ),
+                None,
+            )  # type: ignore[assignment]
         if extracted is None or not extracted.is_dir():
             raise RuntimeError(f'No portable Git folder found inside {archive}')
         shutil.move(str(extracted), str(dst_git))
@@ -436,10 +446,15 @@ def _stage_git(
             zf.extractall(dst_git)
         source_label = f'mingit:{cached_zip.name}'
 
-    git_exe = dst_git / 'mingw64' / 'bin' / 'git.exe'
-    if not git_exe.is_file():
-        git_exe = dst_git / 'cmd' / 'git.exe'
-    if not git_exe.is_file():
+    git_exe = next(
+        (
+            dst_git / rel
+            for rel in ('cmd/git.exe', 'ucrt64/bin/git.exe', 'mingw64/bin/git.exe')
+            if (dst_git / rel).is_file()
+        ),
+        None,
+    )
+    if git_exe is None:
         raise RuntimeError(f'git.exe not found in staged portable Git directory: {dst_git}')
     ver = subprocess.check_output([str(git_exe), '--version'], text=True).strip()
     print(f'==> Verified portable Git ({source_label}): {ver}', flush=True)
@@ -504,6 +519,7 @@ def _validate_stage(stage: Path) -> None:
         'Repository: https://github.com/noelfwfaw/Aogs.git',
         'Branch: main',
         'PythonExecutable: ./toolkit/python.exe',
+        'AdbExecutable: ./toolkit/Lib/site-packages/adbutils/binaries/adb.exe',
         'Port: 22277',
         'Password: null',
     ):

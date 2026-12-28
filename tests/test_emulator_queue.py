@@ -308,3 +308,122 @@ class PreScanAndConfigTest(unittest.TestCase):
                 q.resume()
                 self.assertEqual(q.try_acquire('alas', 'TaskA', pid=500), (True, 'acquired'))
                 self.assertEqual(sorted(f for f in os.listdir(tmp) if f.endswith('.json')), ['emulator_queue.json'])
+
+    def test_two_bound_instances_single_slot_handoff_and_halt_protection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            targets = {
+                'inst_a': {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-0', 'path': 'C:/MuMu/MuMuNxMain.exe'},
+                'inst_b': {'serial': '127.0.0.1:16416', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-1', 'path': 'C:/MuMu/MuMuNxMain.exe'},
+            }
+            running = set()
+            q = EmulatorQueue(
+                config_path=os.path.join(tmp, 'queue.json'),
+                runtime_path=os.path.join(tmp, 'runtime.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=_FakeClock(6000.0),
+                target_reader_fn=lambda name: dict(targets[name]),
+                probe_running_fn=lambda target, cache: target.get('serial') in running,
+                stop_emulator_fn=lambda name: (running.discard(targets[name]['serial']), True)[1],
+            )
+            q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['inst_a', 'inst_b'], 'members': ['inst_a', 'inst_b']})
+
+            # inst_a acquires and starts its emulator
+            self.assertEqual(q.try_acquire('inst_a', 'HazeworldMail', pid=201), (True, 'acquired'))
+            running.add(targets['inst_a']['serial'])
+            self.assertEqual(q.try_acquire('inst_b', 'LostswordShop', pid=202), (False, 'queued'))
+            self.assertEqual(len(q.get_status()['holders']), 1)
+
+            # Idle shutdown releases slot cleanly -> inst_b acquires next
+            running.discard(targets['inst_a']['serial'])
+            q.release('inst_a')
+            self.assertEqual(q.try_acquire('inst_b', 'LostswordShop', pid=202), (True, 'acquired'))
+            running.add(targets['inst_b']['serial'])
+            self.assertEqual(len(q.get_status()['holders']), 1)
+            self.assertEqual(len(running), 1)
+
+            # Shutdown failure halts queue and prevents inst_a from starting a second emulator
+            q.halt('inst_b', kind='shutdown', reason='close failed')
+            self.assertTrue(q.is_halted())
+            self.assertEqual(q.try_acquire('inst_a', 'HazeworldMail', pid=201), (False, 'halted'))
+
+
+class SharedEmulatorProtectionTest(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmpdir.cleanup)
+        self.clock = _FakeClock(7000.0)
+        self.targets = {}
+        self.running = set()
+        self.stopped = []
+        self.queue = EmulatorQueue(
+            config_path=os.path.join(self.tmpdir.name, 'queue.json'),
+            runtime_path=os.path.join(self.tmpdir.name, 'runtime.json'),
+            pid_alive_fn=lambda pid: True,
+            now_fn=self.clock,
+            target_reader_fn=lambda name: dict(self.targets.get(name, {})),
+            probe_running_fn=lambda target, cache: bool(target.get('serial')) and target.get('serial') in self.running,
+            stop_emulator_fn=lambda name: (self.stopped.append(name), True)[1],
+        )
+
+    def test_same_emulator_equivalence_classes(self):
+        from module.scheduler.emulator_queue import _same_emulator
+
+        self.assertTrue(_same_emulator({'serial': '127.0.0.1:16384'}, {'serial': '127.0.0.1:16384'}))
+        self.assertTrue(_same_emulator({'serial': '127.0.0.1:5555'}, {'serial': 'emulator-5554'}))
+        self.assertTrue(_same_emulator({'serial': 'localhost:16384'}, {'serial': '127.0.0.1:16384'}))
+        self.assertTrue(_same_emulator(
+            {'serial': 'auto', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-0', 'path': r'E:\MuMu\MuMuNxMain.exe'},
+            {'serial': '', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+        ))
+        self.assertFalse(_same_emulator(
+            {'serial': 'auto', 'emulator': 'auto', 'name': 'same', 'path': 'E:/same.exe'},
+            {'serial': 'auto', 'emulator': 'auto', 'name': 'same', 'path': 'E:/same.exe'},
+        ))
+
+    def test_begin_holder_shutdown_and_multi_slot_same_emulator(self):
+        self.targets = {
+            'a': {'serial': '127.0.0.1:5555', 'emulator': 'LDPlayer9', 'name': 'LD-0', 'path': 'E:/LD/dnplayer.exe'},
+            'b': {'serial': 'emulator-5554', 'emulator': 'LDPlayer9', 'name': 'LD-0', 'path': 'E:/LD/dnplayer.exe'},
+            'c': {'serial': '127.0.0.1:5557', 'emulator': 'LDPlayer9', 'name': 'LD-1', 'path': 'E:/LD/dnplayer.exe'},
+        }
+        self.queue.save_config({'enabled': True, 'max_emulators': 2, 'order': ['a', 'b', 'c'], 'members': ['a', 'b', 'c']})
+
+        # Holder 'a' acquires; 'b' shares ADB alias with 'a' so stays queued even with 1 free slot
+        self.assertEqual(self.queue.try_acquire('a', 'TaskA', pid=101), (True, 'acquired'))
+        self.assertEqual(self.queue.try_acquire('b', 'TaskB', pid=102), (False, 'queued'))
+        # Different emulator 'c' acquires normally
+        self.assertEqual(self.queue.try_acquire('c', 'TaskC', pid=103), (True, 'acquired'))
+
+        # Non-holder 'b' cannot reserve shutdown
+        self.assertEqual(self.queue.begin_holder_shutdown('b'), (False, 'not_holder'))
+        # If target passed by 'a' collides with holder 'c', shutdown is refused as shared_with_holder
+        self.assertEqual(
+            self.queue.begin_holder_shutdown('a', target={'serial': '127.0.0.1:5557'}),
+            (False, 'shared_with_holder'),
+        )
+        # Sole holder 'a' reserves closing cleanly, keeping 'b' blocked until release
+        self.assertEqual(self.queue.begin_holder_shutdown('a'), (True, 'reserved'))
+        self.assertEqual(self.queue.try_acquire('b', 'TaskB', pid=102), (False, 'queued'))
+        self.queue.release('a')
+        self.assertEqual(self.queue.try_acquire('b', 'TaskB', pid=102), (True, 'acquired'))
+
+    def test_close_idle_member_emulators_rechecks_holder_after_probe(self):
+        self.targets = {
+            'a': {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': r'E:\MuMu\MuMuNxMain.exe'},
+            'b': {'serial': 'localhost:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            'c': {'serial': '127.0.0.1:16416', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-1', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+        }
+        self.running = {'localhost:16384', '127.0.0.1:16416'}
+        self.queue.save_config({'enabled': True, 'max_emulators': 2, 'members': ['a', 'b', 'c']})
+
+        def probe_with_race(target, cache):
+            if target.get('serial') == 'localhost:16384':
+                # Simulate 'a' (same emulator alias) acquiring a slot between scan and reserve
+                self.queue.try_acquire('a', 'TaskA', pid=201)
+                return True
+            return target.get('serial') in self.running
+
+        self.queue._probe_running = probe_with_race
+        ok, failed = self.queue.close_idle_member_emulators(exclude_instance='c')
+        self.assertEqual((ok, failed), (True, ''))
+        self.assertEqual(self.stopped, [])

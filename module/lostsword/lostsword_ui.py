@@ -2,6 +2,7 @@ from datetime import datetime, timedelta
 import re
 
 from module.base.timer import Timer
+from module.config.config import _to_aware_local_datetime
 from module.config.server import to_package
 from module.exception import GameStuckError, RequestHumanTakeover
 from module.logger import logger
@@ -221,6 +222,7 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
 
     def _delay_for_maintenance(self):
         target = datetime.now() + timedelta(minutes=30)
+        target_cmp = _to_aware_local_datetime(target)
         with self.config.multi_set():
             for name, task in self.config.data.items():
                 if not name.startswith('Lostsword'):
@@ -229,12 +231,14 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
                 if not schedule.get('Enable'):
                     continue
                 current = schedule.get('NextRun')
-                if isinstance(current, str):
+                if isinstance(current, (str, datetime)):
                     try:
-                        current = datetime.fromisoformat(current)
+                        current = _to_aware_local_datetime(current)
                     except ValueError:
                         current = None
-                if not current or current < target:
+                else:
+                    current = None
+                if not current or current < target_cmp:
                     self.config.task_delay(task=name, target=target)
         self.config.task_stop('失落之剑维护中，30 分钟后重试，继续其他游戏')
 
