@@ -22,8 +22,12 @@ if __name__ == '__main__':
 
     # run
     from alasio.backend.backend import BackendWithSupervisor
+    from deploy.backend_entry import aogs_backend_entry
 
-    supervisor = BackendWithSupervisor().multiprocessing_freeze_support()
+    class AogsBackendWithSupervisor(BackendWithSupervisor):
+        backend_entry = staticmethod(aogs_backend_entry)
+
+    supervisor = AogsBackendWithSupervisor().multiprocessing_freeze_support()
     # --root is passed down to the backend (and then the worker) so the
     # process chain works even when gui.py is started from another cwd
     supervisor.run_gui(root=os.path.dirname(os.path.abspath(__file__)))

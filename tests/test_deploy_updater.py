@@ -261,3 +261,257 @@ def test_git_manager_find_git_supports_cmd_and_ucrt64_layouts(tmp_path):
     cmd_git.parent.mkdir(parents=True)
     cmd_git.write_bytes(b'stub')
     assert Path(mgr.find_git()) == cmd_git
+
+
+def test_git_manager_commit_history_and_remote_check(tmp_path):
+    if shutil.which('git') is None:
+        pytest.skip('git not available')
+
+    bare, seed = _create_temp_remote(tmp_path)
+    app = _make_portable_stub(tmp_path, str(bare), name='hist_app')
+    cfg = DeployConfig.load(root=app, create_deploy_yaml=True)
+    mgr = GitManager(cfg)
+    assert mgr.git_install() is True
+
+    sha_v1 = mgr.current_commit()
+    assert len(sha_v1) == 40
+    local_sha, remote_sha = mgr.check_remote_commit()
+    assert local_sha == sha_v1
+    assert remote_sha == sha_v1
+
+    # Add a second commit with a multi-line body to the remote
+    (seed / 'gui.py').write_text('VERSION = 2\n', encoding='utf-8')
+    _git(seed, 'add', 'gui.py')
+    _git(seed, 'commit', '-m', 'feat: second commit\n\nline one\nline two')
+    _git(seed, 'push', 'origin', 'main')
+    sha_v2 = _git(seed, 'rev-parse', 'HEAD')
+
+    local_sha, remote_sha = mgr.check_remote_commit()
+    assert local_sha == sha_v1
+    assert remote_sha == sha_v2
+
+    # Apply update and verify HistoryObj-compatible commit history
+    local_head, remote_head, is_dirty, is_ahead = mgr.fetch_for_update()
+    assert local_head == sha_v1
+    assert remote_head == sha_v2
+    # Portable stub contains untracked toolkit/desktop/config files without a .gitignore
+    assert is_dirty is True
+    assert is_ahead is False
+    new_head = mgr.apply_fetched_head()
+    assert new_head == sha_v2
+
+    # Clean clone without untracked stub files reports is_dirty is False
+    clean_dir = tmp_path / 'hist_clean'
+    _git(tmp_path, 'clone', str(bare), str(clean_dir))
+    clean_cfg = DeployConfig(root=clean_dir, repository=str(bare), branch='main', git_executable='git')
+    _, _, clean_dirty, _ = GitManager(clean_cfg).fetch_for_update()
+    assert clean_dirty is False
+
+    history = mgr.commit_history(limit=10)
+    assert len(history) >= 1
+    assert history[0]['version'] == sha_v2
+    assert history[0]['author'] == 'Test User'
+    assert isinstance(history[0]['time'], int) and history[0]['time'] > 0
+    assert history[0]['title'] == 'feat: second commit'
+    assert 'line one' in history[0]['detail'] and 'line two' in history[0]['detail']
+
+    # Local unpushed commit is recognized as ahead (remote is ancestor of HEAD)
+    (app / 'gui.py').write_text('VERSION = 3\n', encoding='utf-8')
+    _git(app, 'config', 'user.email', 'test@example.com')
+    _git(app, 'config', 'user.name', 'Test User')
+    _git(app, 'add', 'gui.py')
+    _git(app, 'commit', '-m', 'local ahead commit')
+    assert mgr.is_ancestor(sha_v2, 'HEAD') is True
+
+
+def test_git_updater_bridge_history_check_and_apply(tmp_path):
+    if shutil.which('git') is None:
+        pytest.skip('git not available')
+
+    import trio
+    from types import SimpleNamespace
+
+    from alasio.backend.app.restart.restart_step import RestartStep
+    from alasio.backend.app.restart.update_check import UpdateCheck
+    from alasio.backend.topic.mod import ModHistorySource
+    from alasio.backend.topic.update import UpdateSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from alasio.ext.path import PathStr
+    from deploy.git_updater_bridge import GitDeployJob, install_git_updater_bridge
+
+    install_git_updater_bridge()
+
+    bare, seed = _create_temp_remote(tmp_path)
+    app = _make_portable_stub(tmp_path, str(bare), name='bridge_app')
+    cfg = DeployConfig.load(root=app, create_deploy_yaml=True)
+    mgr = GitManager(cfg)
+    assert mgr.git_install() is True
+    sha_v1 = mgr.current_commit()
+
+    fake_mod = SimpleNamespace(
+        name='aogs',
+        root=PathStr.new(str(app)),
+        entry=SimpleNamespace(mirrors=None, pack_deps=(), requirements_file='requirements.txt'),
+    )
+
+    update_source = UpdateSource()
+    saved_update_data = dict(update_source.data)
+    try:
+        # 1) ModHistorySource returns git log without .pack/history.pack
+        with mock.patch.dict(MOD_LOADER.__dict__, {'dict_mod': {'aogs': fake_mod}}):
+            hist = ModHistorySource().on_init()
+        assert 'error' not in hist['aogs']
+        assert hist['aogs']['data'][0]['version'] == sha_v1
+
+        # 2) UpdateCheck treats git mod as managed and populates local SHA
+        uc = UpdateCheck()
+        uc.bind(mods={'aogs': fake_mod})
+        with mock.patch('alasio.backend.app.restart.update_check.has_supervisor', return_value=True):
+            uc.set_initial_states()
+        mod_check = uc.mods['aogs']
+        assert mod_check.mirrors is not None
+        assert getattr(mod_check, '_is_git_update', False) is True
+        assert mod_check.info.state == 'idle'
+        assert mod_check.info.current_version == sha_v1
+
+        # 3) Check up-to-date, then push a remote commit and verify update flow
+        async def _scenario():
+            job = await mod_check.job()
+            assert isinstance(job, GitDeployJob)
+            chk1 = await job.check()
+            assert chk1.uptodate() is True
+            assert chk1.local == sha_v1
+            assert chk1.latest == sha_v1
+
+            (seed / 'gui.py').write_text('VERSION = 2\n', encoding='utf-8')
+            _git(seed, 'add', 'gui.py')
+            _git(seed, 'commit', '-m', 'remote v2')
+            _git(seed, 'push', 'origin', 'main')
+            sha_v2 = _git(seed, 'rev-parse', 'HEAD')
+
+            chk2 = await job.check()
+            assert chk2.uptodate() is False
+            assert chk2.latest == sha_v2
+
+            phases = []
+
+            async def on_phase(phase):
+                phases.append(phase)
+
+            ok = await job.update(on_phase=on_phase)
+            assert ok is True
+            assert phases == ['downloading', 'updating']
+            assert job.changed is True
+            assert (app / 'gui.py').read_text(encoding='utf-8') == 'VERSION = 2\n'
+            assert (app / 'config' / 'aogs.db').read_bytes() == b'user-db'
+            assert mod_check.info.current_version == sha_v2
+            assert mod_check.info.latest_version == sha_v2
+            assert mod_check.info.checked_at > 0
+
+            # Second update when already up to date -> no 'updating' phase, changed=False
+            phases2 = []
+
+            async def on_phase2(phase):
+                phases2.append(phase)
+
+            job2 = await mod_check.job()
+            ok2 = await job2.update(on_phase=on_phase2)
+            assert ok2 is True
+            assert phases2 == ['downloading']
+            assert job2.changed is False
+
+            # RestartStep.update_mod_dep delegates to PipManager.pip_install
+            step = RestartStep(worker_manager=mock.Mock(), update_check=uc)
+            with mock.patch('deploy.git_updater_bridge.PipManager') as mock_pip_cls:
+                mock_pip_cls.return_value.pip_install.return_value = False
+                assert await step.update_mod_dep('aogs') is True
+                mock_pip_cls.return_value.pip_install.assert_called_once()
+
+        trio.run(_scenario)
+
+        # 4) Dirty non-portable dev workspace refuses auto-reset before 'updating' phase
+        dev_dir = tmp_path / 'bridge_dev'
+        _git(tmp_path, 'clone', str(bare), str(dev_dir))
+        (dev_dir / 'config').mkdir(exist_ok=True)
+        (dev_dir / 'config' / 'deploy.yaml').write_text(
+            f'Repo:\n  Repository: {bare}\n  Branch: main\n  GitExecutable: git\n',
+            encoding='utf-8',
+        )
+        (dev_dir / 'gui.py').write_text('DIRTY EDIT\n', encoding='utf-8')
+        (seed / 'gui.py').write_text('VERSION = 3\n', encoding='utf-8')
+        _git(seed, 'add', 'gui.py')
+        _git(seed, 'commit', '-m', 'remote v3')
+        _git(seed, 'push', 'origin', 'main')
+
+        async def _dirty_scenario():
+            dev_job = GitDeployJob(root=dev_dir, name='aogs')
+            phases = []
+
+            async def on_phase(phase):
+                phases.append(phase)
+
+            with pytest.raises(GitUpdateError, match='未提交改动'):
+                await dev_job.update(on_phase=on_phase)
+            assert phases == ['downloading']
+            assert (dev_dir / 'gui.py').read_text(encoding='utf-8') == 'DIRTY EDIT\n'
+
+        trio.run(_dirty_scenario)
+
+        # 5) Dev workspace ahead of remote reports uptodate and does not reset backward
+        ahead_dir = tmp_path / 'bridge_ahead'
+        _git(tmp_path, 'clone', str(bare), str(ahead_dir))
+        (ahead_dir / 'config').mkdir(exist_ok=True)
+        (ahead_dir / 'config' / 'deploy.yaml').write_text(
+            f'Repo:\n  Repository: {bare}\n  Branch: main\n  GitExecutable: git\n',
+            encoding='utf-8',
+        )
+        _git(ahead_dir, 'config', 'user.email', 'test@example.com')
+        _git(ahead_dir, 'config', 'user.name', 'Test User')
+        (ahead_dir / 'gui.py').write_text('AHEAD LOCAL\n', encoding='utf-8')
+        _git(ahead_dir, 'add', 'gui.py')
+        _git(ahead_dir, 'commit', '-m', 'local ahead')
+
+        async def _ahead_scenario():
+            ahead_job = GitDeployJob(root=ahead_dir, name='aogs')
+            chk = await ahead_job.check()
+            assert chk.uptodate() is True
+            phases = []
+
+            async def on_phase(phase):
+                phases.append(phase)
+
+            ok = await ahead_job.update(on_phase=on_phase)
+            assert ok is True
+            assert phases == ['downloading']
+            assert ahead_job.changed is False
+            assert (ahead_dir / 'gui.py').read_text(encoding='utf-8') == 'AHEAD LOCAL\n'
+
+        trio.run(_ahead_scenario)
+    finally:
+        update_source.data = saved_update_data
+
+
+def test_backend_entry_picklable_and_wraps_create_config():
+    import pickle
+
+    from deploy.backend_entry import aogs_backend_entry
+
+    data = pickle.dumps(aogs_backend_entry)
+    assert pickle.loads(data) is aogs_backend_entry
+
+    events = []
+
+    def fake_create_config(a):
+        events.append('create_config')
+        return 'cfg'
+
+    def fake_backend_entry(a):
+        __import__('alasio.backend.app.asgi', fromlist=['create_config']).create_config(a)
+        events.append('backend_entry')
+
+    with mock.patch('alasio.backend.app.asgi.create_config', fake_create_config), \
+            mock.patch('deploy.git_updater_bridge.install_git_updater_bridge', side_effect=lambda: events.append('install_bridge')), \
+            mock.patch('alasio.backend.entry.backend_entry', fake_backend_entry):
+        aogs_backend_entry([])
+
+    assert events == ['create_config', 'install_bridge', 'backend_entry']

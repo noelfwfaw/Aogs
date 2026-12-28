@@ -1,0 +1,27 @@
+"""Custom backend spawn entry installing Aogs's Git updater bridge.
+
+Kept stdlib-only at module level so multiprocessing pickling stays lightweight
+and supervisor / worker processes never import the web stack.
+"""
+
+
+def aogs_backend_entry(args):
+    """Run Alasio backend entry after installing Aogs's Git updater bridge."""
+    from alasio.backend.app import asgi
+    from alasio.backend.entry import backend_entry
+
+    if not getattr(asgi.create_config, '_aogs_git_bridge_wrapped', False):
+        orig_create_config = asgi.create_config
+
+        def _create_config_with_git_bridge(cfg_args=None):
+            config = orig_create_config(cfg_args)
+            # env.PROJECT_ROOT is now configured, before create_app() / MOD_LOADER import.
+            from deploy.git_updater_bridge import install_git_updater_bridge
+
+            install_git_updater_bridge()
+            return config
+
+        _create_config_with_git_bridge._aogs_git_bridge_wrapped = True
+        asgi.create_config = _create_config_with_git_bridge
+
+    return backend_entry(args)
