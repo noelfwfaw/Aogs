@@ -8,8 +8,8 @@ Layout measured on 1280x720 screenshots:
   Bottom-scrolled: 灵魂 plus one or more timed Event currency tabs (e.g. 驯鹿币,
   南瓜币) with an expiry date line `~ YY.MM.DD` below the label.
 - Two-row card shelf (columns 275 px wide, 296 px pitch):
-  Row 0 name (156..188), price strip (378..412), tap y = 285
-  Row 1 name (444..476), price strip (666..700), tap y = 573
+  Row 0 name (156..182), price strip (378..412), tap y = 285
+  Row 1 name (444..470), price strip (666..700), tap y = 573
 - Purchase dialog: 「购买商品」, quantity `>>` at `SHOP_EXCHANGE_MAX`, confirm at
   `SHOP_EXCHANGE_BUY`, cost badge in `(790, 524, 1030, 560)`, and resource-short
   alert `SHOP_LACK_CONFIRM`.
@@ -55,8 +55,8 @@ EXCHANGE_OCR_DARK_LETTER = (70, 62, 54)
 
 # Card grid geometry (1280x720).
 EXCHANGE_ROWS = (
-    {'row': 0, 'name': (156, 188), 'strip': (378, 412), 'tap': 285},
-    {'row': 1, 'name': (444, 476), 'strip': (666, 700), 'tap': 573},
+    {'row': 0, 'name': (156, 182), 'strip': (378, 412), 'tap': 285},
+    {'row': 1, 'name': (444, 470), 'strip': (666, 700), 'tap': 573},
 )
 EXCHANGE_SAFE_LEFT = 280
 EXCHANGE_SAFE_RIGHT = 1278
@@ -451,7 +451,7 @@ class LostswordExchange:
             self.device.stuck_record_clear()
             cards = self.exchange_scan_screen()
             view = {(c['row'], c['norm']) for c in cards if c['norm']}
-            if pages and view == pages[-1]:
+            if pages and view and view == pages[-1]:
                 # Shelf did not change: stop instead of indexing a phantom page.
                 break
             pages.append(view)
@@ -585,7 +585,7 @@ class LostswordExchange:
                 cards = self.exchange_scan_screen()
                 last_cards = cards
                 view = tuple((c['row'], c['norm'] or c['title']) for c in cards)
-                if not page_bought and prev_view is not None and view == prev_view:
+                if not page_bought and view and prev_view is not None and view == prev_view:
                     reached_end = True
                     break
 
@@ -674,7 +674,7 @@ class LostswordExchange:
                 else:
                     cards = self.exchange_scan_screen()
                 view = tuple((c['row'], c['norm'] or c['title']) for c in cards)
-                if not page_bought and prev_view is not None and view == prev_view:
+                if not page_bought and view and prev_view is not None and view == prev_view:
                     logger.info(f'[Exchange] {label}: bought {bought} item(s)')
                     return bought
 

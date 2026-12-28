@@ -8,6 +8,9 @@ from module.logger import logger
 
 MIN_LINE_HEIGHT = 4
 MIN_LINE_WIDTH = 2
+WHITE_BG_THRESHOLD = 245
+WHITE_INK_THRESHOLD = 220
+WHITE_MARGIN_PAD = 4
 
 
 class OnnxLineModel:
@@ -57,6 +60,28 @@ class OnnxLineModel:
         return self._recognizer
 
     @staticmethod
+    def _trim_white_margin(arr):
+        """Trim wide pure-white margins produced by `extract_letters()` on 2D crops."""
+        if arr.ndim != 2 or arr.shape[0] < MIN_LINE_HEIGHT or arr.shape[1] < MIN_LINE_WIDTH:
+            return arr
+        if float(np.percentile(arr, 75)) < WHITE_BG_THRESHOLD:
+            return arr
+        mask = arr < WHITE_INK_THRESHOLD
+        if not mask.any():
+            mask = arr < WHITE_BG_THRESHOLD
+            if not mask.any():
+                return None
+        ys, xs = np.where(mask)
+        h, w = arr.shape
+        x1 = max(0, int(xs.min()) - WHITE_MARGIN_PAD)
+        x2 = min(w, int(xs.max()) + WHITE_MARGIN_PAD + 1)
+        y1 = max(0, int(ys.min()) - WHITE_MARGIN_PAD)
+        y2 = min(h, int(ys.max()) + WHITE_MARGIN_PAD + 1)
+        if y2 - y1 < MIN_LINE_HEIGHT or x2 - x1 < MIN_LINE_WIDTH:
+            return arr
+        return arr[y1:y2, x1:x2]
+
+    @staticmethod
     def _to_bgr(img):
         if img is None or not isinstance(img, np.ndarray) or img.size == 0:
             return None
@@ -88,6 +113,12 @@ class OnnxLineModel:
         prepared = []
         valid_indices = []
         for idx, img in enumerate(img_list):
+            if isinstance(img, np.ndarray) and img.ndim == 2:
+                arr = img if img.dtype == np.uint8 else np.clip(img, 0, 255).astype(np.uint8)
+                trimmed = self._trim_white_margin(arr)
+                if trimmed is None:
+                    continue
+                img = trimmed
             bgr = self._to_bgr(img)
             if bgr is not None:
                 prepared.append(bgr)

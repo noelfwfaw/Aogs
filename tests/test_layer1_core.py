@@ -959,3 +959,38 @@ class TestConfigDataViewAndContracts:
         gray_bgr = OnnxLineModel._to_bgr(gray)
         assert gray_bgr.shape == (8, 12, 3)
         assert tuple(int(x) for x in gray_bgr[0, 0]) == (128, 128, 128)
+
+    def test_onnx_line_model_trim_white_margin(self):
+        from unittest.mock import MagicMock
+        import numpy as np
+
+        from module.ocr.models import OnnxLineModel
+
+        # 1. Trims wide pure-white margins and ignores faint >= 220 bleed rows when < 220 ink exists.
+        wide = np.full((32, 248), 255, dtype=np.uint8)
+        wide[6:18, 90:158] = 32  # real ink
+        wide[29:31, 60:190] = 228  # faint subtitle bleed
+        trimmed = OnnxLineModel._trim_white_margin(wide)
+        assert trimmed.shape == (20, 76)  # y: 2..22, x: 86..162
+
+        # 2. Pure-white crop returns None and skips recognizer invocation.
+        blank = np.full((24, 248), 255, dtype=np.uint8)
+        assert OnnxLineModel._trim_white_margin(blank) is None
+        model = OnnxLineModel(name='test_blank')
+        model._ensure_recognizer = MagicMock()
+        assert model.atomic_ocr_for_single_lines([blank]) == [[]]
+        model._ensure_recognizer.assert_not_called()
+
+        # 3. Falls back to < 245 when only faint 225..240 ink exists on white background.
+        faint = np.full((24, 160), 255, dtype=np.uint8)
+        faint[8:16, 60:100] = 230
+        trimmed_faint = OnnxLineModel._trim_white_margin(faint)
+        assert trimmed_faint is not None
+        assert trimmed_faint.shape == (16, 48)  # y: 4..20, x: 56..104
+
+        # 4. Leaves dark-background 2D and 3D RGB arrays untouched.
+        dark = np.full((24, 120), 40, dtype=np.uint8)
+        dark[8:16, 40:80] = 235
+        assert OnnxLineModel._trim_white_margin(dark).shape == (24, 120)
+        rgb = np.full((24, 120, 3), 255, dtype=np.uint8)
+        assert OnnxLineModel._trim_white_margin(rgb).shape == (24, 120, 3)

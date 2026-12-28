@@ -19,11 +19,15 @@ try:
         SHOP_TITLE,
     )
     from module.lostsword.exchange import (EXCHANGE_DIALOG_COST_AREA,  # noqa: E402
+                                           EXCHANGE_OCR_LETTER,
+                                           EXCHANGE_OCR_THRESHOLD,
+                                           EXCHANGE_ROWS,
                                            EXCHANGE_SUBTABS,
                                            LostswordExchange,
                                            exchange_is_priority_ticket)
     from module.lostsword.exchange_filter import (exchange_is_event_ticket,  # noqa: E402
                                                    exchange_keyword_hit,
+                                                   exchange_match_rank,
                                                    exchange_norm,
                                                    exchange_parse_filter)
 finally:
@@ -965,6 +969,90 @@ class TestLostswordExchangeShelfDrift(unittest.TestCase):
         self.assertEqual(ex.exchange_buy_card(_card('paid', 0)), 'paid')
         ex.exchange_close_dialog.assert_called_once()
         ex.device.click.assert_not_called()
+
+    def test_exchange_rows_stay_above_subtitle_band(self):
+        """Card title crops must stop above the subtitle (`每[日周]可购买次数`) rows."""
+        self.assertLess(EXCHANGE_ROWS[0]['name'][1], 186)
+        self.assertLess(EXCHANGE_ROWS[1]['name'][1], 474)
+
+    def test_default_consumable_filter_includes_expected_items(self):
+        """Default ConsumableFilter matches 稀有灵魂, 4种强化秘典宝箱, 金币券, and 紫色门票."""
+        from module.config.lostsword.lostsword_model import LostswordShop
+
+        includes, excludes = exchange_parse_filter(LostswordShop().ConsumableFilter)
+        for title in ('稀有灵魂', '4种强化秘典宝箱', '金币券', '紫色门票'):
+            self.assertIsNotNone(exchange_match_rank(title, includes, excludes), title)
+
+    def test_centered_wide_card_titles_ocr_without_edge_hallucination(self):
+        """Wide 248px centered card titles decode cleanly without spurious edge chars."""
+        from PIL import Image, ImageDraw, ImageFont
+        from module.ocr.ocr import Ocr
+
+        font_path = None
+        for candidate in (
+            r'C:\Windows\Fonts\msyh.ttc',
+            r'C:\Windows\Fonts\simhei.ttf',
+            r'C:\Windows\Fonts\simsun.ttc',
+            '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+        ):
+            if os.path.isfile(candidate):
+                font_path = candidate
+                break
+        if font_path is None:
+            self.skipTest('No CJK system font available for synthetic title OCR test')
+
+        font = ImageFont.truetype(font_path, 16)
+        titles = ('稀有灵魂', '4种强化秘典宝箱', '金币券', '紫色门票', '初级经验书10个', '驯鹿币')
+        crops = []
+        for title in titles:
+            img = Image.new('RGB', (248, 26), (52, 46, 40))
+            draw = ImageDraw.Draw(img)
+            bbox = draw.textbbox((0, 0), title, font=font)
+            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+            draw.text(((248 - tw) // 2 - bbox[0], (26 - th) // 2 - bbox[1]), title,
+                      font=font, fill=EXCHANGE_OCR_LETTER)
+            crops.append(np.array(img))
+
+        ocr = Ocr([], lang='cnocr', letter=EXCHANGE_OCR_LETTER, threshold=EXCHANGE_OCR_THRESHOLD)
+        ocr.SHOW_LOG = False
+        results = ocr.ocr(crops, direct_ocr=True)
+        for expected, got in zip(titles, results):
+            self.assertEqual(got, expected)
+
+    def test_consecutive_empty_pages_do_not_stop_collect_or_single_pass_early(self):
+        """Two all-paid/all-sold-out pages must not terminate shelf scans before later items."""
+        includes, excludes = exchange_parse_filter('金币券 > 紫色门票')
+
+        ex_collect = _make_exchange()
+        ex_collect.exchange_scroll_home = MagicMock()
+        ex_collect.exchange_drag_shelf = MagicMock(side_effect=[True, True, False])
+        ex_collect.exchange_scan_screen = MagicMock(side_effect=[
+            [],
+            [],
+            [_card('金币券', 0), _card('紫色门票', 1)],
+        ])
+        items, pages = ex_collect.exchange_collect_all(includes, excludes)
+        self.assertEqual(len(pages), 3)
+        self.assertEqual([c['title'] for c in items], ['金币券', '紫色门票'])
+
+        inc_all, exc_all = exchange_parse_filter('全部')
+        ex_pass = _make_exchange()
+        ex_pass.exchange_read_event_balance = MagicMock(return_value=100)
+        ex_pass.exchange_scroll_home = MagicMock()
+        ex_pass.exchange_drag_shelf = MagicMock(side_effect=[True, True, False])
+        ex_pass.exchange_buy_card = MagicMock(return_value='bought')
+        target = dict(_card('金币券', 0), price=10, gold=False)
+        ex_pass.exchange_scan_screen = MagicMock(side_effect=[
+            [],
+            [],
+            [target],
+            [],
+        ])
+        bought = ex_pass._exchange_sweep_single_pass(
+            'consumable', inc_all, exc_all, budget=None, single_currency=False,
+        )
+        self.assertEqual(bought, 1)
+        ex_pass.exchange_buy_card.assert_called_once_with(target)
 
 
 if __name__ == '__main__':

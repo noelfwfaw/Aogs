@@ -19,7 +19,7 @@ class LostswordSummon(a.GroupBase):
 
 class LostswordShop(a.GroupBase):
     ExchangeEnable: bool = True
-    ConsumableFilter: str = '稀有灵魂 > 女王宝石箱 > 时间卷轴 > 领主召唤券：巨石阵 > 褪色的宝石箱10个 > 黄金指南针：巨石阵 > 金币券 > 紫色门票 > 初级经验书'
+    ConsumableFilter: str = '稀有灵魂 > 女王宝石箱 > 时间卷轴 > 领主召唤券：巨石阵 > 褪色的宝石箱10个 > 黄金指南针：巨石阵 > 4种强化秘典宝箱 > 金币券 > 紫色门票 > 初级经验书'
     RaidFilter: str = '灿烂的除夕钟声 > 精灵王的信物10个 > 村庄建筑材料箱 > 词条转换券 > 梅林的特制药水 > 领主召唤券：巨石阵 > 精炼石'
     GuildFilter: str = '10个角色召唤券 > 10个宠物召唤券 > 单人突袭门票 > 灵魂 > 神秘石 > 技能页面10个'
     ArenaFilter: str = '竞技场补给箱 > 稀有灵魂 > 除夕之钟 > 词条转换券 > 稀有级礼物盒 > 技能页面10个'
