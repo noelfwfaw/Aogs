@@ -148,6 +148,10 @@
       toolsStoppedMsg: (name) => `已停止 ${name}`,
       toolsCopyBtn: '复制命令',
       toolsCopied: '已复制',
+      toolsGoPageBtn: '前往页面',
+      crosscoreStoryDesc: '在当前画面循环检测并点击「跳过」与「确认」，手动推图时按需启停。',
+      crosscoreNavLabel: '交错跳过剧情',
+      crosscoreNavPill: '工具',
     },
     'en-US': {
       run: 'Run',
@@ -264,6 +268,10 @@
       toolsStoppedMsg: (name) => `Stopped ${name}`,
       toolsCopyBtn: 'Copy',
       toolsCopied: 'Copied',
+      toolsGoPageBtn: 'Open Page',
+      crosscoreStoryDesc: 'Watch the current screen and click Skip / Confirm automatically on demand.',
+      crosscoreNavLabel: 'Cross Core: Skip Story',
+      crosscoreNavPill: 'Tool',
     },
   };
 
@@ -296,6 +304,8 @@
   let toolActionPending = false;
   let toolActionMsg = '';
   let lastToolFetchAt = 0;
+  let lastResonanceFetchAt = 0;
+  let pendingScrollTool = '';
   let pollTimer = null;
   let serialBgPollTimer = null;
   let scrollingUntil = 0;
@@ -727,7 +737,6 @@
     activeModalTab = tab;
     if (tab === 'serial') loadSerialQueue();
     if (tab === 'tools') {
-      loadResonanceStatus();
       loadToolStatus(false);
     }
     renderModalContent();
@@ -843,14 +852,19 @@
     }
   }
 
-  async function loadResonanceStatus() {
+  async function loadResonanceStatus(force) {
     const cfg = parseConfigName();
     if (!cfg || toolsLoading) return;
+    const now = Date.now();
+    if (!force && now - lastResonanceFetchAt < 5000) return;
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
     toolsLoading = true;
-    toolsStatusMsg = '';
-    if (modalOpen && activeModalTab === 'tools') renderModalContent();
+    lastResonanceFetchAt = now;
+    if (force) {
+      toolsStatusMsg = '';
+      renderOverviewResonanceStatus();
+    }
     try {
       const res = await fetch(`/api/aogs/resonance-status?config=${encodeURIComponent(cfg)}`, {
         credentials: 'same-origin',
@@ -858,11 +872,16 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      toolsData = data;
+      if (cfg !== parseConfigName()) return;
+      toolsData = data.config ? data : Object.assign({ config: cfg }, data);
+      toolsStatusMsg = '';
     } catch (err) {
-      toolsStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+      if (force || !toolsData) {
+        toolsStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+      }
     } finally {
       toolsLoading = false;
+      renderOverviewResonanceStatus();
       if (modalOpen && activeModalTab === 'tools') renderModalContent();
     }
   }
@@ -1178,13 +1197,76 @@
 
   const INLINE_TOOL_CARDS = [
     { cardKey: 'card-Starsavior2-Starsavior2', toolKey: 'Starsavior2' },
-    { cardKey: 'card-CrosscoreMain-CrosscoreMain', toolKey: 'CrosscoreStory' },
   ];
 
   function openConfigOverview() {
     closeModal();
     const sched = document.querySelector('[data-slot="scheduler"]');
     if (sched) sched.click();
+  }
+
+  function findCrosscoreAccordionItem() {
+    const navRoot = document.querySelector('nav[aria-label="Configuration Navigation"]');
+    if (!navRoot) return null;
+    const icon = navRoot.querySelector('[data-slot="accordion-trigger"] .aogs-icon[data-game="crosscore"]');
+    if (icon) {
+      const item = icon.closest('[data-slot="accordion-item"]');
+      if (item) return item;
+    }
+    const triggers = Array.from(navRoot.querySelectorAll('[data-slot="accordion-trigger"]'));
+    const trig = triggers.find((tr) => {
+      const txt = (tr.textContent || '').trim();
+      return txt.includes('交错战线') || txt.toLowerCase().includes('cross core');
+    });
+    return trig ? trig.closest('[data-slot="accordion-item"]') : null;
+  }
+
+  function scrollToStandaloneTool(wrap) {
+    if (!wrap) return;
+    try {
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch {
+      wrap.scrollIntoView(true);
+    }
+    const card = wrap.querySelector('.aogs-tool-standalone-card') || wrap;
+    card.classList.remove('aogs-tool-highlight');
+    void card.offsetWidth;
+    card.classList.add('aogs-tool-highlight');
+    setTimeout(() => {
+      card.classList.remove('aogs-tool-highlight');
+    }, 1600);
+  }
+
+  function navigateToCrosscoreTool() {
+    if (modalOpen) closeModal();
+    const existingWrap = document.querySelector('.aogs-tool-standalone-wrap[data-tool="CrosscoreStory"]');
+    if (existingWrap) {
+      scrollToStandaloneTool(existingWrap);
+      return;
+    }
+    pendingScrollTool = 'CrosscoreStory';
+    const item = findCrosscoreAccordionItem();
+    if (!item) return;
+    const trig = item.querySelector('[data-slot="accordion-trigger"]');
+    const clickFirstNativeTask = () => {
+      const btns = Array.from(item.querySelectorAll('[data-slot="button"]')).filter((b) => b !== trig);
+      if (btns.length > 0) {
+        btns[0].click();
+        return true;
+      }
+      return false;
+    };
+    if (trig && trig.getAttribute('aria-expanded') !== 'true') {
+      trig.click();
+      let done = false;
+      [60, 150, 300].forEach((delay) => {
+        setTimeout(() => {
+          if (!done) done = clickFirstNativeTask();
+        }, delay);
+      });
+      return;
+    }
+    clickFirstNativeTask();
   }
 
   function getToolEntry(toolKey, cfg, lang) {
@@ -1226,6 +1308,7 @@
       if (data.config !== parseConfigName()) return;
       toolStatusData = data;
       renderInlineToolBars();
+      renderCrosscoreToolCard();
       if (modalOpen && activeModalTab === 'tools') renderModalContent();
     } catch {
       // Keep UI usable when backend is temporarily unreachable.
@@ -1242,6 +1325,7 @@
     toolActionPending = true;
     toolActionMsg = labels.toolsStarting;
     renderInlineToolBars();
+    renderCrosscoreToolCard();
     if (modalOpen && activeModalTab === 'tools') renderModalContent();
     try {
       const res = await fetch('/api/aogs/tool/start', {
@@ -1261,6 +1345,7 @@
     } finally {
       toolActionPending = false;
       renderInlineToolBars();
+      renderCrosscoreToolCard();
       if (modalOpen && activeModalTab === 'tools') renderModalContent();
     }
   }
@@ -1273,6 +1358,7 @@
     toolActionPending = true;
     toolActionMsg = labels.toolsStopping;
     renderInlineToolBars();
+    renderCrosscoreToolCard();
     if (modalOpen && activeModalTab === 'tools') renderModalContent();
     try {
       const res = await fetch('/api/aogs/tool/stop', {
@@ -1292,6 +1378,7 @@
     } finally {
       toolActionPending = false;
       renderInlineToolBars();
+      renderCrosscoreToolCard();
       if (modalOpen && activeModalTab === 'tools') renderModalContent();
     }
   }
@@ -1371,110 +1458,205 @@
     }
   }
 
-  function renderToolsPanel(body, labels) {
-    const wrap = el('div', 'aogs-q-panel');
-    const topActions = el('div', 'aogs-q-panel-actions');
-    topActions.appendChild(el('span', 'aogs-q-card-title', labels.toolsResonanceTitle));
-    const refreshBtn = el('button', 'aogs-q-action-btn', labels.refreshBtn);
-    refreshBtn.type = 'button';
-    refreshBtn.addEventListener('click', () => loadResonanceStatus());
-    topActions.appendChild(refreshBtn);
-    if (toolsStatusMsg) topActions.appendChild(el('span', 'aogs-q-status-note', toolsStatusMsg));
-    wrap.appendChild(topActions);
-
-    const grid = el('div', 'aogs-q-status-grid');
-    if (toolsLoading && !toolsData) {
-      grid.appendChild(el('div', 'aogs-q-muted', labels.loading));
-    } else {
-      const marketCard = el('div', 'aogs-q-card');
-      marketCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsMarketTitle));
-      const summary = toolsData && toolsData.market && toolsData.market.summary;
-      if (summary) {
-        marketCard.appendChild(el('div', 'aogs-q-badge-line', summary.badge || ''));
-        if (summary.overview_line) marketCard.appendChild(el('div', 'aogs-q-kv-text', summary.overview_line));
-        for (const ln of (summary.detail_lines || []).slice(0, 4)) {
-          marketCard.appendChild(el('div', 'aogs-q-muted', ln));
-        }
-      } else {
-        marketCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
-      }
-      grid.appendChild(marketCard);
-
-      const profitCard = el('div', 'aogs-q-card');
-      profitCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsProfitTitle));
-      const profit = toolsData && toolsData.profit;
-      if (profit && (profit.today_count > 0 || profit.active_days > 0)) {
-        if (profit.overview_line) profitCard.appendChild(el('div', 'aogs-q-kv-text', profit.overview_line));
-        profitCard.appendChild(el('div', 'aogs-q-muted', `30d: ${Number(profit.total_30d || 0).toLocaleString()} (${profit.active_days || 0}d, avg ${Number(profit.avg_day_30d || 0).toLocaleString()})`));
-        for (const row of (profit.daily_rows || []).slice(0, 5)) {
-          profitCard.appendChild(el('div', 'aogs-q-kv-row', `${row.date}: ${Number(row.total || 0).toLocaleString()}`));
-        }
-      } else {
-        profitCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
-      }
-      grid.appendChild(profitCard);
-
-      const dispatchCard = el('div', 'aogs-q-card');
-      dispatchCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsDispatchTitle));
-      const dispatch = toolsData && toolsData.dispatch;
-      if (dispatch && dispatch.stock) {
-        const dMap = labels.dispatchLabels || {};
-        const parts = Object.entries(dispatch.stock).map(([k, v]) => `${dMap[k] || k}: ${v}`);
-        dispatchCard.appendChild(el('div', 'aogs-q-kv-text', parts.join(' · ')));
-        if (dispatch.updated_at || dispatch.day) {
-          dispatchCard.appendChild(el('div', 'aogs-q-muted', String(dispatch.updated_at || dispatch.day)));
-        }
-      } else {
-        dispatchCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
-      }
-      grid.appendChild(dispatchCard);
-
-      const plannerCard = el('div', 'aogs-q-card');
-      plannerCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsPlannerTitle));
-      const planner = toolsData && toolsData.material_planner;
-      if (planner && Array.isArray(planner.rows) && planner.rows.length > 0) {
-        for (const row of planner.rows.slice(0, 6)) {
-          const ownedTxt = row.owned === null || row.owned === undefined ? '?' : String(row.owned);
-          plannerCard.appendChild(el('div', 'aogs-q-kv-row', `${row.label}: ${ownedTxt} / ${row.target} (${row.status})`));
-        }
-      } else {
-        plannerCard.appendChild(el('div', 'aogs-q-muted', (planner && planner.error) || labels.toolsNoData));
-      }
-      grid.appendChild(plannerCard);
-
-      const wtCard = el('div', 'aogs-q-card');
-      wtCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsWinterTitle));
-      const wt = toolsData && toolsData.winter_tower;
-      if (wt && wt.has_data) {
-        if (wt.depth_text) wtCard.appendChild(el('div', 'aogs-q-kv-text', wt.depth_text));
-        if (wt.action) wtCard.appendChild(el('div', 'aogs-q-muted', wt.action));
-        if (wt.runs_line) wtCard.appendChild(el('div', 'aogs-q-muted', wt.runs_line));
-        if (wt.updated_text) wtCard.appendChild(el('div', 'aogs-q-muted', wt.updated_text));
-      } else {
-        wtCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
-      }
-      grid.appendChild(wtCard);
+  function renderCrosscoreToolCard() {
+    const cfg = parseConfigName();
+    const ccCards = document.querySelectorAll('[data-group-key^="card-Crosscore"]');
+    if (!cfg || ccCards.length === 0) {
+      document.querySelectorAll('.aogs-tool-standalone-wrap[data-tool="CrosscoreStory"]').forEach((n) => n.remove());
+      return;
     }
-    wrap.appendChild(grid);
+    const container = ccCards[0].parentElement;
+    if (!container) return;
 
-    const rogueCard = el('div', 'aogs-q-card');
-    rogueCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsRogueTitle));
-    rogueCard.appendChild(el('div', 'aogs-q-muted', labels.toolsRogueDesc));
+    const sampleCard = ccCards[0].querySelector('[data-slot="card"]');
+    let widthClass = 'max-w-180';
+    if (sampleCard) {
+      if (sampleCard.classList.contains('max-w-240')) widthClass = 'max-w-240';
+      else if (sampleCard.classList.contains('w-3/5')) widthClass = 'w-3/5';
+      else if (sampleCard.classList.contains('max-w-180')) widthClass = 'max-w-180';
+    }
+
+    let wrap = container.querySelector(':scope > .aogs-tool-standalone-wrap[data-tool="CrosscoreStory"]');
+    if (!wrap) {
+      wrap = el('div', 'scroll-mt-6 aogs-tool-standalone-wrap');
+      wrap.dataset.tool = 'CrosscoreStory';
+      container.appendChild(wrap);
+    } else if (wrap.nextElementSibling !== null) {
+      container.appendChild(wrap);
+    }
+    document.querySelectorAll('.aogs-tool-standalone-wrap[data-tool="CrosscoreStory"]').forEach((n) => {
+      if (n !== wrap) n.remove();
+    });
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const entry = getToolEntry('CrosscoreStory', cfg, lang);
+    const isRunning = !!entry.running;
+    const activeOther = !!(toolStatusData && toolStatusData.active_tool && toolStatusData.active_tool !== 'CrosscoreStory');
+    const schedulerBusy = !!(toolStatusData && toolStatusData.scheduler_busy);
+    const descText = entry.desc || labels.crosscoreStoryDesc;
+    const cliText = entry.cli || '';
+
+    const sig = `${cfg}|${lang}|${widthClass}|${isRunning ? 1 : 0}|${schedulerBusy ? 1 : 0}|${activeOther ? 1 : 0}|${toolActionPending ? 1 : 0}|${toolActionMsg}|${cliText}`;
+    if (wrap.dataset.sig !== sig) {
+      wrap.dataset.sig = sig;
+      wrap.innerHTML = '';
+
+      const card = el(
+        'div',
+        `aogs-tool-standalone-card neushadow bg-card text-card-foreground relative mx-auto rounded-xl ${widthClass}`,
+      );
+
+      const head = el('div', 'aogs-tool-standalone-head');
+      head.appendChild(el('span', 'aogs-tool-badge', labels.toolsStandaloneBadge));
+      head.appendChild(el('span', 'aogs-tool-standalone-title', entry.name));
+      head.appendChild(el(
+        'span',
+        'aogs-q-pill ' + (isRunning ? 'aogs-q-pill-run' : 'aogs-q-pill-waiting'),
+        isRunning ? labels.toolsRunningPill : labels.toolsIdlePill,
+      ));
+      card.appendChild(head);
+
+      card.appendChild(el('div', 'aogs-tool-standalone-desc', descText));
+
+      const actions = el('div', 'aogs-tool-inline-actions');
+      const actionBtn = el(
+        'button',
+        isRunning ? 'aogs-q-action-btn aogs-sq-btn-danger' : 'aogs-q-primary-btn',
+        isRunning ? labels.toolsStopBtn : labels.toolsStartBtn,
+      );
+      actionBtn.type = 'button';
+      actionBtn.disabled = toolActionPending || (!isRunning && (schedulerBusy || activeOther));
+      actionBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isRunning) stopStandaloneTool('CrosscoreStory');
+        else startStandaloneTool('CrosscoreStory');
+      });
+      actions.appendChild(actionBtn);
+
+      const logBtn = el('button', 'aogs-q-action-btn', labels.toolsViewLogBtn);
+      logBtn.type = 'button';
+      logBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openConfigOverview();
+      });
+      actions.appendChild(logBtn);
+
+      if (toolActionMsg) {
+        actions.appendChild(el('span', 'aogs-q-status-note', toolActionMsg));
+      } else if (!isRunning && schedulerBusy) {
+        actions.appendChild(el('span', 'aogs-q-muted', labels.toolsSchedulerBusy));
+      }
+      card.appendChild(actions);
+
+      if (cliText) {
+        const cliRow = el('div', 'aogs-q-cli-row');
+        cliRow.appendChild(el('code', 'aogs-q-cli-cmd', cliText));
+        const copyBtn = el('button', 'aogs-q-mini-btn', labels.toolsCopyBtn);
+        copyBtn.type = 'button';
+        copyBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(cliText).then(() => {
+              copyBtn.textContent = labels.toolsCopied;
+              setTimeout(() => { copyBtn.textContent = labels.toolsCopyBtn; }, 1500);
+            }).catch(() => { });
+          }
+        });
+        cliRow.appendChild(copyBtn);
+        card.appendChild(cliRow);
+      }
+
+      wrap.appendChild(card);
+    }
+
+    if (pendingScrollTool === 'CrosscoreStory') {
+      pendingScrollTool = '';
+      requestAnimationFrame(() => scrollToStandaloneTool(wrap));
+    }
+
+    if (!toolStatusData || toolStatusData.config !== cfg) {
+      loadToolStatus(true);
+    }
+  }
+
+  function renderCrosscoreNavItem() {
+    const item = findCrosscoreAccordionItem();
+    if (!item) return;
+    const contentInner = item.querySelector('[data-slot="accordion-content"] > div');
+    if (!contentInner) return;
+
+    let btn = contentInner.querySelector(':scope > button.aogs-nav-tool-btn[data-aogs-nav-tool="CrosscoreStory"]');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'aogs-nav-tool-btn';
+      btn.dataset.aogsNavTool = 'CrosscoreStory';
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        navigateToCrosscoreTool();
+      });
+      contentInner.appendChild(btn);
+    } else if (btn.nextElementSibling !== null) {
+      contentInner.appendChild(btn);
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const sig = `${lang}|${labels.crosscoreNavLabel}|${labels.crosscoreNavPill}`;
+    if (btn.dataset.sig === sig) return;
+    btn.dataset.sig = sig;
+    btn.innerHTML = '';
+    btn.appendChild(el('span', 'aogs-nav-tool-label', labels.crosscoreNavLabel));
+    btn.appendChild(el('span', 'aogs-nav-tool-pill', labels.crosscoreNavPill));
+  }
+
+  function renderInlineRogueSelector() {
+    const cfg = parseConfigName();
+    if (!cfg) return;
+    const host = document.querySelector('[data-group-key="card-ChaoszeroRogue-ChaoszeroRogue"] [data-slot="card"]');
+    if (!host) return;
+
+    let panel = host.querySelector(':scope > .aogs-rogue-inline-panel');
+    if (!panel) {
+      panel = el('div', 'aogs-rogue-inline-panel');
+      host.appendChild(panel);
+    } else if (panel.nextElementSibling !== null) {
+      host.appendChild(panel);
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const sig = `${cfg}|${lang}|${rogueIframeOpen ? 1 : 0}`;
+    if (panel.dataset.sig === sig) return;
+    panel.dataset.sig = sig;
+    panel.innerHTML = '';
+
+    const head = el('div', 'aogs-rogue-inline-head');
+    head.appendChild(el('div', 'aogs-rogue-inline-title', labels.toolsRogueTitle));
+    head.appendChild(el('div', 'aogs-q-muted', labels.toolsRogueDesc));
+    panel.appendChild(head);
+
     const rogueActions = el('div', 'aogs-q-rogue-actions');
     const rogueBtn = el('button', 'aogs-q-primary-btn', rogueIframeOpen ? labels.toolsRogueClose : labels.toolsRogueOpen);
     rogueBtn.type = 'button';
-    rogueBtn.addEventListener('click', () => {
+    rogueBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       rogueIframeOpen = !rogueIframeOpen;
-      renderModalContent();
+      renderInlineRogueSelector();
     });
     rogueActions.appendChild(rogueBtn);
+
     const popoutBtn = el('button', 'aogs-q-action-btn', labels.toolsRoguePopout);
     popoutBtn.type = 'button';
-    popoutBtn.addEventListener('click', () => {
+    popoutBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       window.open('/api/aogs/rogue-events/', '_blank', 'noopener,noreferrer');
     });
     rogueActions.appendChild(popoutBtn);
-    rogueCard.appendChild(rogueActions);
+    panel.appendChild(rogueActions);
+
     if (rogueIframeOpen) {
       const frameWrap = el('div', 'aogs-q-rogue-frame-wrap');
       const frame = document.createElement('iframe');
@@ -1482,9 +1664,170 @@
       frame.src = '/api/aogs/rogue-events/';
       frame.title = labels.toolsRogueTitle;
       frameWrap.appendChild(frame);
-      rogueCard.appendChild(frameWrap);
+      panel.appendChild(frameWrap);
     }
-    wrap.appendChild(rogueCard);
+  }
+
+  function resonanceStatusSignature(data) {
+    if (!data) return 'none';
+    try {
+      return JSON.stringify({
+        c: data.config || '',
+        m: data.market || null,
+        p: data.profit || null,
+        d: data.dispatch || null,
+        mp: data.material_planner || null,
+        wt: data.winter_tower || null,
+      });
+    } catch {
+      return String(Date.now());
+    }
+  }
+
+  function buildResonanceStatusBody(labels, data) {
+    const grid = el('div', 'aogs-ovr-grid');
+    if (toolsLoading && !data) {
+      grid.appendChild(el('div', 'aogs-q-muted', labels.loading));
+      return grid;
+    }
+
+    const marketCard = el('div', 'aogs-ovr-card');
+    marketCard.appendChild(el('div', 'aogs-ovr-card-head', labels.toolsMarketTitle));
+    const summary = data && data.market && data.market.summary;
+    if (summary) {
+      if (summary.badge) marketCard.appendChild(el('div', 'aogs-q-badge-line', summary.badge));
+      if (summary.overview_line) marketCard.appendChild(el('div', 'aogs-q-kv-text', summary.overview_line));
+      for (const ln of (summary.detail_lines || []).slice(0, 4)) {
+        marketCard.appendChild(el('div', 'aogs-q-muted', ln));
+      }
+    } else {
+      marketCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+    }
+    grid.appendChild(marketCard);
+
+    const profitCard = el('div', 'aogs-ovr-card');
+    profitCard.appendChild(el('div', 'aogs-ovr-card-head', labels.toolsProfitTitle));
+    const profit = data && data.profit;
+    if (profit && (profit.today_count > 0 || profit.active_days > 0)) {
+      if (profit.overview_line) profitCard.appendChild(el('div', 'aogs-q-kv-text', profit.overview_line));
+      profitCard.appendChild(el(
+        'div',
+        'aogs-q-muted',
+        `30d: ${Number(profit.total_30d || 0).toLocaleString()} (${profit.active_days || 0}d, avg ${Number(profit.avg_day_30d || 0).toLocaleString()})`,
+      ));
+      for (const row of (profit.daily_rows || []).slice(0, 5)) {
+        profitCard.appendChild(el('div', 'aogs-q-kv-row', `${row.date}: ${Number(row.total || 0).toLocaleString()}`));
+      }
+    } else {
+      profitCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+    }
+    grid.appendChild(profitCard);
+
+    const dispatchCard = el('div', 'aogs-ovr-card');
+    dispatchCard.appendChild(el('div', 'aogs-ovr-card-head', labels.toolsDispatchTitle));
+    const dispatch = data && data.dispatch;
+    if (dispatch && dispatch.stock) {
+      const dMap = labels.dispatchLabels || {};
+      const parts = Object.entries(dispatch.stock).map(([k, v]) => `${dMap[k] || k}: ${v}`);
+      dispatchCard.appendChild(el('div', 'aogs-q-kv-text', parts.join(' · ')));
+      if (dispatch.updated_at || dispatch.day) {
+        dispatchCard.appendChild(el('div', 'aogs-q-muted', String(dispatch.updated_at || dispatch.day)));
+      }
+    } else {
+      dispatchCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+    }
+    grid.appendChild(dispatchCard);
+
+    const plannerCard = el('div', 'aogs-ovr-card');
+    plannerCard.appendChild(el('div', 'aogs-ovr-card-head', labels.toolsPlannerTitle));
+    const planner = data && data.material_planner;
+    if (planner && Array.isArray(planner.rows) && planner.rows.length > 0) {
+      for (const row of planner.rows.slice(0, 6)) {
+        const ownedTxt = row.owned === null || row.owned === undefined ? '?' : String(row.owned);
+        plannerCard.appendChild(el('div', 'aogs-q-kv-row', `${row.label}: ${ownedTxt} / ${row.target} (${row.status})`));
+      }
+    } else {
+      plannerCard.appendChild(el('div', 'aogs-q-muted', (planner && planner.error) || labels.toolsNoData));
+    }
+    grid.appendChild(plannerCard);
+
+    const wtCard = el('div', 'aogs-ovr-card');
+    wtCard.appendChild(el('div', 'aogs-ovr-card-head', labels.toolsWinterTitle));
+    const wt = data && data.winter_tower;
+    if (wt && wt.has_data) {
+      if (wt.depth_text) wtCard.appendChild(el('div', 'aogs-q-kv-text', wt.depth_text));
+      if (wt.action) wtCard.appendChild(el('div', 'aogs-q-muted', wt.action));
+      if (wt.runs_line) wtCard.appendChild(el('div', 'aogs-q-muted', wt.runs_line));
+      if (wt.updated_text) wtCard.appendChild(el('div', 'aogs-q-muted', wt.updated_text));
+    } else {
+      wtCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+    }
+    grid.appendChild(wtCard);
+
+    return grid;
+  }
+
+  function renderOverviewResonanceStatus() {
+    const cfg = parseConfigName();
+    if (!cfg) return;
+    const section = document.querySelector('section.aogs-games');
+    if (!section) return;
+
+    section.classList.add('aogs-games-replaced');
+
+    let wrap = section.querySelector(':scope > .aogs-overview-resonance');
+    if (!wrap) {
+      wrap = el('div', 'aogs-overview-resonance');
+      section.appendChild(wrap);
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const dataForCfg = toolsData && (!toolsData.config || toolsData.config === cfg) ? toolsData : null;
+    const dataSig = resonanceStatusSignature(dataForCfg);
+    const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${toolsStatusMsg}|${dataSig}`;
+
+    if (wrap.dataset.sig !== sig) {
+      const prevBody = wrap.querySelector(':scope > .aogs-ovr-body');
+      const prevScrollTop = prevBody ? prevBody.scrollTop : 0;
+      wrap.dataset.sig = sig;
+      wrap.innerHTML = '';
+
+      const head = el('div', 'aogs-ovr-head');
+      const headLeft = el('div', 'aogs-ovr-head-left');
+      headLeft.appendChild(el('h2', 'aogs-ovr-title', labels.toolsResonanceTitle));
+      if (toolsStatusMsg) {
+        headLeft.appendChild(el('span', 'aogs-q-status-note aogs-ovr-status', toolsStatusMsg));
+      }
+      head.appendChild(headLeft);
+
+      const refreshBtn = el(
+        'button',
+        'aogs-q-action-btn aogs-ovr-refresh-btn',
+        toolsLoading ? labels.loading : labels.refreshBtn,
+      );
+      refreshBtn.type = 'button';
+      refreshBtn.disabled = toolsLoading;
+      refreshBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        loadResonanceStatus(true);
+      });
+      head.appendChild(refreshBtn);
+      wrap.appendChild(head);
+
+      const body = el('div', 'aogs-ovr-body');
+      body.appendChild(buildResonanceStatusBody(labels, dataForCfg));
+      wrap.appendChild(body);
+      body.scrollTop = prevScrollTop;
+    }
+
+    if (!dataForCfg && !toolsLoading) {
+      loadResonanceStatus(false);
+    }
+  }
+
+  function renderToolsPanel(body, labels) {
+    const wrap = el('div', 'aogs-q-panel');
 
     const cliCard = el('div', 'aogs-q-card');
     cliCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsCliTitle));
@@ -1510,8 +1853,9 @@
         item.running ? labels.toolsRunningPill : labels.toolsIdlePill,
       ));
       toolRow.appendChild(head);
-      if (item.desc) {
-        toolRow.appendChild(el('div', 'aogs-q-muted', item.desc));
+      const itemDesc = item.desc || (item.key === 'CrosscoreStory' ? labels.crosscoreStoryDesc : '');
+      if (itemDesc) {
+        toolRow.appendChild(el('div', 'aogs-q-muted', itemDesc));
       }
 
       const actions = el('div', 'aogs-tool-inline-actions');
@@ -1541,11 +1885,16 @@
           jumpToTask({
             nav: item.nav || 'starsavior',
             game_name: curLang === 'en-US' ? 'Star Savior' : '星之救援者',
-            card_title: curLang === 'en-US' ? 'Reroll settings' : '刷初始设置',
+            card_title: curLang === 'en-US' ? 'Star Savior: Reroll' : '星救刷初始',
             name: item.name,
           });
         });
         actions.appendChild(cfgBtn);
+      } else if (item.key === 'CrosscoreStory') {
+        const goBtn = el('button', 'aogs-q-action-btn', labels.toolsGoPageBtn);
+        goBtn.type = 'button';
+        goBtn.addEventListener('click', () => navigateToCrosscoreTool());
+        actions.appendChild(goBtn);
       }
       toolRow.appendChild(actions);
 
@@ -1876,7 +2225,6 @@
     modalBackdrop = backdrop;
     if (activeModalTab === 'serial') loadSerialQueue(false);
     if (activeModalTab === 'tools') {
-      loadResonanceStatus();
       loadToolStatus(false);
     }
     renderModalContent();
@@ -1920,6 +2268,8 @@
     toolActionPending = false;
     toolActionMsg = '';
     lastToolFetchAt = 0;
+    lastResonanceFetchAt = 0;
+    pendingScrollTool = '';
     runGameStatus = '';
     runGamePending = false;
     rogueIframeOpen = false;
@@ -1996,8 +2346,11 @@
       if (parseConfigName() && (document.querySelector('[data-slot="scheduler"]') || modalOpen)) {
         fetchQueue(false);
       }
-      if (parseConfigName() && ((modalOpen && activeModalTab === 'tools') || document.querySelector('.aogs-tool-inline-bar'))) {
+      if (parseConfigName() && ((modalOpen && activeModalTab === 'tools') || document.querySelector('.aogs-tool-inline-bar, .aogs-tool-standalone-wrap'))) {
         loadToolStatus(true);
+      }
+      if (parseConfigName() && document.querySelector('.aogs-overview-resonance') && Date.now() - lastResonanceFetchAt >= 15000) {
+        loadResonanceStatus(false);
       }
     }, interval);
 
@@ -2020,6 +2373,10 @@
     renderHeaderSerialButton();
     enhanceOverviewProgress();
     renderInlineToolBars();
+    renderCrosscoreToolCard();
+    renderCrosscoreNavItem();
+    renderInlineRogueSelector();
+    renderOverviewResonanceStatus();
   }
 
   document.addEventListener('keydown', (e) => {
@@ -2027,17 +2384,28 @@
   });
 
   window.addEventListener('popstate', () => onDomTick());
+  window.addEventListener('resize', () => scheduleDomTick(), { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
-      if (parseConfigName()) fetchQueue(true);
-      else loadSerialQueue(true);
+      if (parseConfigName()) {
+        fetchQueue(true);
+        if (document.querySelector('.aogs-overview-resonance')) loadResonanceStatus(false);
+      } else {
+        loadSerialQueue(true);
+      }
     }
   });
 
   function isOwnOverlayNode(node) {
     if (!node) return false;
     const target = node.nodeType === 1 ? node : node.parentElement;
-    return !!(target && target.closest && target.closest('.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-tool-inline-bar'));
+    return !!(
+      target &&
+      target.closest &&
+      target.closest(
+        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-overview-resonance',
+      )
+    );
   }
 
   function scheduleDomTick() {

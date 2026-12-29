@@ -2064,6 +2064,13 @@ def test_standalone_tool_api_and_worker_isolation(tmp_path):
             '/api/aogs/tool/start',
             '/api/aogs/tool/stop',
             'aogs-tool-inline-bar',
+            'aogs-tool-standalone-wrap',
+            'aogs-nav-tool-btn',
+            'aogs-rogue-inline-panel',
+            'card-ChaoszeroRogue-ChaoszeroRogue',
+            'aogs-overview-resonance',
+            'aogs-games-replaced',
+            '星救刷初始',
         ):
             assert marker in js_src, f'Missing marker in queue_ui.js: {marker}'
     finally:
