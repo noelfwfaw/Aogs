@@ -45,6 +45,11 @@ BOOT_DOWNLOAD_TIMEOUT = 60 * 60
 # The game does not retry on its own, so this raises instead of waiting forever.
 BOOT_DOWNLOAD_STALL = 5 * 60
 
+# Consecutive missing download-line frames required before leaving the
+# download loop without a positive post-download screen. A single OCR miss
+# must not end the wait or clear the download/init timers.
+BOOT_DOWNLOAD_MISSING_FRAMES = 2
+
 # The resource-initialisation screen, shown while the client prepares its files
 # after a launch (measured 2026-11-04: it sat there for minutes while a restart
 # waited on it). Its only fixed part is the line 「初始化游戏资源中...」 over the
@@ -126,6 +131,7 @@ class Boot:
         init_miss_streak = 0
         init_elapsed = 0.0
         prev_ts = timer_mod.time()
+        download_session = {}
 
         for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
@@ -140,6 +146,7 @@ class Boot:
             handled_post_init = False
 
             if self.ui_page_appear(page_main):
+                download_session.clear()
                 self.INIT_LOADING_WAIT.clear()
                 logger.info('Game is at page_main')
                 return True
@@ -153,6 +160,7 @@ class Boot:
             elif self.handle_sign_in():
                 handled_post_init = True
             elif self.handle_download_notice():
+                download_session.clear()
                 handled_post_init = True
 
             # Announcement is a modal over the title screen, back dismisses it.
@@ -191,16 +199,29 @@ class Boot:
             # Last, because it costs an OCR call: none of the checks above can
             # match while a download is running (measured), so reaching this
             # point on a download screen means everything else was a miss.
-            elif self.handle_downloading():
-                # The download has its own ceiling and restarts the client when
-                # done, so restart the boot phase budgets cleanly.
-                self.INIT_LOADING_WAIT.clear()
-                init_seen = False
-                in_init_loading = False
-                init_miss_streak = 0
-                init_elapsed = 0.0
-                timeout.reset()
-                prev_ts = timer_mod.time()
+            elif self.handle_downloading(download_session):
+                if download_session.get('confirmed_finished'):
+                    # Positive post-download screen confirmed: restart the boot
+                    # phase budgets cleanly and return at once if already home.
+                    download_session.clear()
+                    self.INIT_LOADING_WAIT.clear()
+                    init_seen = False
+                    in_init_loading = False
+                    init_miss_streak = 0
+                    init_elapsed = 0.0
+                    timeout.reset()
+                    prev_ts = timer_mod.time()
+                    if self.ui_page_appear(page_main):
+                        logger.info('Game is at page_main')
+                        return True
+                else:
+                    # Unconfirmed exit after consecutive missing frames: keep
+                    # download_session and init_elapsed alive, and reset the
+                    # normal boot timer at most once after real progress.
+                    if download_session.get('had_progress') and not download_session.get('post_reset_done'):
+                        download_session['post_reset_done'] = True
+                        timeout.reset()
+                    prev_ts = timer_mod.time()
                 continue
 
             else:
@@ -245,69 +266,157 @@ class Boot:
 
         return False
 
-    def handle_downloading(self):
+    @staticmethod
+    def _same_download_pack(total, pack_total):
+        """Whether two parsed total sizes belong to the same resource pack."""
+        if total <= 0 or pack_total <= 0:
+            return False
+        return abs(total - pack_total) <= max(1.0, pack_total * 0.02)
+
+    @staticmethod
+    def _record_download_progress(session, done, total, now):
+        """Update confirmed download progress only for forward moves in the same pack."""
+        if total <= 0:
+            return
+        if session['pack_total'] <= 0:
+            session['pack_total'] = total
+            session['max_done'] = done
+            return
+        if Boot._same_download_pack(total, session['pack_total']) and done > session['max_done']:
+            session['max_done'] = done
+            session['last_progress_at'] = now
+            session['stall_checks'] = 0
+            session['had_progress'] = True
+
+    @staticmethod
+    def _check_download_timeouts(session, now):
+        """Advance and enforce stall and overall download timeouts."""
+        session['stall_checks'] += 1
+        if session['stall_checks'] > 3 and now - session['last_progress_at'] > BOOT_DOWNLOAD_STALL:
+            logger.warning(f'Download has not moved for {BOOT_DOWNLOAD_STALL} seconds')
+            raise GameStuckError(
+                '苍雾世界 卡在资源下载上，进度五分钟没动。游戏自己不会重试，'
+                '请检查模拟器网络，让它下完再重跑。')
+        session['total_checks'] += 1
+        if session['total_checks'] > 3 and now - session['started_at'] > BOOT_DOWNLOAD_TIMEOUT:
+            logger.warning('Download timeout')
+            raise GameStuckError(
+                '苍雾世界 的资源下载超过一小时还没结束。'
+                '请手动让游戏下完，或者换个网络重跑。')
+
+    def _post_download_screen_appear(self):
+        """
+        Whether a positive post-download screen is visible.
+
+        Only called when the download progress line is absent so no extra
+        template matches run while downloading.
+        """
+        return (
+            self.ui_page_appear(page_main)
+            or self.appear(LOGIN_TOUCH_START, offset=(20, 20))
+            or self.appear(LOGIN_ANNOUNCE, offset=(20, 20))
+            or self.appear(LOGIN_SIGN_IN, offset=(20, 20))
+            or self.appear(LOGIN_SIGN_CLOSE, offset=(10, 10))
+            or self.appear(EXIT_CONFIRM, offset=(20, 20))
+            or self.appear(LOGIN_DOWNLOAD_NOTICE, offset=(20, 20))
+            or self.boot_init_loading()
+        )
+
+    def handle_downloading(self, session=None):
         """
         Wait out a resource download.
 
         Nothing is clicked here: once 「确认」 has been given the game downloads
         on its own and moves on by itself when the pack is complete. What is
-        watched is the progress line - the loop ends the moment that line is
-        gone, which is either the client restarting or the title screen coming
-        up. Both are handled by the caller's boot loop.
+        watched is the progress line: a positive post-download screen ends the
+        wait immediately, while a blank/misread line is tolerated until
+        `BOOT_DOWNLOAD_MISSING_FRAMES` consecutive misses occur.
+
+        State is kept in `session` so re-entering the same download after a
+        brief disappearance preserves the start time, stall timer, total size,
+        and highest confirmed progress.
 
         Pages:
             in: any
             out: any
 
+        Args:
+            session (dict | None): Mutable download state owned by
+                `handle_app_boot()`.
+
         Returns:
             bool: If a download was running.
         """
+        if session is None:
+            session = {}
+
         status = self.boot_download_status()
         if status is None:
+            if session.get('active'):
+                self._check_download_timeouts(session, timer_mod.time())
             return False
 
-        logger.hr('Download resources', level=2)
+        now = timer_mod.time()
         done, total = status
-        if total > 0:
-            logger.info(f'Downloading resources, {done:.0f} MB of {total:.0f} MB')
+        if not session.get('active'):
+            session.clear()
+            session.update({
+                'active': True,
+                'started_at': now,
+                'total_checks': 0,
+                'last_progress_at': now,
+                'stall_checks': 0,
+                'max_done': done if total > 0 else 0.0,
+                'pack_total': total if total > 0 else 0.0,
+                'had_progress': False,
+                'confirmed_finished': False,
+                'post_reset_done': False,
+            })
+            logger.hr('Download resources', level=2)
+            if total > 0:
+                logger.info(f'Downloading resources, {done:.0f} MB of {total:.0f} MB')
+        else:
+            session['confirmed_finished'] = False
+            self._record_download_progress(session, done, total, now)
+            self._check_download_timeouts(session, now)
 
-        timeout = Timer(BOOT_DOWNLOAD_TIMEOUT, count=3).start()
-        stall = Timer(BOOT_DOWNLOAD_STALL, count=3).start()
         report = Timer(30, count=2).start()
-        last = done
+        missing_streak = 0
 
         for _ in self.loop_state(skip_first=False):
             # A download takes minutes and presses nothing, so the framework's
             # "nothing clicked for 60 seconds" watchdog fires on it. Say out
             # loud that the screen is being watched (hard rule 13).
             self.device.stuck_record_clear()
+            now = timer_mod.time()
 
             status = self.boot_download_status()
             if status is None:
-                logger.info('Download finished')
-                return True
+                if self._post_download_screen_appear():
+                    session['confirmed_finished'] = True
+                    logger.info('Download finished')
+                    return True
+                missing_streak += 1
+                self._check_download_timeouts(session, now)
+                if missing_streak >= BOOT_DOWNLOAD_MISSING_FRAMES:
+                    logger.info(
+                        f'Download line missing for {missing_streak} consecutive frames, '
+                        'leaving download wait without confirming completion')
+                    return True
+                continue
 
+            missing_streak = 0
             done, total = status
-            # The line is there but the numbers came back unreadable: still a
-            # download, just one that cannot be told apart from a stalled one,
-            # so only the overall timeout applies.
-            if total > 0 and done > last:
-                last = done
-                stall.reset()
+            # The line is there but the numbers may be unreadable `(0, 0)`,
+            # regress, or mismatch the active pack: keep watching without
+            # resetting progress timers, and enforce both stall and overall
+            # timeouts on every frame.
+            self._record_download_progress(session, done, total, now)
 
             if report.reached_and_reset():
                 logger.info(f'Downloading resources, {done:.0f} MB of {total:.0f} MB')
 
-            if stall.reached():
-                logger.warning(f'Download has not moved for {BOOT_DOWNLOAD_STALL} seconds')
-                raise GameStuckError(
-                    '苍雾世界 卡在资源下载上，进度五分钟没动。游戏自己不会重试，'
-                    '请检查模拟器网络，让它下完再重跑。')
-            if timeout.reached():
-                logger.warning('Download timeout')
-                raise GameStuckError(
-                    '苍雾世界 的资源下载超过一小时还没结束。'
-                    '请手动让游戏下完，或者换个网络重跑。')
+            self._check_download_timeouts(session, now)
 
     def boot_download_status(self):
         """

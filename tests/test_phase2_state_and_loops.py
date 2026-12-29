@@ -634,6 +634,236 @@ class TestHazeworldBootTimeouts:
         finally:
             server.set_server(prev)
 
+    def test_downloading_single_frame_miss_repeats_raise_stall(self):
+        from module.hazeworld import boot as boot_mod
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with (
+                PatchTime(self._ANCHOR) as pt,
+                patch('module.base.timer.time', side_effect=lambda: time.time()),
+                patch.object(boot_mod.logger, 'info', wraps=boot_mod.logger.info) as log_info,
+            ):
+                # Repeating 5x (100, 1000) + 1x None at 40s/frame.
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 30)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_download_status=lambda: None if dev.screenshot_calls % 6 == 0 else (100, 1000),
+                )
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                finished_logs = [
+                    call.args[0] for call in log_info.call_args_list
+                    if call.args and 'Download finished' in str(call.args[0])
+                ]
+                assert finished_logs == []
+                assert dev.screenshot_calls == 9
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_real_ocr_single_blank_replay_raises_stall(self):
+        from PIL import Image, ImageDraw, ImageFont
+        from module.hazeworld import boot as boot_mod
+
+        font_candidates = (
+            Path(r'C:\Windows\Fonts\msyh.ttc'),
+            Path(r'C:\Windows\Fonts\simhei.ttf'),
+            Path(r'C:\Windows\Fonts\simsun.ttc'),
+        )
+        font_path = next((p for p in font_candidates if p.exists()), None)
+        if font_path is None:
+            pytest.skip('No CJK font available for synthetic download OCR frame')
+
+        blank_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        canvas = Image.new('RGB', (1280, 720), (0, 0, 0))
+        draw = ImageDraw.Draw(canvas)
+        font = ImageFont.truetype(str(font_path), 22)
+        x1, y1, _x2, _y2 = boot_mod.BOOT_DOWNLOAD_AREA
+        draw.text((x1 + 12, y1 + 4), '正在下载资源(100MB/1000MB)', fill=(255, 255, 255), font=font)
+        dl_frame = np.array(canvas)
+
+        prev = server.server
+        try:
+            server.set_server('hazeworld')
+            # First assert real ONNX OCR parses both frames directly.
+            probe_dev = ReplayScreenshotDevice(image=dl_frame, frames=())
+            _Boot, probe = self._make_boot(probe_dev)
+            probe.boot_download_status = boot_mod.Boot.boot_download_status.__get__(probe, type(probe))
+            assert probe.boot_download_status() == (100.0, 1000.0)
+            probe_dev.image = blank_frame
+            assert probe.boot_download_status() is None
+
+            frames = tuple(blank_frame if (idx + 1) % 6 == 0 else dl_frame for idx in range(24))
+            with (
+                PatchTime(self._ANCHOR) as pt,
+                patch('module.base.timer.time', side_effect=lambda: time.time()),
+                patch.object(boot_mod.logger, 'info', wraps=boot_mod.logger.info) as log_info,
+            ):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=frames)
+                Boot, boot = self._make_boot(dev)
+                boot.boot_download_status = boot_mod.Boot.boot_download_status.__get__(boot, type(boot))
+                start_ts = time.time()
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                elapsed = time.time() - start_ts
+                finished_logs = [
+                    call.args[0] for call in log_info.call_args_list
+                    if call.args and 'Download finished' in str(call.args[0])
+                ]
+                assert finished_logs == []
+                assert dev.screenshot_calls == 9
+                assert elapsed == pytest.approx(360.0)
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_unreadable_regression_recovery_and_pack_mismatch(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        seq = iter([
+            (100, 1000),  # frame 1 (t=40): start
+            (200, 1000),  # frame 2 (t=80): progress -> last_progress_at=80, max_done=200
+            (0, 0),       # frame 3 (t=120): unreadable numbers
+            (150, 1000),  # frame 4 (t=160): regression
+            (200, 1000),  # frame 5 (t=200): recovery to previous max (not new progress)
+            (500, 2000),  # frame 6 (t=240): mismatched pack total (must not reset stall)
+        ])
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 20)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_download_status=lambda: next(seq, (200, 1000)),
+                )
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                # Last real progress was frame 2 (t=80); stall fires at frame 10 (t=400, dt=320 > 300).
+                assert dev.screenshot_calls == 10
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_multi_frame_missing_preserves_session_and_init_elapsed(self):
+        from module.hazeworld import boot as boot_mod
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            # Part A: Repeating 5x (100, 1000) + 3x None at 40s/frame keeps download session across re-entry.
+            with (
+                PatchTime(self._ANCHOR) as pt,
+                patch('module.base.timer.time', side_effect=lambda: time.time()),
+                patch.object(boot_mod.logger, 'info', wraps=boot_mod.logger.info) as log_info,
+            ):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 25)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_download_status=lambda: (100, 1000) if (dev.screenshot_calls - 1) % 8 < 5 else None,
+                )
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                finished_logs = [
+                    call.args[0] for call in log_info.call_args_list
+                    if call.args and 'Download finished' in str(call.args[0])
+                ]
+                assert finished_logs == []
+                # Frame 1..5 dl, 6..7 None (unconfirmed exit), 8 None (re-entry check), 9 dl (t=360, stall>300).
+                assert dev.screenshot_calls == 9
+                assert not Boot.INIT_LOADING_WAIT.started()
+
+            # Part B: 14x init (520s) + 5x (100, 1000) + 3x None + init preserves init_elapsed.
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev_init = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 40)
+
+                def _init_check():
+                    n = dev_init.screenshot_calls
+                    return n <= 14 or n >= 23
+
+                def _dl_check():
+                    n = dev_init.screenshot_calls
+                    if 15 <= n <= 19:
+                        return (100, 1000)
+                    return None
+
+                Boot, boot_init = self._make_boot(
+                    dev_init,
+                    boot_init_loading=_init_check,
+                    boot_download_status=_dl_check,
+                )
+                with pytest.raises(GameStuckError, match='resource initialisation'):
+                    boot_init.handle_app_boot(skip_first_screenshot=True)
+                # init_elapsed reaches 640s > 600s on frame 25 (would be far later if cleared on frame 21).
+                assert dev_init.screenshot_calls == 25
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_continuous_progress_exceeds_total_timeout(self):
+        from module.hazeworld.boot import BOOT_DOWNLOAD_TIMEOUT
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=200, image=None, frames=(frame,) * 30)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_download_status=lambda: (100 + dev.screenshot_calls * 10, 10000),
+                )
+                start_ts = time.time()
+                with pytest.raises(GameStuckError, match='超过一小时还没结束'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                elapsed = time.time() - start_ts
+                assert elapsed > BOOT_DOWNLOAD_TIMEOUT
+                # Frame 1 starts at t=200; frame 20 reaches t=4000 (3800s > 3600s, total_checks=19 > 3).
+                assert dev.screenshot_calls == 20
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_exits_immediately_on_positive_post_screen(self):
+        from module.hazeworld.assets import LOGIN_TOUCH_START
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            # Case 1: LOGIN_TOUCH_START appears right on the 1st missing frame after download.
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                statuses = iter([(100, 1000), (300, 1000), None])
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 10)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_download_status=lambda: next(statuses, None),
+                    appear=lambda btn, offset=None: btn is LOGIN_TOUCH_START and dev.screenshot_calls == 3,
+                    appear_then_click=lambda btn, offset=None, interval=None: btn is LOGIN_TOUCH_START and dev.screenshot_calls == 4,
+                    ui_page_appear=lambda _page: dev.screenshot_calls >= 5,
+                )
+                assert boot.handle_app_boot(skip_first_screenshot=True) is True
+                assert dev.screenshot_calls == 5
+                assert not Boot.INIT_LOADING_WAIT.started()
+
+            # Case 2: page_main appears right on the 1st missing frame -> returns immediately on frame 3.
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                statuses_home = iter([(100, 1000), (300, 1000), None])
+                dev_home = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 10)
+                Boot, boot_home = self._make_boot(
+                    dev_home,
+                    boot_download_status=lambda: next(statuses_home, None),
+                    ui_page_appear=lambda _page: dev_home.screenshot_calls >= 3,
+                )
+                assert boot_home.handle_app_boot(skip_first_screenshot=True) is True
+                assert dev_home.screenshot_calls == 3
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
     def test_alternating_init_loading_and_login_announce_times_out(self):
         prev = server.server
         frame = np.zeros((720, 1280, 3), dtype=np.uint8)

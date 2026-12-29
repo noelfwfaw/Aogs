@@ -188,6 +188,17 @@ def _is_valid_buy_cargo(cargo):
     return cap > 0 and loaded >= 0 and delta >= 0 and (loaded + delta) <= cap
 
 
+def is_suspect_low_sell_profit(profit_iron, expected_iron):
+    """Return True when a positive sell profit looks suspiciously low vs a reliable expected profit."""
+    return bool(
+        profit_iron is not None
+        and expected_iron is not None
+        and expected_iron >= 200000
+        and 0 < profit_iron < expected_iron * 0.25
+        and expected_iron - profit_iron >= 200000
+    )
+
+
 def _cargo_staged_increased(cargo_before, cargo_now):
     """Return True only when both buy-tab readings are valid and staged load increased."""
     if not (_is_valid_buy_cargo(cargo_before) and _is_valid_buy_cargo(cargo_now)):
@@ -597,9 +608,14 @@ class ResonanceTrade(ResonanceMapNav):
             return False
         return True
 
+    def _prepare_sell_profit_before_confirm(self):
+        """Hook called after sell approval and before confirming to read/verify staged profit."""
+        return None
+
     def sell_all(self, raise_target=0, max_fatigue_ratio=1.0, min_raise_total=300000, approve=None):
         """Enter exchange sell tab, stage all cargo, optionally raise price, and sell."""
         self._last_sell_image = None
+        self._last_sell_profit_check = None
         self.enter_exchange(page_resonance_trade_sell)
         self.ensure_max_mode(page_resonance_trade_sell)
         self.interval_clear(assets.TRADE_SELL_ALL)
@@ -629,6 +645,7 @@ class ResonanceTrade(ResonanceMapNav):
             self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=4)
             return False
         self._last_sell_image = self.device.image
+        self._last_sell_profit_check = self._prepare_sell_profit_before_confirm()
         self._confirm_and_dismiss_report(assets.TRADE_SELL_CHECK, assets.TRADE_SELL_CONFIRM, assets.TRADE_SELL_REPORT)
         return True
 

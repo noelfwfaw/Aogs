@@ -8,6 +8,7 @@ import re
 import numpy as np
 from requests import RequestException
 
+from module.base.timer import Timer
 from module.config.config import _to_aware_local_datetime
 from module.exception import GameStuckError, TaskFailed
 from module.logger import logger
@@ -44,7 +45,7 @@ from module.resonance.smart_cycle import (
     leg_atomic_fatigue_budget, load_smart_state, normalize_reserve_books, plan_smart_cycle_leg, plan_smart_endgame_leg,
     record_negotiation_fatigue, record_zero_book_buy, safe_negotiation_budget, update_smart_books,
 )
-from module.resonance.trade import WULIN_CITY, WULIN_EXCHANGE_RATE
+from module.resonance.trade import OFFSET, WULIN_CITY, WULIN_EXCHANGE_RATE, is_suspect_low_sell_profit
 from module.resonance.trade_state import clear_trade_state, load_trade_state, save_trade_state, trade_state_path
 from module.resonance.train_formation import FormationCargoBlocked
 from module.resonance.wilderness_recycle import ResonanceWildernessRecycle
@@ -197,6 +198,14 @@ def plan_next_leg(current_city, prices, player_config, sort_by, data, manual_cit
     if best['go_and_return'] and current_city == dst and best['ret'] is not None:
         return {'from_city': dst, 'to_city': src, 'leg': best['ret'], 'is_reposition': False, 'is_return': True, 'best_route': best}
     return _reposition_leg(current_city, src, prices, player_config, data, best)
+
+
+def _scale_sell_profit(raw_profit, currency_rate):
+    """Convert raw sell profit (e.g. 交子 at rate 20) into iron coins, or None."""
+    if raw_profit is None:
+        return None
+    rate = float(currency_rate or 1)
+    return int(round(raw_profit * rate)) if rate != 1 else int(raw_profit)
 
 
 def read_sell_profit(image):
@@ -401,36 +410,177 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             self._service_prison_stop(arrived_city)
         return arrived_city
 
+    def _prepare_sell_profit_before_confirm(self):
+        """Read staged sell profit before confirming and recheck on fresh frames if blank or suspect-low."""
+        ctx = getattr(self, '_pending_sell_profit_ctx', None)
+        if not isinstance(ctx, dict):
+            return None
+        rate = ctx.get('currency_rate', 1) or 1
+        expected = int(ctx.get('expected_profit') or 0)
+        expected_reliable = bool(ctx.get('expected_reliable', False))
+        expected_for_check = expected if expected_reliable else None
+        city = ctx.get('city') or ''
+        bought_city = ctx.get('bought_city') or ''
+
+        initial_raw = read_sell_profit(self.device.image)
+        initial_profit = _scale_sell_profit(initial_raw, rate)
+        samples = [initial_raw]
+        base_check = {
+            'raw_profit': initial_raw,
+            'profit': initial_profit,
+            'initial_raw': initial_raw,
+            'initial_profit': initial_profit,
+            'samples': samples,
+            'expected_profit': expected,
+            'expected_reliable': expected_reliable,
+            'currency_rate': rate,
+            'frames': 0,
+        }
+
+        if initial_profit is None:
+            trigger = 'blank_initial'
+            max_frames = 1
+        elif expected_reliable and is_suspect_low_sell_profit(initial_profit, expected_for_check):
+            trigger = 'suspect_low'
+            max_frames = 2
+        else:
+            return dict(base_check, status='direct')
+
+        base_check['trigger'] = trigger
+        cargo_before = self.read_cargo()
+        recheck_raws = []
+        recheck_profits = []
+        abort_status = None
+        timer = Timer(2.5).start()
+
+        for _ in range(max_frames):
+            if timer.reached():
+                break
+            self.device.screenshot()
+            base_check['frames'] += 1
+            frame = self.device.image
+            if (frame is not None
+                    and self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
+                    and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)):
+                cargo_now = self.read_cargo()
+                if cargo_now != cargo_before:
+                    abort_status = 'batch_changed'
+                    break
+                raw = read_sell_profit(frame)
+                scaled = _scale_sell_profit(raw, rate)
+                samples.append(raw)
+                recheck_raws.append(raw)
+                recheck_profits.append(scaled)
+                self._last_sell_image = frame
+                if trigger == 'blank_initial' and scaled is not None:
+                    break
+            else:
+                abort_status = 'page_changed'
+                break
+
+        if abort_status is not None:
+            logger.warning(
+                '跑商卖出利润复核中止(%s): 初读=%s, 预计=%+d (%s -> %s), 保留初读不盲改',
+                abort_status, initial_profit, expected, bought_city or '未知', city,
+            )
+            return dict(base_check, status=abort_status)
+
+        valid_pairs = [(r, p) for r, p in zip(recheck_raws, recheck_profits) if p is not None]
+        if trigger == 'blank_initial':
+            if valid_pairs:
+                rec_raw, rec_profit = valid_pairs[0]
+                return dict(base_check, status='recovered_from_blank', raw_profit=rec_raw, profit=rec_profit)
+            return dict(base_check, status='unreadable')
+
+        if not valid_pairs:
+            logger.warning(
+                '跑商卖出利润复核未读到新值: 初读=%+d, 预计=%+d (%s -> %s), 保留初读',
+                initial_profit, expected, bought_city or '未知', city,
+            )
+            return dict(base_check, status='unreadable')
+
+        distinct_profits = {p for _, p in valid_pairs}
+        if distinct_profits == {initial_profit}:
+            logger.info(
+                '跑商卖出利润复核确认低值: %+d (复核=%s, 预计=%+d, %s -> %s), 保留实读',
+                initial_profit, recheck_raws, expected, bought_city or '未知', city,
+            )
+            return dict(base_check, status='confirmed_low')
+
+        non_suspect_higher = [
+            (r, p) for r, p in valid_pairs
+            if p > initial_profit and not is_suspect_low_sell_profit(p, expected_for_check)
+        ]
+        if (len(distinct_profits) == 1
+                and len(non_suspect_higher) == len(valid_pairs)
+                and len(valid_pairs) == len(recheck_profits)):
+            rec_raw, rec_profit = valid_pairs[0]
+            logger.warning(
+                '跑商卖出利润 OCR 首帧疑似漏位 (%+d -> 复核恢复 %+d, 预计=%+d, %s -> %s)',
+                initial_profit, rec_profit, expected, bought_city or '未知', city,
+            )
+            return dict(base_check, status='recovered', raw_profit=rec_raw, profit=rec_profit)
+
+        logger.warning(
+            '跑商卖出利润复核结果冲突: 初读=%+d, 复核=%s, 预计=%+d (%s -> %s), 保留初读不盲改',
+            initial_profit, recheck_raws, expected, bought_city or '未知', city,
+        )
+        return dict(base_check, status='conflict')
+
     def _sell_and_record_profit(self, current_city, state, raise_target=0):
         """Sell cargo and persist actual (or expected fallback) profit into the 30-day ledger."""
-        if current_city == WULIN_CITY:
-            sold = self.sell_all(raise_target=raise_target, min_raise_total=300000 // WULIN_EXCHANGE_RATE)
-        else:
-            sold = self.sell_all(raise_target=raise_target)
-        if not sold:
-            return False
-        raw_profit = read_sell_profit(getattr(self, '_last_sell_image', None))
-        profit = raw_profit
-        estimated = False
-        if raw_profit is not None and current_city == WULIN_CITY:
-            profit = int(round(raw_profit * WULIN_EXCHANGE_RATE))
+        currency_rate = WULIN_EXCHANGE_RATE if current_city == WULIN_CITY else 1
         expected = int(state.get('expected_profit') or 0)
         leg_info = state.get('leg') if isinstance(state.get('leg'), dict) else {}
         partial_buy = bool(leg_info.get('partial_buy')) or ('partial_buy' in (leg_info.get('reasons') or ()))
         expected_reliable = expected > 0 and (
             not partial_buy or bool(leg_info.get('expected_profit_reliable', False))
         )
-        # 卖出利润 OCR 偶发丢位（如实收 2,250,623 读成 250,623）：当有正向可靠预期利润
-        # 且读数正值不足预期的 25%（同时差额 >= 20 万）时，判定疑似丢位，改记预估值
-        # 并打 WARNING 保留原始 OCR 读数，防止账本少记数百万。
-        if (expected_reliable and profit is not None and expected >= 200000 and 0 < profit < expected * 0.25
-                and expected - profit >= 200000):
-            logger.warning(
-                '跑商卖出利润 OCR 疑似丢位 (%+d vs 预计 %+d, %s -> %s)，改用预估值记账',
-                profit, expected, state.get('bought_city') or '未知', current_city,
-            )
-            profit = expected
-            estimated = True
+        self._pending_sell_profit_ctx = {
+            'city': current_city,
+            'bought_city': state.get('bought_city') or '',
+            'expected_profit': expected,
+            'expected_reliable': expected_reliable,
+            'currency_rate': currency_rate,
+        }
+        self._last_sell_profit_check = None
+        try:
+            if current_city == WULIN_CITY:
+                sold = self.sell_all(raise_target=raise_target, min_raise_total=300000 // WULIN_EXCHANGE_RATE)
+            else:
+                sold = self.sell_all(raise_target=raise_target)
+        finally:
+            self._pending_sell_profit_ctx = None
+        if not sold:
+            return False
+        check = getattr(self, '_last_sell_profit_check', None)
+        if isinstance(check, dict) and 'profit' in check:
+            raw_profit = check.get('raw_profit')
+            profit = check.get('profit')
+        else:
+            raw_profit = read_sell_profit(getattr(self, '_last_sell_image', None))
+            profit = _scale_sell_profit(raw_profit, currency_rate)
+            check = None
+            if expected_reliable and is_suspect_low_sell_profit(profit, expected):
+                logger.warning(
+                    '跑商卖出利润 OCR 疑似偏低 (%+d vs 预计 %+d, %s -> %s)，未执行确认前复核，保留实读记账',
+                    profit, expected, state.get('bought_city') or '未知', current_city,
+                )
+                check = {
+                    'status': 'unreadable',
+                    'trigger': 'suspect_low',
+                    'reason': 'no_pre_confirm_check',
+                    'raw_profit': raw_profit,
+                    'profit': profit,
+                    'initial_raw': raw_profit,
+                    'initial_profit': profit,
+                    'samples': [raw_profit],
+                    'expected_profit': expected,
+                    'expected_reliable': expected_reliable,
+                    'currency_rate': currency_rate,
+                    'frames': 0,
+                }
+        estimated = False
         if profit is None and expected_reliable:
             profit = expected
             estimated = True
@@ -439,7 +589,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         if profit is not None:
             metadata = {}
             if from_city and state.get('target_city'):
-                metadata['leg'] = self._settled_trade_leg(current_city, state)
+                metadata['leg'] = self._settled_trade_leg(current_city, state, profit_check=check)
             record_trade_profit(config_name, profit, from_city=from_city, to_city=current_city, estimated=estimated,
                                 restock_used=state.get('restock_used'), **metadata)
             if metadata:
@@ -459,7 +609,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                 record_restock_usage(config_name, state['restock_used'], from_city=from_city, to_city=current_city)
         return True
 
-    def _settled_trade_leg(self, current_city, state):
+    def _settled_trade_leg(self, current_city, state, profit_check=None):
         leg = dict(state.get('leg') or {})
         before = leg.pop('fatigue_before', None)
         target = state['target_city']
@@ -470,6 +620,19 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             reasons.append('diverted_unload')
         leg.update(status='abnormal' if reasons else 'normal', reasons=reasons, planned_to_city=target)
         leg.setdefault('expected_profit', state.get('expected_profit', 0))
+        if isinstance(profit_check, dict):
+            status = profit_check.get('status')
+            if status not in (None, 'direct'):
+                diag = {
+                    k: (list(profit_check[k]) if k == 'samples' else profit_check[k])
+                    for k in (
+                        'status', 'trigger', 'reason', 'initial_raw', 'initial_profit',
+                        'raw_profit', 'profit', 'samples', 'expected_profit',
+                        'expected_reliable', 'currency_rate', 'frames',
+                    )
+                    if k in profit_check
+                }
+                leg['profit_check'] = diag
         image = getattr(self, '_last_sell_image', None)
         if before and image is not None and not reasons and not state.get('via_wilderness'):
             after = self.observe_trade_fatigue(image)

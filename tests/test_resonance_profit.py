@@ -402,3 +402,112 @@ class TestResonanceProfit(unittest.TestCase):
             # Skipped sell does not record
             self.assertFalse(caravan._sell_and_record_profit('曼德矿场', state, raise_target=0))
             rec.assert_not_called()
+
+    def test_sell_profit_check_persists_in_profit_ledger(self):
+        from itertools import count
+        from types import SimpleNamespace
+        from alasio.device.base import DeviceBase
+        from module.base.utils import load_image
+        from module.resonance import assets
+        from module.resonance.caravan import PROFIT_OCR, ResonanceCaravan
+        from module.resonance.profit_log import load_profit_days, summarize_profit_history
+
+        class _ReplaySellDevice(DeviceBase):
+            def __init__(self, frame):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self._frame = frame
+                self.set_image(frame.copy())
+                self.click = Mock()
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                self.set_image(self._frame.copy())
+                return self.image
+
+        sell_staged = load_image(assets.TRADE_SELL_CHECK.file) + load_image(assets.TRADE_CANCEL_ALL.file)
+
+        def make_task():
+            dev = _ReplaySellDevice(sell_staged)
+            task = ResonanceCaravan.__new__(ResonanceCaravan)
+            task.config = SimpleNamespace(config_name='TEST')
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.wait_until_still = Mock(return_value=True)
+            task._should_raise_sell = Mock(return_value=False)
+            task.negotiate = Mock()
+            task._confirm_and_dismiss_report = Mock()
+            task.observe_trade_fatigue = Mock(return_value=None)
+            task.read_cargo = Mock(return_value=(100, -100, 500))
+            return task
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'profit_log.json')
+            with patch('module.resonance.profit_log.PROFIT_LOG_PATH', path), \
+                    patch('module.base.timer.time', side_effect=count(100, 0.2)):
+                # 1) confirmed_low: real 150,000 kept (estimated=False), restock_used=1, leg stays normal
+                task = make_task()
+                with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+150,000'], ['+150,000'], ['+150,000']]):
+                    self.assertTrue(task._sell_and_record_profit(
+                        '岚心城',
+                        {'bought_city': '修格里城', 'target_city': '岚心城', 'expected_profit': 800000, 'restock_used': 1},
+                    ))
+                # 2) recovered: dropped digit recovered (250,623 -> 2,250,623), estimated=False, restock_used=2
+                task = make_task()
+                with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+250,623'], ['+2,250,623'], ['+2,250,623']]):
+                    self.assertTrue(task._sell_and_record_profit(
+                        '岚心城',
+                        {'bought_city': '修格里城', 'target_city': '岚心城', 'expected_profit': 2731892, 'restock_used': 2},
+                    ))
+                # 3) unreadable blank OCR falls back to reliable expected (estimated=True), restock_used=1
+                task = make_task()
+                with patch.object(PROFIT_OCR, 'ocr', side_effect=[[''], ['']]):
+                    self.assertTrue(task._sell_and_record_profit(
+                        '岚心城',
+                        {'bought_city': '修格里城', 'target_city': '岚心城', 'expected_profit': 800000, 'restock_used': 1},
+                    ))
+                # 4) direct profit does not attach profit_check
+                task = make_task()
+                with patch.object(PROFIT_OCR, 'ocr', return_value=['+750,000']):
+                    self.assertTrue(task._sell_and_record_profit(
+                        '岚心城',
+                        {'bought_city': '修格里城', 'target_city': '岚心城', 'expected_profit': 800000, 'restock_used': 0},
+                    ))
+
+            days = load_profit_days('TEST', path=path)
+            day_key = next(iter(days))
+            trades = days[day_key]['trades']
+            self.assertEqual(len(trades), 4)
+
+            self.assertEqual(trades[0]['profit'], 150000)
+            self.assertFalse(trades[0]['estimated'])
+            self.assertEqual(trades[0]['restock_used'], 1)
+            self.assertEqual(trades[0]['leg']['status'], 'normal')
+            self.assertEqual(trades[0]['leg']['reasons'], [])
+            self.assertEqual(trades[0]['leg']['profit_check']['status'], 'confirmed_low')
+            self.assertEqual(trades[0]['leg']['profit_check']['samples'], [150000, 150000, 150000])
+
+            self.assertEqual(trades[1]['profit'], 2250623)
+            self.assertFalse(trades[1]['estimated'])
+            self.assertEqual(trades[1]['restock_used'], 2)
+            self.assertEqual(trades[1]['leg']['status'], 'normal')
+            self.assertEqual(trades[1]['leg']['profit_check']['status'], 'recovered')
+            self.assertEqual(trades[1]['leg']['profit_check']['initial_profit'], 250623)
+
+            self.assertEqual(trades[2]['profit'], 800000)
+            self.assertTrue(trades[2]['estimated'])
+            self.assertEqual(trades[2]['restock_used'], 1)
+            self.assertEqual(trades[2]['leg']['status'], 'normal')
+            self.assertEqual(trades[2]['leg']['profit_check']['status'], 'unreadable')
+
+            self.assertEqual(trades[3]['profit'], 750000)
+            self.assertFalse(trades[3]['estimated'])
+            self.assertEqual(trades[3]['restock_used'], 0)
+            self.assertNotIn('profit_check', trades[3]['leg'])
+
+            summary = summarize_profit_history('TEST', path=path, now=datetime.strptime(day_key, '%Y-%m-%d').replace(hour=12))
+            self.assertEqual(summary['daily_rows'][0]['caravan_actual_profit'], 150000 + 2250623 + 750000)
+            self.assertEqual(summary['daily_rows'][0]['caravan_estimated_profit'], 800000)
+            self.assertEqual(summary['daily_rows'][0]['caravan_restock']['total'], 4)

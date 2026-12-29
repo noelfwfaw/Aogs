@@ -3006,12 +3006,15 @@ class TestResonanceCaravan(unittest.TestCase):
         task.sell_all = Mock(return_value=True)
         task._last_sell_image = np.zeros((720, 1280, 3), dtype=np.uint8)
         state = {'bought_city': '武林源', 'target_city': '岚心城', 'expected_profit': 2731892, 'restock_used': 1}
-        # Dropped leading digit: 250,623 vs expected 2,731,892 -> fallback to expected (estimated=True)
+        # Mocked sell_all has no pre-confirm recheck: keep actual reading instead of blind overwrite.
         with patch('module.resonance.caravan.read_sell_profit', return_value=250623), \
                 patch('module.resonance.caravan.record_trade_profit') as rec:
             self.assertTrue(task._sell_and_record_profit('岚心城', state))
-        self.assertEqual(rec.call_args[0][1], 2731892)
-        self.assertTrue(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[0][1], 250623)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['status'], 'normal')
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'unreadable')
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['reason'], 'no_pre_confirm_check')
 
         # Legitimate normal profit (2,525,824 vs 2,907,918) -> recorded directly (estimated=False)
         with patch('module.resonance.caravan.read_sell_profit', return_value=2525824), \
@@ -3019,6 +3022,7 @@ class TestResonanceCaravan(unittest.TestCase):
             self.assertTrue(task._sell_and_record_profit('岚心城', state))
         self.assertEqual(rec2.call_args[0][1], 2525824)
         self.assertFalse(rec2.call_args[1]['estimated'])
+        self.assertNotIn('profit_check', rec2.call_args[1]['leg'])
 
     def test_passenger_recovery_at_origin_buys_cargo_before_departure(self):
         from module.resonance.caravan import ResonanceCaravan
@@ -3195,7 +3199,7 @@ class TestResonanceCaravan(unittest.TestCase):
             self.assertEqual(rec_profit.call_args[1]['leg']['status'], 'abnormal')
             self.assertEqual(rec_profit.call_args[1]['leg']['reasons'], ['partial_buy'])
 
-            # 5) Complete buy -> drop-digit correction and normal settlement unchanged.
+            # 5) Complete buy -> suspect low without pre-confirm check keeps raw reading with diagnostics.
             complete_buyer = make_buyer(state_path, partial=False, restock_used=2)
             complete_buyer._finish_bought_leg('A', plan, {}, 0, False, None, 'auto', 'TEST')
             comp_state = load_trade_state(state_path)
@@ -3204,9 +3208,10 @@ class TestResonanceCaravan(unittest.TestCase):
             with patch('module.resonance.caravan.read_sell_profit', return_value=100000), \
                     patch('module.resonance.caravan.record_trade_profit') as rec_profit:
                 self.assertTrue(seller._sell_and_record_profit('B', comp_state))
-            self.assertEqual(rec_profit.call_args[0][1], 1000000)
-            self.assertTrue(rec_profit.call_args[1]['estimated'])
+            self.assertEqual(rec_profit.call_args[0][1], 100000)
+            self.assertFalse(rec_profit.call_args[1]['estimated'])
             self.assertEqual(rec_profit.call_args[1]['leg']['status'], 'normal')
+            self.assertEqual(rec_profit.call_args[1]['leg']['profit_check']['status'], 'unreadable')
             with patch('module.resonance.caravan.read_sell_profit', return_value=920000), \
                     patch('module.resonance.caravan.record_trade_profit') as rec_profit:
                 self.assertTrue(seller._sell_and_record_profit('B', comp_state))
@@ -3214,14 +3219,15 @@ class TestResonanceCaravan(unittest.TestCase):
             self.assertFalse(rec_profit.call_args[1]['estimated'])
             self.assertEqual(rec_profit.call_args[1]['leg']['status'], 'normal')
 
-            # 6) Legacy checkpoint (no partial_buy key) keeps drop-digit correction and empty fallback.
+            # 6) Legacy checkpoint (no partial_buy key) keeps raw reading without blind overwrite and keeps empty fallback.
             legacy_state = {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 1000000, 'restock_used': 1}
             with patch('module.resonance.caravan.read_sell_profit', return_value=100000), \
                     patch('module.resonance.caravan.record_trade_profit') as rec_profit:
                 self.assertTrue(seller._sell_and_record_profit('B', legacy_state))
-            self.assertEqual(rec_profit.call_args[0][1], 1000000)
-            self.assertTrue(rec_profit.call_args[1]['estimated'])
+            self.assertEqual(rec_profit.call_args[0][1], 100000)
+            self.assertFalse(rec_profit.call_args[1]['estimated'])
             self.assertEqual(rec_profit.call_args[1]['leg']['status'], 'normal')
+            self.assertEqual(rec_profit.call_args[1]['leg']['profit_check']['status'], 'unreadable')
             with patch('module.resonance.caravan.read_sell_profit', return_value=None), \
                     patch('module.resonance.caravan.record_trade_profit') as rec_profit:
                 self.assertTrue(seller._sell_and_record_profit('B', legacy_state))
@@ -3431,7 +3437,7 @@ class TestResonanceCaravan(unittest.TestCase):
                     rec_profit.assert_not_called()
                     rec_restock.assert_called_once_with('TEST', 1, from_city='A', to_city='B')
 
-            # 3) Complete buy (0/500 -> 0+10/500): no partial_buy, drop-digit correction preserved
+            # 3) Complete buy (0/500 -> 0+10/500): no partial_buy, mocked sell keeps raw reading with diagnostics
             comp_state = run_buy_and_persist(state_path, [buy_staged] * 4, ['0+0/500', '0+10/500'], restock_used=1)
             self.assertEqual(comp_state['expected_profit'], 1000000)
             self.assertNotIn('partial_buy', comp_state['leg'])
@@ -3439,8 +3445,10 @@ class TestResonanceCaravan(unittest.TestCase):
             with patch('module.resonance.caravan.read_sell_profit', return_value=100000), \
                     patch('module.resonance.caravan.record_trade_profit') as rec_profit:
                 self.assertTrue(s_comp._sell_and_record_profit('B', comp_state))
-            self.assertEqual(rec_profit.call_args[0][1], 1000000)
-            self.assertTrue(rec_profit.call_args[1]['estimated'])
+            self.assertEqual(rec_profit.call_args[0][1], 100000)
+            self.assertFalse(rec_profit.call_args[1]['estimated'])
+            self.assertEqual(rec_profit.call_args[1]['leg']['status'], 'normal')
+            self.assertEqual(rec_profit.call_args[1]['leg']['profit_check']['status'], 'unreadable')
 
     def test_tail_item_over_plan_buy_end_to_end(self):
         from itertools import count
@@ -3574,15 +3582,16 @@ class TestResonanceCaravan(unittest.TestCase):
                         rec_profit.assert_not_called()
                         rec_restock.assert_called_once_with('TEST', 1, from_city='A', to_city='B')
 
-                    # Complete order keeps drop-digit correction
+                    # Complete order without pre-confirm recheck keeps raw reading with diagnostics
                     if label == 'qty_5_exact':
                         s_drop = make_seller()
                         with patch('module.resonance.caravan.read_sell_profit', return_value=50000), \
                                 patch('module.resonance.caravan.record_trade_profit') as rec_profit:
                             self.assertTrue(s_drop._sell_and_record_profit('B', st))
-                        self.assertEqual(rec_profit.call_args[0][1], 500000)
-                        self.assertTrue(rec_profit.call_args[1]['estimated'])
+                        self.assertEqual(rec_profit.call_args[0][1], 50000)
+                        self.assertFalse(rec_profit.call_args[1]['estimated'])
                         self.assertEqual(rec_profit.call_args[1]['leg']['status'], 'normal')
+                        self.assertEqual(rec_profit.call_args[1]['leg']['profit_check']['status'], 'unreadable')
 
             # Direct _estimate_partial_buy_profit() checks: missing single_profit returns (0, False)
             est_task = ResonanceCaravan.__new__(ResonanceCaravan)
@@ -3599,18 +3608,281 @@ class TestResonanceCaravan(unittest.TestCase):
             }
             self.assertEqual(est_task._estimate_partial_buy_profit(no_single_leg), (0, False))
 
-            # Legacy checkpoint (no partial_buy key) preserves drop-digit correction & empty fallback
+            # Legacy checkpoint (no partial_buy key) keeps raw reading without blind overwrite & keeps empty fallback
             legacy_state = {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 500000, 'restock_used': 1}
             s_legacy = make_seller()
             with patch('module.resonance.caravan.read_sell_profit', return_value=50000), \
                     patch('module.resonance.caravan.record_trade_profit') as rec_profit:
                 self.assertTrue(s_legacy._sell_and_record_profit('B', legacy_state))
-            self.assertEqual(rec_profit.call_args[0][1], 500000)
-            self.assertTrue(rec_profit.call_args[1]['estimated'])
+            self.assertEqual(rec_profit.call_args[0][1], 50000)
+            self.assertFalse(rec_profit.call_args[1]['estimated'])
             self.assertEqual(rec_profit.call_args[1]['leg']['status'], 'normal')
+            self.assertEqual(rec_profit.call_args[1]['leg']['profit_check']['status'], 'unreadable')
             with patch('module.resonance.caravan.read_sell_profit', return_value=None), \
                     patch('module.resonance.caravan.record_trade_profit') as rec_profit:
                 self.assertTrue(s_legacy._sell_and_record_profit('B', legacy_state))
             self.assertEqual(rec_profit.call_args[0][1], 500000)
             self.assertTrue(rec_profit.call_args[1]['estimated'])
             self.assertEqual(rec_profit.call_args[1]['restock_used'], 1)
+
+    def test_sell_profit_pre_confirm_verification_matrix(self):
+        from itertools import count
+        import numpy as np
+        from PIL import Image, ImageDraw, ImageFont
+        from alasio.device.base import DeviceBase
+        from module.base.utils import load_image
+        from module.resonance import assets
+        from module.resonance.caravan import PROFIT_OCR, ResonanceCaravan, read_sell_profit
+        from module.resonance.ocr import get_resonance_ocr
+        from module.resonance.trade import WULIN_CITY, is_suspect_low_sell_profit
+
+        class _ReplaySellDevice(DeviceBase):
+            def __init__(self, frames):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self._frames = list(frames)
+                self.screenshot_calls = 0
+                self.click = Mock()
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                self.screenshot_calls += 1
+                idx = min(self.screenshot_calls, len(self._frames) - 1)
+                self.set_image(self._frames[idx].copy())
+                return self.image
+
+        sell_staged = load_image(assets.TRADE_SELL_CHECK.file) + load_image(assets.TRADE_CANCEL_ALL.file)
+        other_page = np.zeros_like(sell_staged)
+
+        def make_task(frames, cargo_seq=None):
+            dev = _ReplaySellDevice(frames)
+            dev.set_image(frames[0].copy())
+            task = ResonanceCaravan.__new__(ResonanceCaravan)
+            task.config = SimpleNamespace(config_name='TEST')
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.wait_until_still = Mock(return_value=True)
+            task._should_raise_sell = Mock(return_value=False)
+            task.negotiate = Mock()
+            task._confirm_and_dismiss_report = Mock()
+            task.observe_trade_fatigue = Mock(return_value=None)
+            if cargo_seq is not None:
+                task.read_cargo = Mock(side_effect=cargo_seq)
+            else:
+                task.read_cargo = Mock(return_value=(100, -100, 500))
+            return task, dev
+
+        # Direct helper boundary checks
+        self.assertFalse(is_suspect_low_sell_profit(200000, 800000))  # exact 25%
+        self.assertTrue(is_suspect_low_sell_profit(199999, 800000))
+        self.assertFalse(is_suspect_low_sell_profit(150000, 199999))  # expected < 200k
+        self.assertFalse(is_suspect_low_sell_profit(0, 800000))
+        self.assertFalse(is_suspect_low_sell_profit(-50000, 800000))
+        self.assertFalse(is_suspect_low_sell_profit(None, 800000))
+
+        # 1) Dropped digit recovered on fresh pre-confirm frames -> records recovered figure
+        task, dev = make_task([sell_staged] * 4)
+        state = {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 2731892, 'restock_used': 2}
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+250,623'], ['+2,250,623'], ['+2,250,623']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(10, 0.2)):
+            self.assertTrue(task._sell_and_record_profit('B', state))
+        self.assertEqual(dev.screenshot_calls, 2)
+        self.assertIsNone(task._pending_sell_profit_ctx)
+        task._confirm_and_dismiss_report.assert_called_once()
+        self.assertEqual(rec.call_args[0][1], 2250623)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['status'], 'normal')
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'recovered')
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['initial_profit'], 250623)
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['frames'], 2)
+
+        # 2) Stable real low profit (150,000 on 800,000 8-lot tail buy) with mocked OCR
+        tail_state = {
+            'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000, 'restock_used': 1,
+            'leg': {
+                'partial_buy': True, 'expected_profit_reliable': True,
+                'expected_profit': 800000, 'planned_expected_profit': 500000,
+                'reasons': ['partial_buy', 'over_plan_lot'],
+            },
+        }
+        task, dev = make_task([sell_staged] * 4)
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+150,000'], ['+150,000'], ['+150,000']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(20, 0.2)):
+            self.assertTrue(task._sell_and_record_profit('B', tail_state))
+        self.assertEqual(dev.screenshot_calls, 2)
+        self.assertEqual(rec.call_args[0][1], 150000)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['restock_used'], 1)
+        self.assertEqual(rec.call_args[1]['leg']['reasons'], ['partial_buy', 'over_plan_lot'])
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'confirmed_low')
+
+        # 2b) Real ONNX OCR synthetic '+150,000' frame replay for the 8-lot tail buy
+        if get_resonance_ocr().available():
+            synth = sell_staged.copy()
+            pil = Image.fromarray(synth)
+            draw = ImageDraw.Draw(pil)
+            draw.rectangle((1050, 534, 1255, 566), fill=(24, 24, 28))
+            font = None
+            for font_path in ('C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf'):
+                if os.path.exists(font_path):
+                    font = ImageFont.truetype(font_path, 26)
+                    break
+            if font is None:
+                font = ImageFont.load_default()
+            draw.text((1062, 535), '+150,000', fill=(245, 245, 245), font=font)
+            synth_frame = np.array(pil)
+            self.assertEqual(read_sell_profit(synth_frame), 150000)
+            task, dev = make_task([synth_frame] * 4)
+            with patch('module.resonance.caravan.record_trade_profit') as rec, \
+                    patch('module.base.timer.time', side_effect=count(30, 0.2)):
+                self.assertTrue(task._sell_and_record_profit('B', tail_state))
+            self.assertEqual(dev.screenshot_calls, 2)
+            self.assertEqual(rec.call_args[0][1], 150000)
+            self.assertFalse(rec.call_args[1]['estimated'])
+            self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'confirmed_low')
+
+        # 3) Conflicting fresh frames keep initial raw reading without overwriting
+        for seq_name, ocr_seq in (
+            ('disagreeing_values', [['+250,623'], ['+2,250,623'], ['+180,000']]),
+            ('one_recovered_one_blank', [['+250,623'], ['+2,250,623'], ['']]),
+        ):
+            with self.subTest(conflict=seq_name):
+                task, dev = make_task([sell_staged] * 4)
+                with patch.object(PROFIT_OCR, 'ocr', side_effect=ocr_seq), \
+                        patch('module.resonance.caravan.record_trade_profit') as rec, \
+                        patch('module.base.timer.time', side_effect=count(40, 0.2)):
+                    self.assertTrue(task._sell_and_record_profit('B', state))
+                self.assertEqual(dev.screenshot_calls, 2)
+                self.assertEqual(rec.call_args[0][1], 250623)
+                self.assertFalse(rec.call_args[1]['estimated'])
+                self.assertEqual(rec.call_args[1]['leg']['status'], 'normal')
+                self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'conflict')
+
+        # 4) Exact 25% boundary, negative, and zero -> status='direct' with 0 recheck frames
+        b_state = {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000}
+        for label, ocr_text, exp_val in (
+            ('exact_25_pct', '+200,000', 200000),
+            ('zero_profit', '0', 0),
+            ('negative_profit', '-50,000', -50000),
+        ):
+            with self.subTest(direct_case=label):
+                task, dev = make_task([sell_staged])
+                with patch.object(PROFIT_OCR, 'ocr', return_value=[ocr_text]), \
+                        patch('module.resonance.caravan.record_trade_profit') as rec:
+                    self.assertTrue(task._sell_and_record_profit('B', b_state))
+                self.assertEqual(dev.screenshot_calls, 0)
+                self.assertEqual(rec.call_args[0][1], exp_val)
+                self.assertFalse(rec.call_args[1]['estimated'])
+                self.assertNotIn('profit_check', rec.call_args[1]['leg'])
+
+        # 5) Empty OCR: recovered_from_blank (even if low), unreadable w/ reliable expected, unreadable w/o expected
+        task, dev = make_task([sell_staged] * 3)
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[[''], ['+150,000']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(50, 0.2)):
+            self.assertTrue(task._sell_and_record_profit('B', b_state))
+        self.assertEqual(dev.screenshot_calls, 1)
+        self.assertEqual(rec.call_args[0][1], 150000)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'recovered_from_blank')
+
+        task, dev = make_task([sell_staged] * 3)
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[[''], ['']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(60, 0.2)):
+            self.assertTrue(task._sell_and_record_profit('B', b_state))
+        self.assertEqual(dev.screenshot_calls, 1)
+        self.assertEqual(rec.call_args[0][1], 800000)
+        self.assertTrue(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'unreadable')
+
+        unrel_state = {
+            'bought_city': 'A', 'target_city': 'B', 'expected_profit': 0, 'restock_used': 2,
+            'leg': {'partial_buy': True, 'expected_profit_reliable': False, 'reasons': ['partial_buy']},
+        }
+        task, dev = make_task([sell_staged] * 3)
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[[''], ['']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.resonance.caravan.record_restock_usage') as rec_restock, \
+                patch('module.base.timer.time', side_effect=count(70, 0.2)):
+            self.assertTrue(task._sell_and_record_profit('B', unrel_state))
+        self.assertEqual(dev.screenshot_calls, 1)
+        rec.assert_not_called()
+        rec_restock.assert_called_once_with('TEST', 2, from_city='A', to_city='B')
+
+        # 6) Foreign currency (WULIN_CITY, rate 20) compares & scales in iron coins
+        wulin_state = {'bought_city': '岚心城', 'target_city': WULIN_CITY, 'expected_profit': 2000000}
+        task, dev = make_task([sell_staged] * 4)
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+10,000'], ['+90,000'], ['+90,000']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(80, 0.2)):
+            self.assertTrue(task._sell_and_record_profit(WULIN_CITY, wulin_state))
+        self.assertEqual(rec.call_args[0][1], 1800000)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'recovered')
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['currency_rate'], 20)
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['initial_raw'], 10000)
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['raw_profit'], 90000)
+
+        task, dev = make_task([sell_staged] * 4)
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+10,000'], ['+10,000'], ['+10,000']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(90, 0.2)):
+            self.assertTrue(task._sell_and_record_profit(WULIN_CITY, wulin_state))
+        self.assertEqual(rec.call_args[0][1], 200000)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'confirmed_low')
+
+        task, dev = make_task([sell_staged])
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+30,000']), \
+                patch('module.resonance.caravan.record_trade_profit') as rec:
+            self.assertTrue(task._sell_and_record_profit(WULIN_CITY, wulin_state))
+        self.assertEqual(dev.screenshot_calls, 0)
+        self.assertEqual(rec.call_args[0][1], 600000)
+        self.assertNotIn('profit_check', rec.call_args[1]['leg'])
+
+        # 7) Legacy checkpoint (no leg dict) confirms low profit without blind overwrite
+        legacy_state = {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000, 'restock_used': 1}
+        task, dev = make_task([sell_staged] * 4)
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+150,000'], ['+150,000'], ['+150,000']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(100, 0.2)):
+            self.assertTrue(task._sell_and_record_profit('B', legacy_state))
+        self.assertEqual(rec.call_args[0][1], 150000)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['status'], 'normal')
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'confirmed_low')
+
+        # 8) Page change and batch change abort recheck immediately and keep initial reading
+        task, dev = make_task([sell_staged, other_page, sell_staged])
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+150,000'], ['+800,000']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(110, 0.2)):
+            self.assertTrue(task._sell_and_record_profit('B', b_state))
+        self.assertEqual(dev.screenshot_calls, 1)
+        self.assertEqual(rec.call_args[0][1], 150000)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'page_changed')
+
+        task, dev = make_task([sell_staged, sell_staged, sell_staged],
+                              cargo_seq=[(100, -100, 500), (100, -50, 500)])
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+150,000'], ['+800,000']]), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(120, 0.2)):
+            self.assertTrue(task._sell_and_record_profit('B', b_state))
+        self.assertEqual(dev.screenshot_calls, 1)
+        self.assertEqual(rec.call_args[0][1], 150000)
+        self.assertFalse(rec.call_args[1]['estimated'])
+        self.assertEqual(rec.call_args[1]['leg']['profit_check']['status'], 'batch_changed')
+
+        # 9) Pending context is cleared even if sell_all raises
+        err_task = ResonanceCaravan.__new__(ResonanceCaravan)
+        err_task.config = SimpleNamespace(config_name='TEST')
+        err_task.sell_all = Mock(side_effect=RuntimeError('boom'))
+        with self.assertRaises(RuntimeError):
+            err_task._sell_and_record_profit('B', b_state)
+        self.assertIsNone(err_task._pending_sell_profit_ctx)
