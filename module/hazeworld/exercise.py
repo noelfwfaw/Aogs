@@ -166,6 +166,82 @@ class HazeworldExercise(HazeworldUI):
 
     # ==================== Proxy battle ====================
 
+    def _leftover_proxy_appear(self):
+        """
+        Whether a leftover proxy sweep result or settlement popup is visible.
+
+        `EX_PROXY_CONFIRM` is checked on its own without requiring
+        `EX_PROXY_SETTLE`, because the translucent title bar fades below
+        threshold over animated backgrounds.
+        """
+        return (
+            self.appear(EX_PROXY_CONFIRM, offset=(20, 20))
+            or self.appear(EX_PROXY_SETTLE, offset=(20, 20))
+            or self.appear(EX_BTN_BATTLE_DONE, offset=(20, 20))
+        )
+
+    def _exercise_hall_ready(self, allow_title=False):
+        """
+        Positive signal that the exercise hall is unobstructed again.
+
+        `EX_BTN_BATTLE_READY` uses template+colour matching because its shape
+        still matches (~0.99) while dimmed behind the settlement overlay,
+        whereas its dimmed colour does not.
+        """
+        if self.appear(EX_BTN_PROXY, offset=(20, 20)):
+            return True
+        if self.match_template_color(EX_BTN_BATTLE_READY, offset=(20, 20)):
+            return True
+        if allow_title and self.ui_page_appear(page_exercise, offset=(20, 20)):
+            return True
+        return False
+
+    def _wait_proxy_or_settle(self, timeout=2, skip_first_screenshot=True):
+        """
+        Inspect the exercise hall before deciding whether proxy battle is usable.
+
+        Leftover proxy settlement (`EX_PROXY_CONFIRM`, `EX_PROXY_SETTLE`,
+        `EX_BTN_BATTLE_DONE`) is checked before `EX_BTN_PROXY` and before any
+        fallback to manual battle. Once a leftover settlement is confirmed and
+        dismissed, proxy availability is re-evaluated cleanly on the hall.
+
+        Returns:
+            bool or None:
+                - True: `EX_BTN_PROXY` is available.
+                - False: proxy battle is not unlocked (fallback to manual).
+                - None: a leftover settlement failed to return to the hall.
+        """
+        timer = Timer(timeout).start()
+        guard = Timer(120, count=10).start()
+
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
+            if guard.reached():
+                logger.warning('Leftover exercise popup did not clear in time')
+                return None
+
+            if self._leftover_proxy_appear():
+                logger.info('Leftover proxy settlement detected, settling first')
+                if not self.exercise_proxy_result(skip_first_screenshot=True):
+                    return None
+                if self._leftover_proxy_appear():
+                    continue
+                if self.appear(EX_BTN_PROXY, offset=(20, 20)):
+                    return True
+                timer = Timer(timeout).start()
+                continue
+
+            if self.appear(EX_RANK_EXIT, offset=(20, 20)):
+                self.appear_then_click(EX_RANK_EXIT, offset=(20, 20), interval=2)
+                timer = Timer(timeout).start()
+                continue
+
+            if self.appear(EX_BTN_PROXY, offset=(20, 20)):
+                return True
+
+            if timer.reached():
+                logger.warning('wait_until_appear(EX_BTN_PROXY) timeout')
+                return False
+
     def exercise_proxy(self):
         """
         Sweep the arena with the proxy battle dialog until the tickets run out.
@@ -173,32 +249,44 @@ class HazeworldExercise(HazeworldUI):
         The dialog needs the "代理作战" button to be unlocked: a fresh account
         has it greyed out with a lock icon and the button does not match, so it
         falls back to fighting one by one instead of waiting for nothing.
+        Any leftover proxy settlement from a previous session is cleared before
+        deciding whether proxy battle is unlocked or reading remaining tickets.
 
         Pages:
             in: page_exercise
             out: page_exercise
         """
         logger.hr('Proxy battle', level=2)
-        if not self.wait_until_appear(EX_BTN_PROXY, offset=(20, 20), timeout=2):
-            logger.warning('Proxy battle is not unlocked, fight one by one')
-            self.exercise_manual()
-            return
+        for _ in range(2):
+            proxy_ready = self._wait_proxy_or_settle()
+            if proxy_ready is None:
+                logger.warning('Leftover proxy battle result did not return to the hall')
+                return
+            if not proxy_ready:
+                logger.warning('Proxy battle is not unlocked, fight one by one')
+                self.exercise_manual(_allow_proxy_handoff=True)
+                if getattr(self, '_proxy_handoff_requested', False):
+                    continue
+                return
 
-        left = self.exercise_ticket_left()
-        if left is not None and left <= 0:
-            logger.info('No exercise ticket left')
-            return
+            left = self.exercise_ticket_left()
+            if left is not None and left <= 0:
+                logger.info('No exercise ticket left')
+                return
 
-        if not self.exercise_proxy_start():
-            logger.warning('Proxy battle did not start, fight one by one')
-            self.exercise_manual()
-            return
+            if not self.exercise_proxy_start():
+                logger.warning('Proxy battle did not start, fight one by one')
+                self.exercise_manual(_allow_proxy_handoff=True)
+                if getattr(self, '_proxy_handoff_requested', False):
+                    continue
+                return
 
-        if not self.exercise_proxy_wait(left):
-            logger.warning('Proxy battle did not finish in time')
-            return
+            if not self.exercise_proxy_wait(left):
+                logger.warning('Proxy battle did not finish in time')
+                return
 
-        self.exercise_proxy_result()
+            self.exercise_proxy_result()
+            return
 
     def exercise_proxy_start(self, skip_first_screenshot=True):
         """
@@ -227,6 +315,10 @@ class HazeworldExercise(HazeworldUI):
 
             if timeout.reached():
                 logger.warning('Proxy battle dialog did not open')
+                return False
+
+            if not opened and self._leftover_proxy_appear():
+                logger.info('Leftover proxy settlement appeared before proxy dialog')
                 return False
 
             if self.appear(EX_PROXY_TITLE, offset=(20, 20)):
@@ -295,18 +387,13 @@ class HazeworldExercise(HazeworldUI):
         logger.info('Proxy battle result')
         timeout = Timer(120, count=10).start()
         confirmed = False
+        saw_settle_modal = False
 
         for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             if timeout.reached():
                 logger.warning('Proxy battle result did not go back to the hall')
                 return False
-
-            if self.appear_then_click(EX_BTN_BATTLE_DONE, offset=(20, 20), interval=3):
-                # 有的战果页没有结算弹窗，点完「战斗结束」自己回大厅；
-                # 一并记成已确认，否则 confirmed 永远 False、干等到看门狗。
-                confirmed = True
-                continue
 
             # 「扫荡结算」弹窗。**橙色「确认」自己认，不靠 EX_PROXY_SETTLE 把门**：
             # 标题条是半透明的，后面是会动的立绘（还会换季），弹窗画稳之后
@@ -316,23 +403,33 @@ class HazeworldExercise(HazeworldUI):
             # 每 2 秒补按一次，吞几下都能救回来。
             if self.appear(EX_PROXY_CONFIRM, offset=(20, 20)):
                 confirmed = True
+                saw_settle_modal = True
                 self.appear_then_click(EX_PROXY_CONFIRM, offset=(20, 20), interval=2)
                 continue
 
             # 弹窗在、确认键还没画完（淡入中）：先记一笔，下一轮再按。
             if self.appear(EX_PROXY_SETTLE, offset=(20, 20)):
                 confirmed = True
+                saw_settle_modal = True
                 continue
 
-            if self.appear_then_click(EX_RANK_EXIT, offset=(20, 20), interval=2):
+            if self.appear(EX_BTN_BATTLE_DONE, offset=(20, 20)):
+                # 有的战果页没有结算弹窗，点完「战斗结束」自己回大厅；
+                # 一并记成已确认，否则 confirmed 永远 False、干等到看门狗。
+                confirmed = True
+                self.appear_then_click(EX_BTN_BATTLE_DONE, offset=(20, 20), interval=3)
                 continue
 
-            if confirmed and self.appear(EX_BTN_PROXY, offset=(20, 20)):
+            if self.appear(EX_RANK_EXIT, offset=(20, 20)):
+                self.appear_then_click(EX_RANK_EXIT, offset=(20, 20), interval=2)
+                continue
+
+            if confirmed and self._exercise_hall_ready(allow_title=saw_settle_modal):
                 return True
 
     # ==================== Manual battle ====================
 
-    def exercise_manual(self, skip_first_screenshot=True):
+    def exercise_manual(self, skip_first_screenshot=True, _allow_proxy_handoff=False):
         """
         Fight one battle at a time until the tickets run out.
 
@@ -342,14 +439,35 @@ class HazeworldExercise(HazeworldUI):
         """
         logger.hr('Manual battle', level=2)
         count = 0
+        self._proxy_handoff_requested = False
+        first_iter = True
 
         while 1:
+            use_cached = self._skip_first_cached(skip_first_screenshot if first_iter else True)
+            first_iter = False
+            if use_cached and self._leftover_proxy_appear():
+                logger.info('Leftover proxy settlement detected before manual battle, settling first')
+                if not self.exercise_proxy_result(skip_first_screenshot=True):
+                    logger.warning('Leftover proxy battle result did not return to the hall, stop here')
+                    break
+                if _allow_proxy_handoff and self.appear(EX_BTN_PROXY, offset=(20, 20)):
+                    logger.info('Proxy battle is available after settling, switch back to proxy')
+                    self._proxy_handoff_requested = True
+                    break
+                continue
+
             left = self.exercise_ticket_left()
             if left is not None and left <= 0:
                 logger.info('No exercise ticket left')
                 break
 
             if not self.exercise_start():
+                if getattr(self, '_leftover_proxy_settled', False):
+                    if _allow_proxy_handoff and self.appear(EX_BTN_PROXY, offset=(20, 20)):
+                        logger.info('Proxy battle is available after settling, switch back to proxy')
+                        self._proxy_handoff_requested = True
+                        break
+                    continue
                 logger.warning('Exercise battle did not start, stop here')
                 break
 
@@ -382,6 +500,7 @@ class HazeworldExercise(HazeworldUI):
         logger.info('Exercise battle start')
         timeout = Timer(300, count=10).start()
         started = False
+        self._leftover_proxy_settled = False
 
         for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
@@ -392,14 +511,33 @@ class HazeworldExercise(HazeworldUI):
                 logger.warning('Exercise battle did not finish in time')
                 return False
 
-            # The rank popup covers the hall but leaves its title and its
-            # buttons readable, so clear it before anything else.
-            if self.appear_then_click(EX_RANK_EXIT, offset=(20, 20), interval=3):
+            # Leftover proxy settlement (EX_PROXY_CONFIRM / EX_PROXY_SETTLE /
+            # EX_BTN_BATTLE_DONE) must be checked BEFORE EX_BTN_BATTLE_READY:
+            # the dimmed battle-ready button behind the modal still matches
+            # ~0.99. Settle it first and return so the caller re-evaluates
+            # proxy availability and remaining tickets on the clean hall.
+            if not started and self._leftover_proxy_appear():
+                logger.info('Leftover proxy settlement detected in manual entry, settling first')
+                self._leftover_proxy_settled = self.exercise_proxy_result(skip_first_screenshot=True)
+                return False
+
+            # Even if a leftover settlement popup appears mid-loop or is in
+            # click cooldown, keep continuing so it blocks EX_BTN_BATTLE_READY.
+            if self.appear(EX_PROXY_CONFIRM, offset=(20, 20)):
+                self.appear_then_click(EX_PROXY_CONFIRM, offset=(20, 20), interval=2)
                 continue
 
-            # A proxy sweep left over from the last session, take its result
-            # first, the hall cannot start a new fight before that.
-            if self.appear_then_click(EX_BTN_BATTLE_DONE, offset=(20, 20), interval=3):
+            if self.appear(EX_PROXY_SETTLE, offset=(20, 20)):
+                continue
+
+            if self.appear(EX_BTN_BATTLE_DONE, offset=(20, 20)):
+                self.appear_then_click(EX_BTN_BATTLE_DONE, offset=(20, 20), interval=3)
+                continue
+
+            # The rank popup covers the hall but leaves its title and its
+            # buttons readable, so clear it before anything else.
+            if self.appear(EX_RANK_EXIT, offset=(20, 20)):
+                self.appear_then_click(EX_RANK_EXIT, offset=(20, 20), interval=3)
                 continue
 
             if self.appear_then_click(EX_BTN_BATTLE_READY, offset=(20, 20), interval=3):
@@ -431,11 +569,13 @@ class HazeworldExercise(HazeworldUI):
                 logger.warning('Exercise result did not go back to the hall')
                 return False
 
-            if self.appear_then_click(EX_RESULT_CONFIRM, offset=(20, 20), interval=2):
+            if self.appear(EX_RESULT_CONFIRM, offset=(20, 20)):
                 confirmed = True
+                self.appear_then_click(EX_RESULT_CONFIRM, offset=(20, 20), interval=2)
                 continue
 
-            if self.appear_then_click(EX_RANK_EXIT, offset=(20, 20), interval=2):
+            if self.appear(EX_RANK_EXIT, offset=(20, 20)):
+                self.appear_then_click(EX_RANK_EXIT, offset=(20, 20), interval=2)
                 continue
 
             # Only trust the hall once the result screen was confirmed,
