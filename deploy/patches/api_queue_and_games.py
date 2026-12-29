@@ -86,40 +86,15 @@ def _format_task_item(task_item, *, i18n_map: dict, nav_map: dict, lang: str) ->
 
 
 def _serial_queue_summary(worker_states: dict | None = None) -> dict:
-    running_count = 0
-    if isinstance(worker_states, dict):
-        running_count = sum(
-            1 for state in worker_states.values()
-            if str(state or 'idle') not in patch_state._STOPPED_WORKER_STATES
-        )
+    from deploy.patches.api_serial_queue import _compute_serial_queue_summary
+
     try:
         from module.scheduler.emulator_queue import emulator_queue
 
         st = emulator_queue.get_status()
-        cfg = st.get('config') if isinstance(st.get('config'), dict) else {}
-        holders = st.get('holders') if isinstance(st.get('holders'), dict) else {}
-        waiters = st.get('waiters') if isinstance(st.get('waiters'), dict) else {}
-        return {
-            'enabled': bool(cfg.get('enabled', False)),
-            'halted': bool(st.get('halted', False)),
-            'halt_kind': str(st.get('halt_kind', '') or ''),
-            'halt_instance': str(st.get('halt_instance', '') or ''),
-            'halt_reason': str(st.get('halt_reason', '') or ''),
-            'holder_count': len(holders),
-            'waiter_count': len(waiters),
-            'running_count': running_count,
-        }
+        return _compute_serial_queue_summary(st, worker_states)
     except Exception:
-        return {
-            'enabled': False,
-            'halted': False,
-            'halt_kind': '',
-            'halt_instance': '',
-            'halt_reason': '',
-            'holder_count': 0,
-            'waiter_count': 0,
-            'running_count': running_count,
-        }
+        return _compute_serial_queue_summary({}, worker_states)
 
 
 async def _aogs_queue_endpoint(request):

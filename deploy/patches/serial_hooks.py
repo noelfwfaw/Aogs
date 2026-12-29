@@ -6,6 +6,7 @@ import contextlib
 import threading
 
 from deploy.patches import state as patch_state
+from deploy.patches import updater as updater_patch
 
 
 def _cleanup_idle_emulators_async(queue, all_instances: list[str] | None = None) -> None:
@@ -169,7 +170,10 @@ def _install_worker_serial_hooks() -> bool:
                         emulator_queue.resume()
                 except Exception as e:
                     logger.warning(f'[AlasioPatch] Serial queue start hook failed for "{config}": {e}')
-            return orig_worker_start(self, mod, config, project_root, mod_root, path_main)
+            ok, msg = orig_worker_start(self, mod, config, project_root, mod_root, path_main)
+            if ok:
+                updater_patch.clear_resume_cancelled(config, reason='manual_start_requested')
+            return ok, msg
 
         def _patched_worker_scheduler_stop(self, config, restart_resume=False):
             from module.scheduler.emulator_queue import emulator_queue
@@ -179,8 +183,19 @@ def _install_worker_serial_hooks() -> bool:
             if is_tool_run:
                 return orig_scheduler_stop(self, config, restart_resume=restart_resume)
 
+            with self._lock:
+                st_before = self.state.get(config, None)
+                prev_state = str(getattr(st_before, 'state', '') or '') if st_before is not None else ''
+                was_pending_restart = bool(getattr(st_before, 'pending_restart', False))
+                is_update_stop = bool(
+                    was_pending_restart and prev_state not in ('restarting', 'updating', 'resuming')
+                )
+                is_parked_cancel = bool(
+                    not restart_resume and prev_state in ('restarting', 'updating', 'resuming')
+                )
+
             ok, msg = orig_scheduler_stop(self, config, restart_resume=restart_resume)
-            if ok and not restart_resume:
+            if ok and not restart_resume and not is_update_stop and not is_parked_cancel:
                 try:
                     emulator_queue.clear_failure(config)
                     serial_managed = emulator_queue.is_managed(config)
@@ -249,12 +264,20 @@ def _install_worker_serial_hooks() -> bool:
                 is_tool_run = config in patch_state._ACTIVE_TOOL_RUNS
             if restart_resume or is_tool_run:
                 return orig_worker_kill(self, config, restart_resume=restart_resume)
+            with self._lock:
+                st_before = self.state.get(config, None)
+                prev_state = str(getattr(st_before, 'state', '') or '') if st_before is not None else ''
+                had_pending_restart = bool(getattr(st_before, 'pending_restart', False))
             was_holding = _prepare_manual_kill(self, config)
             try:
                 ok, msg = orig_worker_kill(self, config, restart_resume=False)
             finally:
                 with patch_state._SERIAL_HOOK_LOCK:
                     patch_state._KILLING_IN_PROGRESS.discard(config)
+            if ok and had_pending_restart and prev_state not in ('restarting', 'updating', 'resuming'):
+                updater_patch.record_resume_cancelled(
+                    config, prev_state=prev_state, reason='manual_kill_during_update', manual=True
+                )
             if ok and was_holding:
                 _finalize_manual_stop_holder(self, config)
             elif not ok and was_holding:
@@ -274,12 +297,20 @@ def _install_worker_serial_hooks() -> bool:
                 is_tool_run = config in patch_state._ACTIVE_TOOL_RUNS
             if restart_resume or nested_kill or is_tool_run:
                 return orig_worker_force_kill(self, config, restart_resume=restart_resume)
+            with self._lock:
+                st_before = self.state.get(config, None)
+                prev_state = str(getattr(st_before, 'state', '') or '') if st_before is not None else ''
+                had_pending_restart = bool(getattr(st_before, 'pending_restart', False))
             was_holding = _prepare_manual_kill(self, config)
             try:
                 ok, msg = orig_worker_force_kill(self, config, restart_resume=False)
             finally:
                 with patch_state._SERIAL_HOOK_LOCK:
                     patch_state._KILLING_IN_PROGRESS.discard(config)
+            if ok and had_pending_restart and prev_state not in ('restarting', 'updating', 'resuming'):
+                updater_patch.record_resume_cancelled(
+                    config, prev_state=prev_state, reason='manual_force_kill_during_update', manual=True
+                )
             if ok and was_holding:
                 _finalize_manual_stop_holder(self, config)
             elif not ok and was_holding:
@@ -340,6 +371,9 @@ def _install_worker_serial_hooks() -> bool:
         WorkerManager.worker_kill = _patched_worker_kill
         WorkerManager.worker_force_kill = _patched_worker_force_kill
         WorkerManager._handle_disconnect = _patched_handle_disconnect
+        changed = True
+
+    if updater_patch.install_update_recovery_hooks():
         changed = True
 
     return changed

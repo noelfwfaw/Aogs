@@ -2099,3 +2099,1114 @@ def test_standalone_tool_api_and_worker_isolation(tmp_path):
         MOD_LOADER.dict_mod.update(saved_mods)
         for name, fn in saved_methods.items():
             setattr(WorkerManager, name, fn)
+
+
+def _run_node_queue_ui_script(script_body: str) -> dict:
+    """Execute real deploy/frontend_overlay/queue_ui.js inside a lightweight Node DOM harness."""
+    import json
+
+    node_exe = shutil.which('node')
+    if node_exe is None:
+        pytest.skip('node not available')
+
+    js_path = Path(__file__).resolve().parents[1] / 'deploy' / 'frontend_overlay' / 'queue_ui.js'
+    harness = r"""
+const fs = require('fs');
+const vm = require('vm');
+
+class FakeNode {
+  constructor(tag, text = '') {
+    this.nodeType = tag === '#text' ? 3 : 1;
+    this.tagName = String(tag).toUpperCase();
+    this.className = '';
+    this.dataset = {};
+    this.attributes = {};
+    this.style = {};
+    this.children = [];
+    this.parentElement = null;
+    this.listeners = {};
+    this.scrollTop = 0;
+    this.scrollLeft = 0;
+    this.open = false;
+    this.disabled = false;
+    this.title = '';
+    this.type = '';
+    this.value = '';
+    this.checked = false;
+    this._text = String(text);
+  }
+  get classList() {
+    const self = this;
+    const list = () => self.className.split(/\s+/).filter(Boolean);
+    return {
+      add(...cls) {
+        const s = new Set(list());
+        cls.forEach((c) => s.add(c));
+        self.className = Array.from(s).join(' ');
+      },
+      remove(...cls) {
+        const s = new Set(list());
+        cls.forEach((c) => s.delete(c));
+        self.className = Array.from(s).join(' ');
+      },
+      contains(c) {
+        return list().includes(c);
+      },
+      toggle(c, force) {
+        const has = list().includes(c);
+        const want = force === undefined ? !has : !!force;
+        if (want) this.add(c);
+        else this.remove(c);
+      },
+    };
+  }
+  get textContent() {
+    if (this.nodeType === 3) return this._text;
+    if (!this.children.length) return this._text;
+    return this.children.map((c) => c.textContent).join('');
+  }
+  set textContent(v) {
+    this.children = [];
+    this._text = v === null || v === undefined ? '' : String(v);
+  }
+  set innerHTML(v) {
+    this.children = [];
+    this._text = v ? String(v) : '';
+  }
+  get firstChild() {
+    return this.children[0] || null;
+  }
+  get nextElementSibling() {
+    if (!this.parentElement) return null;
+    const idx = this.parentElement.children.indexOf(this);
+    return idx >= 0 ? (this.parentElement.children[idx + 1] || null) : null;
+  }
+  appendChild(child) {
+    if (child.tagName === '#FRAGMENT') {
+      const items = child.children.slice();
+      child.children = [];
+      items.forEach((c) => this.appendChild(c));
+      return child;
+    }
+    if (child.parentElement) {
+      const idx = child.parentElement.children.indexOf(child);
+      if (idx >= 0) child.parentElement.children.splice(idx, 1);
+    }
+    child.parentElement = this;
+    this.children.push(child);
+    return child;
+  }
+  insertBefore(child, ref) {
+    if (!ref) return this.appendChild(child);
+    const idx = this.children.indexOf(ref);
+    if (idx < 0) return this.appendChild(child);
+    if (child.parentElement) {
+      const oldIdx = child.parentElement.children.indexOf(child);
+      if (oldIdx >= 0) child.parentElement.children.splice(oldIdx, 1);
+    }
+    child.parentElement = this;
+    this.children.splice(idx, 0, child);
+    return child;
+  }
+  remove() {
+    if (!this.parentElement) return;
+    const idx = this.parentElement.children.indexOf(this);
+    if (idx >= 0) this.parentElement.children.splice(idx, 1);
+    this.parentElement = null;
+  }
+  setAttribute(k, v) {
+    this.attributes[k] = String(v);
+    if (k.startsWith('data-')) {
+      const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      this.dataset[camel] = String(v);
+    }
+  }
+  getAttribute(k) {
+    if (k in this.attributes) return this.attributes[k];
+    if (k.startsWith('data-')) {
+      const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      if (camel in this.dataset) return this.dataset[camel];
+    }
+    return null;
+  }
+  addEventListener(type, fn) {
+    if (!this.listeners[type]) this.listeners[type] = [];
+    this.listeners[type].push(fn);
+  }
+  dispatchEvent(type) {
+    (this.listeners[type] || []).forEach((fn) => fn({ target: this, stopPropagation() {}, preventDefault() {} }));
+  }
+  _matchesSimple(sel) {
+    const s = sel.trim();
+    if (!s) return false;
+    let rest = s;
+    const tagMatch = rest.match(/^([a-zA-Z0-9_-]+)/);
+    if (tagMatch) {
+      if (this.tagName !== tagMatch[1].toUpperCase()) return false;
+      rest = rest.slice(tagMatch[0].length);
+    }
+    const attrRe = /\[([^\]=]+)(?:="([^"]*)")?\]/g;
+    let m;
+    while ((m = attrRe.exec(rest)) !== null) {
+      const val = this.getAttribute(m[1]);
+      if (m[2] === undefined) {
+        if (val === null) return false;
+      } else if (val !== m[2]) {
+        return false;
+      }
+    }
+    rest = rest.replace(attrRe, '');
+    const clsMatches = rest.match(/\.[a-zA-Z0-9_-]+/g) || [];
+    for (const c of clsMatches) {
+      if (!this.classList.contains(c.slice(1))) return false;
+    }
+    return true;
+  }
+  querySelectorAll(selector) {
+    const selectors = selector.split(',').map((s) => s.trim()).filter(Boolean);
+    const out = [];
+    const seen = new Set();
+    const walk = (node, directOnly, parts, idx) => {
+      const list = directOnly ? node.children : [];
+      if (!directOnly) {
+        const stack = node.children.slice();
+        while (stack.length) {
+          const cur = stack.shift();
+          list.push(cur);
+          stack.push(...cur.children);
+        }
+      }
+      for (const child of list) {
+        if (child.nodeType !== 1) continue;
+        if (child._matchesSimple(parts[idx].sel)) {
+          if (idx === parts.length - 1) {
+            if (!seen.has(child)) {
+              seen.add(child);
+              out.push(child);
+            }
+          } else {
+            walk(child, parts[idx + 1].direct, parts, idx + 1);
+          }
+        }
+      }
+    };
+    for (const sel of selectors) {
+      const raw = sel.replace(/^:scope\s*>\s*/, '> ').trim();
+      const tokens = [];
+      let direct = false;
+      for (const part of raw.split(/\s+/)) {
+        if (part === '>') {
+          direct = true;
+        } else {
+          tokens.push({ sel: part, direct });
+          direct = false;
+        }
+      }
+      if (tokens.length) walk(this, tokens[0].direct, tokens, 0);
+    }
+    return out;
+  }
+  querySelector(selector) {
+    return this.querySelectorAll(selector)[0] || null;
+  }
+  closest(selector) {
+    let cur = this;
+    while (cur) {
+      if (selector.split(',').some((s) => cur._matchesSimple(s.trim()))) return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+}
+
+function createHarness(initialPath = '/config/instA/overview') {
+  const root = new FakeNode('html');
+  root.lang = 'zh-CN';
+  const body = new FakeNode('body');
+  root.appendChild(body);
+
+  const headerActions = new FakeNode('div');
+  headerActions.setAttribute('data-slot', 'header-actions');
+  const headerInner = new FakeNode('div');
+  headerActions.appendChild(headerInner);
+  body.appendChild(headerActions);
+
+  const prisonGroup = new FakeNode('div');
+  prisonGroup.setAttribute('data-group-key', 'card-ResonancePrison-ResonancePrison');
+  const prisonCard = new FakeNode('div');
+  prisonCard.setAttribute('data-slot', 'card');
+  prisonGroup.appendChild(prisonCard);
+  body.appendChild(prisonGroup);
+
+  const overviewSection = new FakeNode('section');
+  overviewSection.className = 'aogs-games';
+  body.appendChild(overviewSection);
+
+  let hookedApi = null;
+  const fetchCalls = [];
+  let fetchHandler = async (url) => ({ ok: true, status: 200, json: async () => ({ ok: true }) });
+
+  const document = {
+    documentElement: root,
+    body,
+    hidden: false,
+    createElement: (tag) => new FakeNode(tag),
+    createTextNode: (t) => new FakeNode('#text', t),
+    createDocumentFragment: () => new FakeNode('#FRAGMENT'),
+    querySelector: (s) => root.querySelector(s),
+    querySelectorAll: (s) => root.querySelectorAll(s),
+    addEventListener() {},
+  };
+
+  const windowObj = {
+    location: { pathname: initialPath },
+    addEventListener() {},
+    open() {},
+    __AOGS_UI_TEST_HOOK__(api) {
+      hookedApi = api;
+    },
+  };
+
+  const sandbox = {
+    window: windowObj,
+    document,
+    navigator: { language: 'zh-CN', clipboard: null },
+    MutationObserver: class { observe() {} disconnect() {} },
+    requestAnimationFrame: (fn) => fn(),
+    setTimeout: () => 0,
+    clearTimeout() {},
+    setInterval: () => 0,
+    clearInterval() {},
+    fetch: async (url, opts) => {
+      fetchCalls.push(url);
+      return fetchHandler(url, opts);
+    },
+    Date,
+    Math,
+    JSON,
+    Number,
+    String,
+    Array,
+    Object,
+    Set,
+    Map,
+    Boolean,
+    Promise,
+    Error,
+    encodeURIComponent,
+    decodeURIComponent,
+    parseInt,
+    console,
+  };
+  vm.createContext(sandbox);
+  const code = fs.readFileSync(process.env.AOGS_QUEUE_UI_JS, 'utf8');
+  vm.runInContext(code, sandbox);
+
+  return {
+    api: hookedApi,
+    document,
+    window: windowObj,
+    headerInner,
+    prisonCard,
+    overviewSection,
+    fetchCalls,
+    setFetchHandler(fn) { fetchHandler = fn; },
+  };
+}
+
+(async () => {
+  const result = {};
+""" + script_body + r"""
+  process.stdout.write(JSON.stringify(result));
+})().catch((err) => {
+  console.error(err && err.stack ? err.stack : err);
+  process.exit(1);
+});
+"""
+    env = dict(**__import__('os').environ, AOGS_QUEUE_UI_JS=str(js_path))
+    proc = subprocess.run(
+        [node_exe, '-e', harness],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, f'Node harness failed:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}'
+    return json.loads(proc.stdout)
+
+
+def test_serial_queue_deduplicated_counts_backend_and_js(tmp_path):
+    """P2: Backend & JS header pill agree on deduplicated running+waiting counts (1+1, not 2+1)."""
+    import json
+    from types import SimpleNamespace
+    import trio
+
+    from alasio.backend.app import app as app_mod
+    from alasio.backend.topic._worker import WorkerSource
+    from alasio.backend.topic.que import TaskQueueSource, TaskRunningSource
+    from alasio.backend.topic.scan import ConfigScanSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from alasio.config.entry.preload import MOD_PRELOAD
+    from deploy import alasio_patches
+    from deploy.patches.api_queue_and_games import _serial_queue_summary
+    from deploy.patches.api_serial_queue import _build_serial_queue_payload
+    from module.scheduler.emulator_queue import EmulatorQueue
+
+    alasio_patches.install_alasio_patches()
+
+    tmp_q = EmulatorQueue(
+        config_path=str(tmp_path / 'eq_counts.json'),
+        runtime_path=str(tmp_path / 'eq_counts_rt.json'),
+        pid_alive_fn=lambda _pid: True,
+        target_reader_fn=lambda name: {'serial': f'127.0.0.1:{16384 if name == "instA" else 16416}'},
+        stop_emulator_fn=lambda _name: True,
+    )
+    tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['instA', 'instB'], 'members': ['instA', 'instB']})
+    assert tmp_q.try_acquire('instA', 'TaskA', pid=101) == (True, 'acquired')
+    assert tmp_q.try_acquire('instB', 'TaskB', pid=102) == (False, 'queued')
+
+    scan_data = {
+        'instA': SimpleNamespace(mod='aogs', name='instA'),
+        'instB': SimpleNamespace(mod='aogs', name='instB'),
+    }
+
+    with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q):
+        # 1) A holding + B waiting (both alive) -> running_count=1, waiter_count=1 (1+1, NOT 2+1!)
+        worker_states = {'instA': 'running', 'instB': 'running'}
+        summary = _serial_queue_summary(worker_states)
+        assert summary['enabled'] is True
+        assert summary['holder_count'] == 1
+        assert summary['waiter_count'] == 1
+        assert summary['running_count'] == 1
+
+        payload = _build_serial_queue_payload(tmp_q.get_status(), scan_data, worker_states, lang='zh-CN')
+        assert payload['summary'] == summary
+        row_map = {r['name']: r for r in payload['rows']}
+        assert row_map['instA']['queue_state'] == 'holding'
+        assert row_map['instA']['alive'] is True
+        assert row_map['instB']['queue_state'] == 'waiting'
+        assert row_map['instB']['alive'] is True
+
+        # 2) Stopping states: closing holder still active (1); standalone killing/updating/restarting/resuming -> 0
+        tmp_q.mark_holder_closing('instA')
+        closing_summary = _serial_queue_summary({'instA': 'scheduler-stopping', 'instB': 'running'})
+        assert closing_summary['holder_count'] == 1
+        assert closing_summary['waiter_count'] == 1
+        assert closing_summary['running_count'] == 1
+        tmp_q.unmark_holder_closing('instA')
+
+        # 3) Release holder + cancel waiter -> check standalone running, stopping, halted, 0 instances
+        tmp_q.release('instA')
+        tmp_q.cancel_wait('instB')
+        tmp_q.save_config({'enabled': False, 'max_emulators': 1, 'order': ['instA', 'instB'], 'members': None})
+
+        assert _serial_queue_summary({'instA': 'running'})['running_count'] == 1
+        assert _serial_queue_summary({'instA': 'scheduler-stopping'})['running_count'] == 1
+        for non_running in ('idle', 'error', 'disconnected', 'killing', 'force-killing', 'restarting', 'updating', 'resuming'):
+            s = _serial_queue_summary({'instA': non_running})
+            assert s['running_count'] == 0, f'state {non_running} must not count as running'
+        empty_summary = _serial_queue_summary({})
+        assert (empty_summary['holder_count'], empty_summary['waiter_count'], empty_summary['running_count']) == (0, 0, 0)
+
+        # 4) Verify HTTP endpoints /api/aogs/queue and /api/aogs/serial-queue return identical 1+1 counts
+        tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['instA', 'instB'], 'members': ['instA', 'instB']})
+        assert tmp_q.try_acquire('instA', 'TaskA', pid=101) == (True, 'acquired')
+        assert tmp_q.try_acquire('instB', 'TaskB', pid=102) == (False, 'queued')
+
+        scan_src = ConfigScanSource()
+        worker_src = WorkerSource()
+        q_src = TaskQueueSource('instA')
+        r_src = TaskRunningSource('instA')
+        saved_scan, saved_worker, saved_q, saved_r = scan_src.data, worker_src.data, q_src.data, r_src.data
+        try:
+            scan_src.data = scan_data
+            worker_src.data = {'instA': 'running', 'instB': 'running'}
+            q_src.data = {'pending': [], 'waiting': []}
+            r_src.data = 'TaskA'
+            real_app = app_mod.create_app()
+
+            async def _get_json(path, qs=b''):
+                msgs = []
+
+                async def receive():
+                    return {'type': 'http.request', 'body': b'', 'more_body': False}
+
+                async def send(msg):
+                    msgs.append(msg)
+
+                await real_app.router(
+                    {
+                        'type': 'http',
+                        'asgi': {'version': '3.0'},
+                        'http_version': '1.1',
+                        'method': 'GET',
+                        'scheme': 'http',
+                        'path': path,
+                        'raw_path': path.encode('ascii'),
+                        'query_string': qs,
+                        'headers': [],
+                        'client': ('127.0.0.1', 12345),
+                        'server': ('127.0.0.1', 22277),
+                    },
+                    receive,
+                    send,
+                )
+                body = b''.join(m.get('body', b'') for m in msgs if m['type'] == 'http.response.body')
+                return json.loads(body.decode('utf-8'))
+
+            async def _noop(*_a, **_kw):
+                return None
+
+            async def _check_http():
+                with mock.patch.object(q_src, 'reinit', side_effect=_noop), \
+                        mock.patch.object(scan_src, 'reinit', side_effect=_noop), \
+                        mock.patch.object(MOD_PRELOAD, 'wait', side_effect=_noop):
+                    q_resp = await _get_json('/api/aogs/queue', b'config=instA&lang=zh-CN')
+                    sq_resp = await _get_json('/api/aogs/serial-queue', b'lang=zh-CN')
+                    assert q_resp['serial_queue'] == sq_resp['summary']
+                    assert q_resp['serial_queue']['holder_count'] == 1
+                    assert q_resp['serial_queue']['waiter_count'] == 1
+                    assert q_resp['serial_queue']['running_count'] == 1
+
+            trio.run(_check_http)
+        finally:
+            scan_src.data = saved_scan
+            worker_src.data = saved_worker
+            q_src.data = saved_q
+            r_src.data = saved_r
+
+    # 5) Real Node execution of queue_ui.js header pill logic across all scenarios
+    node_res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/config/instA/overview');
+  const readBtn = () => {
+    const btn = h.headerInner.querySelector('.aogs-header-serial-btn');
+    const badge = btn && btn.querySelector('.aogs-header-serial-badge');
+    const text = btn && btn.querySelector('.aogs-header-serial-text');
+    return {
+      mode: btn ? btn.dataset.mode : '',
+      title: btn ? btn.title : '',
+      label: text ? text.textContent : '',
+      badge: badge ? badge.textContent : '',
+    };
+  };
+
+  // Case 1a: A holding + B waiting (alive=true, queue_state='waiting') via serialData (useSerial=true)
+  h.api.setState({
+    latestData: { lang: 'zh-CN', serial_queue: { enabled: true, halted: false, holder_count: 1, waiter_count: 1, running_count: 1 } },
+    latestDataAt: 1000,
+    serialData: {
+      ok: true,
+      status: {
+        config: { enabled: true },
+        halted: false,
+        holders: { instA: { task: 'TaskA', closing: false } },
+        waiters: { instB: { task: 'TaskB' } },
+      },
+      rows: [
+        { name: 'instA', worker_state: 'running', alive: true, queue_state: 'holding' },
+        { name: 'instB', worker_state: 'running', alive: true, queue_state: 'waiting' },
+      ],
+    },
+    serialDataAt: 2000,
+  });
+  h.api.renderHeaderSerialButton();
+  result.holdWaitSerial = readBtn();
+
+  // Case 1b: Same 1+1 via latestData.serial_queue when latestData is fresher (stale serialData ignored!)
+  h.api.setState({
+    latestData: { lang: 'zh-CN', serial_queue: { enabled: true, halted: false, holder_count: 1, waiter_count: 1, running_count: 1 } },
+    latestDataAt: 5000,
+    serialData: {
+      ok: true,
+      status: { config: { enabled: true }, halted: false, holders: {}, waiters: {} },
+      rows: [],
+    },
+    serialDataAt: 2000,
+  });
+  h.api.renderHeaderSerialButton();
+  result.staleSerialIgnored = readBtn();
+
+  // Case 1c: applySerialPayload ignores an older fetchedAt response
+  h.api.applySerialPayload({
+    ok: true,
+    status: { config: { enabled: true }, halted: false, holders: { a: {}, b: {}, c: {} }, waiters: {} },
+    rows: [],
+  }, { fetchedAt: 1500 });
+  result.afterStaleApply = h.api.getState().serialDataAt;
+
+  // Case 2: Standalone running (disabled serial, 1 running)
+  h.api.setState({
+    latestDataAt: 1000,
+    serialData: {
+      ok: true,
+      status: { config: { enabled: false }, halted: false, holders: {}, waiters: {} },
+      rows: [{ name: 'instA', worker_state: 'running', alive: true, queue_state: 'running' }],
+    },
+    serialDataAt: 6000,
+  });
+  h.api.renderHeaderSerialButton();
+  result.standalone = readBtn();
+
+  // Case 3a: Stopping (closing holder + waiting -> 1+1)
+  h.api.setState({
+    serialData: {
+      ok: true,
+      status: {
+        config: { enabled: true },
+        halted: false,
+        holders: { instA: { task: 'TaskA', closing: true } },
+        waiters: { instB: { task: 'TaskB' } },
+      },
+      rows: [
+        { name: 'instA', worker_state: 'scheduler-stopping', alive: true, queue_state: 'closing' },
+        { name: 'instB', worker_state: 'running', alive: true, queue_state: 'waiting' },
+      ],
+    },
+    serialDataAt: 7000,
+  });
+  h.api.renderHeaderSerialButton();
+  result.stoppingClosing = readBtn();
+
+  // Case 3b: Stopping (killing/updating/restarting/resuming standalone -> 0)
+  h.api.setState({
+    serialData: {
+      ok: true,
+      status: { config: { enabled: false }, halted: false, holders: {}, waiters: {} },
+      rows: [
+        { name: 'instA', worker_state: 'killing', alive: true, queue_state: 'running' },
+        { name: 'instB', worker_state: 'updating', alive: true, queue_state: 'running' },
+        { name: 'instC', worker_state: 'restarting', alive: true, queue_state: 'running' },
+        { name: 'instD', worker_state: 'resuming', alive: true, queue_state: 'running' },
+      ],
+    },
+    serialDataAt: 8000,
+  });
+  h.api.renderHeaderSerialButton();
+  result.stoppingNonActive = readBtn();
+
+  // Case 4: Halted
+  h.api.setState({
+    serialData: {
+      ok: true,
+      status: {
+        config: { enabled: true },
+        halted: true,
+        halt_reason: '关闭模拟器失败',
+        holders: { instA: { task: 'TaskA' } },
+        waiters: { instB: { task: 'TaskB' } },
+      },
+      rows: [
+        { name: 'instA', worker_state: 'running', alive: true, queue_state: 'holding' },
+        { name: 'instB', worker_state: 'running', alive: true, queue_state: 'halted_waiting' },
+      ],
+    },
+    serialDataAt: 9000,
+  });
+  h.api.renderHeaderSerialButton();
+  result.halted = readBtn();
+
+  // Case 5: 0 instances
+  h.api.setState({
+    serialData: {
+      ok: true,
+      status: { config: { enabled: false }, halted: false, holders: {}, waiters: {} },
+      rows: [],
+    },
+    serialDataAt: 10000,
+  });
+  h.api.renderHeaderSerialButton();
+  result.empty = readBtn();
+""")
+    assert node_res['holdWaitSerial'] == {
+        'mode': 'enabled',
+        'title': '串行调度 · 运行中 1 · 排队中 1',
+        'label': '串行调度',
+        'badge': '1+1',
+    }
+    assert node_res['staleSerialIgnored'] == {
+        'mode': 'enabled',
+        'title': '串行调度 · 运行中 1 · 排队中 1',
+        'label': '串行调度',
+        'badge': '1+1',
+    }
+    assert node_res['afterStaleApply'] == 2000
+    assert node_res['standalone'] == {
+        'mode': 'running',
+        'title': '串行调度 · 运行中 1',
+        'label': '串行调度',
+        'badge': '1',
+    }
+    assert node_res['stoppingClosing'] == {
+        'mode': 'enabled',
+        'title': '串行调度 · 运行中 1 · 排队中 1',
+        'label': '串行调度',
+        'badge': '1+1',
+    }
+    assert node_res['stoppingNonActive'] == {
+        'mode': 'idle',
+        'title': '串行调度',
+        'label': '串行调度',
+        'badge': '',
+    }
+    assert node_res['halted'] == {
+        'mode': 'halted',
+        'title': '关闭模拟器失败',
+        'label': '串行已暂停',
+        'badge': '',
+    }
+    assert node_res['empty'] == {
+        'mode': 'idle',
+        'title': '串行调度',
+        'label': '串行调度',
+        'badge': '',
+    }
+
+
+def test_prison_countdown_signature_and_dom_refresh_in_node():
+    """P2: Real Node test verifying prison countdown/order signature changes, re-render, open/scroll preservation, and config isolation."""
+    node_res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/config/instA/overview');
+  await new Promise((r) => setImmediate(r));
+
+  const makePayload = (cfg, overrides = {}) => ({
+    ok: true,
+    config: cfg,
+    prison: {
+      has_data: true,
+      meta_line: 'Lv37 · 入住 99/180',
+      updated_text: '更新于 23:10',
+      overview_lines: ['车间 1号 羊毛布料×48'],
+      active_workshops: overrides.active_workshops || [
+        { room: '1号生产车间', item: '羊毛布料', output: 48, tier_label: '短档', eta: '23:15 (剩5分)', done: false },
+        { room: '2号生产车间', item: '羊毛布料', output: 30, tier_label: '短档', eta: '23:20 (剩10分)', done: false },
+      ],
+      active_raw: overrides.active_raw || [
+        { room: '纺织原料车间', item: '羊毛', qty_text: '100 / 200', speed_label: '原料 · 1小时/轮', eta: '23:40 (剩30分)', done: false },
+      ],
+      weekly_orders: overrides.weekly_orders || [
+        { name: '周订单A', progress_text: '10/20', stock: 5, status: '已接' },
+      ],
+      daily_orders: overrides.daily_orders || [
+        { name: '日订单B', amount: 15, stock: 8, status: '待生产' },
+      ],
+    },
+    raw_balance: [
+      { item: '羊毛', stock: 120, supply: 20, demand: 15, net: 5, status: 'Surplus' },
+    ],
+  });
+
+  const p5 = makePayload('instA');
+  const p3 = makePayload('instA', {
+    active_workshops: [
+      { room: '1号生产车间', item: '羊毛布料', output: 48, tier_label: '短档', eta: '23:15 (剩3分)', done: false },
+      { room: '2号生产车间', item: '羊毛布料', output: 30, tier_label: '短档', eta: '23:20 (剩10分)', done: false },
+    ],
+  });
+  const pDone = makePayload('instA', {
+    active_workshops: [
+      { room: '1号生产车间', item: '羊毛布料', output: 48, tier_label: '短档', eta: '已完工待领', done: true },
+      { room: '2号生产车间', item: '羊毛布料', output: 30, tier_label: '短档', eta: '23:20 (剩10分)', done: false },
+    ],
+  });
+  const pRawEta = makePayload('instA', {
+    active_raw: [
+      { room: '纺织原料车间', item: '羊毛', qty_text: '120 / 200', speed_label: '原料 · 1小时/轮', eta: '23:40 (剩25分)', done: false },
+    ],
+  });
+  const pWeekly = makePayload('instA', {
+    weekly_orders: [
+      { name: '周订单A', progress_text: '15/20', stock: 12, status: '已接（本轮交付5）' },
+    ],
+  });
+  const pDaily = makePayload('instA', {
+    daily_orders: [
+      { name: '日订单B', amount: 15, stock: 15, status: '可交付' },
+    ],
+  });
+
+  const sig5 = h.api.resonanceStatusSignature(p5);
+  const sig3 = h.api.resonanceStatusSignature(p3);
+  const sigDone = h.api.resonanceStatusSignature(pDone);
+  const sigRaw = h.api.resonanceStatusSignature(pRawEta);
+  const sigWeekly = h.api.resonanceStatusSignature(pWeekly);
+  const sigDaily = h.api.resonanceStatusSignature(pDaily);
+  result.distinctSigs = new Set([sig5, sig3, sigDone, sigRaw, sigWeekly, sigDaily]).size;
+
+  // Render initial state, open both <details>, set scroll positions
+  h.api.setState({ toolsData: p5, toolsLoading: false, lastResonanceFetchAt: Date.now() });
+  h.api.renderInlinePrisonPanels();
+  h.api.renderOverviewResonanceStatus();
+
+  const panel = h.prisonCard.querySelector('.aogs-prison-inline-panel');
+  const statusDet = panel.querySelector('details[data-section="status"]');
+  const balanceDet = panel.querySelector('details[data-section="balance"]');
+  statusDet.open = true;
+  statusDet.dispatchEvent('toggle');
+  balanceDet.open = true;
+  balanceDet.dispatchEvent('toggle');
+  panel.scrollTop = 44;
+  statusDet.querySelector('.aogs-prison-details-body').scrollTop = 77;
+  statusDet.querySelectorAll('.aogs-prison-table-wrap')[0].scrollLeft = 33;
+  const ovrBody = h.overviewSection.querySelector('.aogs-ovr-body');
+  ovrBody.scrollTop = 123;
+
+  // Update countdown to 剩3分 -> must re-render and preserve open state + scroll
+  h.api.setState({ toolsData: p3 });
+  h.api.renderInlinePrisonPanels();
+  h.api.renderOverviewResonanceStatus();
+
+  const statusDetAfter3 = panel.querySelector('details[data-section="status"]');
+  const balanceDetAfter3 = panel.querySelector('details[data-section="balance"]');
+  result.after3 = {
+    textHas3: statusDetAfter3.textContent.includes('23:15 (剩3分)'),
+    textHasOld5: statusDetAfter3.textContent.includes('23:15 (剩5分)'),
+    statusOpen: statusDetAfter3.open,
+    balanceOpen: balanceDetAfter3.open,
+    panelScrollTop: panel.scrollTop,
+    detailsBodyScrollTop: statusDetAfter3.querySelector('.aogs-prison-details-body').scrollTop,
+    tableScrollLeft: statusDetAfter3.querySelectorAll('.aogs-prison-table-wrap')[0].scrollLeft,
+    ovrScrollTop: h.overviewSection.querySelector('.aogs-ovr-body').scrollTop,
+  };
+
+  // Update to 已完工待领 + weekly order update -> must re-render again
+  h.api.setState({ toolsData: pDone });
+  h.api.renderInlinePrisonPanels();
+  result.afterDoneHasText = panel.querySelector('details[data-section="status"]').textContent.includes('已完工待领');
+
+  h.api.setState({ toolsData: pWeekly });
+  h.api.renderInlinePrisonPanels();
+  result.afterWeeklyHasText = panel.querySelector('details[data-section="status"]').textContent.includes('15/20');
+
+  // Switch config to instB -> must NOT display instA data and must trigger fetch for instB
+  const pB = makePayload('instB', {
+    active_workshops: [
+      { room: '1号生产车间', item: '冲锋衣', output: 12, tier_label: '长档', eta: '01:00 (剩90分)', done: false },
+    ],
+  });
+  h.fetchCalls.length = 0;
+  h.setFetchHandler(async (url) => ({
+    ok: true,
+    status: 200,
+    json: async () => pB,
+  }));
+  h.window.location.pathname = '/config/instB/overview';
+  h.api.renderInlinePrisonPanels();
+  // Immediately after switching (before instB fetch resolves), instA data must NOT appear
+  result.switchBeforeFetchHasInstA = panel.textContent.includes('羊毛布料');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  result.switchFetchedUrl = h.fetchCalls.find((u) => u.includes('/api/aogs/resonance-status')) || '';
+  result.switchAfterFetchHasInstB = panel.textContent.includes('冲锋衣');
+  result.switchAfterFetchHasInstA = panel.textContent.includes('羊毛布料');
+""")
+    assert node_res['distinctSigs'] == 6
+    assert node_res['after3'] == {
+        'textHas3': True,
+        'textHasOld5': False,
+        'statusOpen': True,
+        'balanceOpen': True,
+        'panelScrollTop': 44,
+        'detailsBodyScrollTop': 77,
+        'tableScrollLeft': 33,
+        'ovrScrollTop': 123,
+    }
+    assert node_res['afterDoneHasText'] is True
+    assert node_res['afterWeeklyHasText'] is True
+    assert node_res['switchBeforeFetchHasInstA'] is False
+    assert 'config=instB' in node_res['switchFetchedUrl']
+    assert node_res['switchAfterFetchHasInstB'] is True
+    assert node_res['switchAfterFetchHasInstA'] is False
+
+
+def test_update_recovery_intent_logging_and_deduplication(tmp_path):
+    """P2: Verify 5-stage per-instance update recovery logging, manual stop exclusion, dedup, and serial queue holder+waiter preservation."""
+    import os
+    import trio
+
+    from alasio.backend.app.restart.restart_step import RestartStep
+    from alasio.backend.app.restart.resume_file import OWNER_RESTART, RESUME_TOKEN_ENV, ResumeFiles
+    from alasio.backend.worker.manager import WorkerManager, WorkerState
+    from alasio.ext.path import PathStr
+    from alasio.logger import logger
+    from deploy import alasio_patches
+    from deploy.patches import state as patch_state
+    from deploy.patches import updater as updater_patch
+    from module.scheduler.emulator_queue import EmulatorQueue
+
+    alasio_patches.install_alasio_patches()
+    assert updater_patch.install_update_recovery_hooks() is False
+
+    class _TestWorkerManager(WorkerManager):
+        """Isolated non-singleton WorkerManager subclass for recovery lifecycle tests."""
+
+        def __init__(self):
+            WorkerManager.__init__(self)
+            self.resumed_starts = []
+            self.scheduler_stops = []
+
+        def on_worker_info(self, config, msg):
+            pass
+
+        def on_worker_state(self, config, state):
+            pass
+
+        def _worker_start_process(self, state, mod, config, child_conn, project_root='', mod_root='', path_main=''):
+            child_conn.close()
+            state.conn_close()
+            self.resumed_starts.append((mod, config))
+            with self._lock:
+                self._set_state(state, 'running')
+            return True, 'Success'
+
+    def _new_mgr():
+        mgr = object.__new__(_TestWorkerManager)
+        _TestWorkerManager.__init__(mgr)
+        return mgr
+
+    def _add_running(mgr, config, state='running'):
+        st = WorkerState(mod='aogs', config=config, state=state)
+        st.set_state(state)
+        mgr.state[config] = st
+        return st
+
+    def _simulate_disconnect(mgr, config):
+        st = mgr.state.get(config)
+        if st is None:
+            return
+        with mgr._lock:
+            st.reset_runtime()
+            if st.pending_restart:
+                mgr._set_state(st, mgr.park_state)
+            else:
+                mgr._set_state(st, 'idle')
+
+    logs: list[str] = []
+
+    def _log_info(msg, *args, **kwargs):
+        logs.append(str(msg))
+
+    def _capture_logs():
+        logs.clear()
+        return mock.patch.object(logger, 'info', side_effect=_log_info)
+
+    saved_env_token = os.environ.pop(RESUME_TOKEN_ENV, None)
+    try:
+        # Scenario 1: Update-only (2 running configs -> handoff -> post-restart receive -> resume once each)
+        async def _scenario_update_only():
+            updater_patch.reset_recovery_tracking()
+            mgr = _new_mgr()
+            _add_running(mgr, 'instA')
+            _add_running(mgr, 'instB')
+            files = ResumeFiles(folder=PathStr.new(str(tmp_path / 'resume_1')))
+
+            with _capture_logs(), mock.patch.object(files, 'announce'):
+                mgr.set_park_state('updating')
+                waiting = mgr.restart_begin()
+                assert waiting == ['instA', 'instB']
+                _simulate_disconnect(mgr, 'instA')
+                _simulate_disconnect(mgr, 'instB')
+                ok, resume_list = mgr.restart_wait(timeout=1.0)
+                assert ok is True
+                assert resume_list == ['instA', 'instB']
+
+                # Also verify duplicate entries passed to write are deduplicated
+                cred = await files.write(['instA', 'instA', 'instB'], owner=OWNER_RESTART)
+
+                # Simulate new backend process receiving the handoff file
+                new_mgr = _new_mgr()
+                step = RestartStep(worker_manager=new_mgr, files=files)
+                os.environ[RESUME_TOKEN_ENV] = cred
+                rec = await step.read_resume_intent()
+                assert rec is not None
+                assert rec.configs == ['instA', 'instB']
+
+                # Resume each config; second attempt for same config must be skipped (at-most-once)
+                assert new_mgr.worker_resume('aogs', 'instA')[0] is True
+                assert new_mgr.worker_resume('aogs', 'instB')[0] is True
+                ok_dup, dup_msg = new_mgr.worker_resume('aogs', 'instA')
+                assert ok_dup is False
+                assert 'already resumed' in dup_msg
+                assert new_mgr.resumed_starts == [('aogs', 'instA'), ('aogs', 'instB')]
+
+            for cfg in ('instA', 'instB'):
+                assert any(f'[UpdateRecovery][stop_request] config="{cfg}"' in ln for ln in logs)
+                assert any(f'[UpdateRecovery][handoff_write] config="{cfg}"' in ln and 'intent="resume"' in ln for ln in logs)
+                assert any(f'[UpdateRecovery][handoff_received] config="{cfg}"' in ln and 'intent="queued"' in ln for ln in logs)
+                assert any(f'[UpdateRecovery][resume_start] config="{cfg}"' in ln and 'status="started"' in ln for ln in logs)
+            assert any('[UpdateRecovery][handoff_write] config="instA"' in ln and 'intent="dedup"' in ln for ln in logs)
+            assert any('[UpdateRecovery][resume_start] config="instA"' in ln and 'already_resumed_in_session' in ln for ln in logs)
+
+        trio.run(_scenario_update_only)
+
+        # Scenario 2: Manual stop of 1 instance during update (parked + live stopping variants)
+        async def _scenario_manual_stop_one():
+            updater_patch.reset_recovery_tracking()
+            mgr = _new_mgr()
+            _add_running(mgr, 'instA')
+            _add_running(mgr, 'instB')
+            _add_running(mgr, 'instC')
+            files = ResumeFiles(folder=PathStr.new(str(tmp_path / 'resume_2')))
+
+            with _capture_logs(), mock.patch.object(files, 'announce'):
+                mgr.set_park_state('updating')
+                mgr.restart_begin()
+                # instA finishes and parks in 'updating'; user cancels instA manually
+                _simulate_disconnect(mgr, 'instA')
+                assert mgr.state['instA'].state == 'updating'
+                assert mgr.worker_kill('instA', restart_resume=False)[0] is True
+                assert 'instA' not in mgr.state
+
+                # instB is still stopping; user manually kills instB during update
+                assert mgr.state['instB'].state == 'scheduler-stopping'
+                assert mgr.state['instB'].pending_restart is True
+                # Simulate kill completing immediately
+                with mock.patch.object(WorkerState, 'wait_stopped', return_value=True):
+                    assert mgr.worker_kill('instB', restart_resume=False)[0] is True
+                _simulate_disconnect(mgr, 'instB')
+                assert 'instB' not in mgr.state
+
+                # instC finishes normally for update -> parks in 'updating'
+                _simulate_disconnect(mgr, 'instC')
+                ok, resume_list = mgr.restart_wait(timeout=1.0)
+                assert ok is True
+                assert resume_list == ['instC']
+
+                # Defensive guard: even if cancelled configs were passed to write(), they are stripped!
+                cred = await files.write(['instA', 'instB', 'instC'], owner=OWNER_RESTART)
+
+                new_mgr = _new_mgr()
+                step = RestartStep(worker_manager=new_mgr, files=files)
+                os.environ[RESUME_TOKEN_ENV] = cred
+                rec = await step.read_resume_intent()
+                assert rec is not None
+                assert rec.configs == ['instC']
+                assert new_mgr.worker_resume('aogs', 'instA')[0] is False
+                assert new_mgr.worker_resume('aogs', 'instB')[0] is False
+                assert new_mgr.worker_resume('aogs', 'instC')[0] is True
+                assert new_mgr.resumed_starts == [('aogs', 'instC')]
+
+            assert any('[UpdateRecovery][resume_cancelled] config="instA"' in ln and 'manual_stop_cancelled_auto_resume' in ln for ln in logs)
+            assert any('[UpdateRecovery][resume_cancelled] config="instB"' in ln and 'manual_kill_during_update' in ln for ln in logs)
+            assert any('[UpdateRecovery][handoff_write] config="instA"' in ln and 'cancelled_before_handoff' in ln for ln in logs)
+            assert any('[UpdateRecovery][handoff_write] config="instB"' in ln and 'cancelled_before_handoff' in ln for ln in logs)
+            assert any('[UpdateRecovery][handoff_write] config="instC"' in ln and 'handoff_recorded' in ln for ln in logs)
+
+        trio.run(_scenario_manual_stop_one)
+
+        # Scenario 3: Cancel-all during update -> 0 configs in handoff, 0 resumed
+        async def _scenario_cancel_all():
+            updater_patch.reset_recovery_tracking()
+            mgr = _new_mgr()
+            _add_running(mgr, 'instA')
+            _add_running(mgr, 'instB')
+            files = ResumeFiles(folder=PathStr.new(str(tmp_path / 'resume_3')))
+
+            with _capture_logs(), mock.patch.object(files, 'announce'):
+                mgr.set_park_state('updating')
+                mgr.restart_begin()
+                _simulate_disconnect(mgr, 'instA')
+                _simulate_disconnect(mgr, 'instB')
+                assert mgr.worker_kill('instA', restart_resume=False)[0] is True
+                assert mgr.worker_kill('instB', restart_resume=False)[0] is True
+                ok, resume_list = mgr.restart_wait(timeout=1.0)
+                assert ok is True
+                assert resume_list == []
+
+                cred = await files.write(resume_list, owner=OWNER_RESTART)
+                new_mgr = _new_mgr()
+                step = RestartStep(worker_manager=new_mgr, files=files)
+                os.environ[RESUME_TOKEN_ENV] = cred
+                rec = await step.read_resume_intent()
+                assert rec is not None
+                assert rec.configs == []
+                assert new_mgr.resume_intent() == []
+                assert new_mgr.resumed_starts == []
+
+            assert any('[UpdateRecovery][resume_cancelled] config="instA"' in ln for ln in logs)
+            assert any('[UpdateRecovery][resume_cancelled] config="instB"' in ln for ln in logs)
+            assert any('[UpdateRecovery][handoff_write]' in ln and 'no_intended_configs' in ln for ln in logs)
+            assert any('[UpdateRecovery][handoff_received]' in ln and 'empty_handoff' in ln for ln in logs)
+
+        trio.run(_scenario_cancel_all)
+
+        # Scenario 4: Serial queue holder busy + waiter queued during update-only
+        async def _scenario_holder_busy_waiter_queued():
+            updater_patch.reset_recovery_tracking()
+            tmp_q = EmulatorQueue(
+                config_path=str(tmp_path / 'eq_upd.json'),
+                runtime_path=str(tmp_path / 'eq_upd_rt.json'),
+                pid_alive_fn=lambda _pid: True,
+                target_reader_fn=lambda name: {'serial': f'127.0.0.1:{16384 if name == "holder" else 16416}'},
+                stop_emulator_fn=lambda _name: True,
+            )
+            tmp_q.save_config({
+                'enabled': True,
+                'max_emulators': 1,
+                'order': ['holder', 'waiter'],
+                'members': ['holder', 'waiter'],
+                'close_emulator_on_manual_stop': False,
+            })
+            assert tmp_q.try_acquire('holder', 'ResonancePrison', pid=301) == (True, 'acquired')
+            assert tmp_q.try_acquire('waiter', 'LostswordTreasure', pid=302) == (False, 'queued')
+
+            mgr = _new_mgr()
+            _add_running(mgr, 'holder')
+            _add_running(mgr, 'waiter')
+            files = ResumeFiles(folder=PathStr.new(str(tmp_path / 'resume_4')))
+
+            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
+                    _capture_logs(), mock.patch.object(files, 'announce'):
+                mgr.set_park_state('updating')
+                waiting = mgr.restart_begin()
+                assert waiting == ['holder', 'waiter']
+                # Update stop MUST NOT misclassify holder or waiter as manual stop or halt serial queue!
+                with patch_state._SERIAL_HOOK_LOCK:
+                    assert 'holder' not in patch_state._MANUAL_STOP_CONFIGS
+                    assert 'waiter' not in patch_state._MANUAL_STOP_CONFIGS
+                    assert 'holder' not in patch_state._PENDING_MANUAL_STOP_HOLDERS
+                assert tmp_q.is_halted() is False
+                assert tmp_q.is_holding('holder') is True
+                assert 'waiter' in tmp_q.get_status()['waiters']
+
+                # Waiter stops cleanly first -> parks in 'updating'
+                _simulate_disconnect(mgr, 'waiter')
+                assert mgr.state['waiter'].state == 'updating'
+                # Holder stays busy and gets killed by restart_wait timeout escalation (restart_resume=True)
+                with mock.patch.object(WorkerState, 'wait_stopped', return_value=True):
+                    assert mgr.worker_kill('holder', restart_resume=True)[0] is True
+                _simulate_disconnect(mgr, 'holder')
+                assert mgr.state['holder'].state == 'updating'
+                assert tmp_q.is_halted() is False
+
+                ok, resume_list = mgr.restart_wait(timeout=1.0)
+                assert ok is True
+                assert resume_list == ['holder', 'waiter']
+
+                cred = await files.write(resume_list, owner=OWNER_RESTART)
+                new_mgr = _new_mgr()
+                step = RestartStep(worker_manager=new_mgr, files=files)
+                os.environ[RESUME_TOKEN_ENV] = cred
+                rec = await step.read_resume_intent()
+                assert rec is not None
+                assert rec.configs == ['holder', 'waiter']
+                assert new_mgr.worker_resume('aogs', 'holder')[0] is True
+                assert new_mgr.worker_resume('aogs', 'waiter')[0] is True
+                assert new_mgr.resumed_starts == [('aogs', 'holder'), ('aogs', 'waiter')]
+
+            for cfg in ('holder', 'waiter'):
+                assert any(f'[UpdateRecovery][stop_request] config="{cfg}"' in ln for ln in logs)
+                assert any(f'[UpdateRecovery][handoff_write] config="{cfg}"' in ln and 'handoff_recorded' in ln for ln in logs)
+                assert any(f'[UpdateRecovery][handoff_received] config="{cfg}"' in ln and 'handoff_accepted' in ln for ln in logs)
+                assert any(f'[UpdateRecovery][resume_start] config="{cfg}"' in ln and 'auto_resume_started' in ln for ln in logs)
+
+        trio.run(_scenario_holder_busy_waiter_queued)
+    finally:
+        updater_patch.reset_recovery_tracking()
+        with patch_state._SERIAL_HOOK_LOCK:
+            patch_state._MANUAL_STOP_CONFIGS.clear()
+            patch_state._PENDING_MANUAL_STOP_HOLDERS.clear()
+        if saved_env_token is not None:
+            os.environ[RESUME_TOKEN_ENV] = saved_env_token
+        else:
+            os.environ.pop(RESUME_TOKEN_ENV, None)

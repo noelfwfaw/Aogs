@@ -675,6 +675,73 @@
     return box;
   }
 
+  const NON_RUNNING_WORKER_STATES = new Set([
+    'idle',
+    'error',
+    'disconnected',
+    'killing',
+    'force-killing',
+    'restarting',
+    'updating',
+    'resuming',
+  ]);
+  const WAITING_QUEUE_STATES = new Set(['waiting', 'halted_waiting']);
+
+  function computeHeaderSerialCounts(useSerial) {
+    const sqSummary = (latestData && latestData.serial_queue) || {};
+    if (!useSerial) {
+      const holderCount = Number(sqSummary.holder_count || 0);
+      const waiterCount = Number(sqSummary.waiter_count || 0);
+      const runningCount = Number(sqSummary.running_count || 0);
+      return {
+        enabled: !!sqSummary.enabled,
+        halted: !!sqSummary.halted,
+        haltReason: sqSummary.halt_reason || '',
+        activeCount: Math.max(holderCount, runningCount),
+        waiterCount,
+      };
+    }
+
+    const st = (serialData && serialData.status) || {};
+    const cfg = st.config || {};
+    const holders = st.holders && typeof st.holders === 'object' ? st.holders : {};
+    const waiters = st.waiters && typeof st.waiters === 'object' ? st.waiters : {};
+
+    const holderNames = new Set(Object.keys(holders).filter(Boolean));
+    const waiterNames = new Set(Object.keys(waiters).filter((n) => n && !holderNames.has(n)));
+    const activeNames = new Set(holderNames);
+
+    if (Array.isArray(serialData.rows)) {
+      for (const r of serialData.rows) {
+        if (!r || !r.name) continue;
+        const name = String(r.name);
+        const qState = String(r.queue_state || '');
+        if (qState === 'holding' || qState === 'closing') {
+          activeNames.add(name);
+          waiterNames.delete(name);
+          continue;
+        }
+        if (WAITING_QUEUE_STATES.has(qState)) {
+          if (!activeNames.has(name)) waiterNames.add(name);
+          continue;
+        }
+        const wState = String(r.worker_state || '');
+        const isLive = wState ? !NON_RUNNING_WORKER_STATES.has(wState) : !!r.alive;
+        if (isLive && !waiterNames.has(name)) {
+          activeNames.add(name);
+        }
+      }
+    }
+
+    return {
+      enabled: !!cfg.enabled,
+      halted: !!st.halted,
+      haltReason: st.halt_reason || '',
+      activeCount: activeNames.size,
+      waiterCount: waiterNames.size,
+    };
+  }
+
   function renderHeaderSerialButton() {
     const actionsInner = document.querySelector('[data-slot="header-actions"] > div');
     if (!actionsInner) return;
@@ -682,26 +749,13 @@
     const labels = getLabels(lang);
 
     const useSerial = !!(serialData && serialData.status && serialDataAt >= latestDataAt);
-    const st = useSerial ? serialData.status : {};
-    const cfg = st.config || {};
-    const sqSummary = (latestData && latestData.serial_queue) || {};
-
-    const enabled = useSerial ? !!cfg.enabled : !!sqSummary.enabled;
-    const halted = useSerial ? !!st.halted : !!sqSummary.halted;
-    const haltReason = useSerial
-      ? (st.halt_reason || '')
-      : (sqSummary.halt_reason || '');
-    const holderCount = useSerial
-      ? (st.holders && typeof st.holders === 'object' ? Object.keys(st.holders).length : 0)
-      : Number(sqSummary.holder_count || 0);
-    const waiterCount = useSerial
-      ? (st.waiters && typeof st.waiters === 'object' ? Object.keys(st.waiters).length : 0)
-      : Number(sqSummary.waiter_count || 0);
-    const runningCount = useSerial
-      ? (Array.isArray(serialData.rows) ? serialData.rows.filter((r) => r && r.alive).length : 0)
-      : Number(sqSummary.running_count || 0);
-
-    const activeCount = Math.max(holderCount, runningCount);
+    const {
+      enabled,
+      halted,
+      haltReason,
+      activeCount,
+      waiterCount,
+    } = computeHeaderSerialCounts(useSerial);
 
     let btn = actionsInner.querySelector('.aogs-header-serial-btn');
     if (!btn) {
@@ -723,12 +777,12 @@
     if (halted) {
       btn.title = haltReason || labels.serialHeaderHalted;
     } else if (activeCount > 0 || waiterCount > 0) {
-      const parts = [labels.modalTabSerial];
+      const parts = [labels.serialHeaderIdle];
       if (activeCount > 0) parts.push(`${labels.runFull} ${activeCount}`);
       if (waiterCount > 0) parts.push(`${labels.serialStateWaiting} ${waiterCount}`);
       btn.title = parts.join(' · ');
     } else {
-      btn.title = labels.modalTabSerial;
+      btn.title = labels.serialHeaderIdle;
     }
 
     const labelText = halted ? labels.serialHeaderHalted : labels.serialHeaderIdle;
@@ -879,8 +933,10 @@
 
   function applySerialPayload(data, options) {
     const opts = options || {};
+    const fetchedAt = typeof opts.fetchedAt === 'number' ? opts.fetchedAt : Date.now();
+    if (fetchedAt < serialDataAt) return;
     serialData = data;
-    serialDataAt = Date.now();
+    serialDataAt = fetchedAt;
     syncSerialDraftFromData(data, !!opts.forceDraft);
     renderHeaderSerialButton();
     if (modalOpen && activeModalTab === 'serial') renderModalContent();
@@ -890,6 +946,7 @@
     if (serialLoading) return;
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
+    const reqStartedAt = Date.now();
     serialLoading = true;
     if (!silent) {
       serialStatusMsg = '';
@@ -902,7 +959,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      applySerialPayload(data, { forceDraft: false });
+      applySerialPayload(data, { forceDraft: false, fetchedAt: reqStartedAt });
     } catch (err) {
       if (!silent) {
         serialStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
@@ -946,7 +1003,7 @@
     const cfg = parseConfigName();
     if (!cfg || toolsLoading) return;
     const now = Date.now();
-    if (!force && now - lastResonanceFetchAt < 5000) return;
+    if (!force && toolsData && toolsData.config === cfg && now - lastResonanceFetchAt < 5000) return;
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
     toolsLoading = true;
@@ -1901,6 +1958,28 @@
     const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${toolsStatusMsg}|${dataSig}`;
 
     if (panel.dataset.sig !== sig) {
+      const prevStatusDetails = panel.querySelector(':scope > details.aogs-prison-details[data-section="status"]');
+      const prevBalanceDetails = panel.querySelector(':scope > details.aogs-prison-details[data-section="balance"]');
+      if (prevStatusDetails) prisonStatusOpen = !!prevStatusDetails.open;
+      if (prevBalanceDetails) rawBalanceOpen = !!prevBalanceDetails.open;
+      const snapshotScroll = (root) => {
+        if (!root) return null;
+        const bodyEl = root.querySelector('.aogs-prison-details-body');
+        const tables = Array.from(root.querySelectorAll('.aogs-prison-table-wrap')).map((tw) => ({
+          top: tw.scrollTop || 0,
+          left: tw.scrollLeft || 0,
+        }));
+        return {
+          bodyTop: bodyEl ? (bodyEl.scrollTop || 0) : 0,
+          bodyLeft: bodyEl ? (bodyEl.scrollLeft || 0) : 0,
+          tables,
+        };
+      };
+      const prevPanelScrollTop = panel.scrollTop || 0;
+      const prevPanelScrollLeft = panel.scrollLeft || 0;
+      const prevStatusScroll = snapshotScroll(prevStatusDetails);
+      const prevBalanceScroll = snapshotScroll(prevBalanceDetails);
+
       panel.dataset.sig = sig;
       panel.innerHTML = '';
 
@@ -1924,6 +2003,7 @@
 
       const statusDetails = document.createElement('details');
       statusDetails.className = 'aogs-prison-details';
+      statusDetails.dataset.section = 'status';
       statusDetails.open = prisonStatusOpen;
       statusDetails.addEventListener('toggle', () => {
         prisonStatusOpen = statusDetails.open;
@@ -1934,6 +2014,7 @@
 
       const balanceDetails = document.createElement('details');
       balanceDetails.className = 'aogs-prison-details';
+      balanceDetails.dataset.section = 'balance';
       balanceDetails.open = rawBalanceOpen;
       balanceDetails.addEventListener('toggle', () => {
         rawBalanceOpen = balanceDetails.open;
@@ -1941,6 +2022,26 @@
       balanceDetails.appendChild(el('summary', 'aogs-prison-summary', labels.toolsRawBalanceTitle));
       balanceDetails.appendChild(buildRawBalanceDetails(dataForCfg && dataForCfg.raw_balance, labels));
       panel.appendChild(balanceDetails);
+
+      const restoreScroll = (root, snap) => {
+        if (!root || !snap) return;
+        const bodyEl = root.querySelector('.aogs-prison-details-body');
+        if (bodyEl) {
+          bodyEl.scrollTop = snap.bodyTop;
+          bodyEl.scrollLeft = snap.bodyLeft;
+        }
+        const tables = root.querySelectorAll('.aogs-prison-table-wrap');
+        snap.tables.forEach((pos, idx) => {
+          if (tables[idx]) {
+            tables[idx].scrollTop = pos.top;
+            tables[idx].scrollLeft = pos.left;
+          }
+        });
+      };
+      panel.scrollTop = prevPanelScrollTop;
+      panel.scrollLeft = prevPanelScrollLeft;
+      restoreScroll(statusDetails, prevStatusScroll);
+      restoreScroll(balanceDetails, prevBalanceScroll);
     }
 
     if (!dataForCfg && !toolsLoading) {
@@ -1966,10 +2067,34 @@
             u: pr.updated_text || '',
             ml: pr.meta_line || '',
             ol: pr.overview_lines || [],
-            wl: (pr.active_workshops || []).length,
-            rl: (pr.active_raw || []).length,
-            wol: (pr.weekly_orders || []).length,
-            dol: (pr.daily_orders || []).length,
+            aw: (pr.active_workshops || []).map((w) => [
+              w.room || '',
+              w.item || '',
+              w.output ?? '',
+              w.tier_label || '',
+              w.eta || '',
+              !!w.done,
+            ]),
+            ar: (pr.active_raw || []).map((r) => [
+              r.room || '',
+              r.item || '',
+              r.qty_text || '',
+              r.speed_label || '',
+              r.eta || '',
+              !!r.done,
+            ]),
+            wo: (pr.weekly_orders || []).map((w) => [
+              w.name || '',
+              w.progress_text || '',
+              w.stock ?? 0,
+              w.status || '',
+            ]),
+            do: (pr.daily_orders || []).map((d) => [
+              d.name || '',
+              d.amount ?? 0,
+              d.stock ?? 0,
+              d.status || '',
+            ]),
           }
           : null,
         rb: rb.map((r) => `${r.item}|${r.stock}|${r.supply}|${r.demand}|${r.net}|${r.status}`),
@@ -2126,6 +2251,9 @@
     if (wrap.dataset.sig !== sig) {
       const prevBody = wrap.querySelector(':scope > .aogs-ovr-body');
       const prevScrollTop = prevBody ? prevBody.scrollTop : 0;
+      const prevScrollLeft = prevBody ? prevBody.scrollLeft : 0;
+      const prevWrapScrollTop = wrap.scrollTop || 0;
+      const prevWrapScrollLeft = wrap.scrollLeft || 0;
       wrap.dataset.sig = sig;
       wrap.innerHTML = '';
 
@@ -2155,6 +2283,9 @@
       body.appendChild(buildResonanceStatusBody(labels, dataForCfg));
       wrap.appendChild(body);
       body.scrollTop = prevScrollTop;
+      body.scrollLeft = prevScrollLeft;
+      wrap.scrollTop = prevWrapScrollTop;
+      wrap.scrollLeft = prevWrapScrollLeft;
     }
 
     if (!dataForCfg && !toolsLoading) {
@@ -2634,6 +2765,7 @@
 
     inFlight = true;
     lastFetchAt = now;
+    const reqStartedAt = now;
     try {
       const lang = detectLang();
       const refreshParam = force ? '&refresh=1' : '';
@@ -2642,10 +2774,11 @@
       if (!res.ok) return;
       const data = await res.json();
       if (!data || data.config !== parseConfigName()) return;
+      if (reqStartedAt < latestDataAt) return;
       const sig = payloadSignature(data);
       const changed = sig !== latestSig;
       latestData = data;
-      latestDataAt = Date.now();
+      latestDataAt = reqStartedAt;
       latestSig = sig;
       if (changed || !document.querySelector('[data-slot="scheduler"].aogs-q-enhanced')) {
         renderSidebar();
@@ -2764,6 +2897,49 @@
   });
   if (document.documentElement) {
     observer.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  if (typeof window !== 'undefined' && typeof window.__AOGS_UI_TEST_HOOK__ === 'function') {
+    window.__AOGS_UI_TEST_HOOK__({
+      resonanceStatusSignature,
+      computeHeaderSerialCounts,
+      renderHeaderSerialButton,
+      renderInlinePrisonPanels,
+      renderOverviewResonanceStatus,
+      applySerialPayload,
+      fetchQueue,
+      loadSerialQueue,
+      loadResonanceStatus,
+      onDomTick,
+      resetPerConfigState,
+      setState(patch) {
+        if (!patch || typeof patch !== 'object') return;
+        if ('activeConfig' in patch) activeConfig = patch.activeConfig;
+        if ('latestData' in patch) latestData = patch.latestData;
+        if ('latestDataAt' in patch) latestDataAt = patch.latestDataAt;
+        if ('latestSig' in patch) latestSig = patch.latestSig;
+        if ('serialData' in patch) serialData = patch.serialData;
+        if ('serialDataAt' in patch) serialDataAt = patch.serialDataAt;
+        if ('toolsData' in patch) toolsData = patch.toolsData;
+        if ('toolsLoading' in patch) toolsLoading = patch.toolsLoading;
+        if ('toolsStatusMsg' in patch) toolsStatusMsg = patch.toolsStatusMsg;
+        if ('lastResonanceFetchAt' in patch) lastResonanceFetchAt = patch.lastResonanceFetchAt;
+        if ('prisonStatusOpen' in patch) prisonStatusOpen = patch.prisonStatusOpen;
+        if ('rawBalanceOpen' in patch) rawBalanceOpen = patch.rawBalanceOpen;
+      },
+      getState() {
+        return {
+          activeConfig,
+          latestData,
+          latestDataAt,
+          serialData,
+          serialDataAt,
+          toolsData,
+          prisonStatusOpen,
+          rawBalanceOpen,
+        };
+      },
+    });
   }
 
   onDomTick();

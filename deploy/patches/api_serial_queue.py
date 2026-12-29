@@ -5,6 +5,50 @@ from __future__ import annotations
 from deploy.patches import serial_hooks
 from deploy.patches import state as patch_state
 
+_NON_RUNNING_WORKER_STATES = frozenset({
+    'idle',
+    'error',
+    'disconnected',
+    'killing',
+    'force-killing',
+    'restarting',
+    'updating',
+    'resuming',
+})
+
+
+def _active_worker_names(worker_states: dict | None) -> set[str]:
+    if not isinstance(worker_states, dict):
+        return set()
+    return {
+        str(name)
+        for name, state in worker_states.items()
+        if name and str(state or 'idle') not in _NON_RUNNING_WORKER_STATES
+    }
+
+
+def _compute_serial_queue_summary(status: dict | None, worker_states: dict | None = None) -> dict:
+    st = status if isinstance(status, dict) else {}
+    cfg = st.get('config') if isinstance(st.get('config'), dict) else {}
+    holders = st.get('holders') if isinstance(st.get('holders'), dict) else {}
+    waiters = st.get('waiters') if isinstance(st.get('waiters'), dict) else {}
+
+    holder_names = {str(name) for name in holders.keys() if name}
+    waiter_names = {str(name) for name in waiters.keys() if name} - holder_names
+    live_workers = _active_worker_names(worker_states)
+    active_running_names = (live_workers - waiter_names) | holder_names
+
+    return {
+        'enabled': bool(cfg.get('enabled', False)),
+        'halted': bool(st.get('halted', False)),
+        'halt_kind': str(st.get('halt_kind', '') or ''),
+        'halt_instance': str(st.get('halt_instance', '') or ''),
+        'halt_reason': str(st.get('halt_reason', '') or ''),
+        'holder_count': len(holder_names),
+        'waiter_count': len(waiter_names),
+        'running_count': len(active_running_names),
+    }
+
 
 def _ordered_serial_instances(instances: list[str], order: list[str]) -> list[str]:
     inst_set = set(instances)
@@ -102,6 +146,7 @@ def _build_serial_queue_payload(status: dict, scan_data: dict, worker_states: di
     return {
         'ok': True,
         'status': status,
+        'summary': _compute_serial_queue_summary(status, worker_states),
         'instances': instances,
         'ordered_instances': ordered,
         'rows': rows,
