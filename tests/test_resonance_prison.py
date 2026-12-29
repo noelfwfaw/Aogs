@@ -7999,3 +7999,326 @@ class TestResonancePrison(unittest.TestCase):
                 for col in range(6)
             ]
             self.assertEqual(got, ids)
+
+    def _make_simulated_picker_task(self, initial_roster, page_size=4, preserve_scroll_on_reopen=True):
+        """Build an offline simulated multi-page picker environment tracking exact drag/scan/click counts."""
+        import numpy as np
+        from module.resonance import assets, prison
+
+        state = {
+            'roster': [dict(c) for c in initial_roster],
+            'page': 0,
+            'seated_ids': set(),
+            'last_page_areas': {},
+            'scroll_down': 0,
+            'rewind': 0,
+            'page_reads': 0,
+            'clicks': [],
+            'stale_clicks': [],
+        }
+
+        def max_page():
+            return max(0, (len(state['roster']) - 1) // page_size)
+
+        def visible_cards(role_char):
+            p = min(state['page'], max_page())
+            state['page'] = p
+            start = p * page_size
+            chunk = state['roster'][start:start + page_size]
+            out = []
+            state['last_page_areas'] = {}
+            for slot, c in enumerate(chunk):
+                area = (28 + 207 * slot, 85 + p * 10, 28 + 207 * slot + 131, 85 + p * 10 + 82)
+                card = {
+                    'id': c['id'],
+                    'key': c['id'],
+                    'trait': c['trait'],
+                    'role': c.get('role', '剪裁'),
+                    'role_match': bool(role_char and role_char in c.get('role', '剪裁')),
+                    'days': c.get('days', 10),
+                    'hp': 100,
+                    'job': c.get('job', ''),
+                    'rate': c.get('rate', 5),
+                    'area': area,
+                    'payload': c['id'],
+                    'button': f'PRISON_PICK_CARD_{p}_{slot}',
+                }
+                state['last_page_areas'][area] = c['id']
+                out.append(card)
+            return out
+
+        task = prison.ResonancePrison.__new__(prison.ResonancePrison)
+        task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RearrangeWorkshop=True, LeaderRole='none'))
+        task._picker_no_good_traits = False
+        task._picker_exhausted_mfg = False
+        task._picker_round_cache = None
+        task._last_picker_page = None
+        task._staff_residents = (len(initial_roster), 180)
+        task.device = SimpleNamespace(
+            image=np.zeros((720, 1280, 3), dtype=np.uint8),
+            swipe=Mock(),
+            click=Mock(),
+            click_record_clear=Mock(),
+        )
+        task.appear = lambda btn, **kw: btn is assets.PRISON_EDITOR
+        task.appear_then_click = Mock(return_value=True)
+        task.interval_clear = Mock()
+        task.wait_until_appear = Mock(return_value=True)
+        task.wait_until_still = Mock(return_value=True)
+        task.ui_page_appear = lambda page, **kw: page is prison.page_resonance_prison_workshop
+        task.ui_ensure = Mock()
+        task.loop = lambda **kw: [None]
+        task._open_workshop_editor = Mock(return_value=True)
+
+        def open_picker(row, col, occupied=False):
+            if not preserve_scroll_on_reopen:
+                state['page'] = 0
+            return True
+
+        def picker_at_top():
+            return state['page'] == 0
+
+        def scroll_picker(rewind=False, team=False):
+            if rewind:
+                state['rewind'] += 1
+                if state['page'] == 0:
+                    return False
+                state['page'] -= 1
+                return True
+            state['scroll_down'] += 1
+            if state['page'] >= max_page():
+                return False
+            state['page'] += 1
+            return True
+
+        def workshop_picker_page(role_char, page_idx, used):
+            state['page_reads'] += 1
+            cards = [
+                c for c in visible_cards(role_char)
+                if c['key'] not in used and c['trait'] != '懒惰'
+            ]
+            return cards, True
+
+        def confirm_single_seat(area, name):
+            # Strictly verify the clicked area matches a live visible card on the current page.
+            cid = state['last_page_areas'].get(area)
+            if cid is None:
+                state['stale_clicks'].append((area, name))
+                return False
+            idx = next((i for i, c in enumerate(state['roster']) if c['id'] == cid), None)
+            if idx is None or cid in state['seated_ids']:
+                state['stale_clicks'].append((area, name))
+                return False
+            state['roster'].pop(idx)
+            state['seated_ids'].add(cid)
+            state['clicks'].append((cid, area, name))
+            state['page'] = min(state['page'], max_page())
+            return True
+
+        task._open_seat_picker = Mock(side_effect=open_picker)
+        task._picker_at_top = Mock(side_effect=picker_at_top)
+        task._scroll_picker = Mock(side_effect=scroll_picker)
+        task._workshop_picker_page = Mock(side_effect=workshop_picker_page)
+        task._confirm_single_seat = Mock(side_effect=confirm_single_seat)
+        return task, state
+
+    def test_prison_staffing_multi_workshop_cache_reuse_benchmark_and_invariants(self):
+        from module.resonance.prison_plan import grid_violations
+
+        # 24 unassigned candidates across 6 pages (page_size=4) with mixed traits, roles, jobs, and one 懒惰.
+        roster = [
+            {'id': '000101', 'trait': '暴戾', 'role': '织造', 'days': 10, 'rate': 4, 'job': ''},
+            {'id': '000102', 'trait': '懒惰', 'role': '剪裁', 'days': 20, 'rate': 9, 'job': '包工头'},
+            {'id': '000103', 'trait': '冲动', 'role': '剪裁', 'days': 15, 'rate': 3, 'job': ''},
+            {'id': '000104', 'trait': '胆小', 'role': '织造', 'days': 12, 'rate': 5, 'job': ''},
+            # Page 1
+            {'id': '000105', 'trait': '消极', 'role': '剪裁', 'days': 11, 'rate': 5, 'job': ''},
+            {'id': '000106', 'trait': '幽默', 'role': '织造', 'days': 18, 'rate': 6, 'job': ''},
+            {'id': '000107', 'trait': '贪吃', 'role': '剪裁', 'days': 14, 'rate': 4, 'job': ''},
+            {'id': '000108', 'trait': '孤僻', 'role': '剪裁', 'days': 16, 'rate': 6, 'job': ''},
+            # Page 2
+            {'id': '000109', 'trait': '热情', 'role': '剪裁', 'days': 25, 'rate': 7, 'job': '质量主管'},
+            {'id': '000110', 'trait': '细致', 'role': '织造', 'days': 30, 'rate': 8, 'job': '包工头'},
+            {'id': '000111', 'trait': '幽默', 'role': '剪裁', 'days': 22, 'rate': 6, 'job': ''},
+            {'id': '000112', 'trait': '孤僻', 'role': '织造', 'days': 19, 'rate': 5, 'job': ''},
+            # Page 3
+            {'id': '000113', 'trait': '细致', 'role': '剪裁', 'days': 28, 'rate': 8, 'job': ''},
+            {'id': '000114', 'trait': '热情', 'role': '织造', 'days': 21, 'rate': 7, 'job': ''},
+            {'id': '000115', 'trait': '幽默', 'role': '剪裁', 'days': 17, 'rate': 6, 'job': ''},
+            {'id': '000116', 'trait': '细致', 'role': '剪裁', 'days': 35, 'rate': 9, 'job': '安全主管'},
+            # Page 4
+            {'id': '000117', 'trait': '热情', 'role': '剪裁', 'days': 24, 'rate': 7, 'job': ''},
+            {'id': '000118', 'trait': '细致', 'role': '织造', 'days': 26, 'rate': 8, 'job': ''},
+            {'id': '000119', 'trait': '幽默', 'role': '织造', 'days': 15, 'rate': 6, 'job': ''},
+            {'id': '000120', 'trait': '热情', 'role': '织造', 'days': 20, 'rate': 7, 'job': ''},
+        ]
+        # Pre-existing valid worker at (1, 2) in workshop 1 must be kept without eviction/re-pick.
+        kept_worker = {'id': '999001', 'trait': '细致', 'role': '剪裁', 'days': 50, 'rate': 9, 'job': '包工头', 'busy': False}
+        ws_specs = [
+            (0, '剪', 6, {(1, 2): dict(kept_worker)}),
+            (1, '剪', 6, {}),
+            (2, '织', 6, {}),
+        ]
+
+        def run_sequence(cold_each_workshop=False):
+            task, st = self._make_simulated_picker_task(roster, page_size=4, preserve_scroll_on_reopen=True)
+            grids = []
+            metrics_list = []
+            for ws_idx, role, target, init_grid in ws_specs:
+                if cold_each_workshop:
+                    task._picker_round_cache = None
+                    task._last_picker_page = None
+                    st['page'] = 0
+                grid = {k: dict(v) for k, v in init_grid.items()}
+                task._staff_workshop_index = ws_idx
+                task.read_workshop_grid = Mock(return_value=(grid, ''))
+                ok = task.staff_and_arrange_workshop(target=target, workshop_role=role)
+                self.assertTrue(ok)
+                grids.append(grid)
+                metrics_list.append(dict(task._last_staff_metrics))
+            return grids, st, metrics_list
+
+        opt_grids, opt_state, opt_metrics = run_sequence(cold_each_workshop=False)
+        cold_grids, cold_state, _ = run_sequence(cold_each_workshop=True)
+
+        # Zero stale coordinate clicks in both runs.
+        self.assertEqual(opt_state['stale_clicks'], [])
+        self.assertEqual(cold_state['stale_clicks'], [])
+
+        # Already-satisfied worker at workshop 1 (1, 2) was kept untouched.
+        self.assertEqual(opt_grids[0][(1, 2)]['id'], '999001')
+        self.assertEqual(opt_metrics[0]['kept_seats'], 1)
+        self.assertEqual(opt_metrics[0]['picked'], 5)
+
+        # Invariants across all 3 workshops: exact target headcount, no duplicate prisoners, no 懒惰, no severe pairs.
+        seen_ids = set()
+        for idx, (grid, (_, _, target, _)) in enumerate(zip(opt_grids, ws_specs)):
+            self.assertEqual(len(grid), target, f'workshop {idx} headcount')
+            viol = grid_violations(grid)
+            self.assertEqual(viol['lazy_cells'], [])
+            self.assertEqual(viol['bad_pairs'], [])
+            for cell in grid.values():
+                cid = cell['id']
+                self.assertNotIn(cid, seen_ids, f'duplicate prisoner {cid}')
+                seen_ids.add(cid)
+
+        # Exact same prisoner set per workshop as cold baseline (same production quality / role & trait constraints).
+        for idx in range(len(ws_specs)):
+            opt_ids = {c['id'] for c in opt_grids[idx].values()}
+            cold_ids = {c['id'] for c in cold_grids[idx].values()}
+            self.assertEqual(opt_ids, cold_ids, f'workshop {idx} chosen prisoner set must match cold baseline')
+
+        # Benchmark assertion: same-round cache reuse & current-page batching strictly reduces drags and page reads.
+        opt_drags = opt_state['scroll_down'] + opt_state['rewind']
+        cold_drags = cold_state['scroll_down'] + cold_state['rewind']
+        self.assertLess(opt_drags, cold_drags)
+        self.assertLess(opt_state['page_reads'], cold_state['page_reads'])
+        # Workshops 2 and 3 reused the warm same-round cache.
+        self.assertEqual(opt_metrics[1]['cache_hits'], 1)
+        self.assertEqual(opt_metrics[2]['cache_hits'], 1)
+
+    def test_prison_staffing_cache_invalidation_on_reopen_roster_and_order_change(self):
+        base_roster = [
+            {'id': '000201', 'trait': '细致', 'role': '剪裁', 'days': 30, 'rate': 8, 'job': ''},
+            {'id': '000202', 'trait': '热情', 'role': '剪裁', 'days': 25, 'rate': 7, 'job': ''},
+            {'id': '000203', 'trait': '幽默', 'role': '剪裁', 'days': 20, 'rate': 6, 'job': ''},
+            {'id': '000204', 'trait': '孤僻', 'role': '剪裁', 'days': 18, 'rate': 5, 'job': ''},
+            {'id': '000205', 'trait': '细致', 'role': '剪裁', 'days': 28, 'rate': 8, 'job': ''},
+            {'id': '000206', 'trait': '热情', 'role': '剪裁', 'days': 22, 'rate': 7, 'job': ''},
+            {'id': '000207', 'trait': '幽默', 'role': '剪裁', 'days': 19, 'rate': 6, 'job': ''},
+            {'id': '000208', 'trait': '细致', 'role': '剪裁', 'days': 24, 'rate': 8, 'job': ''},
+        ]
+
+        # Case 1: Picker modal reopened with changed sort order (reversed roster) -> invalidates cache and re-locates fresh.
+        task1, st1 = self._make_simulated_picker_task(base_roster, page_size=4, preserve_scroll_on_reopen=False)
+        grid1 = {}
+        task1.read_workshop_grid = Mock(return_value=(grid1, ''))
+        self.assertTrue(task1.staff_and_arrange_workshop(target=2, workshop_role='剪'))
+        self.assertIsNotNone(task1._picker_round_cache)
+        # Verify cached entries never store clickable screen coordinates.
+        for cand in task1._picker_round_cache['candidates']:
+            self.assertNotIn('area', cand)
+            self.assertNotIn('button', cand)
+
+        # Reverse remaining roster to simulate sort/filter order change before workshop 2.
+        st1['roster'].reverse()
+        st1['page'] = 0
+        grid2 = {}
+        task1.read_workshop_grid = Mock(return_value=(grid2, ''))
+        self.assertTrue(task1.staff_and_arrange_workshop(target=2, workshop_role='剪'))
+        self.assertEqual(st1['stale_clicks'], [])
+        self.assertGreaterEqual(task1._last_staff_metrics['cache_invalidations'], 1)
+        self.assertTrue(any(r.startswith('cache_invalidated:') for r in task1._last_staff_metrics['reasons']))
+        self.assertEqual(len(grid2), 2)
+        self.assertFalse({c['id'] for c in grid1.values()} & {c['id'] for c in grid2.values()})
+
+        # Case 2: Roster changes externally (new prisoner inserted at top / eviction) -> invalidates cache, no stale clicks.
+        task2, st2 = self._make_simulated_picker_task(base_roster, page_size=4, preserve_scroll_on_reopen=False)
+        grid_a = {}
+        task2.read_workshop_grid = Mock(return_value=(grid_a, ''))
+        self.assertTrue(task2.staff_and_arrange_workshop(target=2, workshop_role='剪'))
+        self.assertIsNotNone(task2._picker_round_cache)
+        # Insert an unknown prisoner at head of roster (simulating external eviction/return to unassigned pool).
+        st2['roster'].insert(0, {'id': '000999', 'trait': '细致', 'role': '剪裁', 'days': 40, 'rate': 9, 'job': ''})
+        st2['page'] = 0
+        grid_b = {}
+        task2.read_workshop_grid = Mock(return_value=(grid_b, ''))
+        self.assertTrue(task2.staff_and_arrange_workshop(target=2, workshop_role='剪'))
+        self.assertEqual(st2['stale_clicks'], [])
+        self.assertIn('000999', {c['id'] for c in grid_b.values()})
+        self.assertIn('cache_invalidated:roster_changed', task2._last_staff_metrics['reasons'])
+
+        # Case 3: Evicting an existing workshop worker invalidates round cache after workshop finishes.
+        task3, st3 = self._make_simulated_picker_task(base_roster, page_size=4, preserve_scroll_on_reopen=False)
+        grid_evict = {(1, 3): {'id': '888001', 'trait': '懒惰', 'busy': False, 'job': '', 'rate': 1, 'days': 5}}
+        locked_evict = {(r, c) for r in range(3) for c in range(6) if (r, c) != (1, 3)}
+
+        def read_evict():
+            task3._editor_locked_cells = set(locked_evict)
+            return grid_evict, ''
+
+        task3.read_workshop_grid = read_evict
+        self.assertTrue(task3.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+        self.assertEqual(st3['stale_clicks'], [])
+        self.assertNotEqual(grid_evict[(1, 3)]['trait'], '懒惰')
+        self.assertIsNone(task3._picker_round_cache)
+
+    def test_prison_staffing_telemetry_breakdown_emitted_cleanly(self):
+        from module.resonance import prison
+
+        roster = [
+            {'id': '000301', 'trait': '细致', 'role': '剪裁', 'days': 20, 'rate': 8, 'job': ''},
+            {'id': '000302', 'trait': '热情', 'role': '剪裁', 'days': 18, 'rate': 7, 'job': ''},
+            {'id': '000303', 'trait': '幽默', 'role': '剪裁', 'days': 15, 'rate': 6, 'job': ''},
+            {'id': '000304', 'trait': '孤僻', 'role': '剪裁', 'days': 12, 'rate': 5, 'job': ''},
+            {'id': '000305', 'trait': '细致', 'role': '剪裁', 'days': 25, 'rate': 8, 'job': ''},
+        ]
+        task, _ = self._make_simulated_picker_task(roster, page_size=2, preserve_scroll_on_reopen=True)
+        task._staff_workshop_index = 2
+        task.read_workshop_grid = Mock(return_value=({}, ''))
+        messages = []
+        with patch.object(prison.logger, 'info', side_effect=lambda fmt, *args: messages.append(fmt % args if args else str(fmt))):
+            self.assertTrue(task.staff_and_arrange_workshop(target=3, workshop_role='剪'))
+
+        telemetry_lines = [msg for msg in messages if '编组统计' in msg]
+        self.assertEqual(len(telemetry_lines), 1)
+        line = telemetry_lines[0]
+        for token in ('车间 3编组统计', '回顶=', '下翻=', '扫描=', '重扫=', '选人=', '验收=', '总耗时=', '原因='):
+            self.assertIn(token, line)
+
+        m = task._last_staff_metrics
+        self.assertEqual(m['workshop'], 3)
+        self.assertEqual(m['outcome'], 'ok')
+        self.assertEqual(m['picked'], 3)
+        self.assertEqual(m['pick_clicks'], 3)
+        self.assertGreaterEqual(m['scroll_down_drags'], 1)
+        self.assertGreaterEqual(m['page_scans'], 2)
+
+        # Verify abort/skip reason telemetry when editor fails to open.
+        task._open_workshop_editor = Mock(return_value=False)
+        messages.clear()
+        with patch.object(prison.logger, 'info', side_effect=lambda fmt, *args: messages.append(fmt % args if args else str(fmt))):
+            self.assertFalse(task.staff_and_arrange_workshop(target=3, workshop_role='剪'))
+        self.assertEqual(task._last_staff_metrics['outcome'], 'aborted')
+        self.assertIn('editor_open_failed', task._last_staff_metrics['reasons'])
+        self.assertTrue(any('原因=editor_open_failed' in msg for msg in messages))

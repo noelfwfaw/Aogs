@@ -587,6 +587,74 @@ def _card_matches_candidate(entry, target_cand):
     return True
 
 
+def _strip_candidate_coords(card):
+    """Return a copy of candidate metadata without clickable screen coordinates."""
+    return {k: v for k, v in card.items() if k not in ('area', 'button')}
+
+
+def _pick_next_assignment(assignments, current_page):
+    """Choose the next assignment prioritizing current page, then forward pages, then top sweep."""
+    if current_page is None or len(assignments) <= 1:
+        return assignments[0]
+
+    def _rank(indexed):
+        idx, (_, _, cand) = indexed
+        hint = cand.get('page_hint') if isinstance(cand, dict) else None
+        if not isinstance(hint, int):
+            return (3, 99, idx)
+        if hint == current_page:
+            return (0, 0, idx)
+        if hint > current_page:
+            return (1, hint - current_page, idx)
+        return (2, hint, idx)
+
+    return min(enumerate(assignments), key=_rank)[1]
+
+
+def _update_remaining_page_hints(remaining, cards, page_idx):
+    """Refresh page_hint on known candidates seen in a fresh live page read (never copies coords)."""
+    if not remaining or not cards or not isinstance(page_idx, int):
+        return
+    matched_ids = set()
+    for card in cards:
+        for idx, cand in enumerate(remaining):
+            if idx in matched_ids:
+                continue
+            if (cand.get('key') == card.get('key') and cand.get('trait') == card.get('trait')) or (
+                _card_matches_candidate(card, cand)
+            ):
+                cand['page_hint'] = page_idx
+                matched_ids.add(idx)
+                break
+
+
+def _new_staff_metrics(workshop_index=None, role=''):
+    return {
+        'workshop': (workshop_index + 1) if isinstance(workshop_index, int) else None,
+        'role': role,
+        't0': time.monotonic(),
+        'read_grid_s': 0.0,
+        'rewind_drags': 0,
+        'rewind_s': 0.0,
+        'scroll_down_drags': 0,
+        'scroll_down_s': 0.0,
+        'page_scans': 0,
+        'rescans': 0,
+        'cache_hits': 0,
+        'cache_invalidations': 0,
+        'pick_clicks': 0,
+        'picked': 0,
+        'kept_seats': 0,
+        'verify_s': 0.0,
+        'reasons': [],
+    }
+
+
+def _record_staff_reason(metrics, reason):
+    if metrics is not None and reason and reason not in metrics['reasons']:
+        metrics['reasons'].append(reason)
+
+
 def parse_transfer_city(text):
     cleaned = re.sub(r'[^\u4e00-\u9fff]', '', str(text))
     for city in TRANSFER_ROUTE_CITIES:
@@ -1005,6 +1073,8 @@ class ResonancePrison(ResonanceProfile):
         self._picker_no_good_traits = False
         self._picker_exhausted_mfg = False
         self._picker_exhausted_raw = False
+        self._picker_round_cache = None
+        self._last_picker_page = None
         if self._get_prison_state().pop('staff_arranged', None):
             self._prison_state_dirty = True
             self._save_prison_state()
@@ -3350,41 +3420,162 @@ class ResonancePrison(ResonanceProfile):
         gap = image[72:81, 242:417]
         return float(gap.mean()) < 115.0
 
-    def _scan_picker_candidates(self, role_char, used=(), target=None):
+    def _timed_scroll_picker(self, rewind=False):
+        t0 = time.monotonic()
+        moved = self._scroll_picker(rewind=True) if rewind else self._scroll_picker()
+        m = getattr(self, '_staff_metrics', None)
+        if m is not None:
+            dt = time.monotonic() - t0
+            if rewind:
+                m['rewind_drags'] += 1
+                m['rewind_s'] += dt
+            else:
+                m['scroll_down_drags'] += 1
+                m['scroll_down_s'] += dt
+        return moved
+
+    def _timed_picker_page(self, role_char, page_idx, used):
+        cards, readable = self._workshop_picker_page(role_char, page_idx, used)
+        m = getattr(self, '_staff_metrics', None)
+        if m is not None:
+            m['page_scans'] += 1
+        return cards, readable
+
+    def _timed_confirm_seat(self, area, name):
+        t0 = time.monotonic()
+        ok = self._confirm_single_seat(area, name)
+        m = getattr(self, '_staff_metrics', None)
+        if m is not None:
+            m['pick_clicks'] += 1
+            m['verify_s'] += time.monotonic() - t0
+        return ok
+
+    def _scan_mid_picker_target(self, role_char, used, target, page_hint=None, current_page=None,
+                                remaining=None):
+        """Search current visible page and forward pages from a mid-list position before rewinding."""
+        cur_idx = current_page if isinstance(current_page, int) and current_page > 0 else 1
+        cards, _ = self._timed_picker_page(role_char, cur_idx, used)
+        if remaining is not None:
+            _update_remaining_page_hints(remaining, cards, cur_idx)
+        for card in cards:
+            if _card_matches_candidate(card, target):
+                self._last_picker_page = cur_idx
+                return [card], cur_idx, False, [card]
+        if isinstance(page_hint, int) and page_hint > cur_idx and hasattr(self.device, 'swipe'):
+            for _ in range(max(1, 5 - cur_idx)):
+                moved = self._timed_scroll_picker(rewind=False)
+                if moved is None:
+                    self._last_picker_page = None
+                    return [], None, False, []
+                if not moved:
+                    break
+                cur_idx += 1
+                cards, _ = self._timed_picker_page(role_char, cur_idx, used)
+                if remaining is not None:
+                    _update_remaining_page_hints(remaining, cards, cur_idx)
+                for card in cards:
+                    if _card_matches_candidate(card, target):
+                        self._last_picker_page = cur_idx
+                        return [card], cur_idx, False, [card]
+        return None
+
+    def _rewind_to_top_or_target(self, role_char, used, target, page_hint, cur_idx, remaining):
+        """Rewind to top, optionally checking intermediate pages if target likely shifted slightly up."""
+        if (target is None or not isinstance(page_hint, int)
+                or not isinstance(cur_idx, int) or cur_idx <= 1):
+            return self._rewind_picker_top(steps=6), None
+        for _ in range(6):
+            if self._picker_at_top():
+                return True, None
+            moved = self._timed_scroll_picker(rewind=True)
+            if not moved:
+                return (moved is False), None
+            cur_idx = max(0, cur_idx - 1)
+            if cur_idx > 0 and cur_idx <= page_hint:
+                cards, _ = self._timed_picker_page(role_char, cur_idx, used)
+                if remaining is not None:
+                    _update_remaining_page_hints(remaining, cards, cur_idx)
+                for card in cards:
+                    if _card_matches_candidate(card, target):
+                        self._last_picker_page = cur_idx
+                        return True, ([card], cur_idx, False, [card])
+        return True, None
+
+    def _scan_picker_candidates(self, role_char, used=(), target=None, page_hint=None,
+                                current_page=None, remaining=None):
         """Only a readable scan from the top to a stationary bottom proves absence."""
+        m = getattr(self, '_staff_metrics', None)
+        self._last_scan_readable = False
         # Reopening a seat can preserve the previous scroll position.
         complete = self._picker_at_top()
         if not complete:
             if target:
-                cards, _ = self._workshop_picker_page(role_char, 0, used)
-                for card in cards:
-                    if _card_matches_candidate(card, target):
-                        return [card], 0, False, [card]
-            if not self._rewind_picker_top(steps=6):
-                return [], None, False, []
+                mid = self._scan_mid_picker_target(
+                    role_char, used, target, page_hint=page_hint,
+                    current_page=current_page, remaining=remaining,
+                )
+                if mid is not None:
+                    if mid[1] is None:
+                        _record_staff_reason(m, 'scan_unsettled')
+                    return mid
+                if m is not None:
+                    m['rescans'] += 1
+                cur_idx = current_page if isinstance(current_page, int) and current_page > 0 else None
+                ok, hit = self._rewind_to_top_or_target(
+                    role_char, used, target, page_hint, cur_idx, remaining,
+                )
+                if not ok:
+                    self._last_picker_page = None
+                    _record_staff_reason(m, 'scan_unsettled')
+                    return [], None, False, []
+                if hit is not None:
+                    return hit
+            else:
+                if m is not None:
+                    m['rescans'] += 1
+                if not self._rewind_picker_top(steps=6):
+                    self._last_picker_page = None
+                    _record_staff_reason(m, 'scan_unsettled')
+                    return [], None, False, []
             complete = self._picker_at_top()
+        elif target is None and m is not None:
+            m['rescans'] += 1
 
         pool = {}
+        order_idx = 0
+        all_readable = True
         for page_idx in range(6):
-            cards, readable = self._workshop_picker_page(role_char, page_idx, used)
+            cards, readable = self._timed_picker_page(role_char, page_idx, used)
             complete = complete and readable
+            all_readable = all_readable and readable
+            if remaining is not None:
+                _update_remaining_page_hints(remaining, cards, page_idx)
             for card in cards:
-                pool[card['key']] = card
-                if target and _card_matches_candidate(card, target):
-                    return list(pool.values()), page_idx, False, [card]
+                tagged = dict(card, page_hint=page_idx, order_hint=order_idx)
+                order_idx += 1
+                pool[tagged['key']] = tagged
+                if target and _card_matches_candidate(tagged, target):
+                    self._last_picker_page = page_idx
+                    return list(pool.values()), page_idx, False, [tagged]
             if page_idx == 5 or not hasattr(self.device, 'swipe'):
+                self._last_picker_page = page_idx
+                self._last_scan_readable = all_readable
                 return list(pool.values()), page_idx, False, cards
-            moved = self._scroll_picker()
+            moved = self._timed_scroll_picker(rewind=False)
             if moved is None:
+                self._last_picker_page = None
+                _record_staff_reason(m, 'scan_unsettled')
                 return [], None, False, []
             if not moved:
+                self._last_picker_page = page_idx
+                self._last_scan_readable = all_readable
                 return list(pool.values()), page_idx, complete, cards
 
     def _rewind_picker_top(self, steps=4):
         for _ in range(max(1, steps)):
             if self._picker_at_top():
                 return True
-            moved = self._scroll_picker(rewind=True)
+            moved = self._timed_scroll_picker(rewind=True)
             if not moved:
                 return moved is False
         return True
@@ -3462,6 +3653,8 @@ class ResonancePrison(ResonanceProfile):
             logger.info('未分配原料可用囚犯已耗尽，本轮后续原料车间跳过补人')
         self._last_raw_picked_fingerprints = picked_fps
         if selected > current[0]:
+            self._picker_round_cache = None
+            self._last_picker_page = None
             if hasattr(self, 'interval_timer'):
                 self.interval_clear(assets.PRISON_TEAM_CONFIRM)
             return self.appear_then_click(assets.PRISON_TEAM_CONFIRM, offset=OFFSET, interval=2)
@@ -3602,11 +3795,17 @@ class ResonancePrison(ResonanceProfile):
                 continue
         return False
 
-    def _pick_single_seat_candidate(self, target_cand, role_char='剪', remaining=None, used=()):
+    def _pick_single_seat_candidate(self, target_cand, role_char='剪', remaining=None, used=(),
+                                    current_page=None):
         """Return the card actually confirmed. Never click coordinates from an earlier page."""
-        pool, scrolled, complete, cards = self._scan_picker_candidates(role_char, used, target_cand)
+        m = getattr(self, '_staff_metrics', None)
+        page_hint = target_cand.get('page_hint') if isinstance(target_cand, dict) else None
+        pool, scrolled, complete, cards = self._scan_picker_candidates(
+            role_char, used, target_cand, page_hint=page_hint,
+            current_page=current_page, remaining=remaining,
+        )
         if complete and remaining is not None:
-            remaining[:] = pool
+            remaining[:] = [_strip_candidate_coords(c) for c in pool]
         trait = target_cand['trait']
 
         def compatible(card):
@@ -3620,14 +3819,22 @@ class ResonancePrison(ResonanceProfile):
                 card = max(candidates, key=lambda c: (_card_matches_candidate(c, target_cand),
                                                        c['trait'] == trait, c.get('role_match', False),
                                                        c.get('rate', 0), c.get('days', 0)))
-                if self._confirm_single_seat(card['area'], card['button']):
+                if self._timed_confirm_seat(card['area'], card['button']):
                     return card
+                _record_staff_reason(m, 'confirm_failed')
                 break
             if step == scrolled or not any(map(compatible, pool)):
+                _record_staff_reason(m, 'candidate_miss')
                 break
-            if not self._scroll_picker(rewind=True):
+            if not self._timed_scroll_picker(rewind=True):
+                self._last_picker_page = None
+                _record_staff_reason(m, 'scan_unsettled')
                 break
-            cards, _ = self._workshop_picker_page(role_char, scrolled - step - 1, used)
+            next_page = max(0, (scrolled or 0) - step - 1)
+            self._last_picker_page = next_page
+            cards, _ = self._timed_picker_page(role_char, next_page, used)
+            if remaining is not None:
+                _update_remaining_page_hints(remaining, cards, next_page)
         self.appear_then_click(assets.OP_BACK, offset=(20, 20), interval=1)
         self.wait_until_appear(assets.PRISON_EDITOR, offset=OFFSET, timeout=4, skip_first_screenshot=False)
         return None
@@ -3685,57 +3892,189 @@ class ResonancePrison(ResonanceProfile):
             bool(getattr(prison_cfg, 'RearrangeWorkshop', True)),
         )
 
+    def _invalidate_picker_round_cache(self, reason=None, metrics=None):
+        had_cache = getattr(self, '_picker_round_cache', None) is not None
+        self._picker_round_cache = None
+        self._last_picker_page = None
+        if had_cache and metrics is not None:
+            metrics['cache_invalidations'] += 1
+            if reason:
+                _record_staff_reason(metrics, f'cache_invalidated:{reason}')
+
+    def _get_usable_round_cache(self, role_char, metrics=None):
+        cache = getattr(self, '_picker_round_cache', None)
+        if not isinstance(cache, dict) or not cache.get('candidates'):
+            return None
+        if cache.get('residents') != getattr(self, '_staff_residents', None):
+            self._invalidate_picker_round_cache(reason='roster_changed', metrics=metrics)
+            return None
+        if cache.get('role_char') != role_char:
+            cands = cache['candidates']
+            if all(c.get('role') for c in cands):
+                recomputed = [
+                    dict(c, role_match=bool(role_char and role_char in str(c.get('role', ''))))
+                    for c in cands
+                ]
+                return dict(cache, candidates=recomputed, role_char=role_char)
+            self._invalidate_picker_round_cache(reason='role_changed', metrics=metrics)
+            return None
+        return cache
+
+    @staticmethod
+    def _validate_round_cache_page(cache, live_cards, live_readable, at_top):
+        """Verify live visible picker cards match cached identities and monotonic sort order."""
+        if not live_readable:
+            return False, 'unreadable_page'
+        if not live_cards:
+            return False, 'roster_changed'
+        cached_cands = cache['candidates']
+        seated_ids = cache.get('seated_ids') or set()
+        matched_indices = []
+        used_indices = set()
+        for card in live_cards:
+            cid = str(card.get('id') or '')
+            if len(cid) == 6 and cid in seated_ids:
+                return False, 'roster_changed'
+            found = None
+            for idx, cand in enumerate(cached_cands):
+                if idx in used_indices:
+                    continue
+                if _card_matches_candidate(card, cand):
+                    found = idx
+                    break
+            if found is None:
+                return False, 'roster_changed'
+            used_indices.add(found)
+            matched_indices.append(found)
+        if matched_indices != sorted(matched_indices):
+            return False, 'order_changed'
+        if at_top and matched_indices[0] != 0:
+            return False, 'roster_changed'
+        return True, ''
+
+    def _init_workshop_candidates(self, role, used):
+        """Load candidate pool via live-validated same-round cache or fresh top-to-bottom scan."""
+        m = getattr(self, '_staff_metrics', None)
+        cache = self._get_usable_round_cache(role, metrics=m)
+        if cache is not None:
+            at_top = self._picker_at_top()
+            last_page = getattr(self, '_last_picker_page', None)
+            cur_page = 0 if at_top else (last_page if isinstance(last_page, int) and last_page > 0 else 1)
+            live_cards, live_readable = self._timed_picker_page(role, cur_page, used)
+            valid, reason = self._validate_round_cache_page(cache, live_cards, live_readable, at_top)
+            if valid:
+                remaining = [_strip_candidate_coords(c) for c in cache['candidates']]
+                _update_remaining_page_hints(remaining, live_cards, cur_page)
+                self._last_picker_page = cur_page
+                if m is not None:
+                    m['cache_hits'] += 1
+                    _record_staff_reason(m, 'cache_reused')
+                return remaining, cur_page, bool(cache.get('complete', False)), live_cards, True
+            self._invalidate_picker_round_cache(reason=reason, metrics=m)
+
+        pool, scan_scrolled, complete, scan_cards = self._scan_picker_candidates(role_char=role)
+        remaining = [_strip_candidate_coords(c) for c in pool]
+        return remaining, scan_scrolled, complete, scan_cards, False
+
+    def _choose_initial_seat(self, slots_to_fill, grid, kept_cells, locked_cells,
+                             effective_target, workshop_role, leader_pref):
+        """Pick the best first seat to open when a warm round cache predicts a current-page hit."""
+        cache = self._get_usable_round_cache(workshop_role)
+        if cache is None:
+            return slots_to_fill[0]
+        assignments = plan_workshop_grid(
+            cache['candidates'], kept_cells, effective_target, workshop_role, leader_pref, locked_cells,
+        )
+        pending = grid.keys() - kept_cells.keys()
+        if pending:
+            assignments = [
+                (r, c, cand) for r, c, cand in assignments
+                if not any(abs(r - y) + abs(c - x) == 1
+                           and bad_pair_is_severe(cand['trait'], grid[y, x].get('trait', ''))
+                           for y, x in pending)
+            ]
+        if not assignments:
+            return slots_to_fill[0]
+        last_page = getattr(self, '_last_picker_page', None)
+        best_r, best_c, _ = _pick_next_assignment(assignments, last_page if isinstance(last_page, int) else 0)
+        return best_r, best_c, (best_r, best_c) in grid
+
+    def _finalize_workshop_cache(self, remaining, role, complete, scan_scrolled, used,
+                                 cache_clean, evicted_any, metrics):
+        if evicted_any:
+            self._invalidate_picker_round_cache(reason='evicted', metrics=metrics)
+            return
+        if not cache_clean or scan_scrolled is None:
+            self._invalidate_picker_round_cache(reason='scan_incomplete', metrics=metrics)
+            return
+        if not remaining:
+            self._picker_round_cache = None
+            return
+        self._picker_round_cache = {
+            'candidates': [_strip_candidate_coords(c) for c in remaining],
+            'role_char': role,
+            'complete': bool(complete),
+            'seated_ids': set(used),
+            'residents': getattr(self, '_staff_residents', None),
+        }
+
+    def _plan_safe_assignments(self, remaining, grid, kept, target, role, leader_pref, blocked):
+        assignments = plan_workshop_grid(remaining, kept, target, role, leader_pref, blocked)
+        # A planned swap may fail, so its old occupant still constrains adjacent seats.
+        pending = grid.keys() - kept.keys()
+        if not pending:
+            return assignments
+        return [
+            (r, c, cand) for r, c, cand in assignments
+            if not any(abs(r - y) + abs(c - x) == 1
+                       and bad_pair_is_severe(cand['trait'], grid[y, x].get('trait', ''))
+                       for y, x in pending)
+        ]
+
     def _fill_workshop_seats(self, grid, kept, locked, target, role, leader_pref, opened):
-        remaining, scan_scrolled, complete, scan_cards = self._scan_picker_candidates(role_char=role)
-        # 首次扫描结束时选人窗仍然开在 `opened` 座位上，保留当前页信息以免第一个目标
-        # 无谓重头再扫一遍 6 页候选列表。
-        open_scan = (scan_scrolled, scan_cards) if scan_scrolled is not None else None
-        used = set()
+        m = getattr(self, '_staff_metrics', None)
+        cache_before = getattr(self, '_picker_round_cache', None)
+        used = set(cache_before.get('seated_ids', ())) if isinstance(cache_before, dict) else set()
+        remaining, scan_scrolled, complete, scan_cards, cache_reused = self._init_workshop_candidates(role, used)
+        # Keep the live visible page only while the picker stays open on `opened`; clear immediately on any transition.
+        open_scan = (scan_scrolled, scan_cards, cache_reused) if scan_scrolled is not None else None
+        current_page = scan_scrolled
         placed = 0
+        evicted_any = False
+        cache_clean = cache_reused or bool(complete) or bool(getattr(self, '_last_scan_readable', False))
         blocked = set(locked)
         for _ in range(18):
-            assignments = plan_workshop_grid(remaining, kept, target, role, leader_pref, blocked)
-            # A planned swap may fail, so its old occupant still constrains adjacent seats.
-            pending = grid.keys() - kept.keys()
-            if pending:
-                assignments = [
-                    (r, c, cand) for r, c, cand in assignments
-                    if not any(abs(r - y) + abs(c - x) == 1
-                               and bad_pair_is_severe(cand['trait'], grid[y, x].get('trait', ''))
-                               for y, x in pending)
-                ]
+            assignments = self._plan_safe_assignments(remaining, grid, kept, target, role, leader_pref, blocked)
             if not assignments:
                 break
-            row, col, candidate = next((a for a in assignments if a[:2] == opened), assignments[0])
+            opened_match = next((a for a in assignments if a[:2] == opened), None) if opened is not None else None
+            row, col, candidate = (
+                opened_match if opened_match is not None
+                else _pick_next_assignment(assignments, current_page)
+            )
             pos = (row, col)
             reusing_open = (opened == pos and open_scan is not None)
             if opened is not None and opened != pos:
                 self.appear_then_click(assets.OP_BACK, offset=(20, 20), interval=1)
                 if not self.wait_until_appear(assets.PRISON_EDITOR, offset=OFFSET, timeout=4,
                                               skip_first_screenshot=False):
+                    _record_staff_reason(m, 'picker_back_failed')
+                    self._invalidate_picker_round_cache(reason='picker_back_failed', metrics=m)
                     return False, False
             if opened != pos and not self._open_seat_picker(row, col, occupied=pos in grid):
                 complete = False
+                cache_clean = False
+                _record_staff_reason(m, 'open_picker_failed')
                 break
             opened = None
-            open_scan_arg = open_scan if reusing_open else None
+            picked, current_page = self._seat_one_candidate(
+                candidate, role, remaining, used, current_page,
+                open_scan if reusing_open else None,
+            )
             open_scan = None
-            picked = None
-            if open_scan_arg is not None:
-                scan_page, cur_cards = open_scan_arg
-                # 仅在首次扫描翻过多页（scan_page > 0）且目标恰好就在当前停驻页时直接复用，
-                # 避免大列表无谓重头再扫 6 页；单页列表走原路径以保留实时刷新/容错语义。
-                direct = (
-                    next((c for c in cur_cards if _card_matches_candidate(c, candidate)), None)
-                    if scan_page > 0 else None
-                )
-                if direct is not None and self._confirm_single_seat(direct['area'], direct['button']):
-                    picked = direct
-            if picked is None:
-                picked = self._pick_single_seat_candidate(candidate, role, remaining, used)
             if not picked:
                 complete = False
-                # A partial pass cannot rule out a whole trait. Defer only this target.
+                cache_clean = False
                 if candidate in remaining:
                     remaining.remove(candidate)
                 if pos in grid:
@@ -3743,31 +4082,64 @@ class ResonancePrison(ResonanceProfile):
                 else:
                     blocked.add(pos)
                 continue
+            evicted_any = evicted_any or (pos in grid)
             placed += 1
-            grid[pos] = kept[pos] = dict(picked, busy=False, is_leader=False)
-            if hasattr(self.device, 'click_record_clear'):
-                self.device.click_record_clear()
-            if len(picked.get('id', '')) == 6:
-                used.add(picked['id'])
-            match = next((c for c in remaining if c['key'] == picked['key'] and c['trait'] == picked['trait']), None)
-            if match is None:
-                match = next((c for c in remaining if _card_matches_candidate(c, picked)), None)
-            if match is not None:
-                remaining.remove(match)
-            else:
+            if not self._commit_picked_seat(pos, picked, grid, kept, remaining, used, m):
                 complete = False
+                cache_clean = False
+        return self._finish_workshop_fill(
+            grid, remaining, target, role, opened, scan_scrolled,
+            placed, complete, used, cache_clean, evicted_any, m,
+        )
 
+    def _seat_one_candidate(self, candidate, role, remaining, used, current_page, open_scan_arg):
+        if open_scan_arg is not None:
+            scan_page, cur_cards, reused_live = open_scan_arg
+            direct = (
+                next((c for c in cur_cards if _card_matches_candidate(c, candidate)), None)
+                if (scan_page > 0 or reused_live) else None
+            )
+            if direct is not None and self._timed_confirm_seat(direct['area'], direct['button']):
+                return direct, scan_page
+        picked = self._pick_single_seat_candidate(
+            candidate, role, remaining, used, current_page=current_page,
+        )
+        last_page = getattr(self, '_last_picker_page', None)
+        return picked, (last_page if isinstance(last_page, int) else current_page)
+
+    def _commit_picked_seat(self, pos, picked, grid, kept, remaining, used, metrics):
+        if metrics is not None:
+            metrics['picked'] += 1
+        grid[pos] = kept[pos] = dict(_strip_candidate_coords(picked), busy=False, is_leader=False)
+        if hasattr(self.device, 'click_record_clear'):
+            self.device.click_record_clear()
+        if len(picked.get('id', '')) == 6:
+            used.add(picked['id'])
+        match = next((c for c in remaining if c['key'] == picked['key'] and c['trait'] == picked['trait']), None)
+        if match is None:
+            match = next((c for c in remaining if _card_matches_candidate(c, picked)), None)
+        if match is not None:
+            remaining.remove(match)
+            return True
+        return False
+
+    def _finish_workshop_fill(self, grid, remaining, target, role, opened, scan_scrolled,
+                              placed, complete, used, cache_clean, evicted_any, metrics):
         if opened is not None and self.appear(assets.PRISON_TEAM_CONFIRM, offset=OFFSET):
             self.appear_then_click(assets.OP_BACK, offset=(20, 20), interval=1)
             if not self.wait_until_appear(assets.PRISON_EDITOR, offset=OFFSET, timeout=4, skip_first_screenshot=False):
                 complete = False
+                cache_clean = False
+                _record_staff_reason(metrics, 'picker_back_failed')
         if complete and not any(is_good_trait(c['trait']) for c in remaining):
             self._picker_no_good_traits = True
             if not remaining:
                 self._picker_exhausted_mfg = True
+                _record_staff_reason(metrics, 'exhausted_mfg')
                 logger.info('未分配可用囚犯已耗尽（已派 %d），本轮后续车间跳过选人', placed)
-        # 180 满员触发 6 页扫描上限时，虽然不能断言“未分配囚犯已耗尽”（complete 仍保持 False），
-        # 但如果本车间所有工位均已有效填满且无残留违规，仍可视作“本车间编排完成”以写入当日缓存。
+        self._finalize_workshop_cache(
+            remaining, role, complete, scan_scrolled, used, cache_clean, evicted_any, metrics,
+        )
         final_viol = grid_violations(grid)
         arranged_ok = complete or (
             scan_scrolled is not None
@@ -3777,62 +4149,25 @@ class ResonancePrison(ResonanceProfile):
         )
         return bool(placed), arranged_ok
 
-    def staff_and_arrange_workshop(self, target=18, workshop_role='剪'):
-        if not self._open_workshop_editor():
-            return False
-        changed = False
-        complete = True
-        leader_pref, rearrange = self._workshop_staff_options()
-        exhausted = bool(getattr(self, '_picker_exhausted_mfg', False))
-        grid = {}
-        top_leader = ''
-        if exhausted:
-            top_text = EDITOR_LEADER_TOP.ocr(self.device.image).replace(' ', '')
-            top_leader = '' if '未设置' in top_text else parse_leader_job(top_text)
-            pref_job = LEADER_ROLE_MAP.get(leader_pref, '')
-            if leader_pref == 'none' or (top_leader and (not pref_job or top_leader == pref_job)):
-                complete = False
-                logger.info('未分配可用囚犯已耗尽且车间组长已就绪，跳过扫描与重排')
-            else:
-                self._editor_locked_cells = set()
-                grid, top_leader = self.read_workshop_grid()
-        else:
-            self._editor_locked_cells = set()
-            grid, top_leader = self.read_workshop_grid()
-            locked_cells = getattr(self, '_editor_locked_cells', set())
-            effective_target = min(target, 18 - len(locked_cells))
-            violations = grid_violations(grid)
-            removable = set(violations['removable']) if rearrange else set()
-            kept_cells = {pos: cell for pos, cell in grid.items() if pos not in removable}
+    def _finish_staff_metrics(self, metrics, grid, outcome):
+        metrics['total_s'] = time.monotonic() - metrics['t0']
+        metrics['seated_total'] = len(grid)
+        metrics['outcome'] = outcome
+        self._last_staff_metrics = dict(metrics)
+        self._staff_metrics = None
+        ws_label = f' {metrics["workshop"]}' if metrics['workshop'] is not None else ''
+        reasons = ','.join(metrics['reasons']) if metrics['reasons'] else 'ok'
+        logger.info(
+            '车间%s编组统计（%s）：结果=%s，在岗=%d（保留=%d，新派=%d），回顶=%d次/%.2fs，下翻=%d次/%.2fs，'
+            '扫描=%d页（重扫=%d，复用=%d，失效=%d），选人=%d次，验收=%.2fs，总耗时=%.2fs，原因=%s',
+            ws_label, metrics['role'] or '-', outcome, len(grid), metrics['kept_seats'], metrics['picked'],
+            metrics['rewind_drags'], metrics['rewind_s'],
+            metrics['scroll_down_drags'], metrics['scroll_down_s'],
+            metrics['page_scans'], metrics['rescans'], metrics['cache_hits'], metrics['cache_invalidations'],
+            metrics['pick_clicks'], metrics['verify_s'], metrics['total_s'], reasons,
+        )
 
-            slots_to_fill = [
-                (r, c, (r, c) in grid)
-                for r in range(3) for c in range(6)
-                if (r, c) not in kept_cells and (r, c) not in locked_cells
-            ]
-            only_bad_adjacent = bool(removable) and not violations['lazy_cells'] and len(grid) >= effective_target
-            skip_for_no_good = only_bad_adjacent and getattr(self, '_picker_no_good_traits', False)
-            if slots_to_fill and (len(kept_cells) < effective_target or removable) and not skip_for_no_good:
-                first_r, first_c, first_occ = slots_to_fill[0]
-                if self._open_seat_picker(first_r, first_c, occupied=first_occ):
-                    changed, complete = self._fill_workshop_seats(
-                        grid, kept_cells, locked_cells, effective_target, workshop_role, leader_pref, (first_r, first_c),
-                    )
-                else:
-                    complete = False
-
-        leader_changed = self.ensure_workshop_leader(grid, top_leader, preference=leader_pref)
-        complete = complete and leader_changed is not None
-        changed = changed or leader_changed
-
-        if changed:
-            self.interval_clear(assets.PRISON_TEAM_APPLY)
-            if (self.appear_then_click(assets.PRISON_TEAM_APPLY, offset=OFFSET, interval=2)
-                    and self.wait_until_still((435, 326, 841, 391), timeout=3, skip_first_screenshot=False)):
-                logger.info('车间编组调整已应用（在岗 %d 人）', len(grid))
-            else:
-                complete = False
-
+    def _exit_workshop_editor(self, complete, metrics):
         if self.appear(assets.PRISON_EDITOR, offset=OFFSET) or self._unlock_area_modal(self.device.image):
             if self.appear(assets.PRISON_EDITOR, offset=OFFSET):
                 self.interval_clear(assets.OP_BACK)
@@ -3842,14 +4177,112 @@ class ResonancePrison(ResonanceProfile):
                     return complete
                 if self._unlock_area_modal(self.device.image):
                     complete = False
+                    _record_staff_reason(metrics, 'editor_discarded')
+                    self._invalidate_picker_round_cache(reason='editor_discarded', metrics=metrics)
                     self.device.click(prison_button('PRISON_UNLOCK_CANCEL', (200, 535, 440, 580)))
                 elif self._unsaved_editor_modal(self.device.image):
                     complete = False
+                    _record_staff_reason(metrics, 'editor_discarded')
+                    self._invalidate_picker_round_cache(reason='editor_discarded', metrics=metrics)
                     self.device.click(prison_button('PRISON_EDITOR_DISCARD', (200, 468, 430, 502)))
                 elif self.appear(assets.PRISON_EDITOR, offset=OFFSET):
                     self.appear_then_click(assets.OP_BACK, offset=(20, 20), interval=1.5)
+        _record_staff_reason(metrics, 'exit_editor_failed')
         self.ui_ensure(page_resonance_prison_workshop, skip_first_screenshot=False)
         return False
+
+    def _read_workshop_grid_timed(self, metrics):
+        self._editor_locked_cells = set()
+        t0 = time.monotonic()
+        grid, top_leader = self.read_workshop_grid()
+        metrics['read_grid_s'] += time.monotonic() - t0
+        return grid, top_leader
+
+    def _staff_workshop_body(self, target, workshop_role, leader_pref, rearrange, metrics):
+        if getattr(self, '_picker_exhausted_mfg', False):
+            top_text = EDITOR_LEADER_TOP.ocr(self.device.image).replace(' ', '')
+            top_leader = '' if '未设置' in top_text else parse_leader_job(top_text)
+            pref_job = LEADER_ROLE_MAP.get(leader_pref, '')
+            if leader_pref == 'none' or (top_leader and (not pref_job or top_leader == pref_job)):
+                _record_staff_reason(metrics, 'exhausted_skip')
+                logger.info('未分配可用囚犯已耗尽且车间组长已就绪，跳过扫描与重排')
+                return {}, top_leader, False, False
+            grid, top_leader = self._read_workshop_grid_timed(metrics)
+            metrics['kept_seats'] = len(grid)
+            return grid, top_leader, False, True
+
+        grid, top_leader = self._read_workshop_grid_timed(metrics)
+        locked_cells = getattr(self, '_editor_locked_cells', set())
+        effective_target = min(target, 18 - len(locked_cells))
+        violations = grid_violations(grid)
+        removable = set(violations['removable']) if rearrange else set()
+        kept_cells = {pos: cell for pos, cell in grid.items() if pos not in removable}
+        metrics['kept_seats'] = len(kept_cells)
+
+        slots_to_fill = [
+            (r, c, (r, c) in grid)
+            for r in range(3) for c in range(6)
+            if (r, c) not in kept_cells and (r, c) not in locked_cells
+        ]
+        only_bad_adjacent = bool(removable) and not violations['lazy_cells'] and len(grid) >= effective_target
+        if only_bad_adjacent and getattr(self, '_picker_no_good_traits', False):
+            _record_staff_reason(metrics, 'no_good_traits_skip')
+            return grid, top_leader, False, True
+        if not (slots_to_fill and (len(kept_cells) < effective_target or removable)):
+            _record_staff_reason(metrics, 'already_satisfied')
+            return grid, top_leader, False, True
+        first_r, first_c, first_occ = self._choose_initial_seat(
+            slots_to_fill, grid, kept_cells, locked_cells,
+            effective_target, workshop_role, leader_pref,
+        )
+        if not self._open_seat_picker(first_r, first_c, occupied=first_occ):
+            _record_staff_reason(metrics, 'open_picker_failed')
+            return grid, top_leader, False, False
+        changed, complete = self._fill_workshop_seats(
+            grid, kept_cells, locked_cells, effective_target,
+            workshop_role, leader_pref, (first_r, first_c),
+        )
+        return grid, top_leader, changed, complete
+
+    def staff_and_arrange_workshop(self, target=18, workshop_role='剪'):
+        metrics = _new_staff_metrics(getattr(self, '_staff_workshop_index', None), workshop_role)
+        self._staff_metrics = metrics
+        grid = {}
+        outcome = 'aborted'
+        try:
+            if not self._open_workshop_editor():
+                _record_staff_reason(metrics, 'editor_open_failed')
+                return False
+            leader_pref, rearrange = self._workshop_staff_options()
+            grid, top_leader, changed, complete = self._staff_workshop_body(
+                target, workshop_role, leader_pref, rearrange, metrics,
+            )
+            t_leader = time.monotonic()
+            leader_changed = self.ensure_workshop_leader(grid, top_leader, preference=leader_pref)
+            metrics['verify_s'] += time.monotonic() - t_leader
+            if leader_changed is None:
+                _record_staff_reason(metrics, 'leader_failed')
+            complete = complete and leader_changed is not None
+            changed = changed or leader_changed
+            if changed:
+                t_apply = time.monotonic()
+                self.interval_clear(assets.PRISON_TEAM_APPLY)
+                if (self.appear_then_click(assets.PRISON_TEAM_APPLY, offset=OFFSET, interval=2)
+                        and self.wait_until_still((435, 326, 841, 391), timeout=3, skip_first_screenshot=False)):
+                    logger.info('车间编组调整已应用（在岗 %d 人）', len(grid))
+                else:
+                    complete = False
+                    _record_staff_reason(metrics, 'apply_failed')
+                    self._invalidate_picker_round_cache(reason='apply_failed', metrics=metrics)
+                metrics['verify_s'] += time.monotonic() - t_apply
+            result = self._exit_workshop_editor(complete, metrics)
+            outcome = (
+                'ok' if result
+                else ('skipped' if not changed and 'exhausted_skip' in metrics['reasons'] else 'incomplete')
+            )
+            return result
+        finally:
+            self._finish_staff_metrics(metrics, grid, outcome)
 
     def staff_empty_workshop(self, target=18, workshop_role='剪'):
         return self.staff_and_arrange_workshop(target=target, workshop_role=workshop_role)
@@ -3874,7 +4307,11 @@ class ResonancePrison(ResonanceProfile):
         if arranged.pop(key, None) is not None:
             self._prison_state_dirty = True
             self._save_prison_state()
-        complete = self.staff_empty_workshop(workshop_role=workshop_role)
+        self._staff_workshop_index = index
+        try:
+            complete = self.staff_empty_workshop(workshop_role=workshop_role)
+        finally:
+            self._staff_workshop_index = None
         if not self._consume_prison_breakout() and complete and snapshot['level'] is not None:
             state.setdefault('staff_arranged', {})[key] = snapshot
             self._prison_state_dirty = True
@@ -5532,6 +5969,9 @@ class ResonancePrison(ResonanceProfile):
         self._picker_no_good_traits = False
         self._picker_exhausted_mfg = False
         self._picker_exhausted_raw = False
+        self._picker_round_cache = None
+        self._last_picker_page = None
+        self._staff_workshop_index = None
         self._consume_prison_breakout()
         self._clear_prison_overlay()
         city = self.get_current_city()
