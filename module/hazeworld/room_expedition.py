@@ -232,7 +232,7 @@ class RoomExpedition:
         interval = Timer(SELECT_INTERVAL)
         tries = 0
 
-        while 1:
+        for _ in self.loop_state(skip_first=True):
             # End
             if self.expedition_button_drawn(button):
                 return True
@@ -245,7 +245,6 @@ class RoomExpedition:
                     self.device.click(button)
                 tries += 1
                 interval.reset()
-            self.device.screenshot()
 
     def expedition_running(self):
         """
@@ -274,7 +273,7 @@ class RoomExpedition:
         self.wait_until_still(EXP_BTN_CANCEL, timeout=SELECT_SETTLE, skip_first_screenshot=False)
         timeout = Timer(3).start()
 
-        while 1:
+        for _ in self.loop_state(skip_first=True):
             # End
             if self.expedition_button_drawn(EXP_BTN_START) \
                     or self.expedition_button_drawn(EXP_BTN_RECOMMEND):
@@ -288,8 +287,6 @@ class RoomExpedition:
                 return True
             if timeout.reached():
                 return True
-
-            self.device.screenshot()
 
     def expedition_start(self):
         """
@@ -312,8 +309,7 @@ class RoomExpedition:
         recommend = 0
         start = 0
 
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
 
             # End
             if not self.expedition_button_drawn(EXP_BTN_START) \
@@ -395,11 +391,7 @@ class RoomExpedition:
         # panel ends the loop on its first frame.
         settle = Timer(RESULT_SETTLE)
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             if self.handle_reward():
                 settle.reset()

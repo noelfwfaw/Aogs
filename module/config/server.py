@@ -78,6 +78,9 @@ def set_server(package_or_server: str):
     global server
     server = to_server(package_or_server)
 
+    from module.base.state import AogsGameState
+    AogsGameState.server = server
+
     from module.base.resource import release_resources
     release_resources()
 

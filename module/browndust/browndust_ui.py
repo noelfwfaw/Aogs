@@ -571,18 +571,12 @@ class BrowndustUI(UI):
         # 未启动的 Timer 第一次 `reached()` 就是 True，第一次不用干等。
         tap = Timer(2)
 
-        while 1:
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
             self.device.stuck_record_clear()
             if loading.started() and loading.reached():
                 raise GameStuckError('棕色尘埃2 游戏启动中超时')
             if not loading.started() and timeout.reached():
                 raise GameStuckError('Game did not reach page_main after launch')
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if not self.device.has_cached_image:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
 
             # Successive login banners briefly expose a bright lobby between animations.
             if self.ui_page_appear(page_main):
@@ -608,8 +602,14 @@ class BrowndustUI(UI):
                 self._download_resources()
                 loading.clear()
                 timeout.reset()
-                skip_first_screenshot = True
-                continue
+                # `_download_resources()` already ended on the next screen; inspect
+                # that cached frame here instead of dropping it on the next capture.
+                if self.ui_page_appear(page_main):
+                    if not lobby.start().reached():
+                        continue
+                    logger.info('Game is at page_main')
+                    return True
+                lobby.clear()
 
             # 两个确认框，顺序在 TOUCH TO START 之前：标题页那张背景上
             # TOUCH TO START 还在，先判它就会一直点标题页，永远关不掉弹窗。

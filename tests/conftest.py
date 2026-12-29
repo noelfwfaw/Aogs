@@ -2,6 +2,9 @@ import pytest
 
 # Ensure pkg_resources shim is registered before any test imports uiautomator2 directly
 import module.device.pkg_resources  # noqa: F401
+from alasio.base.state import TaskState
+
+from module.base.state import AogsGameState
 from module.config import server
 from tests.helpers import PatchTime, ReplayScreenshotDevice, ScreenshotDevice
 
@@ -33,21 +36,28 @@ def _infer_game_from_node(node_name: str):
 def pytest_collection_finish(session):
     """Reset global namespace polluted by ALGS test modules doing bare top-level set_server()."""
     server.server = 'hazeworld'
+    AogsGameState.server = 'hazeworld'
+    TaskState.reset_all_subclasses()
 
 
 @pytest.fixture(autouse=True)
 def _isolate_game_server(request):
     """Bind the matching game namespace for `test_<game>_*.py` and always restore afterwards."""
     saved = server.server
+    TaskState.reset_all_subclasses()
     game = _infer_game_from_node(request.path.stem)
     if game is not None:
         server.set_server(game)
+        AogsGameState.server = server.server
     else:
         server.server = 'hazeworld'
+        AogsGameState.server = server.server
     try:
         yield
     finally:
         server.server = saved
+        AogsGameState.server = saved
+        TaskState.reset_all_subclasses()
 
 
 @pytest.fixture

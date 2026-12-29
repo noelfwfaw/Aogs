@@ -360,8 +360,7 @@ class HazeworldSnowstorm(HazeworldUI):
         timeout = Timer(SETTLE_TIMEOUT).start()
         start = Timer(SETTLE_START).start()
 
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
 
             if self.handle_joint_raid():

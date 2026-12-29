@@ -201,9 +201,9 @@ class HazeworldShopBase(HazeworldUI, ShopGrid, ShopFilter):
             timeout = Timer(8).start()
             press_timer = Timer(2.5).start()
             pressed = 0
-            while 1:
+            self.device.stuck_record_clear()
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 if self.shop_tab_selected(check):
                     break
                 if timeout.reached():
@@ -440,9 +440,9 @@ class HazeworldShopBase(HazeworldUI, ShopGrid, ShopFilter):
         giveup = Timer(9).start()
         press = Timer(2.5).start()
         pressed = 0
-        while 1:
+        self.device.stuck_record_clear()
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             title = read_text(self.device.image, SHOP_DIALOG_TITLE)
             if '不足' in title or '失败' in title:
                 logger.warning(f'Cannot buy {name}: {title}')

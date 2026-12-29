@@ -285,14 +285,7 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
         download_report = Timer(60)
         updated = False
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if not self.device.has_cached_image:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
-
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
             # The client spends its first two minutes on the loading screen and
             # then a while on 「正在登录平台」, with nothing to press in between.
             # `Device` reads "nothing clicked for 60 seconds" as a hang and only

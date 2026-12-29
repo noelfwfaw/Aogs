@@ -223,11 +223,7 @@ class HazeworldExercise(HazeworldUI):
         max_timer = Timer(3, count=2).start()
         opened = False
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             if timeout.reached():
                 logger.warning('Proxy battle dialog did not open')
@@ -275,11 +271,7 @@ class HazeworldExercise(HazeworldUI):
         if battle_count:
             timeout = Timer(battle_count * PROXY_BATTLE_TIME + 120, count=10).start()
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             if self.appear(EX_BTN_BATTLE_DONE, offset=(20, 20)):
                 return True
@@ -304,11 +296,7 @@ class HazeworldExercise(HazeworldUI):
         timeout = Timer(120, count=10).start()
         confirmed = False
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             if timeout.reached():
                 logger.warning('Proxy battle result did not go back to the hall')
@@ -395,11 +383,7 @@ class HazeworldExercise(HazeworldUI):
         timeout = Timer(300, count=10).start()
         started = False
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             if self.appear(EX_RESULT_TITLE, offset=(20, 20)):
                 return True
@@ -441,11 +425,7 @@ class HazeworldExercise(HazeworldUI):
         timeout = Timer(120, count=10).start()
         confirmed = False
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             if timeout.reached():
                 logger.warning('Exercise result did not go back to the hall')

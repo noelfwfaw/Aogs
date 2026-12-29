@@ -101,14 +101,7 @@ class LostswordMail(LostswordUI):
         count = 0
         timeout = Timer(90).start()
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if not self.device.has_cached_image:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
-
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
             # The popup covers the whole screen, the badge column included, so
             # it is handled before the badge is counted.
             if self.appear(REWARD_POPUP_TITLE, offset=30):

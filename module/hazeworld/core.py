@@ -217,8 +217,7 @@ class HazeworldCore(HazeworldUI):
         self.device.click(button)  # alas-lint: allow - the check point is the result, verified by settled match below
         retry.reset()
         settled = 0
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             if self.handle_joint_raid():
                 settled = 0
                 continue
@@ -413,9 +412,7 @@ class HazeworldCore(HazeworldUI):
         # Started on the first frame the dialog is matched, see DIALOG_SETTLE.
         settle = Timer(DIALOG_SETTLE)
 
-        while 1:
-            self.device.screenshot()
-
+        for _ in self.loop_state(skip_first=False):
             # 截图之后、任何点击之前：弹窗是模态；取消后面板不会自动回来，
             # 下一帧会重新按一次「扫荡」。
             if self.handle_joint_raid():
@@ -490,8 +487,7 @@ class HazeworldCore(HazeworldUI):
         timeout = Timer(SETTLE_TIMEOUT).start()
         start = Timer(SETTLE_START).start()
 
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
 
             # 白卡可能压住结算页；不先取消的话，背后那颗没被盖住的扫荡键

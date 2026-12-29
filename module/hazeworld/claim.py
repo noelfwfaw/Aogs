@@ -118,11 +118,7 @@ class Claim:
         # Starts out reached, so the first press is never delayed.
         press = Timer(CLAIM_PRESS_INTERVAL)
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             if self.handle_reward():
                 empty = 0

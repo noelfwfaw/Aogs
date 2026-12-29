@@ -158,13 +158,7 @@ class CrosscoreUI(UI):
         idle = Timer(IDLE_WAKE_INTERVAL).start()
         self._signin_daily_done = False
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if not self.device.has_cached_image:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             # A cold start is two minutes of static screens and none of it is
             # pressed: `Device` reads "nothing clicked for 60 seconds" as a hang

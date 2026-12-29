@@ -170,8 +170,7 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
         """
         timeout = Timer(COLLECT_STAMINA_TIMEOUT).start()
         left = before
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             if self.handle_reward():
                 # The popup dims the bar or sits over it; read the next frame.
                 continue
@@ -293,8 +292,7 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
             logger.info('Collect all')
             self.device.click(ROOM_BTN_COLLECT_ALL)
 
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             if self.handle_reward():
                 continue
             break

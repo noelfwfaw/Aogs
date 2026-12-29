@@ -210,7 +210,7 @@ class HazeworldPass(HazeworldUI):
         timeout = Timer(timeout).start()
         interval = Timer(PASS_PRESS_INTERVAL)
 
-        while 1:
+        for _ in self.loop_state(skip_first=True):
             # End
             if self.appear(view, offset=(20, 20)):
                 return True
@@ -221,7 +221,6 @@ class HazeworldPass(HazeworldUI):
             if interval.reached() and self.appear(other, offset=(20, 20)):
                 self.device.click(other)
                 interval.reset()
-            self.device.screenshot()
 
     def pass_select_tab(self, tab, timeout=PASS_SWITCH_TIMEOUT):
         """
@@ -261,7 +260,7 @@ class HazeworldPass(HazeworldUI):
         # never settle. One press, then a pause before the next attempt.
         retry = Timer(PASS_TAB_RETRY)
 
-        while 1:
+        for _ in self.loop_state(skip_first=True):
             # End
             if self.pass_tab_selected(tab):
                 return True
@@ -272,7 +271,6 @@ class HazeworldPass(HazeworldUI):
             if retry.reached():
                 self.device.click(tab)  # alas-lint: allow - a tab is cropped in whatever state it happened to be in, so a match says nothing about which tab is selected; `pass_tab_selected()` above is what tells the states apart
                 retry.reset()
-            self.device.screenshot()
 
     @staticmethod
     def pass_tab_probe(tab):

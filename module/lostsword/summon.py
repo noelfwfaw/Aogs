@@ -420,8 +420,7 @@ class LostswordSummon(LostswordUI):
             bool: If the result screen showed up.
         """
         timeout = Timer(SUMMON_RESULT_TIMEOUT).start()
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             if self.appear(SUMMON_VIEW_ALL, offset=(20, 20)):
                 return True
             # One press per 1.5 seconds: the cutscene swallows presses sent

@@ -110,11 +110,7 @@ class PromiliaUpdate:
         report = Timer(30, count=2).start()
         last = self._download_progress()
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             # The client drives this process and receives no clicks. Keep the
             # framework watchdog silent; the timers below own the real limits.
@@ -156,13 +152,7 @@ class PromiliaUpdate:
         logger.hr('App boot', level=2)
         timeout = Timer(UPDATE_BOOT_TIMEOUT, count=3).start()
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if not self.device.has_cached_image:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             self.device.stuck_record_clear()
 

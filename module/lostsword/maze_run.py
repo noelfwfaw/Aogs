@@ -171,9 +171,8 @@ class MazeAutoRun:
         logger.info('Confirm the auto run')
         timeout = Timer(10).start()
         retry = Timer(2, count=2).start()
-        while 1:
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if not self.maze_panel_appear():
                 return True
             if retry.reached():
@@ -203,9 +202,8 @@ class MazeAutoRun:
         """
         timeout = Timer(timeout).start()
         choice_gave_up = False
-        while 1:
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if self.maze_on_map() or self.maze_panel_appear() or self.maze_finished():
                 return True
             # A plain page of this game is nothing to settle: the maze has not
@@ -330,9 +328,8 @@ class MazeAutoRun:
         asked = False
         timer = Timer(12).start()
         retry = Timer(2, count=2).start()
-        while 1:
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if self.maze_sortie_appear():
                 break
             if '是否移动' in read_text(self.device.image, MAZE_MOVE_ASK_AREA, log=False):
@@ -363,9 +360,8 @@ class MazeAutoRun:
 
         # The party walks into the room and the sortie page comes up.
         timer = Timer(15).start()
-        while 1:
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if self.maze_sortie_appear():
                 break
             if asked and '是否移动' in read_text(self.device.image, MAZE_MOVE_ASK_AREA, log=False):
@@ -471,9 +467,8 @@ class MazeAutoRun:
         for attempt in range(3):
             self.tap_point(MAZE_CHOICE_CARDS[pick], MAZE_CHOICE_CARD_Y)
             timeout = Timer(3).start()
-            while 1:
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 if self.reward_appear() or not self.maze_choice_appear():
                     break
                 if timeout.reached():
@@ -488,9 +483,8 @@ class MazeAutoRun:
             # second half of the press and only works once a card is picked.
             self.tap_point(*MAZE_CHOICE_CONFIRM)
             timeout = Timer(3).start()
-            while 1:
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 if self.reward_appear():
                     self.handle_reward_popup()
                     return True

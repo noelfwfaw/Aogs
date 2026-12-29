@@ -120,13 +120,7 @@ class Boot:
         timeout = Timer(240, count=3).start()
         back = Timer(2)
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if not self.device.has_cached_image:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             # A cold start is minutes of screens that are never pressed, and
             # `Device` reads "nothing clicked for 60 seconds" as a hang. The
@@ -235,8 +229,7 @@ class Boot:
         report = Timer(30, count=2).start()
         last = done
 
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             # A download takes minutes and presses nothing, so the framework's
             # "nothing clicked for 60 seconds" watchdog fires on it. Say out
             # loud that the screen is being watched (hard rule 13).

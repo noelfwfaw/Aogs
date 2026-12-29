@@ -144,6 +144,19 @@ class ModuleBase(AlasioModuleBase):
                 self.device.screenshot()
                 yield self.device.image
 
+    def _skip_first_cached(self, skip_first_screenshot=True) -> bool:
+        """
+        Resolve `skip_first` for `loop_state()` from screenshot cache state.
+
+        Returns True only when the caller asks to reuse the first frame AND a
+        cached screenshot is actually available on `self.device`.
+        """
+        if not skip_first_screenshot:
+            return False
+        if hasattr(self.device, 'has_cached_image'):
+            return bool(self.device.has_cached_image)
+        return getattr(self.device, 'image', None) is not None
+
     def loop_state(self, *, skip_first=True, timeout=None, screenshot=True, hierarchy=False):
         """
         Opt-in bridge to Alasio's native `LoopState` state loop.

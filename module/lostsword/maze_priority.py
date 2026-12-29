@@ -114,9 +114,8 @@ class MazePriority:
             lines = []
             previous = None
             timeout = Timer(3).start()
-            while 1:
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 lines = self.maze_priority_lines(x, y)
                 if len(lines) >= 6 and lines == previous:
                     break
@@ -130,9 +129,8 @@ class MazePriority:
             self.tap_point(x, target)
             timeout = Timer(8).start()
             retry = Timer(2).start()
-            while 1:
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 if len(self.maze_priority_lines(x, y)) < 6:
                     logger.info(f'Cell ({x}, {y}) -> 优先级{level} at y={target}')
                     return True

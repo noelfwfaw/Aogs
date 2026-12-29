@@ -154,9 +154,8 @@ class LostswordMaze(MazeAutoRun, MazePriority, LostswordUI):
         for attempt in range(2):
             self.tap_point(*point)
             timer = Timer(timeout).start()
-            while 1:
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 # A cleared maze has no 「自动进行」 button any more, only 「完成」
                 # over the map, so both count as "the maze opened".
                 if self.maze_on_map() or self.maze_finished():
@@ -203,9 +202,8 @@ class LostswordMaze(MazeAutoRun, MazePriority, LostswordUI):
         """
         timeout = Timer(timeout).start()
         retry = Timer(2, count=2).start()
-        while 1:
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if not (self.maze_on_map() or self.maze_finished()):
                 return True
             if retry.reached():

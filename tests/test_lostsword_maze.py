@@ -265,6 +265,7 @@ class LostswordMazeBossResultTest(unittest.TestCase):
             screenshot=Mock(),
         )
         self.task.loop = lambda **kwargs: range(6)
+        self.task.loop_state = lambda skip_first=True, **kwargs: self.task.loop(**kwargs)
         self.task.tap_point = Mock()
         self.task.tap_asset = Mock()
 

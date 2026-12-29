@@ -250,8 +250,7 @@ class LostswordGuild(LostswordUI):
         timeout = Timer(timeout).start()
         previous = None
         agree = 0
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             current = tuple(self.guild_badge_count(area) > GUILD_BADGE_PIXELS
                             for area in areas)
             agree = agree + 1 if current == previous else 1

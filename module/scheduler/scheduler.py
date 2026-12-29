@@ -18,6 +18,7 @@ from alasio.ext.cache import cached_property
 from alasio.logger.error import ErrorZipWriter
 
 from module.base.decorator import del_cached_property, has_cached_property
+from module.base.state import TaskRuntimeState
 from module.config.config import Config
 from module.exception import (
     EmulatorNotRunningError,
@@ -408,6 +409,7 @@ class AogsScheduler(AlasioScheduler):
 
         if self.game is None:
             self.game = to_server(self.device.package)
+            TaskRuntimeState.current_game = self.game or ''
 
         if game is not None and game != self.game:
             if self._session_ran_task and self.game_in_foreground and has_cached_property(self, 'device'):
@@ -430,6 +432,7 @@ class AogsScheduler(AlasioScheduler):
             self.device.package = package
             set_server(game)
             self.game = game
+            TaskRuntimeState.current_game = game or ''
             self.game_in_foreground = False
             self.device.stuck_record_clear()
             self.device.click_record_clear()
@@ -463,6 +466,7 @@ class AogsScheduler(AlasioScheduler):
         except (TaskEnd, TaskStop) as e:
             logger.warning(f'Game `{self.game}` declined to boot: {e}')
             self.boot_declined = True
+            TaskRuntimeState.boot_declined = True
             return
         self.game_in_foreground = True
 
@@ -475,6 +479,7 @@ class AogsScheduler(AlasioScheduler):
         except (TaskEnd, TaskStop) as e:
             logger.warning(f'Game `{self.game}` declined to boot: {e}')
             self.boot_declined = True
+            TaskRuntimeState.boot_declined = True
             self.game_in_foreground = False
             return
         self.game_in_foreground = True
@@ -515,6 +520,8 @@ class AogsScheduler(AlasioScheduler):
 
     def _on_task_switch(self, task):
         TaskState.reset_all_subclasses()
+        TaskRuntimeState.current_task = task or ''
+        TaskRuntimeState.current_game = self.game or ''
         if has_cached_property(self, 'device'):
             self.device.on_task_switch()
         self._send_scheduler_running(task)
@@ -895,6 +902,7 @@ class AogsScheduler(AlasioScheduler):
             raise SchedulerError
 
         self.boot_declined = False
+        TaskRuntimeState.boot_declined = False
         is_lifecycle = task in ('StopGame', 'StopDevice', 'GotoMain')
         if not is_lifecycle:
             if self._is_serial_enabled():
@@ -935,6 +943,7 @@ class AogsScheduler(AlasioScheduler):
                     self.game_in_foreground = False
                 if self.boot_declined:
                     self.boot_declined = False
+                    TaskRuntimeState.boot_declined = False
                     logger.info(f'Skip task `{task}`, the game declined to boot')
                     return True
 
@@ -951,6 +960,7 @@ class AogsScheduler(AlasioScheduler):
             is_maintenance = ('维护' in reason_text) or ('maintenance' in reason_text.lower())
             if task in ('Restart', 'RestartGame'):
                 self.boot_declined = True
+                TaskRuntimeState.boot_declined = True
                 self.game_in_foreground = False
             elif is_maintenance:
                 self._session_ran_task = False

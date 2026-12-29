@@ -243,13 +243,7 @@ class TrickcalUI(RewardPopup, UI):
         # 没必要每次接手一个已在运行的客户端都空等 15 秒（真机实测 75 帧 ≈15s）。
         cold_start = False
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if not self.device.has_cached_image:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
             self.device.stuck_record_clear()
 
             # End: a clean lobby is not enough after a cold start. The

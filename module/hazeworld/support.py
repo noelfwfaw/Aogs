@@ -79,11 +79,7 @@ class HazeworldSupport(HazeworldUI):
         # Started on the first frame where the next button is missing.
         empty = None
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             # The popup covers the panel, so it must be handled before the
             # buttons below.

@@ -97,9 +97,8 @@ class LostswordAffection(AffectionGrid, LostswordUI):
         for attempt in range(tries):
             self.tap_point(x, y)
             wait = Timer(timeout).start()
-            while 1:
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 if self.affection_detail_appear():
                     return True
                 if wait.reached():
@@ -142,9 +141,8 @@ class LostswordAffection(AffectionGrid, LostswordUI):
         # lands then is dropped without any feedback.
         for attempt in range(3):
             wait = Timer(timeout).start()
-            while 1:
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 if self.affection_detail_appear():
                     break
                 if wait.reached():
@@ -168,9 +166,8 @@ class LostswordAffection(AffectionGrid, LostswordUI):
             bool: If the panel is there.
         """
         timeout = Timer(timeout).start()
-        while 1:
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if self.affection_panel_appear():
                 return True
             if timeout.reached():
@@ -215,9 +212,8 @@ class LostswordAffection(AffectionGrid, LostswordUI):
         for attempt in range(2):
             self.tap_point(*AFFECTION_TALK_POINT)
             timeout = Timer(4).start()
-            while 1:
+            for _ in self.loop_state(skip_first=False):
                 self.device.stuck_record_clear()
-                self.device.screenshot()
                 if self.affection_talk_appear():
                     return True
                 if timeout.reached():
@@ -251,9 +247,8 @@ class LostswordAffection(AffectionGrid, LostswordUI):
         timer = Timer(TALK_TIMEOUT).start()
         taps = 0
         choices = 0
-        while 1:
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if self.affection_choice_appear():
                 logger.info('Choice box, pick the first one')
                 point = AFFECTION_CHOICE_POINT
@@ -292,8 +287,7 @@ class LostswordAffection(AffectionGrid, LostswordUI):
         previous = before
         moved = False
         still = 0
-        while 1:
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False):
             image = np.array(self.device.image).astype(np.int16)
             if float(np.abs(image - previous).mean()) < TALK_LINE_DIFF:
                 # The fade is over: the line is fully drawn and the next press
@@ -348,9 +342,8 @@ class LostswordAffection(AffectionGrid, LostswordUI):
         """
         timeout = Timer(timeout).start()
         retry = Timer(2, count=2).start()
-        while 1:
+        for _ in self.loop_state(skip_first=False):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if self.affection_on_list():
                 return True
             if retry.reached():

@@ -308,13 +308,7 @@ class ChaoszeroUI(Maintenance, UI):
         tap = Timer(CHAOSZERO_TAP_INTERVAL)
         back = Timer(2)
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if not self.device.has_cached_image:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
+        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
             # A cold start is a minute of static screens and another of patch
             # validation, and none of it is pressed: `Device` reads "nothing
