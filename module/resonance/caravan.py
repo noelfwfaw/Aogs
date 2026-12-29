@@ -1422,7 +1422,9 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
     def _estimate_partial_buy_profit(self, plan_leg):
         """Re-estimate expected profit for a partial buy only when all staged lots are known."""
         staged = getattr(self, '_last_buy_staged', None)
-        if not staged or getattr(self, '_last_buy_unconfirmed', None):
+        if (not staged or getattr(self, '_last_buy_unconfirmed', None)
+                or getattr(self, '_last_buy_unknown_lots', None)
+                or getattr(self, '_last_buy_over_lots', None)):
             return 0, False
         if getattr(self, '_last_buy_cargo_full_early', False):
             return 0, False
@@ -1479,6 +1481,12 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             reasons = ['partial_buy']
             if getattr(self, '_last_buy_cargo_full_early', False):
                 reasons.append('cargo_full_early')
+            if getattr(self, '_last_buy_short_lots', None):
+                reasons.append('short_lot')
+            if getattr(self, '_last_buy_unknown_lots', None):
+                reasons.append('unknown_lot')
+            if getattr(self, '_last_buy_over_lots', None):
+                reasons.append('over_available_lot')
             leg_meta.update(
                 partial_buy=True,
                 planned_expected_profit=planned_profit,

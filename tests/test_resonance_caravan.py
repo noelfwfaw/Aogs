@@ -3311,3 +3311,133 @@ class TestResonanceCaravan(unittest.TestCase):
             pax_task.buy_plan.assert_called_once()
             self.assertEqual(pax_state['expected_profit'], 0)
             self.assertTrue(pax_state['leg']['partial_buy'])
+
+    def test_single_item_lot_completeness_end_to_end(self):
+        from itertools import count
+        from alasio.device.base import DeviceBase
+        from module.base.button import Button
+        from module.base.utils import load_image
+        from module.resonance import assets
+        from module.resonance.caravan import ResonanceCaravan, load_trade_state
+        from module.resonance.trade import CARGO_OCR
+
+        class _ReplayBuyDevice(DeviceBase):
+            def __init__(self, frames):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self._frames = list(frames)
+                self.screenshot_calls = 0
+                self.click = Mock()
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                self.screenshot_calls += 1
+                idx = min(self.screenshot_calls - 1, len(self._frames) - 1)
+                self.set_image(self._frames[idx].copy())
+                return self.image
+
+        buy_base = load_image(assets.TRADE_BUY_CHECK.file)
+        buy_staged = buy_base + load_image(assets.TRADE_CANCEL_ALL.file) + load_image(assets.TRADE_BUY_CONFIRM.file)
+        btn_a = Button(area=(500, 145, 852, 258), color=(0, 0, 0), button=(660, 170, 830, 233), name='CARD_A')
+        cards = [[('明前龙井', btn_a, 145, 258)]] * 6
+        plan = {
+            'from_city': 'A',
+            'to_city': 'B',
+            'leg': {
+                'restock': 1,
+                'profit': 1000000,
+                'combinations': [
+                    {'name': '明前龙井', 'buy_lot': 10, 'available_lot': 10, 'single_profit': 100000, 'profit': 1000000},
+                ],
+            },
+        }
+
+        def run_buy_and_persist(state_path, frames, cargo_seq, restock_used=1):
+            dev = _ReplayBuyDevice(frames)
+            dev.set_image(frames[0].copy())
+            buyer = ResonanceCaravan.__new__(ResonanceCaravan)
+            buyer.config = SimpleNamespace(config_name='TEST')
+            buyer.device = dev
+            buyer.interval_timer = {}
+            buyer.enter_exchange = Mock()
+            buyer.ensure_max_mode = Mock()
+            buyer.scroll_buy_list = Mock(return_value=False)
+            buyer.negotiate = Mock()
+            buyer._confirm_and_dismiss_report = Mock()
+            buyer.visible_buy_cards = Mock(side_effect=cards)
+            buyer.use_restock_books = Mock(return_value=restock_used)
+            buyer._trade_state_file = Mock(return_value=state_path)
+            with patch.object(CARGO_OCR, 'ocr', side_effect=cargo_seq), \
+                    patch('module.base.timer.time', side_effect=count(100, 0.5)):
+                self.assertTrue(buyer.buy_plan(plan['leg']))
+            buyer._finish_bought_leg('A', plan, {}, 0, False, None, 'auto', 'TEST')
+            return load_trade_state(state_path)
+
+        def make_seller():
+            seller = ResonanceCaravan.__new__(ResonanceCaravan)
+            seller.config = SimpleNamespace(config_name='TEST')
+            seller.sell_all = Mock(return_value=True)
+            seller._last_sell_image = object()
+            return seller
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = os.path.join(tmp, 'trade_state.json')
+
+            # 1) Exact handoff repro: 0/500 -> 0+1/500 re-estimates expected_profit=100000 (not 1000000)
+            short_state = run_buy_and_persist(state_path, [buy_staged] * 4, ['0+0/500', '0+1/500'], restock_used=1)
+            self.assertEqual(short_state['expected_profit'], 100000)
+            self.assertEqual(short_state['leg']['expected_profit'], 100000)
+            self.assertEqual(short_state['leg']['planned_expected_profit'], 1000000)
+            self.assertTrue(short_state['leg']['partial_buy'])
+            self.assertTrue(short_state['leg']['expected_profit_reliable'])
+            self.assertIn('short_lot', short_state['leg']['reasons'])
+
+            seller = make_seller()
+            with patch('module.resonance.caravan.read_sell_profit', return_value=100000), \
+                    patch('module.resonance.caravan.record_trade_profit') as rec_profit:
+                self.assertTrue(seller._sell_and_record_profit('B', short_state))
+            self.assertEqual(rec_profit.call_args[0][1], 100000)
+            self.assertFalse(rec_profit.call_args[1]['estimated'])
+
+            with patch('module.resonance.caravan.read_sell_profit', return_value=None), \
+                    patch('module.resonance.caravan.record_trade_profit') as rec_profit:
+                self.assertTrue(seller._sell_and_record_profit('B', short_state))
+            self.assertEqual(rec_profit.call_args[0][1], 100000)
+            self.assertTrue(rec_profit.call_args[1]['estimated'])
+
+            # 2) Unreliable lot evidence: unknown qty, over-available qty, full-cargo short buy
+            unreliable_cases = [
+                ('unknown_lot', [buy_base, buy_staged], [''] * 4, 'unknown_lot'),
+                ('over_available_lot', [buy_staged] * 4, ['0+0/500', '0+15/500'], 'over_available_lot'),
+                ('cargo_full_early', [buy_staged] * 4, ['495+0/500', '495+5/500'], 'cargo_full_early'),
+            ]
+            for label, frames, cargo_seq, exp_reason in unreliable_cases:
+                with self.subTest(case=label):
+                    st = run_buy_and_persist(state_path, frames, cargo_seq, restock_used=1)
+                    self.assertEqual(st['expected_profit'], 0)
+                    self.assertTrue(st['leg']['partial_buy'])
+                    self.assertFalse(st['leg']['expected_profit_reliable'])
+                    self.assertIn(exp_reason, st['leg']['reasons'])
+                    s = make_seller()
+                    with patch('module.resonance.caravan.read_sell_profit', return_value=100000), \
+                            patch('module.resonance.caravan.record_trade_profit') as rec_profit:
+                        self.assertTrue(s._sell_and_record_profit('B', st))
+                    self.assertEqual(rec_profit.call_args[0][1], 100000)
+                    self.assertFalse(rec_profit.call_args[1]['estimated'])
+                    with patch('module.resonance.caravan.read_sell_profit', return_value=None), \
+                            patch('module.resonance.caravan.record_trade_profit') as rec_profit, \
+                            patch('module.resonance.caravan.record_restock_usage') as rec_restock:
+                        self.assertTrue(s._sell_and_record_profit('B', st))
+                    rec_profit.assert_not_called()
+                    rec_restock.assert_called_once_with('TEST', 1, from_city='A', to_city='B')
+
+            # 3) Complete buy (0/500 -> 0+10/500): no partial_buy, drop-digit correction preserved
+            comp_state = run_buy_and_persist(state_path, [buy_staged] * 4, ['0+0/500', '0+10/500'], restock_used=1)
+            self.assertEqual(comp_state['expected_profit'], 1000000)
+            self.assertNotIn('partial_buy', comp_state['leg'])
+            s_comp = make_seller()
+            with patch('module.resonance.caravan.read_sell_profit', return_value=100000), \
+                    patch('module.resonance.caravan.record_trade_profit') as rec_profit:
+                self.assertTrue(s_comp._sell_and_record_profit('B', comp_state))
+            self.assertEqual(rec_profit.call_args[0][1], 1000000)
+            self.assertTrue(rec_profit.call_args[1]['estimated'])

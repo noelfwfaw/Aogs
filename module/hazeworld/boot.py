@@ -117,8 +117,10 @@ class Boot:
             GameStuckError: If the game does not reach page_main in time.
         """
         logger.hr('App boot', level=2)
+        self.INIT_LOADING_WAIT.clear()
         timeout = Timer(240, count=3).start()
         back = Timer(2)
+        in_init_loading = False
 
         for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
@@ -129,48 +131,61 @@ class Boot:
             self.device.stuck_record_clear()
 
             if self.ui_page_appear(page_main):
+                self.INIT_LOADING_WAIT.clear()
                 logger.info('Game is at page_main')
                 return True
 
             # Before the title screen check: both dialogs stay readable through
             # the screens behind them.
-            if self.handle_exit_confirm():
-                continue
-            if self.handle_reward():
-                continue
-            if self.handle_sign_in():
-                continue
-            if self.handle_download_notice():
-                continue
+            elif self.handle_exit_confirm():
+                pass
+            elif self.handle_reward():
+                pass
+            elif self.handle_sign_in():
+                pass
+            elif self.handle_download_notice():
+                pass
 
             # Announcement is a modal over the title screen, back dismisses it.
             # Only pressed on the positive condition, never on the main page.
-            if self.appear(LOGIN_ANNOUNCE, offset=(20, 20)):
+            elif self.appear(LOGIN_ANNOUNCE, offset=(20, 20)):
                 if back.reached_and_reset():
                     logger.info('Announcement popup, dismiss it')
                     self.device.adb_shell(['input', 'keyevent', '4'])
-                continue
 
-            if self.appear_then_click(LOGIN_TOUCH_START, offset=(20, 20), interval=3):
+            elif self.appear_then_click(LOGIN_TOUCH_START, offset=(20, 20), interval=3):
                 logger.info('Title screen, touch to start')
-                continue
 
             # The client may pass through its resource-initialisation screen
             # here; it sits for minutes and presses nothing. Checked before the
             # download OCR below, which it would never match.
-            if self.handle_init_loading():
+            elif self.handle_init_loading():
+                in_init_loading = True
                 continue
 
             # Last, because it costs an OCR call: none of the checks above can
             # match while a download is running (measured), so reaching this
             # point on a download screen means everything else was a miss.
-            if self.handle_downloading():
+            elif self.handle_downloading():
                 # The download took minutes; without this the loop would leave
                 # on the next timeout check, right after a successful download.
+                in_init_loading = False
                 timeout.reset()
                 continue
 
+            else:
+                if in_init_loading and self.boot_init_loading():
+                    self.INIT_LOADING_WAIT.clear()
+                    logger.warning('Resource initialisation timeout')
+                    raise GameStuckError('Game stuck on resource initialisation screen')
+
+            if in_init_loading and not self.boot_init_loading():
+                self.INIT_LOADING_WAIT.clear()
+                in_init_loading = False
+                timeout.reset()
+
             if timeout.reached():
+                self.INIT_LOADING_WAIT.clear()
                 logger.warning('Wait game boot timeout')
                 raise GameStuckError('Game did not reach page_main after launch')
 

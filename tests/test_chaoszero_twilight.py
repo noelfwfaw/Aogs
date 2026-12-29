@@ -395,7 +395,6 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
     def test_twilight_quit_survives_fade_and_backs_out_of_sim_title(self):
         from module.chaoszero import assets
         from module.chaoszero.chaoszero_ui import CHAOSZERO_BACK
-        from module.chaoszero import twilight as twilight_mod
 
         task = _new_task()
         task.ui_quit_to_main = Mock(return_value=True)
@@ -403,18 +402,45 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
         fade_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
         sim_ret = _frame_with('sim_hub_returned_top.png', (0, 0, 260, 70))
         lobby = _blank_with_buttons(assets.MAIN_MENU_STORY)
+        frames = {
+            'map': map_frame,
+            'fade': fade_frame,
+            'sim_ret': sim_ret,
+            'lobby': lobby,
+        }
+        now = [100.0]
+        state = ['map']
+        shots = [0]
+
+        def on_click(btn):
+            if btn is CHAOSZERO_BACK and state[0] == 'map':
+                state[0] = 'fade'
+            elif btn is CHAOSZERO_BACK and state[0] == 'sim_ret':
+                state[0] = 'lobby'
+            else:
+                raise AssertionError(f'Unexpected click {btn} in state {state[0]}')
+
+        def take_screenshot():
+            shots[0] += 1
+            if shots[0] > 10:
+                raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+            if state[0] == 'fade':
+                now[0] += 1.0
+                if shots[0] >= 2:
+                    state[0] = 'sim_ret'
+                task.device.image = fade_frame
+            elif state[0] == 'sim_ret':
+                now[0] += 1.5
+                task.device.image = sim_ret
+            else:
+                now[0] += 1.0
+                task.device.image = frames[state[0]]
+
         task.device.image = map_frame
-        frames = iter([fade_frame, sim_ret, lobby])
-        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
+        task.device.click.side_effect = on_click
+        task.device.screenshot.side_effect = take_screenshot
 
-        orig_timer = twilight_mod.Timer
-
-        def fast_press(limit, count=0):
-            if limit == 2:
-                return orig_timer(0, count=count)
-            return orig_timer(limit, count=count)
-
-        with patch.object(twilight_mod, 'Timer', side_effect=fast_press):
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
             self.assertTrue(task.twilight_quit())
         self.assertEqual(task.device.click.call_count, 2)
         task.device.click.assert_called_with(CHAOSZERO_BACK)
@@ -674,12 +700,10 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
 
     def test_ensure_support_effects_selects_team1_and_team2(self):
         from module.chaoszero import assets
-        from module.chaoszero import twilight as twilight_mod
 
         task = _new_task()
         task.ui_additional = Mock(return_value=False)
         task.wait_until_still = Mock(return_value=True)
-        task.tap_point = Mock()
 
         both_empty = _blank_with_buttons(
             assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_ENTER,
@@ -696,12 +720,62 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
         t2_selected[241:291, 74:123] = (100, 140, 235)
         all_done = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_ENTER)
 
-        task.device.image = both_empty
-        frames = iter([t1_drawer, t1_drawer, t1_selected, t1_done, t2_drawer, t2_drawer, t2_selected, all_done])
-        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
+        frames = {
+            'both_empty': both_empty,
+            't1_drawer': t1_drawer,
+            't1_selected': t1_selected,
+            't1_done': t1_done,
+            't2_drawer': t2_drawer,
+            't2_selected': t2_selected,
+            'all_done': all_done,
+        }
+        now = [100.0]
+        state = ['both_empty']
+        hold_same_ts = [False]
+        shots = [0]
+        same_ts_checked = []
 
-        orig_timer = twilight_mod.Timer
-        with patch.object(twilight_mod, 'Timer', side_effect=lambda lim, count=0: orig_timer(0 if lim == 2 else lim, count=count)):
+        def on_click(btn):
+            if btn is assets.TWILIGHT_SUPPORT_EMPTY_1 and state[0] == 'both_empty':
+                state[0] = 't1_drawer'
+            elif btn is assets.TWILIGHT_SUPPORT_CONFIRM_1 and state[0] == 't1_selected':
+                self.assertIn('t1_selected', same_ts_checked)
+                state[0] = 't1_done'
+            elif btn is assets.TWILIGHT_SUPPORT_EMPTY_2 and state[0] == 't1_done':
+                state[0] = 't2_drawer'
+            elif btn is assets.TWILIGHT_SUPPORT_CONFIRM_2 and state[0] == 't2_selected':
+                self.assertIn('t2_selected', same_ts_checked)
+                state[0] = 'all_done'
+            else:
+                raise AssertionError(f'Unexpected click {btn} in state {state[0]}')
+
+        def on_tap(x, y, name=None):
+            if (x, y) == (980, 266) and state[0] == 't1_drawer':
+                state[0] = 't1_selected'
+                hold_same_ts[0] = True
+            elif (x, y) == (296, 266) and state[0] == 't2_drawer':
+                state[0] = 't2_selected'
+                hold_same_ts[0] = True
+            else:
+                raise AssertionError(f'Unexpected tap {(x, y)} in state {state[0]}')
+
+        def take_screenshot():
+            shots[0] += 1
+            if shots[0] > 30:
+                raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+            if hold_same_ts[0]:
+                hold_same_ts[0] = False
+                same_ts_checked.append(state[0])
+            else:
+                now[0] += 2.5
+            task.device.image = frames[state[0]]
+
+        task.device.image = both_empty
+        task.device.click.side_effect = on_click
+        task.tap_point = Mock(side_effect=on_tap)
+        task.device.screenshot.side_effect = take_screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
             self.assertTrue(task.twilight_ensure_support_effects())
 
         clicked = [c[0][0] for c in task.device.click.call_args_list]
@@ -711,8 +785,8 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
             assets.TWILIGHT_SUPPORT_EMPTY_2,
             assets.TWILIGHT_SUPPORT_CONFIRM_2,
         ])
-        self.assertEqual(task.tap_point.call_args_list[0][0], (980, 266))
-        self.assertEqual(task.tap_point.call_args_list[1][0], (296, 266))
+        self.assertEqual(same_ts_checked, ['t1_selected', 't2_selected'])
+        self.assertEqual([c[0] for c in task.tap_point.call_args_list], [(980, 266), (296, 266)])
 
     def test_select_support_effect_falls_back_to_card2(self):
         from module.chaoszero import assets
@@ -721,52 +795,155 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
         task = _new_task()
         task.ui_additional = Mock(return_value=False)
         task.wait_until_still = Mock(return_value=True)
-        task.tap_point = Mock()
 
         t1_drawer = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_SUPPORT_CONFIRM_1)
         card2_selected = t1_drawer.copy()
         card2_selected[377:427, 762:811] = (100, 140, 235)
         done = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_ENTER)
 
-        task.device.image = t1_drawer
-        frames = iter([t1_drawer, t1_drawer, t1_drawer, card2_selected, done])
-        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
+        frames = {
+            't1_drawer': t1_drawer,
+            'card2_selected': card2_selected,
+            'done': done,
+        }
+        now = [100.0]
+        state = ['t1_drawer']
+        hold_same_ts = [False]
+        card2_tap_time = [None]
+        same_ts_checked = [False]
+        confirm_times = []
+        shots = [0]
 
-        orig_timer = twilight_mod.Timer
-        with patch.object(twilight_mod, 'Timer', side_effect=lambda lim, count=0: orig_timer(0 if lim == 2 else lim, count=count)):
+        def on_tap(x, y, name=None):
+            if (x, y) == (980, 402) and state[0] == 't1_drawer':
+                state[0] = 'card2_selected'
+                card2_tap_time[0] = now[0]
+                hold_same_ts[0] = True
+
+        def on_click(btn):
+            if btn is assets.TWILIGHT_SUPPORT_CONFIRM_1 and state[0] == 'card2_selected':
+                self.assertTrue(same_ts_checked[0], 'confirm clicked before cooldown elapsed')
+                self.assertGreater(now[0] - card2_tap_time[0], 2.0)
+                confirm_times.append(now[0])
+                state[0] = 'done'
+            else:
+                raise AssertionError(f'Unexpected click {btn} in state {state[0]}')
+
+        def take_screenshot():
+            shots[0] += 1
+            if shots[0] > 20:
+                raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+            if hold_same_ts[0]:
+                # Stay on the exact timestamp of the card 2 tap to exercise strict `>` cooldown.
+                hold_same_ts[0] = False
+                same_ts_checked[0] = True
+            else:
+                now[0] += 2.5
+            task.device.image = frames[state[0]]
+
+        task.device.image = t1_drawer
+        task.tap_point = Mock(side_effect=on_tap)
+        task.device.click.side_effect = on_click
+        task.device.screenshot.side_effect = take_screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
             self.assertTrue(task.twilight_select_support_effect(*twilight_mod.TWILIGHT_SUPPORT_SLOTS[0]))
 
         tapped_pts = [c[0] for c in task.tap_point.call_args_list]
         self.assertEqual(tapped_pts, [(980, 266), (980, 266), (980, 402)])
+        self.assertTrue(same_ts_checked[0])
+        self.assertEqual(len(confirm_times), 1)
         task.device.click.assert_called_once_with(assets.TWILIGHT_SUPPORT_CONFIRM_1)
 
-    def test_return_and_quit_close_open_team2_support_drawer(self):
+    def test_select_support_effect_confirm_failure_exits_bounded(self):
         from module.chaoszero import assets
         from module.chaoszero import twilight as twilight_mod
 
         task = _new_task()
         task.ui_additional = Mock(return_value=False)
         task.wait_until_still = Mock(return_value=True)
+
+        t1_drawer = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_SUPPORT_CONFIRM_1)
+        card2_selected = t1_drawer.copy()
+        card2_selected[377:427, 762:811] = (100, 140, 235)
+        slot = twilight_mod.TWILIGHT_SUPPORT_SLOTS[0]
+        close_point = slot[5]
+
+        now = [100.0]
+        state = ['t1_drawer']
+        shots = [0]
+
+        def on_tap(x, y, name=None):
+            if (x, y) == (980, 402) and state[0] == 't1_drawer':
+                state[0] = 'card2_selected'
+
+        def take_screenshot():
+            shots[0] += 1
+            if shots[0] > 40:
+                raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+            now[0] += 0.6
+            task.device.image = card2_selected if state[0] == 'card2_selected' else t1_drawer
+
+        task.device.image = t1_drawer
+        task.tap_point = Mock(side_effect=on_tap)
+        task.device.screenshot.side_effect = take_screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertFalse(task.twilight_select_support_effect(*slot, timeout=15))
+
+        self.assertLessEqual(shots[0], 40)
+        self.assertGreaterEqual(task.device.click.call_count, 1)
+        for call in task.device.click.call_args_list:
+            self.assertIs(call[0][0], assets.TWILIGHT_SUPPORT_CONFIRM_1)
+        tapped_pts = [c[0] for c in task.tap_point.call_args_list]
+        self.assertEqual(tapped_pts[:3], [(980, 266), (980, 266), (980, 402)])
+        self.assertEqual(tapped_pts[-1], close_point)
+        self.assertEqual(
+            task.tap_point.call_args_list[-1].kwargs.get('name'),
+            'CHAOSZERO_TWILIGHT_SUPPORT_CLOSE_T1',
+        )
+
+    def test_return_and_quit_close_open_team2_support_drawer(self):
+        from module.chaoszero import assets
+
+        task = _new_task()
+        task.ui_additional = Mock(return_value=False)
+        task.wait_until_still = Mock(return_value=True)
         task.ui_quit_to_main = Mock(return_value=True)
-        task.tap_point = Mock()
 
         drawer = _blank_with_buttons(assets.TWILIGHT_ENTER, assets.TWILIGHT_SUPPORT_CONFIRM_2)
         map_frame = _blank_with_buttons(assets.TWILIGHT_MAP_TITLE)
-        task.device.image = drawer
-        frames = iter([map_frame])
-        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
-        self.assertTrue(task.twilight_return_to_map())
-        task.tap_point.assert_called_once_with(960, 96, name='CHAOSZERO_TWILIGHT_SUPPORT_CLOSE_T2')
-
-        task.tap_point.reset_mock()
         lobby = _blank_with_buttons(assets.MAIN_MENU_STORY)
-        task.device.image = drawer
-        frames = iter([lobby])
-        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
-        orig_timer = twilight_mod.Timer
-        with patch.object(twilight_mod, 'Timer', side_effect=lambda lim, count=0: orig_timer(0 if lim == 2 else lim, count=count)):
-            self.assertTrue(task.twilight_quit())
-        task.tap_point.assert_called_once_with(960, 96, name='CHAOSZERO_TWILIGHT_SUPPORT_CLOSE_T2')
+
+        def run_close_case(target_frame, method):
+            now = [100.0]
+            state = ['drawer']
+            shots = [0]
+
+            def on_tap(x, y, name=None):
+                if (x, y) == (960, 96) and state[0] == 'drawer':
+                    state[0] = 'done'
+                else:
+                    raise AssertionError(f'Unexpected tap {(x, y)} in state {state[0]}')
+
+            def take_screenshot():
+                shots[0] += 1
+                if shots[0] > 10:
+                    raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+                now[0] += 2.5
+                task.device.image = target_frame if state[0] == 'done' else drawer
+
+            task.device.image = drawer
+            task.tap_point = Mock(side_effect=on_tap)
+            task.device.screenshot.side_effect = take_screenshot
+            with patch('module.base.timer.time', side_effect=lambda: now[0]):
+                self.assertTrue(method())
+            task.tap_point.assert_called_once_with(
+                960, 96, name='CHAOSZERO_TWILIGHT_SUPPORT_CLOSE_T2'
+            )
+
+        run_close_case(map_frame, task.twilight_return_to_map)
+        run_close_case(lobby, task.twilight_quit)
         task.ui_quit_to_main.assert_not_called()
 
     def test_run_not_started_retries_in_15_minutes(self):

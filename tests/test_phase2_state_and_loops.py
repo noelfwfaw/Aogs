@@ -443,7 +443,199 @@ class TestMigratedLoopStateRegressions:
 
 
 # ---------------------------------------------------------------------------
-# 5. Structural AST audit across all 9 game packages
+# 5. Hazeworld Boot.handle_app_boot() timeout regressions
+# ---------------------------------------------------------------------------
+
+
+class TestHazeworldBootTimeouts:
+    _ANCHOR = datetime.datetime(2026, 12, 29, 12, 0, 0, tzinfo=datetime.timezone.utc)
+
+    def _make_boot(
+        self,
+        dev,
+        *,
+        ui_page_appear=None,
+        appear=None,
+        appear_then_click=None,
+        boot_init_loading=None,
+        boot_download_status=None,
+    ):
+        from module.hazeworld.boot import Boot
+
+        class _ProbeBoot(Boot, ModuleBase):
+            pass
+
+        obj = _ProbeBoot(SimpleNamespace(), device=dev)
+        obj.interval_timer = {}
+        obj.ui_page_appear = Mock(side_effect=ui_page_appear) if callable(ui_page_appear) else Mock(return_value=bool(ui_page_appear))
+        obj.handle_exit_confirm = Mock(return_value=False)
+        obj.handle_reward = Mock(return_value=False)
+        obj.handle_sign_in = Mock(return_value=False)
+        obj.handle_download_notice = Mock(return_value=False)
+        obj.appear = Mock(side_effect=appear) if callable(appear) else Mock(return_value=bool(appear))
+        obj.appear_then_click = Mock(side_effect=appear_then_click) if callable(appear_then_click) else Mock(return_value=bool(appear_then_click))
+        obj.boot_init_loading = Mock(side_effect=boot_init_loading) if callable(boot_init_loading) else Mock(return_value=bool(boot_init_loading))
+        obj.boot_download_status = Mock(side_effect=boot_download_status) if callable(boot_download_status) else Mock(return_value=boot_download_status)
+        return Boot, obj
+
+    def test_persistent_login_announce_times_out(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 12)
+                Boot, boot = self._make_boot(dev, appear=True)
+                with pytest.raises(GameStuckError, match='did not reach page_main'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert dev.screenshot_calls == 7
+                assert dev.adb_commands
+                assert all(cmd == ['input', 'keyevent', '4'] for cmd in dev.adb_commands)
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_persistent_login_announce_cooldown_times_out(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=1, image=None, frames=(frame,) * 250)
+                Boot, boot = self._make_boot(dev, appear=True)
+                with pytest.raises(GameStuckError, match='did not reach page_main'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert dev.screenshot_calls == 241
+                assert len(dev.adb_commands) < dev.screenshot_calls
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_login_announce_dismissed_then_page_main(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=5, image=None, frames=(frame,) * 5)
+                Boot, boot = self._make_boot(
+                    dev,
+                    ui_page_appear=lambda _page: dev.screenshot_calls >= 2,
+                    appear=lambda btn, offset=None: dev.screenshot_calls == 1,
+                )
+                assert boot.handle_app_boot(skip_first_screenshot=True) is True
+                assert dev.screenshot_calls == 2
+                assert dev.adb_commands == [['input', 'keyevent', '4']]
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_persistent_login_touch_start_times_out(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 12)
+                Boot, boot = self._make_boot(dev, appear_then_click=True)
+                with pytest.raises(GameStuckError, match='did not reach page_main'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert dev.screenshot_calls == 7
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_slow_screenshots_respect_timeout_count(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=100, image=None, frames=(frame,) * 10)
+                Boot, boot = self._make_boot(dev)
+                with pytest.raises(GameStuckError, match='did not reach page_main'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert dev.screenshot_calls == 4
+                assert dev.stuck_clears == 4
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_long_init_loading_succeeds_and_stuck_init_loading_times_out(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                from module.hazeworld.boot import Boot
+
+                # Seed a stale timer from a previous run; entry clear() must wipe it.
+                Boot.INIT_LOADING_WAIT._start = time.time() - 599
+                dev_ok = _TimeAdvancingReplayDevice(pt, step_seconds=60, image=None, frames=(frame,) * 15)
+                Boot, boot_ok = self._make_boot(
+                    dev_ok,
+                    boot_init_loading=lambda: dev_ok.screenshot_calls <= 6,
+                    appear_then_click=lambda btn, offset=None, interval=None: 7 <= dev_ok.screenshot_calls <= 9,
+                    ui_page_appear=lambda _page: dev_ok.screenshot_calls >= 10,
+                )
+                assert boot_ok.handle_app_boot(skip_first_screenshot=True) is True
+                assert dev_ok.screenshot_calls == 10
+                assert not Boot.INIT_LOADING_WAIT.started()
+
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev_stuck = _TimeAdvancingReplayDevice(pt, step_seconds=100, image=None, frames=(frame,) * 12)
+                Boot, boot_stuck = self._make_boot(dev_stuck, boot_init_loading=True)
+                with pytest.raises(GameStuckError, match='resource initialisation'):
+                    boot_stuck.handle_app_boot(skip_first_screenshot=True)
+                assert dev_stuck.screenshot_calls == 8
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_long_downloading_with_progress_resets_boot_timer(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        statuses = iter([
+            (100, 1000),
+            (300, 1000),
+            (500, 1000),
+            (700, 1000),
+            None,
+        ])
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=150, image=None, frames=(frame,) * 12)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_download_status=lambda: next(statuses, None),
+                    appear_then_click=lambda btn, offset=None, interval=None: dev.screenshot_calls == 6,
+                    ui_page_appear=lambda _page: dev.screenshot_calls >= 7,
+                )
+                assert boot.handle_app_boot(skip_first_screenshot=True) is True
+                assert dev.screenshot_calls == 7
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_stalled_downloading_raises_game_stuck_error(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=100, image=None, frames=(frame,) * 10)
+                Boot, boot = self._make_boot(dev, boot_download_status=(100, 1000))
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert dev.screenshot_calls == 5
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+
+# ---------------------------------------------------------------------------
+# 6. Structural AST audit across all 9 game packages
 # ---------------------------------------------------------------------------
 
 

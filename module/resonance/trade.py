@@ -846,6 +846,22 @@ class ResonanceTrade(ResonanceMapNav):
                  city_products=None, check_locked_targets=False):
         """Enter exchange buy tab, restock if needed, stage plan items, bargain, and buy."""
         full_names, tail_name = split_buy_targets(plan_or_items)
+        planned_lots = {}
+        available_lots = {}
+        if isinstance(plan_or_items, dict):
+            for item in plan_or_items.get('combinations', ()):
+                if not isinstance(item, dict):
+                    continue
+                norm = normalize_name(item.get('name', ''))
+                if not norm:
+                    continue
+                buy_lot = item.get('buy_lot')
+                if isinstance(buy_lot, int) and not isinstance(buy_lot, bool) and buy_lot > 0:
+                    planned_lots[norm] = planned_lots.get(norm, 0) + buy_lot
+                    avail = item.get('available_lot', buy_lot)
+                    if not (isinstance(avail, int) and not isinstance(avail, bool) and avail > 0):
+                        avail = buy_lot
+                    available_lots[norm] = available_lots.get(norm, 0) + avail
         if restock_books is None and isinstance(plan_or_items, dict):
             restock_books = plan_or_items.get('restock', 0)
         restock_books = restock_books or 0
@@ -856,6 +872,9 @@ class ResonanceTrade(ResonanceMapNav):
         self._last_buy_unlock_updates = {}
         self._last_buy_staged = set()
         self._last_buy_staged_lots = {}
+        self._last_buy_short_lots = {}
+        self._last_buy_unknown_lots = set()
+        self._last_buy_over_lots = {}
         self._last_buy_unconfirmed = set()
         self._last_buy_missing = set()
         self._last_buy_partial = False
@@ -909,15 +928,43 @@ class ResonanceTrade(ResonanceMapNav):
                         ', '.join(sorted(self._last_buy_missing)),
                     )
                     return False
+                for name in self._last_buy_staged:
+                    norm = normalize_name(name)
+                    if norm not in planned_lots:
+                        continue
+                    planned_qty = planned_lots[norm]
+                    avail_qty = available_lots.get(norm, planned_qty)
+                    actual_qty = self._last_buy_staged_lots.get(name)
+                    if actual_qty is None:
+                        actual_qty = self._last_buy_staged_lots.get(norm)
+                    if not isinstance(actual_qty, int) or isinstance(actual_qty, bool) or actual_qty <= 0:
+                        self._last_buy_unknown_lots.add(norm)
+                    elif actual_qty < planned_qty:
+                        self._last_buy_short_lots[norm] = (actual_qty, planned_qty)
+                    elif avail_qty > 0 and actual_qty > avail_qty:
+                        self._last_buy_over_lots[norm] = (actual_qty, avail_qty)
+                self._last_buy_cargo_full_early = bool(
+                    (self._last_buy_missing or self._last_buy_short_lots) and self.cargo_remaining() == 0
+                )
                 self._last_buy_partial = bool(
-                    self._last_buy_staged and (self._last_buy_unconfirmed or self._last_buy_missing)
+                    self._last_buy_staged and (
+                        self._last_buy_unconfirmed
+                        or self._last_buy_missing
+                        or self._last_buy_short_lots
+                        or self._last_buy_unknown_lots
+                        or self._last_buy_over_lots
+                    )
                 )
                 if self._last_buy_partial:
                     logger.warning(
-                        'Resonance buy partial cart (confirmed=%s, unconfirmed=%s, missing=%s, cargo_full_early=%s)',
+                        'Resonance buy partial cart (confirmed=%s, unconfirmed=%s, missing=%s, '
+                        'short_lots=%s, unknown_lots=%s, over_lots=%s, cargo_full_early=%s)',
                         ', '.join(sorted(self._last_buy_staged)),
                         ', '.join(sorted(self._last_buy_unconfirmed)),
                         ', '.join(sorted(self._last_buy_missing)),
+                        self._last_buy_short_lots,
+                        ', '.join(sorted(self._last_buy_unknown_lots)),
+                        self._last_buy_over_lots,
                         self._last_buy_cargo_full_early,
                     )
             if bargain_target > 0:

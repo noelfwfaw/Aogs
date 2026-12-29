@@ -1701,7 +1701,7 @@ class TestResonanceTrade(unittest.TestCase):
         # 3a) Single-frame card name OCR miss during animation, then cargo updates -> 1 click confirms.
         t3a, d3a, cm3a = make_task(
             [buy_staged] * 5,
-            ['100+0/500', '100+0/500', '100+40/500'],
+            ['100+0/500', '100+0/500', '100+10/500'],
             [
                 [('明前龙井', btn_a, 145, 258)],  # _stage_visible_targets pick
                 [],                                # post-click frame 1: name dropped
@@ -1741,7 +1741,7 @@ class TestResonanceTrade(unittest.TestCase):
         # Timer(3, count=2) with step 2.0 checks 3 frames per attempt: before + 3 unchanged + retry increased.
         t4, d4, cm4 = make_task(
             [buy_staged] * 6,
-            ['100+0/500', '100+0/500', '100+0/500', '100+0/500', '100+40/500'],
+            ['100+0/500', '100+0/500', '100+0/500', '100+0/500', '100+10/500'],
             [
                 [('明前龙井', btn_a, 145, 258)],  # pick
                 [('明前龙井', btn_a, 145, 258)],  # attempt 1 wait 1 (unchanged)
@@ -1785,7 +1785,8 @@ class TestResonanceTrade(unittest.TestCase):
         self.assertTrue(t5._last_buy_partial)
         t5._confirm_and_dismiss_report.assert_called_once()
 
-        # 6) Empty cart (cancel_before=False) transitioning to TRADE_CANCEL_ALL confirms even if cargo_before=None.
+        # 6) Empty cart (cancel_before=False) transitioning to TRADE_CANCEL_ALL confirms even if cargo_before=None,
+        #    but lot delta is unknown so it is flagged as partial + unknown_lots.
         t6, d6, cm6 = make_task(
             [buy_base, buy_staged],
             [''] * 4,
@@ -1795,7 +1796,8 @@ class TestResonanceTrade(unittest.TestCase):
             self.assertTrue(t6.buy_plan(leg('明前龙井')))
         self.assertEqual(d6.click.call_count, 1)
         self.assertEqual(t6._last_buy_staged, {'明前龙井'})
-        self.assertFalse(t6._last_buy_partial)
+        self.assertTrue(t6._last_buy_partial)
+        self.assertEqual(t6._last_buy_unknown_lots, {'明前龙井'})
         t6._confirm_and_dismiss_report.assert_called_once()
 
     def test_cargo_staged_increased_validation_and_sell_parsing(self):
@@ -2027,3 +2029,85 @@ class TestResonanceTrade(unittest.TestCase):
         self.assertTrue(t._last_buy_partial)
         self.assertTrue(t._last_buy_cargo_full_early)
         t._confirm_and_dismiss_report.assert_called_once()
+
+    def test_buy_plan_lot_completeness_matrix(self):
+        from types import SimpleNamespace
+        from alasio.device.base import DeviceBase
+        from module.base.button import Button
+        from module.resonance import assets
+        from module.resonance.trade import CARGO_OCR, ResonanceTrade
+
+        class _ReplayBuyDevice(DeviceBase):
+            def __init__(self, frames):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self._frames = list(frames)
+                self.screenshot_calls = 0
+                self.click = Mock()
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                self.screenshot_calls += 1
+                idx = min(self.screenshot_calls - 1, len(self._frames) - 1)
+                self.set_image(self._frames[idx].copy())
+                return self.image
+
+        buy_base = load_image(assets.TRADE_BUY_CHECK.file)
+        buy_staged = buy_base + load_image(assets.TRADE_CANCEL_ALL.file) + load_image(assets.TRADE_BUY_CONFIRM.file)
+        btn_a = Button(area=(500, 145, 852, 258), color=(0, 0, 0), button=(660, 170, 830, 233), name='CARD_A')
+        cards = [[('明前龙井', btn_a, 145, 258)]] * 6
+
+        def run_case(plan_or_items, frames, cargo_seq):
+            dev = _ReplayBuyDevice(frames)
+            dev.set_image(frames[0].copy())
+            task = ResonanceTrade.__new__(ResonanceTrade)
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.scroll_buy_list = Mock(return_value=False)
+            task.negotiate = Mock()
+            task._confirm_and_dismiss_report = Mock()
+            task.visible_buy_cards = Mock(side_effect=cards)
+            with patch.object(CARGO_OCR, 'ocr', side_effect=cargo_seq), \
+                    patch('module.base.timer.time', side_effect=count(100, 0.5)):
+                res = task.buy_plan(plan_or_items)
+            return res, task, dev
+
+        full_plan = {'restock': 0, 'combinations': [{'name': '明前龙井', 'buy_lot': 10, 'available_lot': 10}]}
+        tail_plan = {'restock': 0, 'combinations': [{'name': '明前龙井', 'buy_lot': 5, 'available_lot': 10}]}
+        cases = [
+            ('exact_full', full_plan, [buy_staged] * 4, ['0+0/500', '0+10/500'],
+             False, {}, set(), {}, False, {'明前龙井': 10}),
+            ('short_single', full_plan, [buy_staged] * 4, ['0+0/500', '0+1/500'],
+             True, {'明前龙井': (1, 10)}, set(), {}, False, {'明前龙井': 1}),
+            ('tail_exact', tail_plan, [buy_staged] * 4, ['0+0/500', '0+5/500'],
+             False, {}, set(), {}, False, {'明前龙井': 5}),
+            ('tail_short', tail_plan, [buy_staged] * 4, ['0+0/500', '0+3/500'],
+             True, {'明前龙井': (3, 5)}, set(), {}, False, {'明前龙井': 3}),
+            ('tail_over_avail', tail_plan, [buy_staged] * 4, ['0+0/500', '0+12/500'],
+             True, {}, set(), {'明前龙井': (12, 10)}, False, {'明前龙井': 12}),
+            ('short_cargo_full', full_plan, [buy_staged] * 4, ['495+0/500', '495+5/500'],
+             True, {'明前龙井': (5, 10)}, set(), {}, True, {'明前龙井': 5}),
+            ('unknown_qty_cancel_only', full_plan, [buy_base, buy_staged], [''] * 4,
+             True, {}, {'明前龙井'}, {}, False, {}),
+            ('over_avail', full_plan, [buy_staged] * 4, ['0+0/500', '0+15/500'],
+             True, {}, set(), {'明前龙井': (15, 10)}, False, {'明前龙井': 15}),
+            ('legacy_list', ['明前龙井'], [buy_staged] * 4, ['0+0/500', '0+1/500'],
+             False, {}, set(), {}, False, {'明前龙井': 1}),
+        ]
+
+        for (label, plan_or_items, frames, cargo_seq,
+             exp_partial, exp_short, exp_unknown, exp_over, exp_full_early, exp_lots) in cases:
+            with self.subTest(case=label):
+                res, task, dev = run_case(plan_or_items, frames, cargo_seq)
+                self.assertTrue(res)
+                self.assertEqual(dev.click.call_count, 1)
+                self.assertEqual(task._last_buy_staged, {'明前龙井'})
+                self.assertEqual(task._last_buy_staged_lots, exp_lots)
+                self.assertEqual(task._last_buy_partial, exp_partial)
+                self.assertEqual(task._last_buy_short_lots, exp_short)
+                self.assertEqual(task._last_buy_unknown_lots, exp_unknown)
+                self.assertEqual(task._last_buy_over_lots, exp_over)
+                self.assertEqual(task._last_buy_cargo_full_early, exp_full_early)
+                task._confirm_and_dismiss_report.assert_called_once()
