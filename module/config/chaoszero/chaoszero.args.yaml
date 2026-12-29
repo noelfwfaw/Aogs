@@ -52,9 +52,6 @@ ChaoszeroSimulation:
         - 貪婪與執念
         - 跟聖甲蟲的約定
         - 屍體與工具
-    TrainingChallenge:
-      value: 不刷
-      option: [ 不刷, 嚎叫浪子, 面對的恐懼 ]
     TrainingDifficulty:
       value: 6
       option: [ 0, 1, 2, 3, 4, 5, 6 ]

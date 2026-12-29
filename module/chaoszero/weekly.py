@@ -35,7 +35,7 @@ from module.chaoszero.ocr import ChaoszeroOcr
 from module.chaoszero.simulation import ChaoszeroSimulation
 from module.logger import logger
 
-# 戰鬥訓練左侧最下面那个「挑戰」页签（与战斗训练的 TrainingChallenge 同一个点）。
+# 戰鬥訓練左侧最下面那个「挑戰」页签。
 WEEKLY_TAB_X = 160
 WEEKLY_TAB_Y = 521
 # 选中时白色胶囊的位置（未选中时胶囊在 x≈192..245）。用亮度占比先确认页签已选中，

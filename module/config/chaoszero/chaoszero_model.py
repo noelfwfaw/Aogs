@@ -29,14 +29,12 @@ LITERAL_ChaoszeroSimulation_TrainingTarget = t.Literal[
     '潛力材料—秩序', '潛力材料—本能', '潛力材料—虛無', '潛力材料—正義', '光輝與雪花', '進化與荊棘', '序曲與夢境', '夙願與君臨', '火焰與寶珠', '地位與事跡', '榮譽與權位', '循環與命運',
     '貪婪與執念', '跟聖甲蟲的約定', '屍體與工具',
 ]
-LITERAL_ChaoszeroSimulation_TrainingChallenge = t.Literal['不刷', '嚎叫浪子', '面對的恐懼']
 LITERAL_ChaoszeroSimulation_TrainingDifficulty = t.Literal[0, 1, 2, 3, 4, 5, 6]
 LITERAL_ChaoszeroSimulation_TrainingTimes = t.Literal[0, 1, 2, 3, 4, 5, 6, 8, 10]
 
 
 class ChaoszeroSimulation(a.GroupBase):
     TrainingTarget: LITERAL_ChaoszeroSimulation_TrainingTarget = '單元幣'
-    TrainingChallenge: LITERAL_ChaoszeroSimulation_TrainingChallenge = '不刷'
     TrainingDifficulty: LITERAL_ChaoszeroSimulation_TrainingDifficulty = 6
     TrainingEfficiency: LITERAL_ChaoszeroSimulation_TrainingDifficulty = 6
     TrainingTimes: LITERAL_ChaoszeroSimulation_TrainingTimes = 0

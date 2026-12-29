@@ -47,15 +47,15 @@ SIM_ENTRY = (1218, 260)
 # 模擬页第一张卡「戰鬥訓練」。
 SIM_CARD_TRAINING = (150, 320)
 
-# 左侧六个页签：(配置项后缀, 中文名, 点的 y)。x 固定在文字上，避开左侧那排
+# 左侧五个体力页签：(配置项后缀, 中文名, 点的 y)。x 固定在文字上，避开左侧那排
 # 限时的「X2」双倍标记 —— 标记是活动期间才画的，框进去活动一结束就全错。
+# 「挑戰」页签已独立拆至 `ChaoszeroWeekly`（卡厄思周本）。
 SIM_TABS = (
     ('TrainingGrowth', '成長', 124),
     ('TrainingMember', '戰鬥員', 200),
     ('TrainingPartner', '夥伴', 284),
     ('TrainingPotential', '潛力', 360),
     ('TrainingMemory', '記憶碎片', 439),
-    ('TrainingChallenge', '挑戰', 521),
 )
 SIM_NONE = '不刷'
 SIM_TAB_STAGES = {
@@ -100,22 +100,14 @@ SIM_TAB_STAGES = {
         '跟聖甲蟲的約定',
         '屍體與工具',
     ),
-    'TrainingChallenge': (
-        '嚎叫浪子',
-        '面對的恐懼',
-    ),
 }
 SIM_TAB_Y = {name: y for _, name, y in SIM_TABS}
 SIM_STAGE_LOOKUP = {
     stage: (key, name, tab_y, idx)
     for key, name, tab_y in SIM_TABS
-    if key != 'TrainingChallenge'
     for idx, stage in enumerate(SIM_TAB_STAGES[key], 1)
 }
 SIM_TAB_X = 160
-# 挑戰页签每周 3 次，数字印在左侧頁籤胶囊里（未选中 x=192..245，选中后右移到 x=288..354）。
-SIM_CHALLENGE_PILL_UNSEL = (192, 510, 245, 530)
-SIM_CHALLENGE_PILL_SEL = (288, 509, 354, 531)
 
 # 右侧关卡列表：一屏四行，滚到顶时四行的中心（实机量的 223 / 361 / 499 / 637）。
 # 点行的中间偏右，避开行尾的体力数字。
@@ -199,21 +191,14 @@ class ChaoszeroSimulation(ChaoszeroUI):
         return 0
 
     def sim_planned_targets(self):
-        """Return enabled targets ordered with weekly Challenge first, followed by at most one stamina target."""
+        """Return at most one enabled stamina training target."""
         targets = []
-        ch_stage = self.sim_stage_index('TrainingChallenge')
-        if ch_stage > 0:
-            targets.append(('挑戰', SIM_TAB_Y['挑戰'], ch_stage,
-                            SIM_TAB_STAGES['TrainingChallenge'][ch_stage - 1]))
-
         target = str(getattr(self.config, 'ChaoszeroSimulation_TrainingTarget', '') or '').strip()
         if target in SIM_STAGE_LOOKUP:
             _, name, tab_y, idx = SIM_STAGE_LOOKUP[target]
             targets.append((name, tab_y, idx, target))
         elif not target:
             for key, name, tab_y in SIM_TABS:
-                if key == 'TrainingChallenge':
-                    continue
                 idx = self.sim_stage_index(key)
                 if idx > 0:
                     targets.append((name, tab_y, idx, SIM_TAB_STAGES[key][idx - 1]))
@@ -221,21 +206,6 @@ class ChaoszeroSimulation(ChaoszeroUI):
         elif target not in (SIM_NONE, 'None', 'none', '0'):
             logger.warning(f'TrainingTarget: unknown stage option {target!r}, skip')
         return targets
-
-    def sim_challenge_remaining(self, selected=True):
-        """Read weekly remaining attempts `m/n` from the Challenge left-tab badge (-1 if unreadable)."""
-        area = SIM_CHALLENGE_PILL_SEL if selected else SIM_CHALLENGE_PILL_UNSEL
-        ocr = ChaoszeroOcr(area, lang='cnocr', letter=(40, 40, 40),
-                           threshold=110, scale=3.0, name='CZ_CHALLENGE_LEFT')
-        text = str(ocr.ocr(self.device.image))
-        match = re.search(r'(\d+)\s*/\s*(\d+)', text)
-        if not match:
-            logger.info(f'Challenge attempts badge unreadable: {text!r}')
-            return -1
-        left = int(match.group(1))
-        total = int(match.group(2))
-        logger.info(f'Challenge weekly attempts left: {left}/{total}')
-        return left
 
     @alasio_task('ChaoszeroSimulation')
     def run(self):
@@ -246,7 +216,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
         """
         logger.hr('Battle training', level=1)
         targets = self.sim_planned_targets()
-        # 守卫（固定两行）：挑戰与体力目标全选「不刷」就不启动游戏，直接把任务关掉。
+        # 守卫（固定两行）：体力目标选「不刷」就不启动游戏，直接把任务关掉。
         if not targets:
             logger.info('Every training target is off')
             self.config.Scheduler_Enable = False
@@ -391,14 +361,6 @@ class ChaoszeroSimulation(ChaoszeroUI):
         if not self.sim_switch_tab(name, tab_y):
             return 0
 
-        max_rounds = None
-        if name == '挑戰':
-            remaining = self.sim_challenge_remaining(selected=True)
-            if remaining == 0:
-                logger.info('挑戰: 0 weekly attempts left, skip')
-                return 0
-            max_rounds = remaining if remaining > 0 else 3
-
         if not self.sim_training_appear():
             logger.warning(f'{name}: the stage list is gone')
             return 0
@@ -407,7 +369,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
             return 0
 
         self.sim_configure()
-        fought = self.sim_fight(name, max_rounds=max_rounds)
+        fought = self.sim_fight(name)
 
         # 战斗结束回配置队伍，退一行回列表，下一个页签接着点。
         self.device.adb_shell(['input', 'keyevent', '4'])
@@ -764,7 +726,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
         """
         Cap the battle efficiency by the stamina actually left.
 
-        挑戰为每周固定次数且不消耗体力，直接放行；記憶碎片与挑戰无战斗效率滑条，跳过拖拽。
+        記憶碎片无战斗效率滑条，只检查体力是否足够后跳过拖拽。
 
         Pages:
             in: page_team
@@ -776,10 +738,6 @@ class ChaoszeroSimulation(ChaoszeroUI):
         Returns:
             bool: False when even efficiency 1 is unaffordable.
         """
-        if name == '挑戰':
-            logger.info('挑戰: weekly attempts do not cost stamina')
-            return True
-
         configured = int(self.config.ChaoszeroSimulation_TrainingEfficiency)
         per = SIM_STAMINA_PER_MEMORY if name == '記憶碎片' else SIM_STAMINA_PER_BATTLE
         stamina = self.sim_stamina_left()
@@ -956,9 +914,9 @@ class ChaoszeroSimulation(ChaoszeroUI):
 
     # ---------------------------------------------------------------- 打一场
 
-    def sim_fight(self, name, max_rounds=None):
+    def sim_fight(self, name):
         """
-        Repeat one battle until the stamina or weekly attempts run out.
+        Repeat one battle until the stamina runs out.
 
         每轮开打前都重算一次效率：上一轮把体力打掉以后，原来的档位可能已经
         付不起了（117 → 效率 5 打掉 100 → 剩 17 → 效率 1 也要 20）。不重算的
@@ -970,7 +928,6 @@ class ChaoszeroSimulation(ChaoszeroUI):
 
         Args:
             name (str): Tab name, for the log.
-            max_rounds (int | None): Hard upper bound (used for weekly Challenge attempts).
 
         Returns:
             int: How many battles were fought.
@@ -978,8 +935,6 @@ class ChaoszeroSimulation(ChaoszeroUI):
         times = int(self.config.ChaoszeroSimulation_TrainingTimes)
         fought = 0
         limit = times if times > 0 else 99
-        if max_rounds is not None:
-            limit = min(limit, max_rounds)
 
         for _ in range(limit):
             if not self.sim_apply_efficiency(name):

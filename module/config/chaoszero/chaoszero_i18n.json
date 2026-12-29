@@ -87,11 +87,11 @@
     "_info": {
       "zh-CN": {
         "name": "战斗训练设置",
-        "help": "所有项均为下拉选择：体力副本只能单选一个（成長/戰鬥員/夥伴/潛力/記憶碎片 五选一）；「挑戰」每周 3 次、不耗体力，可同时选择并会优先打完"
+        "help": "所有项均为下拉选择：体力副本单选一个（成長/戰鬥員/夥伴/潛力/記憶碎片 五选一）；周常「挑戰」请前往独立的「卡厄思周本设置」配置"
       },
       "en-US": {
         "name": "Battle training",
-        "help": "Every option is a dropdown: pick one stamina stage across the five stamina tabs (Off skips stamina farming); weekly Challenge is independent and runs first"
+        "help": "Every option is a dropdown: pick one stamina stage across the five stamina tabs (Off skips stamina farming); weekly Challenge is configured in Weekly Challenge"
       }
     },
     "TrainingTarget": {
@@ -172,26 +172,6 @@
         }
       }
     },
-    "TrainingChallenge": {
-      "zh-CN": {
-        "name": "挑戰（周常 3 次）",
-        "help": "选择「挑戰」页签的 Boss 关卡：每周 3 次、不消耗体力，可与体力关卡同时选择并会优先打完；本周次数用完后自动跳过",
-        "option_i18n": {
-          "不刷": "不刷",
-          "嚎叫浪子": "嚎叫浪子",
-          "面對的恐懼": "面對的恐懼"
-        }
-      },
-      "en-US": {
-        "name": "Challenge (weekly x3)",
-        "help": "Pick a weekly Challenge boss stage (3 attempts per week, 0 stamina; runs first before the stamina stage and skips if 0/3)",
-        "option_i18n": {
-          "不刷": "Off",
-          "嚎叫浪子": "嚎叫浪子",
-          "面對的恐懼": "面對的恐懼"
-        }
-      }
-    },
     "TrainingDifficulty": {
       "zh-CN": {
         "name": "难度",
@@ -223,7 +203,7 @@
     "TrainingEfficiency": {
       "zh-CN": {
         "name": "战斗效率",
-        "help": "单次进入最多连打几场（这是上限：脚本每轮按当前体力自动降档，避免差一点体力时点不动；記憶碎片与挑戰无效率滑条，会自动跳过）",
+        "help": "单次进入最多连打几场（这是上限：脚本每轮按当前体力自动降档，避免差一点体力时点不动；記憶碎片无效率滑条，会自动跳过）",
         "option_i18n": {
           "0": "保持不变",
           "1": "1 场",
@@ -236,7 +216,7 @@
       },
       "en-US": {
         "name": "Battle efficiency",
-        "help": "Max runs per entry (capped automatically each round by current stamina; skipped automatically for Memory shards and Challenge)",
+        "help": "Max runs per entry (capped automatically each round by current stamina; skipped automatically for Memory shards)",
         "option_i18n": {
           "0": "Keep current",
           "1": "1 run",
@@ -251,9 +231,9 @@
     "TrainingTimes": {
       "zh-CN": {
         "name": "打几轮",
-        "help": "选「不限」会一直打到体力不够（或本周挑戰次数用完）为止",
+        "help": "选「不限」会一直打到体力不够为止",
         "option_i18n": {
-          "0": "不限（刷空体力/次数）",
+          "0": "不限（刷空体力）",
           "1": "1 轮",
           "2": "2 轮",
           "3": "3 轮",
