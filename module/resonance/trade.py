@@ -639,19 +639,17 @@ class ResonanceTrade(ResonanceMapNav):
     def _cancel_staged_sell(self, timeout=4):
         """Cancel staged sell selection and verify a fresh restageable sell screen."""
         self.interval_clear(assets.TRADE_CANCEL_ALL)
-        if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
-            self.device.click(assets.TRADE_CANCEL_ALL)
-        else:
-            return False
-        if not self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=timeout, settle=2):
-            return False
-        self.device.screenshot()
-        if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
-            return False
-        return bool(
-            self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
-            and self.appear(assets.TRADE_SELL_ALL, offset=OFFSET)
-        )
+        if self.appear_then_click(assets.TRADE_CANCEL_ALL, offset=OFFSET, interval=2):
+            if not self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=timeout, settle=2):
+                return False
+            self.device.screenshot()
+            if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
+                return False
+            return bool(
+                self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
+                and self.appear(assets.TRADE_SELL_ALL, offset=OFFSET)
+            )
+        return False
 
     def _abort_sell_attempt(self, base_check, status, previous_abort=None, **extra):
         """Record an aborted sell attempt without clearing the caller's trade leg."""
