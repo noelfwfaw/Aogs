@@ -25,6 +25,7 @@ class OnnxLineModel:
     def __init__(self, name='cnocr'):
         self.name = name
         self._recognizer = None
+        self._cand_alphabet = None
 
     def _ensure_recognizer(self):
         if self._recognizer is None:
@@ -136,6 +137,18 @@ class OnnxLineModel:
             text = self._filter_alphabet(str(text), alphabet)
             results[idx] = list(text)
         return results
+
+    def set_cand_alphabet(self, cand_alphabet):
+        """Legacy cnocr 1.x shim: store candidate alphabet for single-line calls."""
+        self._cand_alphabet = cand_alphabet
+
+    def ocr_for_single_line(self, img_fp):
+        """Legacy cnocr 1.x shim: recognize one line image with the stored alphabet."""
+        return self.atomic_ocr_for_single_lines([img_fp], alphabet=self._cand_alphabet)[0]
+
+    def ocr_for_single_lines(self, img_list):
+        """Legacy cnocr 1.x shim: recognize multiple line images with the stored alphabet."""
+        return self.atomic_ocr_for_single_lines(img_list, alphabet=self._cand_alphabet)
 
 
 class OcrModel:

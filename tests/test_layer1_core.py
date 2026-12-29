@@ -1003,3 +1003,24 @@ class TestConfigDataViewAndContracts:
             padded_out = OnnxLineModel._trim_white_margin(tight)
             assert padded_out is not None
             assert padded_out.shape == tight.shape
+
+    def test_onnx_line_model_legacy_single_line_shims(self):
+        from unittest.mock import MagicMock
+        import numpy as np
+
+        from module.ocr.models import OnnxLineModel
+
+        model = OnnxLineModel(name='test_legacy_shims')
+        fake_rec = MagicMock(return_value=([('3A/4', 0.99)], 0.01))
+        model._ensure_recognizer = MagicMock(return_value=fake_rec)
+        crop = np.full((24, 64), 40, dtype=np.uint8)
+
+        model.set_cand_alphabet('0123456789/')
+        assert model.ocr_for_single_line(crop) == list('3/4')
+
+        fake_rec.return_value = ([('3A/4', 0.99), ('0B/4', 0.99)], 0.01)
+        assert model.ocr_for_single_lines([crop, crop]) == [list('3/4'), list('0/4')]
+
+        model.set_cand_alphabet(None)
+        fake_rec.return_value = ([('3A/4', 0.99)], 0.01)
+        assert model.ocr_for_single_line(crop) == list('3A/4')

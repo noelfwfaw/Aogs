@@ -314,6 +314,20 @@ class TestTrickcalDoll(unittest.TestCase):
             with patch('module.trickcal.doll._ocr_bw', return_value=raw):
                 self.assertEqual(read_doll_tickets(img, on_hub=True), expected)
 
+    def test_read_doll_tickets_hub_end_to_end_onnx(self):
+        from PIL import Image, ImageDraw, ImageFont
+        from module.trickcal.doll import DOLL_HUB_TICKET_AREA
+
+        font = ImageFont.truetype(r'C:\Windows\Fonts\arialbd.ttf', 22)
+        x1, y1, x2, y2 = DOLL_HUB_TICKET_AREA
+        for label, expected in (('3/4', 3), ('0/4', 0)):
+            with self.subTest(label=label):
+                crop_img = Image.new('RGB', (x2 - x1, y2 - y1), (244, 252, 231))
+                ImageDraw.Draw(crop_img).text((6, 2), label, font=font, fill=(35, 35, 35))
+                frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+                frame[y1:y2, x1:x2] = np.array(crop_img)
+                self.assertEqual(read_doll_tickets(frame, on_hub=True), expected)
+
 
 if __name__ == '__main__':
     unittest.main()

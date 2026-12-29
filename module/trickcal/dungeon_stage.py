@@ -95,7 +95,7 @@ def _get_cnocr():
 
 
 def _ocr_bw(bw_img, alphabet='0123456789'):
-    """OCR a tight binary mask (`0=text, 255=background`) with cnocr."""
+    """OCR a tight binary mask (`0=text, 255=background`) with pure-ONNX OCR."""
     if bw_img.size == 0 or int((bw_img == 0).sum()) < 8:
         return ''
     ys, xs = np.where(bw_img == 0)
@@ -109,8 +109,8 @@ def _ocr_bw(bw_img, alphabet='0123456789'):
     resized = cv2.resize(tight, (max(6, int(w * scale)), 28), interpolation=cv2.INTER_AREA)
     padded = cv2.copyMakeBorder(resized, 4, 4, 14, 14, cv2.BORDER_CONSTANT, value=255)
     ocr = _get_cnocr()
-    ocr.cnocr.set_cand_alphabet(alphabet)
-    res = ocr.cnocr.ocr_for_single_line(padded)
+    lines = ocr.cnocr.atomic_ocr_for_single_lines([padded], alphabet)
+    res = lines[0] if lines else []
     return ''.join(res) if isinstance(res, list) else str(res)
 
 
