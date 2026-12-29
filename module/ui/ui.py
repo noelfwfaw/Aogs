@@ -174,6 +174,8 @@ class UI(ModuleBase):
         while 1:
             if skip_first_screenshot:
                 skip_first_screenshot = False
+                if self.device.image is None or not getattr(self.device, 'has_cached_image', True):
+                    self.device.screenshot()
             else:
                 self.device.screenshot()
 
@@ -245,7 +247,7 @@ class UI(ModuleBase):
         while 1:
             if skip_first_screenshot:
                 skip_first_screenshot = False
-                if not self.device.has_cached_image:
+                if self.device.image is None or not getattr(self.device, 'has_cached_image', True):
                     self.device.screenshot()
             else:
                 self.device.screenshot()
@@ -397,6 +399,8 @@ class UI(ModuleBase):
             while 1:
                 if skip_first_screenshot:
                     skip_first_screenshot = False
+                    if self.device.image is None or not getattr(self.device, 'has_cached_image', True):
+                        self.device.screenshot()
                 else:
                     self.device.screenshot()
 
@@ -502,6 +506,8 @@ class UI(ModuleBase):
         while 1:
             if skip_first_screenshot:
                 skip_first_screenshot = False
+                if self.device.image is None or not getattr(self.device, 'has_cached_image', True):
+                    self.device.screenshot()
             else:
                 self.device.screenshot()
 

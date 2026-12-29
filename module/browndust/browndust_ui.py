@@ -45,7 +45,7 @@ from module.base.utils import rgb2luma
 from module.config.server import to_package
 from module.exception import GameStuckError, RequestHumanTakeover
 from module.logger import logger
-from module.browndust.assets import (BOOT_CHECK_DOWNLOAD, BOOT_DOWNLOADING,
+from module.browndust.assets import (BOOT_ABNORMAL_BATTLE, BOOT_CHECK_DOWNLOAD, BOOT_DOWNLOADING,
                                      BOOT_DOWNLOAD_DIALOG, BOOT_GAME_LOADING, BOOT_LOADING_LOGO,
                                      BOOT_PAYMENT_ERROR,
                                      BOOT_RESTART_DIALOG, BOOT_TOUCH_START,
@@ -616,6 +616,8 @@ class BrowndustUI(UI):
             # 支付失败这个和 `ui_additional()` 共用一份实现，它不只长在标题页。
             if self.handle_payment_error():
                 continue
+            if self.handle_abnormal_battle():
+                continue
             if self.appear_then_click(BOOT_RESTART_DIALOG, offset=(20, 20), interval=3):
                 logger.info('Client restart notice, press 确认')
                 continue
@@ -701,6 +703,23 @@ class BrowndustUI(UI):
 
         return False
 
+    def handle_abnormal_battle(self):
+        """
+        Press 取消 on the 「恢复异常战斗」 dialog left behind by an interrupted fight.
+
+        Returns:
+            bool: If the dialog was on screen (and 取消 was pressed).
+        """
+        if self.appear(BOOT_ABNORMAL_BATTLE, offset=(20, 20), interval=3):
+            logger.info('Abnormal battle recovery popup, press 取消')
+            self.device.click(BOOT_ABNORMAL_BATTLE)  # alas-lint: allow - guarded by appear() above and verified by wait_until_disappear() below
+            if not self.wait_until_disappear(BOOT_ABNORMAL_BATTLE, offset=(20, 20),
+                                             timeout=10, settle=2):
+                logger.warning('The abnormal battle popup did not disappear, press it again next round')
+            return True
+
+        return False
+
     def handle_reward_screen(self):
         """
         Dismiss a leftover REWARD banner that no Page can walk out of.
@@ -740,6 +759,8 @@ class BrowndustUI(UI):
             bool: If handled.
         """
         if self.handle_payment_error():
+            return True
+        if self.handle_abnormal_battle():
             return True
         if self.handle_reward_screen():
             return True

@@ -546,6 +546,31 @@ def _picker_same_view(before, after, edges):
     return np.all(changed <= visible.sum(axis=0) * pixels.shape[2] * 0.15)
 
 
+def _normalize_prisoner_id(text):
+    """Extract digits and strip leading noise misread from the left CJK prefix."""
+    digits = re.sub(r'\D', '', str(text or ''))
+    if len(digits) > 6 and digits[-6:].startswith('0'):
+        return digits[-6:]
+    return digits
+
+
+def _read_picker_card_id(card):
+    """Read the 6-digit prisoner ID from a picker card with tight-first fallback crops."""
+    candidates = []
+    for y0, y1, x0, x1 in (
+        (174, 195, 132, 186),
+        (174, 195, 126, 186),
+        (174, 198, 120, 185),
+    ):
+        raw = CARD_ID.ocr([cv2.resize(card[y0:y1, x0:x1], None, fx=2, fy=2)], direct_ocr=True)[0]
+        cid = _normalize_prisoner_id(raw)
+        if len(cid) == 6:
+            return cid
+        if cid:
+            candidates.append(cid)
+    return candidates[0] if candidates else ''
+
+
 def _card_matches_candidate(entry, target_cand):
     tid = str(target_cand.get('id') or '')
     eid = str(entry.get('id') or '')
@@ -3225,7 +3250,7 @@ class ResonancePrison(ResonanceProfile):
             job = parse_leader_job(
                 CARD_JOB_HI.ocr([cv2.resize(card[144:170, 30:166], None, fx=2, fy=2)], direct_ocr=True)[0]
             )
-        cid = CARD_ID.ocr([cv2.resize(card[174:198, 120:185], None, fx=2, fy=2)], direct_ocr=True)[0].strip()
+        cid = _read_picker_card_id(card)
         rate_text = CARD_RATE.ocr([cv2.resize(card[4:30, 28:72], None, fx=2, fy=2)], direct_ocr=True)[0]
         rate = parse_card_rate(rate_text)
         key = cid or f'p{page_idx}_{row_y}_{col}'

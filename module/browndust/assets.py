@@ -5,6 +5,7 @@ from module.base.template import Template
 # Don't modify it manually.
 
 BATTLE_PANEL = Button(area={'browndust': (594, 188, 706, 224)}, color={'browndust': (76, 74, 77)}, button={'browndust': (594, 188, 706, 224)}, file={'browndust': './assets/browndust/browndust/BATTLE_PANEL.png'})
+BOOT_ABNORMAL_BATTLE = Button(area={'browndust': (565, 281, 714, 310)}, color={'browndust': (110, 114, 122)}, button={'browndust': (525, 420, 618, 444)}, file={'browndust': './assets/browndust/browndust/BOOT_ABNORMAL_BATTLE.png'})
 BOOT_CHECK_DOWNLOAD = Button(area={'browndust': (899, 486, 1029, 505)}, color={'browndust': (174, 178, 190)}, button={'browndust': (899, 486, 1029, 505)}, file={'browndust': './assets/browndust/browndust/BOOT_CHECK_DOWNLOAD.png'})
 BOOT_DOWNLOADING = Button(area={'browndust': (85, 629, 151, 648)}, color={'browndust': (137, 122, 119)}, button={'browndust': (85, 629, 151, 648)}, file={'browndust': './assets/browndust/browndust/BOOT_DOWNLOADING.png'})
 BOOT_DOWNLOAD_DIALOG = Button(area={'browndust': (594, 132, 689, 200)}, color={'browndust': (68, 84, 108)}, button={'browndust': (684, 531, 740, 560)}, file={'browndust': './assets/browndust/browndust/BOOT_DOWNLOAD_DIALOG.png'})

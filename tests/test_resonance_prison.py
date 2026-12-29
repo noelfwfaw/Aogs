@@ -7984,3 +7984,18 @@ class TestResonancePrison(unittest.TestCase):
                 patch.object(prison.BATCH_POWER, 'ocr', return_value='100'):
             self.assertTrue(t_fb.start_batch(['法兰绒', '花呢'], staff=False, index=0))
         self.assertEqual(select_calls, [('法兰绒', '花呢'), ('花呢',), ('法兰绒',)])
+
+    def test_read_picker_card_id_matches_all_twelve_live_cards(self):
+        from module.resonance.prison import _read_picker_card_id
+        fixture = Path('dev_tools/fixtures/resonance/prison_picker_ids.png')
+        img = load_image(str(fixture))
+        expected = {
+            74: ['000480', '000584', '000479', '000581', '000562', '000572'],
+            297: ['000596', '000602', '000575', '000574', '000469', '000580'],
+        }
+        for row_y, ids in expected.items():
+            got = [
+                _read_picker_card_id(img[row_y:row_y + 207, 28 + 207 * col:28 + 207 * col + 186])
+                for col in range(6)
+            ]
+            self.assertEqual(got, ids)

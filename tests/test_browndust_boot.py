@@ -122,3 +122,26 @@ class BrowndustBootTest(unittest.TestCase):
         self.assertTrue(self.ui.handle_app_boot(skip_first_screenshot=False))
         self.ui.ui_additional.assert_called_once_with()
         self.assertEqual(self.device.screenshot.call_count, 5)
+
+    def test_abnormal_battle_popup_clicks_cancel_not_blank(self):
+        from pathlib import Path
+        b = self.boot
+        fixture = Path(__file__).resolve().parents[1] / 'dev_tools' / 'fixtures' / 'browndust' / 'abnormal_battle_popup.png'
+        popup_img = load_image(str(fixture))
+        clean_img = load_image(b.MAIN_HOME_ICON.file)
+        pay_img = load_image(b.BOOT_PAYMENT_ERROR.file)
+
+        self.device.image = popup_img
+        frames = iter([clean_img, clean_img, clean_img])
+        self.device.screenshot.side_effect = lambda: setattr(self.device, 'image', next(frames, clean_img))
+        self.assertTrue(self.ui.ui_additional())
+        self.device.click.assert_called_once_with(b.BOOT_ABNORMAL_BATTLE)
+
+        # Must not misfire on payment error or clean lobby template frames
+        self.ui.interval_timer.clear()
+        self.device.click.reset_mock()
+        self.device.image = clean_img
+        self.assertFalse(self.ui.handle_abnormal_battle())
+        self.device.image = pay_img
+        self.assertFalse(self.ui.handle_abnormal_battle())
+        self.device.click.assert_not_called()

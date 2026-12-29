@@ -161,7 +161,7 @@ class BattleNav:
         return self.battle_find_card(card, allow_edge=True)
 
     def battle_goto_card(self, card, destination, already_on=(), close_to_dest=(),
-                         timeout=12, label=None):
+                         timeout=12, label=None, missing_ok=False):
         """
         Navigate from anywhere to a battle mode page via its carousel card.
 
@@ -176,6 +176,10 @@ class BattleNav:
             close_to_dest (tuple[Page, ...]): Subpages routed directly via `ui_goto()`.
             timeout (int, float): Seconds to wait for `destination` after locating the card.
             label (str | None): Human-readable name for logs and errors.
+            missing_ok (bool): Return False instead of raising when the card is absent.
+
+        Returns:
+            bool: True when destination is reached, False only if `missing_ok` and card absent.
 
         Raises:
             GameStuckError: If navigation, card lookup, or opening fails.
@@ -184,10 +188,10 @@ class BattleNav:
         current = self.ui_get_current_page(skip_first_screenshot=False)
         if current in (destination,) + tuple(already_on):
             self.ui_current = current
-            return
+            return True
         if current in tuple(close_to_dest):
             self.ui_goto(destination)
-            return
+            return True
         if current != page_battle:
             self.ui_goto(page_battle)
         if not self.battle_goto_normal():
@@ -195,13 +199,16 @@ class BattleNav:
 
         point = self.battle_locate_card(card)
         if point is None:
+            if missing_ok:
+                logger.info('%s: card %s not found on battle tab, unavailable', name, card.name)
+                return False
             raise GameStuckError(f'{name}: card {card.name} not found on battle tab')
 
         retry = Timer(2)
         for _ in self.loop(timeout=timeout):
             if self.ui_page_appear(destination):
                 self.ui_current = destination
-                return
+                return True
             if retry.reached() and self.ui_page_appear(page_battle):
                 found = self.battle_find_card(card)
                 if found is not None:

@@ -86,13 +86,17 @@ class LostswordWorldBoss(LostswordUI):
         Pages:
             in: any
             out: page_lostsword_world_boss
+
+        Returns:
+            bool: True if hub page opened, False if World Boss card is unavailable.
         """
-        self.battle_goto_card(
+        return self.battle_goto_card(
             WORLD_BOSS_CARD,
             page_lostsword_world_boss,
             close_to_dest=(page_lostsword_world_boss_sortie,),
             timeout=timeout,
             label='World boss',
+            missing_ok=True,
         )
 
     def _world_boss_dismiss_notice(self, timeout=5):
@@ -247,7 +251,11 @@ class LostswordWorldBoss(LostswordUI):
             out: page_main
         """
         logger.hr('World boss', level=1)
-        self.world_boss_goto_page()
+        if not self.world_boss_goto_page():
+            logger.info('World boss card not found on battle tab, unavailable')
+            self.ui_goto_main()
+            self.config.task_delay(server_update=True)
+            return
 
         for _ in range(WORLD_BOSS_MAX_STAGES):
             if self.appear(WORLD_BOSS_SORTIE_CHECK, offset=30):

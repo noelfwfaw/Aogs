@@ -155,6 +155,26 @@ class TestUiPageIsolation(unittest.TestCase):
         ui.ui_additional.assert_called_once_with()
         self.assertEqual(ui.device.click.call_count, 1)
 
+    def test_ui_goto_takes_screenshot_when_image_is_none(self):
+        server.set_server('lostsword')
+        from module.lostsword.lostsword_ui import LostswordUI
+        from module.lostsword.page import page_main as ls_main
+
+        ui = LostswordUI.__new__(LostswordUI)
+        ui.config = Mock()
+        ui.device = Mock(image=None, has_cached_image=False)
+        ui.interval_timer = {}
+        ui.ui_loading_appear = Mock(return_value=False)
+        ui.ui_additional = Mock(return_value=False)
+
+        main_img = _blank_with(ls_main.check_button)
+        ui.device.screenshot.side_effect = lambda: setattr(ui.device, 'image', main_img)
+
+        ui.ui_goto(ls_main, skip_first_screenshot=True)
+
+        ui.device.screenshot.assert_called_once_with()
+        self.assertIs(ui.ui_current, ls_main)
+
 
 if __name__ == '__main__':
     unittest.main()

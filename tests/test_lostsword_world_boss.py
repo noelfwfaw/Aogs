@@ -246,6 +246,33 @@ class TestLostswordWorldBoss(unittest.TestCase):
         task2.ui_goto_main.assert_called_once()
         task2.delay_next_week.assert_called_once()
 
+    def test_battle_goto_card_missing_ok_returns_false(self):
+        img_battle = _load_rgb_1280('world_boss_01_battle.jpg')
+        task = self._make_task(img_battle)
+        task.ui_get_current_page = Mock(return_value=page_battle)
+        task.battle_goto_normal = Mock(return_value=True)
+        task.battle_locate_card = Mock(return_value=None)
+
+        self.assertFalse(
+            task.battle_goto_card(WORLD_BOSS_CARD, page_lostsword_world_boss,
+                                  label='World boss', missing_ok=True)
+        )
+
+    def test_run_skips_gracefully_when_card_missing(self):
+        img_battle = _load_rgb_1280('world_boss_01_battle.jpg')
+        task = self._make_task(img_battle)
+        task.world_boss_goto_page = Mock(return_value=False)
+        task.world_boss_fight_once = Mock()
+        task.ui_goto_main = Mock()
+        task.delay_next_week = Mock()
+
+        task.run()
+
+        task.world_boss_fight_once.assert_not_called()
+        task.ui_goto_main.assert_called_once()
+        task.config.task_delay.assert_called_once_with(server_update=True)
+        task.delay_next_week.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()
