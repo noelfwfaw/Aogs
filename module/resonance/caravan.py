@@ -446,7 +446,8 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             trigger = 'suspect_low'
             max_frames = 2
         else:
-            return dict(base_check, status='direct', allow_confirm=True)
+            cargo_before = self.read_cargo()
+            return dict(base_check, status='direct', allow_confirm=True, cargo=cargo_before)
 
         base_check['trigger'] = trigger
         cargo_before = self.read_cargo()
@@ -545,6 +546,51 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         )
         return dict(base_check, status='conflict', allow_confirm=True, cargo=cargo_before)
 
+    def _verify_sell_reconfirm(self, check, approve=None):
+        """Re-check report, page, cargo batch, and profit before retrying sell confirm."""
+        if self.appear(assets.TRADE_SELL_REPORT, offset=OFFSET, similarity=0.82):
+            return 'report'
+        if (self.device.image is None
+                or not (self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
+                        and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
+                        and self.appear(assets.TRADE_SELL_CONFIRM, offset=OFFSET))):
+            return 'wait'
+        cargo_before = check.get('cargo')
+        cargo_now = self.read_cargo()
+        if not is_valid_sell_cargo(cargo_before) or not is_valid_sell_cargo(cargo_now):
+            return ('abort', 'reconfirm_cargo_unverified', {'reconfirm_cargo': cargo_now})
+        if cargo_now != cargo_before:
+            return ('abort', 'reconfirm_batch_changed', {'reconfirm_cargo': cargo_now})
+        rate = check.get('currency_rate', 1) or 1
+        raw_now = read_sell_profit(self.device.image)
+        profit_now = _scale_sell_profit(raw_now, rate)
+        approved_profit = check.get('profit')
+        if approved_profit is not None:
+            if profit_now != approved_profit:
+                return (
+                    'abort', 'reconfirm_profit_changed',
+                    {
+                        'reconfirm_cargo': cargo_now,
+                        'reconfirm_raw_profit': raw_now,
+                        'reconfirm_profit': profit_now,
+                    },
+                )
+        elif raw_now is not None:
+            return (
+                'abort', 'reconfirm_profit_changed',
+                {
+                    'reconfirm_cargo': cargo_now,
+                    'reconfirm_raw_profit': raw_now,
+                    'reconfirm_profit': profit_now,
+                },
+            )
+        if approve is not None and not approve(self.device.image):
+            return (
+                'abort', 'reconfirm_approve_rejected',
+                {'reconfirm_cargo': cargo_now, 'reconfirm_profit': profit_now},
+            )
+        return 'allow'
+
     def _sell_and_record_profit(self, current_city, state, raise_target=0):
         """Sell cargo and persist actual (or expected fallback) profit into the 30-day ledger."""
         currency_rate = WULIN_EXCHANGE_RATE if current_city == WULIN_CITY else 1
@@ -560,6 +606,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             'expected_profit': expected,
             'expected_reliable': expected_reliable,
             'currency_rate': currency_rate,
+            'has_pending_leg': bool(state.get('bought_city') and state.get('target_city')),
         }
         self._last_sell_profit_check = None
         self._last_sell_aborted = None

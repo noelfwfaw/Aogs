@@ -577,15 +577,49 @@ class ResonanceTrade(ResonanceMapNav):
             if end_f is not None and end_f[0] > start_f:
                 self._last_negotiate_fatigue = end_f[0] - start_f
 
-    def _confirm_and_dismiss_report(self, page_check, confirm_btn, report_btn):
+    def _confirm_and_dismiss_report(
+        self, page_check, confirm_btn, report_btn, reconfirm_guard=None, max_confirm_clicks=None
+    ):
         """Click buy/sell confirm, wait for settlement report, and dismiss it."""
         self.interval_clear((confirm_btn, report_btn))
         report_similarity = 0.82
+        confirm_clicks = 0
+        confirm_timer = Timer(2)
         for _ in self.loop(timeout=15):
             if self.appear(report_btn, offset=OFFSET, similarity=report_similarity):
                 break
-            if self.appear(page_check, offset=OFFSET) and self.appear_then_click(confirm_btn, offset=OFFSET, interval=2):
-                continue
+            if confirm_clicks == 0:
+                if self.appear(page_check, offset=OFFSET) and self.appear(confirm_btn, offset=OFFSET):
+                    self.device.click(confirm_btn)
+                    confirm_clicks += 1
+                    confirm_timer.reset()
+                    continue
+            elif confirm_timer.reached():
+                if reconfirm_guard is None:
+                    if self.appear(page_check, offset=OFFSET) and self.appear(confirm_btn, offset=OFFSET):
+                        self.device.click(confirm_btn)
+                        confirm_clicks += 1
+                        confirm_timer.reset()
+                        continue
+                elif max_confirm_clicks is not None and confirm_clicks >= max_confirm_clicks:
+                    confirm_timer.reset()
+                    continue
+                else:
+                    self.device.screenshot()
+                    if self.appear(report_btn, offset=OFFSET, similarity=report_similarity):
+                        break
+                    verdict = reconfirm_guard()
+                    if verdict == 'report':
+                        break
+                    if verdict == 'allow':
+                        self.device.click(confirm_btn)  # alas-lint: allow - guarded by reconfirm_guard() verifying page, cancel, confirm, batch, and profit on a fresh frame
+                        confirm_clicks += 1
+                        confirm_timer.reset()
+                        continue
+                    if isinstance(verdict, tuple) and verdict[0] == 'abort':
+                        return verdict
+                    confirm_timer.reset()
+                    continue
         else:
             raise GameStuckError('Resonance trade settlement report did not appear')
 
@@ -594,13 +628,89 @@ class ResonanceTrade(ResonanceMapNav):
                 self.appear_then_click(report_btn, offset=OFFSET, similarity=report_similarity, interval=2)
                 continue
             if self.appear(page_check, offset=OFFSET):
-                return
+                return True
             if self.appear(assets.TRADE_HUB_CHECK, offset=OFFSET):
                 self.ui_current = page_resonance_trade_hub
-                return
+                return True
             if self.handle_reward_popup():
                 continue
         raise GameStuckError('Resonance trade settlement report did not close')
+
+    def _cancel_staged_sell(self, timeout=4):
+        """Cancel staged sell selection and verify a fresh restageable sell screen."""
+        self.interval_clear(assets.TRADE_CANCEL_ALL)
+        if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
+            self.device.click(assets.TRADE_CANCEL_ALL)
+        else:
+            return False
+        if not self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=timeout, settle=2):
+            return False
+        self.device.screenshot()
+        if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
+            return False
+        return bool(
+            self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
+            and self.appear(assets.TRADE_SELL_ALL, offset=OFFSET)
+        )
+
+    def _abort_sell_attempt(self, base_check, status, previous_abort=None, **extra):
+        """Record an aborted sell attempt without clearing the caller's trade leg."""
+        abort = dict(base_check or {}, status=status, allow_confirm=False)
+        if previous_abort is not None and 'previous_abort' not in abort:
+            abort['previous_abort'] = previous_abort
+        abort.update(extra)
+        self._last_sell_profit_check = abort
+        self._last_sell_aborted = abort
+        return False
+
+    def _stage_sell_all(self, attempt, previous_abort, previous_abort_check):
+        """Stage all sellable cargo on the exchange sell tab; return True to proceed or False to stop."""
+        self.interval_clear(assets.TRADE_SELL_ALL)
+        ctx = getattr(self, '_pending_sell_profit_ctx', None)
+        strict_empty = (previous_abort is not None) or (isinstance(ctx, dict) and bool(ctx.get('has_pending_leg')))
+        stage_clicks = 0
+        empty_streak = 0
+        for _ in self.loop(timeout=12):
+            if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
+                if attempt > 0 and stage_clicks == 0:
+                    logger.warning('Resonance sell re-entry kept residual selection, aborting sell')
+                    return self._abort_sell_attempt(previous_abort_check, 'residual_selection', previous_abort)
+                return True
+            if self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET):
+                if stage_clicks == 0 and not self.has_sell_cargo():
+                    empty_streak += 1
+                    if empty_streak < 2:
+                        continue
+                    if not strict_empty:
+                        logger.info('Resonance sell cargo is empty, skipping sell')
+                        return False
+                    cargo = self.read_cargo()
+                    if cargo is not None and cargo[2] > 0 and cargo[0] == 0 and cargo[1] == 0:
+                        self._last_sell_aborted = None
+                        logger.info('Resonance sell cargo is empty, skipping sell')
+                        return False
+                    if empty_streak < 3:
+                        continue
+                    logger.warning(
+                        'Resonance sell list unloaded/unknown (cargo=%s), preserving trade leg', cargo,
+                    )
+                    return self._abort_sell_attempt(
+                        previous_abort_check, 'sell_cargo_unknown', previous_abort, cargo=cargo,
+                    )
+                if self.has_sell_cargo():
+                    empty_streak = 0
+                if stage_clicks >= 2 and self.appear(assets.TRADE_SELL_ALL, offset=OFFSET):
+                    if previous_abort is not None:
+                        logger.warning('Resonance sell restage failed after %s, preserving trade leg', previous_abort)
+                        return self._abort_sell_attempt(previous_abort_check, 'restage_failed', previous_abort)
+                    logger.info('货舱中仅剩本地不可卖货物，跳过卖出')
+                    return False
+                if self.appear_then_click(assets.TRADE_SELL_ALL, offset=OFFSET, interval=2):
+                    stage_clicks += 1
+        if previous_abort is not None:
+            logger.warning('Resonance sell restage timed out after %s, preserving trade leg', previous_abort)
+            return self._abort_sell_attempt(previous_abort_check, 'restage_timeout', previous_abort)
+        raise GameStuckError('Resonance sell_all did not stage cargo')
 
     def _should_raise_sell(self, min_raise_total=300000, min_raise_ratio=0.2):
         """Skip price raising when staged cargo value or lot count is too small to justify fatigue."""
@@ -627,26 +737,13 @@ class ResonanceTrade(ResonanceMapNav):
         self._last_sell_aborted = None
         negotiated = False
         previous_abort = None
+        previous_abort_check = None
 
         for attempt in range(2):
             self.enter_exchange(page_resonance_trade_sell)
             self.ensure_max_mode(page_resonance_trade_sell)
-            self.interval_clear(assets.TRADE_SELL_ALL)
-            stage_clicks = 0
-            for _ in self.loop(timeout=12):
-                if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
-                    break
-                if self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET):
-                    if stage_clicks == 0 and not self.has_sell_cargo():
-                        logger.info('Resonance sell cargo is empty, skipping sell')
-                        return False
-                    if stage_clicks >= 2 and self.appear(assets.TRADE_SELL_ALL, offset=OFFSET):
-                        logger.info('货舱中仅剩本地不可卖货物，跳过卖出')
-                        return False
-                    if self.appear_then_click(assets.TRADE_SELL_ALL, offset=OFFSET, interval=2):
-                        stage_clicks += 1
-            else:
-                raise GameStuckError('Resonance sell_all did not stage cargo')
+            if not self._stage_sell_all(attempt, previous_abort, previous_abort_check):
+                return False
 
             stable = self.wait_until_still(SELL_SUMMARY_AREA, timeout=2.5, threshold=0.25, skip_first_screenshot=False)
             if not negotiated and raise_target > 0 and self._should_raise_sell(min_raise_total=min_raise_total):
@@ -654,19 +751,23 @@ class ResonanceTrade(ResonanceMapNav):
                 stable = self.wait_until_still(SELL_SUMMARY_AREA, timeout=2.0, threshold=0.25, skip_first_screenshot=False)
                 negotiated = True
             if approve is not None and (not stable or not approve(self.device.image)):
-                self.interval_clear(assets.TRADE_CANCEL_ALL)
-                self.appear_then_click(assets.TRADE_CANCEL_ALL, offset=OFFSET, interval=2)
-                self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=4)
+                self._cancel_staged_sell(timeout=4)
                 return False
             self._last_sell_image = self.device.image
             check = self._prepare_sell_profit_before_confirm()
             if isinstance(check, dict) and check.get('allow_confirm') is False:
                 if self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET) and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
-                    self.interval_clear(assets.TRADE_CANCEL_ALL)
-                    self.appear_then_click(assets.TRADE_CANCEL_ALL, offset=OFFSET, interval=2)
-                    self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=4)
+                    if not self._cancel_staged_sell(timeout=4):
+                        logger.warning(
+                            'Resonance sell cancel unverified after %s, refusing retry',
+                            check.get('status') or 'unverified',
+                        )
+                        return self._abort_sell_attempt(
+                            check, 'cancel_unverified', previous_abort=check.get('status'),
+                        )
                 if attempt == 0:
                     previous_abort = check.get('status')
+                    previous_abort_check = check
                     logger.warning(
                         'Resonance sell pre-confirm verification aborted (%s), re-entering sell page to re-verify',
                         previous_abort or 'unverified',
@@ -682,7 +783,21 @@ class ResonanceTrade(ResonanceMapNav):
             if previous_abort is not None and isinstance(check, dict):
                 check = dict(check, reverified=True, previous_abort=previous_abort)
             self._last_sell_profit_check = check
-            self._confirm_and_dismiss_report(assets.TRADE_SELL_CHECK, assets.TRADE_SELL_CONFIRM, assets.TRADE_SELL_REPORT)
+            guard = None
+            max_clicks = None
+            reconfirm_fn = getattr(self, '_verify_sell_reconfirm', None)
+            if isinstance(check, dict) and callable(reconfirm_fn):
+                guard = lambda: reconfirm_fn(check, approve=approve)
+                max_clicks = 3
+            confirm_res = self._confirm_and_dismiss_report(
+                assets.TRADE_SELL_CHECK, assets.TRADE_SELL_CONFIRM, assets.TRADE_SELL_REPORT,
+                reconfirm_guard=guard, max_confirm_clicks=max_clicks,
+            )
+            if isinstance(confirm_res, tuple) and confirm_res[0] == 'abort':
+                reason = confirm_res[1]
+                extra = confirm_res[2] if len(confirm_res) > 2 and isinstance(confirm_res[2], dict) else {}
+                logger.warning('Resonance sell re-confirm aborted (%s), refusing confirm', reason)
+                return self._abort_sell_attempt(check, reason, **extra)
             return True
 
     def scroll_buy_list(self, direction):

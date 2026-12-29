@@ -1284,6 +1284,105 @@ class TestHazeworldBootTimeouts:
         finally:
             server.set_server(prev)
 
+    def test_post_full_download_long_init_black_frame_matrix(self):
+        from module.hazeworld.boot import BOOT_DOWNLOAD_TIMEOUT
+        from module.hazeworld.assets import LOGIN_ANNOUNCE
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+
+            # Exact handoff matrix (10s/frame): 1x(900/1000), 4x(1000/1000), 36x init, frame 42 home vs black->home.
+            for label, tail_home_frames in (('direct_home', {42}), ('black_then_home', {43})):
+                with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                    dev = _TimeAdvancingReplayDevice(pt, step_seconds=10, image=None, frames=(frame,) * 50)
+
+                    def _dl():
+                        n = dev.screenshot_calls
+                        if n == 1:
+                            return (900, 1000)
+                        if 2 <= n <= 5:
+                            return (1000, 1000)
+                        return None
+
+                    Boot, boot = self._make_boot(
+                        dev,
+                        boot_init_loading=lambda: 6 <= dev.screenshot_calls <= 41,
+                        boot_download_status=_dl,
+                        ui_page_appear=lambda _page: dev.screenshot_calls in tail_home_frames,
+                    )
+                    assert boot.handle_app_boot(skip_first_screenshot=True) is True, label
+                    assert dev.screenshot_calls == max(tail_home_frames), label
+
+            # Init exceeding 600s after full download raises init error, NOT download stall.
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=20, image=None, frames=(frame,) * 50)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_init_loading=lambda: dev.screenshot_calls >= 6,
+                    boot_download_status=lambda: (900, 1000) if dev.screenshot_calls == 1 else (
+                        (1000, 1000) if dev.screenshot_calls <= 5 else None
+                    ),
+                )
+                with pytest.raises(GameStuckError, match='resource initialisation'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+
+            # 5 frames stalled (1000/1000) + 1 frame announce or init flash still raises download stall.
+            for flash_kind in ('announce', 'init'):
+                with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                    dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 20)
+                    Boot, boot = self._make_boot(
+                        dev,
+                        appear=lambda btn, offset=None, fk=flash_kind: (
+                            fk == 'announce' and btn is LOGIN_ANNOUNCE and dev.screenshot_calls % 6 == 0
+                        ),
+                        boot_init_loading=lambda fk=flash_kind: fk == 'init' and dev.screenshot_calls % 6 == 0,
+                        boot_download_status=lambda: None if dev.screenshot_calls % 6 == 0 else (1000, 1000),
+                    )
+                    with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                        boot.handle_app_boot(skip_first_screenshot=True)
+                    assert dev.screenshot_calls < 20
+
+            # Same-pack regression & recovery after confirmed init preserves consumed stall budget.
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=10, image=None, frames=(frame,) * 90)
+
+                def _reg_dl():
+                    n = dev.screenshot_calls
+                    if n == 1:
+                        return (900, 1000)
+                    if 2 <= n <= 5:
+                        return (1000, 1000)
+                    if 6 <= n <= 40:
+                        return None  # 350s confirmed init
+                    if n == 41:
+                        return (950, 1000)  # regression
+                    return (1000, 1000)  # back to previous max_done, still stalled
+
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_init_loading=lambda: 6 <= dev.screenshot_calls <= 40,
+                    boot_download_status=_reg_dl,
+                )
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert dev.screenshot_calls < 90
+
+            # Continuous forward progress after confirmed init still enforces 3600s overall limit.
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=100, image=None, frames=(frame,) * 45)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_download_status=lambda: (min(2000, dev.screenshot_calls * 50), 2000),
+                )
+                start_ts = time.time()
+                with pytest.raises(GameStuckError, match='超过一小时还没结束'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert time.time() - start_ts > BOOT_DOWNLOAD_TIMEOUT
+        finally:
+            server.set_server(prev)
+
 
 # ---------------------------------------------------------------------------
 # 6. Structural AST audit across all 9 game packages

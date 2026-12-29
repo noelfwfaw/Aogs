@@ -477,7 +477,8 @@ class TestResonanceProfit(unittest.TestCase):
                     ))
                 # 5) batch_changed recovered on retry persists reverified, previous_abort, and cargo as JSON list
                 task = make_task()
-                task.wait_until_disappear = Mock(return_value=True)
+                task._cancel_staged_sell = Mock(return_value=True)
+                task._stage_sell_all = Mock(return_value=True)
                 task.read_cargo = Mock(side_effect=[
                     (8, -8, 500), (4, -4, 500),
                     (4, -4, 500), (4, -4, 500), (4, -4, 500),

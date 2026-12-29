@@ -3879,7 +3879,8 @@ class TestResonanceCaravan(unittest.TestCase):
                 task, dev = make_task(frames_seq, cargo_seq=cargo_seq)
                 task.ui_goto_main = Mock()
                 task.config = SimpleNamespace(config_name='TEST', task_delay=Mock())
-                task.wait_until_disappear = Mock(return_value=True)
+                task._cancel_staged_sell = Mock(return_value=True)
+                task._stage_sell_all = Mock(return_value=True)
                 with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
                         patch('module.resonance.caravan.record_trade_profit') as rec, \
                         patch('module.base.timer.time', side_effect=count(110, 0.2)):
@@ -4128,3 +4129,378 @@ class TestResonanceCaravan(unittest.TestCase):
         self.assertTrue(pc['reverified'])
         self.assertEqual(pc['previous_abort'], 'batch_changed')
         self.assertEqual(pc['cargo'], [4, -4, 500])
+
+    def test_sell_reconfirm_cancel_and_reentry_safety_regressions(self):
+        from itertools import count
+        import numpy as np
+        from PIL import Image, ImageDraw, ImageFont
+        from alasio.device.base import DeviceBase
+        from module.base.utils import load_image
+        from module.exception import TaskFailed
+        from module.resonance import assets
+        from module.resonance.caravan import PROFIT_OCR, ResonanceCaravan, read_sell_profit
+        from module.resonance.ocr import get_resonance_ocr
+        from module.resonance.trade import CARGO_AREA
+        from module.resonance.trade_state import load_trade_state, save_trade_state
+
+        def _combine(*buttons):
+            acc = np.zeros_like(load_image(buttons[0].file), dtype=np.int16)
+            for b in buttons:
+                acc += load_image(b.file).astype(np.int16)
+            return np.clip(acc, 0, 255).astype(np.uint8)
+
+        sell_blank = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_SELL_ALL)
+        sell_stocked = sell_blank.copy()
+        sell_stocked[150:400, 484:496] = (230, 190, 40)
+        sell_staged_base = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_CANCEL_ALL, assets.TRADE_SELL_CONFIRM)
+        sell_report = load_image(assets.TRADE_SELL_REPORT.file)
+        other_page = np.zeros_like(sell_stocked)
+
+        font_path = next(
+            (p for p in ('C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf')
+             if os.path.exists(p)),
+            None,
+        )
+        profit_font = ImageFont.truetype(font_path, 26) if font_path else ImageFont.load_default()
+        cargo_font = ImageFont.truetype(font_path, 20) if font_path else ImageFont.load_default()
+
+        def make_sell_frame(cargo_text, profit_text):
+            pil = Image.fromarray(sell_staged_base.copy())
+            draw = ImageDraw.Draw(pil)
+            if cargo_text is not None:
+                draw.rectangle(CARGO_AREA, fill=(24, 24, 28))
+                draw.text((CARGO_AREA[0] + 6, CARGO_AREA[1] + 4), cargo_text, fill=(245, 245, 245), font=cargo_font)
+            if profit_text is not None:
+                draw.rectangle((1050, 534, 1255, 566), fill=(24, 24, 28))
+                draw.text((1062, 535), profit_text, fill=(245, 245, 245), font=profit_font)
+            return np.array(pil)
+
+        class _ScriptedSellDevice(DeviceBase):
+            def __init__(self, on_click=None, on_screenshot=None):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self.set_image(sell_stocked.copy())
+                self.clicks = []
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+                self._on_click = on_click
+                self._on_screenshot = on_screenshot
+                self.shots = 0
+
+            def screenshot(self):
+                self.shots += 1
+                if self._on_screenshot is not None:
+                    frame = self._on_screenshot(self, self.shots)
+                    if frame is not None:
+                        self.set_image(frame.copy())
+                return self.image
+
+            def click(self, button, *args, **kwargs):
+                name = getattr(button, 'name', str(button))
+                self.clicks.append((name, self.image.copy()))
+                if self._on_click is not None:
+                    self._on_click(self, button, name)
+
+        def make_task(dev, state_path=None):
+            task = ResonanceCaravan.__new__(ResonanceCaravan)
+            task.config = SimpleNamespace(config_name='TEST', task_delay=Mock())
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.wait_until_still = Mock(return_value=True)
+            task._should_raise_sell = Mock(return_value=False)
+            task.negotiate = Mock()
+            task.observe_trade_fatigue = Mock(return_value=None)
+            task.ui_goto_main = Mock()
+            task.ui_current = None
+            task.handle_reward_popup = Mock(return_value=False)
+            if state_path is not None:
+                task._trade_state_file = Mock(return_value=state_path)
+            return task
+
+        def count_clicks(dev, btn_name):
+            return sum(1 for n, _ in dev.clicks if n == btn_name)
+
+        opts = ('profit_per_fatigue', 0, 0, False, False, 'none', False, False, False, {}, 'auto', None, False,
+                ('all', False, 30), {'products_by_city': {}})
+        f8_150 = make_sell_frame('8-8/500', '+150,000')
+        f8_120 = make_sell_frame('8-8/500', '+120,000')
+        f4_75 = make_sell_frame('4-4/500', '+75,000')
+        f8_500 = make_sell_frame('8-8/500', '+500,000')
+
+        # P1-1a: Swallowed 1st confirm -> batch changes 8-8/+150k -> 4-4/+75k (real ONNX OCR)
+        if get_resonance_ocr().available():
+            def on_click_batch_shift(d, btn, name):
+                if btn is assets.TRADE_SELL_ALL:
+                    d.set_image(f8_150.copy())
+                elif btn is assets.TRADE_SELL_CONFIRM:
+                    d.set_image(f4_75.copy())
+
+            with tempfile.TemporaryDirectory() as tmp:
+                sp = os.path.join(tmp, 'trade_state.json')
+                save_trade_state('A', 'B', expected_profit=800000, restock_used=2, path=sp)
+                before = load_trade_state(sp)
+                mem = dict(before)
+                dev = _ScriptedSellDevice(on_click=on_click_batch_shift)
+                task = make_task(dev, state_path=sp)
+                with patch('module.resonance.caravan.record_trade_profit') as rec, \
+                        patch('module.resonance.caravan.record_restock_usage') as rec_restock, \
+                        patch('module.base.timer.time', side_effect=count(100, 1.0)):
+                    with self.assertRaises(TaskFailed):
+                        task._execute_one_leg('B', {}, {'roles': {}}, mem, opts)
+                self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+                rec.assert_not_called()
+                rec_restock.assert_not_called()
+                self.assertEqual(task._last_sell_aborted['status'], 'reconfirm_batch_changed')
+                self.assertEqual(mem, before)
+                self.assertEqual(load_trade_state(sp), before)
+
+        # P1-1b: Same cargo 8-8/500, profit changes +150k -> +120k before retry confirm
+        def on_click_profit_shift(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_150.copy())
+            elif btn is assets.TRADE_SELL_CONFIRM:
+                d.set_image(f8_120.copy())
+
+        dev = _ScriptedSellDevice(on_click=on_click_profit_shift)
+        task = make_task(dev)
+        task.read_cargo = Mock(return_value=(8, -8, 500))
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[
+            ['+150,000'], ['+150,000'], ['+150,000'], ['+120,000'],
+        ]), patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(200, 1.0)):
+            with self.assertRaises(TaskFailed):
+                task._sell_and_record_profit('B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000})
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+        self.assertEqual(task._last_sell_aborted['status'], 'reconfirm_profit_changed')
+        rec.assert_not_called()
+
+        # P1-1c: Direct (normal profit) path also guards batch change before retry confirm
+        def on_click_direct_shift(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_500.copy())
+            elif btn is assets.TRADE_SELL_CONFIRM:
+                d.set_image(f4_75.copy())
+
+        dev = _ScriptedSellDevice(on_click=on_click_direct_shift)
+        task = make_task(dev)
+        task.read_cargo = Mock(side_effect=[(8, -8, 500), (4, -4, 500)])
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+500,000']), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(250, 1.0)):
+            with self.assertRaises(TaskFailed):
+                task._sell_and_record_profit('B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 500000})
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+        self.assertEqual(task._last_sell_aborted['status'], 'reconfirm_batch_changed')
+        rec.assert_not_called()
+
+        # P1-1d: Late report arrives when re-confirm fresh frame is taken -> settles once with 1 confirm
+        def on_click_late_report(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_500.copy())
+            elif btn is assets.TRADE_SELL_REPORT:
+                d.set_image(sell_stocked.copy())
+
+        def on_shot_late_report(d, n):
+            if count_clicks(d, 'TRADE_SELL_CONFIRM') == 1 and count_clicks(d, 'TRADE_SELL_REPORT') == 0 and n >= 4:
+                return sell_report
+            return None
+
+        dev = _ScriptedSellDevice(on_click=on_click_late_report, on_screenshot=on_shot_late_report)
+        task = make_task(dev)
+        task.read_cargo = Mock(return_value=(8, -8, 500))
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+500,000']), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(300, 1.0)):
+            self.assertTrue(task._sell_and_record_profit(
+                'B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 500000}
+            ))
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_REPORT'), 1)
+        rec.assert_called_once()
+
+        # P1-1e: Same batch genuinely unsubmitted on retry -> bounded 2nd confirm succeeds and records once
+        def on_click_same_batch_retry(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_500.copy())
+            elif btn is assets.TRADE_SELL_CONFIRM:
+                if count_clicks(d, 'TRADE_SELL_CONFIRM') >= 2:
+                    d.set_image(sell_report.copy())
+            elif btn is assets.TRADE_SELL_REPORT:
+                d.set_image(sell_stocked.copy())
+
+        dev = _ScriptedSellDevice(on_click=on_click_same_batch_retry)
+        task = make_task(dev)
+        task.read_cargo = Mock(return_value=(8, -8, 500))
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+500,000']), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(350, 1.0)):
+            self.assertTrue(task._sell_and_record_profit(
+                'B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 500000}
+            ))
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 2)
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_REPORT'), 1)
+        rec.assert_called_once()
+        self.assertEqual(rec.call_args[0][1], 500000)
+
+        # P1-2: Cancel timeout, brief disappear/reappear flicker, page switch, and residual selection
+        for case, on_cancel_shot, expected_status in (
+            ('stuck_cancel', lambda d, n: f8_150, 'cancel_unverified'),
+            ('flicker_cancel', lambda d, n: sell_stocked if count_clicks(d, 'TRADE_CANCEL_ALL') and d._cancel_step == 1 else f4_75, 'cancel_unverified'),
+            ('page_switch_cancel', lambda d, n: other_page, 'cancel_unverified'),
+        ):
+            with self.subTest(cancel_case=case):
+                cancel_shots = {'n': 0}
+
+                def _click(d, btn, name):
+                    if btn is assets.TRADE_SELL_ALL:
+                        d.set_image(f8_150.copy())
+                    elif btn is assets.TRADE_CANCEL_ALL:
+                        cancel_shots['n'] = 0
+
+                def _shot(d, n):
+                    if count_clicks(d, 'TRADE_CANCEL_ALL') > 0:
+                        cancel_shots['n'] += 1
+                        d._cancel_step = cancel_shots['n']
+                        if case == 'flicker_cancel':
+                            return sell_stocked if cancel_shots['n'] <= 2 else f4_75
+                        return on_cancel_shot(d, n)
+                    return None
+
+                dev = _ScriptedSellDevice(on_click=_click, on_screenshot=_shot)
+                task = make_task(dev)
+                task.read_cargo = Mock(side_effect=[(8, -8, 500), (4, -4, 500)])
+                with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                        patch('module.resonance.caravan.record_trade_profit') as rec, \
+                        patch('module.base.timer.time', side_effect=count(400, 0.5)):
+                    with self.assertRaises(TaskFailed):
+                        task._sell_and_record_profit('B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000})
+                self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 0)
+                self.assertEqual(task._last_sell_aborted['status'], expected_status)
+                rec.assert_not_called()
+
+        # Residual selection present immediately on attempt 1 re-entry
+        enter_calls = {'n': 0}
+
+        def _click_res(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_150.copy())
+            elif btn is assets.TRADE_CANCEL_ALL:
+                d.set_image(sell_stocked.copy())
+
+        dev = _ScriptedSellDevice(on_click=_click_res)
+        task = make_task(dev)
+        def _enter(*a, **kw):
+            enter_calls['n'] += 1
+            if enter_calls['n'] == 2:
+                dev.set_image(f4_75.copy())
+        task.enter_exchange = Mock(side_effect=_enter)
+        task.read_cargo = Mock(side_effect=[(8, -8, 500), (4, -4, 500)])
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(450, 0.5)):
+            with self.assertRaises(TaskFailed):
+                task._sell_and_record_profit('B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000})
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 0)
+        self.assertEqual(task._last_sell_aborted['status'], 'residual_selection')
+        rec.assert_not_called()
+
+        # P1-3a: First re-entry frame has unloaded yellow bar, 2nd frame loads -> recovers and settles once
+        blank_seen = {'n': 0}
+
+        def _click_reentry_load(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_150.copy() if count_clicks(d, 'TRADE_SELL_ALL') == 1 else f4_75.copy())
+            elif btn is assets.TRADE_CANCEL_ALL:
+                d.set_image(sell_stocked.copy())
+            elif btn is assets.TRADE_SELL_CONFIRM:
+                d.set_image(sell_report.copy())
+            elif btn is assets.TRADE_SELL_REPORT:
+                d.set_image(sell_stocked.copy())
+
+        def _shot_reentry_load(d, n):
+            if count_clicks(d, 'TRADE_CANCEL_ALL') == 1 and count_clicks(d, 'TRADE_SELL_ALL') == 1 and blank_seen['n'] == 1:
+                blank_seen['n'] += 1
+                return sell_stocked
+            return None
+
+        dev = _ScriptedSellDevice(on_click=_click_reentry_load, on_screenshot=_shot_reentry_load)
+        task = make_task(dev)
+        enter_n = {'n': 0}
+        def _enter_blank_then_load(*a, **kw):
+            enter_n['n'] += 1
+            if enter_n['n'] == 2:
+                blank_seen['n'] = 1
+                dev.set_image(sell_blank.copy())
+        task.enter_exchange = Mock(side_effect=_enter_blank_then_load)
+        task.read_cargo = Mock(side_effect=[
+            (8, -8, 500), (4, -4, 500),  # attempt 0 batch_changed
+            (4, -4, 500), (4, -4, 500), (4, -4, 500),  # attempt 1 confirmed_low
+        ])
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[
+            ['+150,000'], ['+75,000'], ['+75,000'], ['+75,000'],
+        ]), patch('module.resonance.caravan.record_trade_profit') as rec, \
+                patch('module.base.timer.time', side_effect=count(500, 0.5)):
+            self.assertTrue(task._sell_and_record_profit(
+                'B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000}
+            ))
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+        self.assertEqual(rec.call_args[0][1], 75000)
+
+        # P1-3b: Persistent unloaded/unknown sell list preserves leg across all 3 callers
+        for caller in ('execute_one_leg', 'rest_area', 'formation'):
+            with self.subTest(caller=caller), tempfile.TemporaryDirectory() as tmp:
+                sp = os.path.join(tmp, 'trade_state.json')
+                save_trade_state('A', 'B', expected_profit=800000, restock_used=3, path=sp)
+                before = load_trade_state(sp)
+                mem = dict(before)
+                dev = _ScriptedSellDevice()
+                dev.set_image(sell_blank.copy())
+                task = make_task(dev, state_path=sp)
+                task.read_cargo = Mock(return_value=None)
+                with patch('module.resonance.caravan.record_trade_profit') as rec, \
+                        patch('module.resonance.caravan.record_restock_usage') as rec_restock, \
+                        patch('module.base.timer.time', side_effect=count(550, 0.5)):
+                    if caller == 'execute_one_leg':
+                        with self.assertRaises(TaskFailed):
+                            task._execute_one_leg('B', {}, {'roles': {}}, mem, opts)
+                    elif caller == 'rest_area':
+                        task.travel_to = Mock()
+                        task._read_current_fatigue = Mock(return_value=(350, 500))
+                        task._passenger_enabled_today = Mock(return_value=False)
+                        with patch('module.resonance.caravan.is_rest_area_done_today', return_value=False), \
+                                patch('module.resonance.caravan.nearest_rest_area_city', return_value=('C', 10)):
+                            with self.assertRaises(TaskFailed):
+                                task._maybe_drink_rest_area('B', {'roles': {}}, mem, False, False, {})
+                        task.travel_to.assert_not_called()
+                    else:
+                        task.get_current_city = Mock(return_value='B')
+                        task.formation_overview = Mock(return_value=((100, 100), (0, 100), (8, 500)))
+                        with self.assertRaises(TaskFailed):
+                            task._sell_formation_cargo(mem)
+                rec.assert_not_called()
+                rec_restock.assert_not_called()
+                self.assertEqual(task._last_sell_aborted['status'], 'sell_cargo_unknown')
+                self.assertEqual(mem, before)
+                self.assertEqual(load_trade_state(sp), before)
+
+        # P1-3c: Truly empty cargo (0, 0, 500) returns False cleanly without TaskFailed
+        dev = _ScriptedSellDevice()
+        dev.set_image(sell_blank.copy())
+        task = make_task(dev)
+        task.read_cargo = Mock(return_value=(0, 0, 500))
+        with patch('module.base.timer.time', side_effect=count(600, 0.5)):
+            self.assertFalse(task._sell_and_record_profit(
+                'B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000}
+            ))
+        self.assertIsNone(task._last_sell_aborted)
+
+        # P1-3d: Local-only unsellable goods (yellow bar present, 2 clicks no stage on attempt 0) returns False cleanly
+        dev = _ScriptedSellDevice()
+        task = make_task(dev)
+        with patch('module.base.timer.time', side_effect=count(650, 1.0)):
+            self.assertFalse(task._sell_and_record_profit(
+                'B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000}
+            ))
+        self.assertIsNone(task._last_sell_aborted)
+        self.assertGreaterEqual(count_clicks(dev, 'TRADE_SELL_ALL'), 2)
