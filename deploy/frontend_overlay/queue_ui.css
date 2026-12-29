@@ -1856,9 +1856,19 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
   gap: 6px;
 }
 
-.aogs-remote-input {
+.aogs-remote-input,
+.aogs-remote-select {
   width: 100%;
   box-sizing: border-box;
+}
+
+.aogs-remote-select {
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.aogs-remote-custom-input {
+  margin-top: 6px;
 }
 
 .aogs-remote-pwd-pill {

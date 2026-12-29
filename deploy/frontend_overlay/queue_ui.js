@@ -82,7 +82,9 @@
       remoteConfigTitle: '远程连接配置（写入 deploy.yaml）',
       remoteEnableLabel: '启动 Aogs 时自动开启远程操控（EnableRemoteAccess）',
       remoteServerLabel: 'SSH 服务器地址（SSHServer）',
-      remoteServerPlaceholder: '例如 host:22',
+      remoteServerSelectEmpty: '请选择内置节点…',
+      remoteServerCustom: '自定义节点 (host:port)',
+      remoteServerPlaceholder: '例如 app.hk1.azurlane.cloud:10022',
       remoteUserLabel: 'SSH 用户名（SSHUser）',
       remoteUserPlaceholder: '留空自动生成 24 位随机 ID',
       remoteExeLabel: 'SSH 程序路径（SSHExecutable）',
@@ -266,7 +268,9 @@
       remoteConfigTitle: 'Remote Access Settings (deploy.yaml)',
       remoteEnableLabel: 'Auto-start remote access with Aogs (EnableRemoteAccess)',
       remoteServerLabel: 'SSH Server (SSHServer)',
-      remoteServerPlaceholder: 'e.g. host:22',
+      remoteServerSelectEmpty: 'Select a preset node…',
+      remoteServerCustom: 'Custom server (host:port)',
+      remoteServerPlaceholder: 'e.g. app.hk1.azurlane.cloud:10022',
       remoteUserLabel: 'SSH Username (SSHUser)',
       remoteUserPlaceholder: 'Leave empty to auto-generate 24-char ID',
       remoteExeLabel: 'SSH Executable (SSHExecutable)',
@@ -925,12 +929,35 @@
     btn.appendChild(el('span', 'aogs-header-remote-text', labelText));
   }
 
+  const FALLBACK_REMOTE_PRESETS = [
+    {
+      value: 'app.hk1.azurlane.cloud:10022',
+      label_zh: '香港节点 (app.hk1.azurlane.cloud:10022 · 大陆推荐)',
+      label_en: 'Hong Kong (app.hk1.azurlane.cloud:10022 · CN)',
+    },
+    {
+      value: 'app.us1.azurlane.cloud:10022',
+      label_zh: '美国节点 (app.us1.azurlane.cloud:10022 · 加州)',
+      label_en: 'United States (app.us1.azurlane.cloud:10022 · California)',
+    },
+  ];
+
+  function getRemotePresetServers(data) {
+    return Array.isArray(data && data.preset_servers) && data.preset_servers.length > 0
+      ? data.preset_servers
+      : FALLBACK_REMOTE_PRESETS;
+  }
+
   function syncRemoteDraftFromData(data, force) {
     if (!data || (!force && remoteDraftDirty && remoteDraft)) return;
     const cfg = data.config || {};
+    const server = String(cfg.ssh_server || '');
+    const presets = getRemotePresetServers(data);
+    const isPreset = presets.some((p) => p.value === server);
     remoteDraft = {
       enable_remote_access: !!cfg.enable_remote_access,
-      ssh_server: String(cfg.ssh_server || ''),
+      ssh_server: server,
+      ssh_server_custom: !!server && !isPreset,
       ssh_user: String(cfg.ssh_user || ''),
       ssh_executable: String(cfg.ssh_executable || 'ssh'),
       password: '',
@@ -1157,7 +1184,56 @@
     const pwdPill = el('span', 'aogs-remote-pwd-pill', pwdPillText);
     pwdPill.dataset.mode = pwdPillMode;
 
-    form.appendChild(makeField(labels.remoteServerLabel, draft.ssh_server, labels.remoteServerPlaceholder, (v) => { draft.ssh_server = v; }));
+    const presets = getRemotePresetServers(data);
+    const isZh = lang.startsWith('zh');
+    const serverField = el('label', 'aogs-remote-field');
+    const serverHead = el('div', 'aogs-remote-field-head');
+    serverHead.appendChild(el('span', 'aogs-sq-setting-label', labels.remoteServerLabel));
+    serverField.appendChild(serverHead);
+    const serverSelect = document.createElement('select');
+    serverSelect.className = 'aogs-q-search aogs-remote-select';
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = labels.remoteServerSelectEmpty;
+    serverSelect.appendChild(emptyOpt);
+    presets.forEach((item) => {
+      const opt = document.createElement('option');
+      opt.value = String(item.value || '');
+      opt.textContent = isZh ? (item.label_zh || item.value) : (item.label_en || item.value);
+      serverSelect.appendChild(opt);
+    });
+    const customOpt = document.createElement('option');
+    customOpt.value = '__custom__';
+    customOpt.textContent = labels.remoteServerCustom;
+    serverSelect.appendChild(customOpt);
+    serverSelect.value = draft.ssh_server_custom
+      ? '__custom__'
+      : (presets.some((p) => p.value === draft.ssh_server) ? draft.ssh_server : '');
+    serverSelect.addEventListener('change', () => {
+      if (serverSelect.value === '__custom__') {
+        draft.ssh_server_custom = true;
+      } else {
+        draft.ssh_server = serverSelect.value;
+        draft.ssh_server_custom = false;
+      }
+      remoteDraftDirty = true;
+      renderModalContent();
+    });
+    serverField.appendChild(serverSelect);
+    if (draft.ssh_server_custom) {
+      const customInp = document.createElement('input');
+      customInp.type = 'text';
+      customInp.className = 'aogs-q-search aogs-remote-input aogs-remote-custom-input';
+      customInp.value = draft.ssh_server;
+      customInp.placeholder = labels.remoteServerPlaceholder;
+      customInp.addEventListener('input', () => {
+        draft.ssh_server = customInp.value;
+        remoteDraftDirty = true;
+      });
+      serverField.appendChild(customInp);
+    }
+
+    form.appendChild(serverField);
     form.appendChild(makeField(labels.remoteUserLabel, draft.ssh_user, labels.remoteUserPlaceholder, (v) => { draft.ssh_user = v; }));
     form.appendChild(makeField(labels.remoteExeLabel, draft.ssh_executable, labels.remoteExePlaceholder, (v) => { draft.ssh_executable = v; }));
     form.appendChild(makeField(labels.remotePwdLabel, draft.password, labels.remotePwdPlaceholder, (v) => { draft.password = v; }, pwdPill, 'password'));

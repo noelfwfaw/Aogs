@@ -166,6 +166,9 @@ def test_windows_safe_argv_and_runtime_binding(tmp_path):
     assert status['local_host'] == '127.0.0.1'
     assert status['local_port'] == 22277
     assert status['ssl_enabled'] is True
+    preset_values = [item['value'] for item in status['preset_servers']]
+    assert 'app.hk1.azurlane.cloud:10022' in preset_values
+    assert 'app.us1.azurlane.cloud:10022' in preset_values
 
 
 def test_auto_generates_ssh_user_and_handles_success_handshake(tmp_path):
@@ -389,6 +392,10 @@ def test_frontend_overlay_remote_controls():
         'renderRemotePanel',
         'aogs-header-remote-btn',
         'modalTabRemote',
+        'preset_servers',
+        'aogs-remote-select',
+        'remoteServerCustom',
+        'app.hk1.azurlane.cloud:10022',
     ):
         assert marker in js_src, f'missing marker {marker} in queue_ui.js'
     assert '.aogs-header-remote-btn' in css_src

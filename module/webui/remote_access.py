@@ -34,6 +34,18 @@ SETUP_TIMEOUT = 60.0
 KEEPALIVE_INTERVAL = 60.0
 GUIDE_URL_ZH = 'http://app.azurlane.cloud'
 GUIDE_URL_EN = 'http://app.azurlane.cloud/en.html'
+PRESET_SSH_SERVERS = (
+    {
+        'value': 'app.hk1.azurlane.cloud:10022',
+        'label_zh': '香港节点 (app.hk1.azurlane.cloud:10022 · 大陆推荐)',
+        'label_en': 'Hong Kong (app.hk1.azurlane.cloud:10022 · CN)',
+    },
+    {
+        'value': 'app.us1.azurlane.cloud:10022',
+        'label_zh': '美国节点 (app.us1.azurlane.cloud:10022 · 加州)',
+        'label_en': 'United States (app.us1.azurlane.cloud:10022 · California)',
+    },
+)
 _DEFAULT_SSH_USER_LEN = 24
 _USER_ALPHABET = string.ascii_letters + string.digits
 
@@ -610,6 +622,7 @@ class RemoteAccess:
             'start_block_reason': block_reason,
             'guide_url_zh': GUIDE_URL_ZH,
             'guide_url_en': GUIDE_URL_EN,
+            'preset_servers': [dict(item) for item in PRESET_SSH_SERVERS],
         }
 
     @classmethod
