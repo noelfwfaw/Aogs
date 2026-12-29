@@ -255,29 +255,28 @@ class TrickcalUI(RewardPopup, UI):
                     cold_start = True
                     lobby_stable = 0
                     idle.reset()
-                    continue
-                if not cold_start:
+                elif not cold_start:
                     logger.info('Game is already at page_main, skip the lobby settle')
                     return True
-                lobby_stable += 1
-                idle.reset()
-                if lobby_stable >= BOOT_LOBBY_SETTLE_FRAMES:
-                    logger.info('Game is at page_main')
-                    return True
-                continue
-
-            # A full-screen popup replaced the lobby; start the settle over.
-            cold_start = True
-            lobby_stable = 0
-            if self.handle_boot_popups(idle):
-                continue
-            for page in self.pages:
-                if page is not page_main and self.ui_page_appear(page):
-                    logger.info(f'Game is already logged in at {page}, return to page_main')
-                    self.ui_goto_main()
-                    return True
-            if self.handle_idle_title(idle):
-                continue
+                else:
+                    lobby_stable += 1
+                    idle.reset()
+                    if lobby_stable >= BOOT_LOBBY_SETTLE_FRAMES:
+                        logger.info('Game is at page_main')
+                        return True
+            else:
+                # A full-screen popup replaced the lobby; start the settle over.
+                cold_start = True
+                lobby_stable = 0
+                if self.handle_boot_popups(idle):
+                    pass
+                else:
+                    for page in self.pages:
+                        if page is not page_main and self.ui_page_appear(page):
+                            logger.info(f'Game is already logged in at {page}, return to page_main')
+                            self.ui_goto_main()
+                            return True
+                    self.handle_idle_title(idle)
 
             if timer.reached():
                 logger.warning('Wait game boot timeout')

@@ -16,8 +16,6 @@ class TaskRuntimeState(TaskState):
     current_task: str = ''
     current_game: str = ''
     boot_declined: bool = False
-    boot_download_started: bool = False
-    boot_client_updated: bool = False
 
 
 __all__ = (

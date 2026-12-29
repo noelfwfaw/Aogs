@@ -194,11 +194,12 @@ class TestAogsGameState:
 
 class TestTaskRuntimeStateAndScheduler:
     def test_defaults_and_task_switch_and_idle_resets(self):
+        TaskState.reset_all_subclasses()
         assert TaskRuntimeState.current_task == ''
         assert TaskRuntimeState.current_game == ''
         assert TaskRuntimeState.boot_declined is False
-        assert TaskRuntimeState.boot_download_started is False
-        assert TaskRuntimeState.boot_client_updated is False
+        assert not hasattr(TaskRuntimeState, 'boot_download_started')
+        assert not hasattr(TaskRuntimeState, 'boot_client_updated')
 
         sched = AogsScheduler('template')
         sched.game = 'lostsword'
@@ -207,8 +208,7 @@ class TestTaskRuntimeStateAndScheduler:
         sched.__dict__['device'] = fake_dev
 
         TaskRuntimeState.boot_declined = True
-        TaskRuntimeState.boot_download_started = True
-        TaskRuntimeState.boot_client_updated = True
+        assert sched.boot_declined is TaskRuntimeState.boot_declined
         _CustomTaskState.flag = True
         _CustomTaskState.count = 7
 
@@ -216,27 +216,28 @@ class TestTaskRuntimeStateAndScheduler:
         assert TaskRuntimeState.current_task == 'LostswordMail'
         assert TaskRuntimeState.current_game == 'lostsword'
         assert TaskRuntimeState.boot_declined is False
-        assert TaskRuntimeState.boot_download_started is False
-        assert TaskRuntimeState.boot_client_updated is False
+        assert sched.boot_declined is TaskRuntimeState.boot_declined
         assert _CustomTaskState.flag is False
         assert _CustomTaskState.count == 0
         fake_dev.on_task_switch.assert_called_once_with()
 
-        # Mutate again then idle -> everything resets back to static defaults.
-        TaskRuntimeState.boot_declined = True
+        # Mutate via scheduler property then idle -> single source of truth resets cleanly.
+        sched.boot_declined = True
+        assert sched.boot_declined is TaskRuntimeState.boot_declined
+        assert TaskRuntimeState.boot_declined is True
         _CustomTaskState.flag = True
         _CustomTaskState.count = 3
         sched._on_idle()
         assert TaskRuntimeState.current_task == ''
         assert TaskRuntimeState.current_game == ''
         assert TaskRuntimeState.boot_declined is False
-        assert TaskRuntimeState.boot_download_started is False
-        assert TaskRuntimeState.boot_client_updated is False
+        assert sched.boot_declined is TaskRuntimeState.boot_declined
         assert _CustomTaskState.flag is False
         assert _CustomTaskState.count == 0
         fake_dev.on_idle.assert_called_once_with()
 
     def test_switch_game_and_boot_declined_sync(self):
+        TaskState.reset_all_subclasses()
         sched = AogsScheduler('template')
         sched.game = None
         sched.device = Mock(package='com.feimo.hazeworld.bilibili')
@@ -248,7 +249,7 @@ class TestTaskRuntimeStateAndScheduler:
         assert TaskRuntimeState.current_game == 'trickcal'
         assert AogsGameState.server == 'trickcal'
 
-        # start() catches TaskEnd -> sets both sched.boot_declined and TaskRuntimeState.boot_declined.
+        # start() catches TaskEnd -> delegates through single TaskRuntimeState.boot_declined backing.
         sched_start = AogsScheduler('template')
         sched_start.game = 'chaoszero'
         sched_start.device = Mock()
@@ -257,7 +258,7 @@ class TestTaskRuntimeStateAndScheduler:
         sched_start.game_ui = Mock(return_value=ui)
         sched_start.start()
         assert sched_start.boot_declined is True
-        assert TaskRuntimeState.boot_declined is True
+        assert sched_start.boot_declined is TaskRuntimeState.boot_declined
 
         # _run_task() clears boot_declined at entry and sets it again on RestartGame TaskStop.
         sched_start.RestartGame = Mock(side_effect=TaskStop('maintenance'))
@@ -265,13 +266,13 @@ class TestTaskRuntimeStateAndScheduler:
         sched_start.peek_next_game = Mock(return_value='chaoszero')
         assert sched_start._run_task('RestartGame') is True
         assert sched_start.boot_declined is True
-        assert TaskRuntimeState.boot_declined is True
+        assert sched_start.boot_declined is TaskRuntimeState.boot_declined
 
         # Running a normal task clears boot_declined.
         sched_start.FakeTask = Mock()
         assert sched_start._run_task('FakeTask') is True
         assert sched_start.boot_declined is False
-        assert TaskRuntimeState.boot_declined is False
+        assert sched_start.boot_declined is TaskRuntimeState.boot_declined
         assert has_cached_property(sched_start, 'device')
 
 

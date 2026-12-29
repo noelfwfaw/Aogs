@@ -350,51 +350,45 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
                 if download.started():
                     download.clear()
                     timeout.reset()
-                continue
 
             # 点掉标题屏以后，第一天会先播登录奖励、再把签到面板顶上来，
             # 那个面板挡住大厅，不留这一支就只能等着超时。
-            if self.handle_sign_in():
+            elif self.handle_sign_in():
                 if download.started():
                     download.clear()
                     timeout.reset()
-                continue
 
             # 礼包卡也是"盖住大厅"的一种，它按自己的节奏弹，冷启动撞上就
             # 一样进不了大厅。启动循环不经过 `ui_additional()`，得单独挂一次。
-            if self.handle_offer_popup():
+            elif self.handle_offer_popup():
                 if download.started():
                     download.clear()
                     timeout.reset()
-                continue
 
             # 活动期的签到通行证弹窗（万圣节那版）同上。它关掉后会先弹
             # 「已获得道具」再把带勾的面板弹回来，所以下面还要有一支
             # reward popup，舞步才能一圈圈走完。
-            if self.handle_event_pass():
+            elif self.handle_event_pass():
                 if download.started():
                     download.clear()
                     timeout.reset()
-                continue
 
             # 「已获得道具」是所有领奖的公共弹窗（登录奖励、通行证 ✕、
             # 各任务的领取都弹它），点一下就过。boot 循环里原本没有它 ——
             # 没有任务会在 boot 中途领奖，直到通行证的 ✕ 打破了这个假设。
-            if self.appear(REWARD_POPUP_TITLE, offset=30, interval=2):
+            elif self.appear(REWARD_POPUP_TITLE, offset=30, interval=2):
                 logger.info('Reward popup during boot, dismiss it')
                 if download.started():
                     download.clear()
                     timeout.reset()
                 self.device.click(REWARD_POPUP_CLOSE)
-                continue
 
             # 影院模式（V1.610.1 闲置/登录完就藏 UI）：冷启动落到它上面就是
             # 300 秒白等，点画面 → 眼睛 → UI 回来。
-            if self.handle_lobby_hide():
+            elif self.handle_lobby_hide():
                 if download.started():
                     download.clear()
                     timeout.reset()
-                continue
 
             if download.started():
                 if download.reached():

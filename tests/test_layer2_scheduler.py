@@ -138,15 +138,132 @@ class TestSwitchGameAndLifecycle:
         sched.config.task_call.assert_called_once_with('RestartGame')
 
     def test_start_declines_on_task_end(self):
-        sched = AogsScheduler('template')
-        sched.game = 'chaoszero'
-        sched.device = Mock()
-        ui = Mock()
-        ui.app_start.side_effect = TaskEnd('maintenance')
-        sched.game_ui = Mock(return_value=ui)
-        sched.start()
-        assert sched.boot_declined is True
-        assert sched.game_in_foreground is False
+        try:
+            sched = AogsScheduler('template')
+            sched.game = 'chaoszero'
+            sched.device = Mock()
+            ui = Mock()
+            ui.app_start.side_effect = TaskEnd('maintenance')
+            sched.game_ui = Mock(return_value=ui)
+            sched.start()
+            assert sched.boot_declined is True
+            assert sched.game_in_foreground is False
+        finally:
+            TaskState.reset_all_subclasses()
+
+    def test_boot_declined_lifecycle_replay(self):
+        from module.base.state import TaskRuntimeState
+
+        class _LocalTaskState(TaskState):
+            dirty: bool = False
+
+        original = server.server
+        try:
+            TaskState.reset_all_subclasses()
+            server.set_server('hazeworld')
+            sched = AogsScheduler('template')
+            sched.game = 'hazeworld'
+            sched.game_in_foreground = False
+            sched.device = Mock(package='com.feimo.hazeworld.bilibili')
+            sched.stop_games = Mock(return_value=True)
+            sched.config = Mock(Error=SimpleNamespace(HandleError=True), _serial_yielded=False)
+            sched._send_scheduler_running = Mock()
+            sched._save_error_log = Mock()
+            sched.notify_warning = Mock()
+
+            # 1) Maintenance decline during start() -> _run_task skips task, clears boot_declined, returns True.
+            ui_hz = Mock()
+            ui_hz.app_start.side_effect = TaskStop('maintenance')
+            sched.game_ui = Mock(return_value=ui_hz)
+            hz_task = Mock()
+            sched.HazeworldMail = hz_task
+
+            sched._on_task_switch('HazeworldMail')
+            assert sched._run_task('HazeworldMail') is True
+            assert hz_task.call_count == 0
+            assert sched.boot_declined is False
+            assert TaskRuntimeState.boot_declined is False
+            assert sched.game_in_foreground is False
+
+            # Direct start() also clears stale boot_declined before launching.
+            sched.boot_declined = True
+            ui_hz.app_start.side_effect = None
+            sched.start()
+            assert sched.boot_declined is False
+            assert TaskRuntimeState.boot_declined is False
+            assert sched.game_in_foreground is True
+
+            # 2) Next task (same game & cross-game switch) boots normally without stale flag leak.
+            sched.game_in_foreground = False
+            sched.device.app_is_running.return_value = False
+            sched.boot_declined = True
+            sched._on_task_switch('HazeworldMail')
+            assert sched.boot_declined is False
+            assert sched._run_task('HazeworldMail') is True
+            assert hz_task.call_count == 1
+            assert sched.game_in_foreground is True
+
+            ls_ui = Mock()
+            ls_task = Mock()
+            sched.LostswordShop = ls_task
+            sched.game_ui = Mock(return_value=ls_ui)
+            sched.boot_declined = True
+            sched._on_task_switch('LostswordShop')
+            assert sched.boot_declined is False
+            assert sched._run_task('LostswordShop') is True
+            assert sched.game == 'lostsword'
+            assert ls_ui.app_start.call_count == 1
+            assert ls_task.call_count == 1
+            assert sched.boot_declined is False
+            assert TaskRuntimeState.boot_declined is False
+            assert sched.game_in_foreground is True
+
+            # 3) RestartGame maintenance decline sets boot_declined=True and game_in_foreground=False,
+            #    then _on_task_switch / _on_idle clears it cleanly.
+            sched.RestartGame = Mock(side_effect=TaskStop('maintenance'))
+            assert sched._run_task('RestartGame') is True
+            assert sched.boot_declined is True
+            assert TaskRuntimeState.boot_declined is True
+            assert sched.game_in_foreground is False
+            sched._on_task_switch('LostswordShop')
+            assert sched.boot_declined is False
+            assert TaskRuntimeState.boot_declined is False
+
+            assert sched._run_task('RestartGame') is True
+            assert sched.boot_declined is True
+            assert TaskRuntimeState.boot_declined is True
+            sched._on_idle()
+            assert sched.boot_declined is False
+            assert TaskRuntimeState.boot_declined is False
+
+            # Direct restart() also clears stale boot_declined on entry.
+            sched.boot_declined = True
+            with patch('module.device.scheduler_tasks.DeviceSchedulerTasks') as mock_tasks:
+                sched.restart()
+                mock_tasks.return_value.restart_game.assert_called_once_with()
+            assert sched.boot_declined is False
+            assert TaskRuntimeState.boot_declined is False
+            assert sched.game_in_foreground is True
+
+            # 4) Error restart (GameStuckError -> task_call('RestartGame')) + _on_task_switch('RestartGame')
+            #    resets all TaskState cleanly.
+            sched.LostswordShop = Mock(side_effect=GameStuckError('stuck'))
+            sched.switch_game = Mock(return_value=False)
+            with patch('alasio.base.scheduler.scheduler.interruptable_sleep'):
+                assert sched._run_task('LostswordShop') is False
+            sched.config.task_call.assert_called_once_with('RestartGame')
+
+            _LocalTaskState.dirty = True
+            TaskRuntimeState.boot_declined = True
+            sched._on_task_switch('RestartGame')
+            assert _LocalTaskState.dirty is False
+            assert TaskRuntimeState.boot_declined is False
+            assert sched.boot_declined is False
+            assert TaskRuntimeState.current_task == 'RestartGame'
+            assert TaskRuntimeState.current_game == 'lostsword'
+        finally:
+            TaskState.reset_all_subclasses()
+            server.set_server(original)
 
     def test_cold_boot_failure_skips_task_and_schedules_restart(self):
         original = server.server
@@ -1090,6 +1207,7 @@ class TestRecoveryPriorityAndActions:
                     pass
             sched.config.task_delay.assert_not_called()
         finally:
+            TaskState.reset_all_subclasses()
             server.set_server(original)
 
     def test_goto_main_entry_calls_game_ui_and_verifies_arrival(self):

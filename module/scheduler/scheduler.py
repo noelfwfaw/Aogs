@@ -65,9 +65,17 @@ class AogsScheduler(AlasioScheduler):
     stop_event: threading.Event = None
     session_claim_time: datetime = None
     game_in_foreground: bool = False
-    boot_declined: bool = False
     _emulator_queue = None
     _in_loop = False
+
+    @property
+    def boot_declined(self) -> bool:
+        """Whether the current game declined to boot (single source of truth in `TaskRuntimeState`)."""
+        return TaskRuntimeState.boot_declined
+
+    @boot_declined.setter
+    def boot_declined(self, value: bool) -> None:
+        TaskRuntimeState.boot_declined = bool(value)
 
     def __init__(self, config_name):
         super().__init__(config_name)
@@ -449,6 +457,7 @@ class AogsScheduler(AlasioScheduler):
 
     def start(self, restart=False):
         """Launch current game via its UI class, retrying once on boot stuck/bug."""
+        self.boot_declined = False
         self.game_in_foreground = False
         try:
             if not restart:
@@ -466,20 +475,19 @@ class AogsScheduler(AlasioScheduler):
         except (TaskEnd, TaskStop) as e:
             logger.warning(f'Game `{self.game}` declined to boot: {e}')
             self.boot_declined = True
-            TaskRuntimeState.boot_declined = True
             return
         self.game_in_foreground = True
 
     def restart(self):
         from module.device.scheduler_tasks import DeviceSchedulerTasks
 
+        self.boot_declined = False
         self.game_in_foreground = False
         try:
             DeviceSchedulerTasks(config=self.config, device=self.device).restart_game()
         except (TaskEnd, TaskStop) as e:
             logger.warning(f'Game `{self.game}` declined to boot: {e}')
             self.boot_declined = True
-            TaskRuntimeState.boot_declined = True
             self.game_in_foreground = False
             return
         self.game_in_foreground = True
@@ -902,7 +910,6 @@ class AogsScheduler(AlasioScheduler):
             raise SchedulerError
 
         self.boot_declined = False
-        TaskRuntimeState.boot_declined = False
         is_lifecycle = task in ('StopGame', 'StopDevice', 'GotoMain')
         if not is_lifecycle:
             if self._is_serial_enabled():
@@ -943,7 +950,6 @@ class AogsScheduler(AlasioScheduler):
                     self.game_in_foreground = False
                 if self.boot_declined:
                     self.boot_declined = False
-                    TaskRuntimeState.boot_declined = False
                     logger.info(f'Skip task `{task}`, the game declined to boot')
                     return True
 
@@ -960,7 +966,6 @@ class AogsScheduler(AlasioScheduler):
             is_maintenance = ('维护' in reason_text) or ('maintenance' in reason_text.lower())
             if task in ('Restart', 'RestartGame'):
                 self.boot_declined = True
-                TaskRuntimeState.boot_declined = True
                 self.game_in_foreground = False
             elif is_maintenance:
                 self._session_ran_task = False

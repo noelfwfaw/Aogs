@@ -323,45 +323,44 @@ class ChaoszeroUI(Maintenance, UI):
                 continue
 
             if self.handle_download_confirm():
-                continue
-            if self.handle_policy_result():
-                continue
+                pass
+            elif self.handle_policy_result():
+                pass
 
             # 公告弹窗：客户端一连上服务器就把它顶在大厅上面，整屏盖住。提前于
             # `page_main` 判据处理，避免刚画出一帧主界面后弹窗弹出被漏掉。
-            if self.handle_announce():
-                continue
+            elif self.handle_announce():
+                pass
 
-            if self.handle_checkin_popup():
-                continue
+            elif self.handle_checkin_popup():
+                pass
 
-            if self.handle_click_close():
-                continue
+            elif self.handle_click_close():
+                pass
 
             # End
-            if self.ui_page_appear(page_main):
+            elif self.ui_page_appear(page_main):
                 logger.info('Game is at page_main')
                 return True
 
             # Connection failure, also handled from `ui_additional()` because
             # the client raises it in the middle of a task as well.
-            if self.handle_connect_failed():
-                continue
+            elif self.handle_connect_failed():
+                pass
 
             # Title screen
-            if self.appear_then_click(BOOT_TOUCH_START, offset=(20, 20), interval=3):
+            elif self.appear_then_click(BOOT_TOUCH_START, offset=(20, 20), interval=3):
                 logger.info('Title screen, touch to start')
-                continue
 
-            if allow_rogue_entry and self.rogue_team_appear():
+            elif allow_rogue_entry and self.rogue_team_appear():
                 logger.info('Already at the 卡厄思 team page')
                 return True
 
-            if allow_rogue_entry and self.appear(ROGUE_RESUME, offset=(30, 30), similarity=0.92):
+            elif allow_rogue_entry and self.appear(ROGUE_RESUME, offset=(30, 30), similarity=0.92):
                 logger.info('At the 卡厄思 reconnect dialog, hand off to Rogue')
                 return True
 
-            if (self.appear(ROGUE_MODE_ENTRY, offset=(20, 20), similarity=0.92)
+            elif (self.appear(ROGUE_MODE_ENTRY, offset=(20, 20), similarity=0.92)
                     or self.appear(ROGUE_SEASON_HUB_S6, offset=(20, 20), similarity=0.88)
                     or self.appear(ROGUE_SEASON_HUB, offset=(20, 20), similarity=0.88)
                     or self.appear(ROGUE_SEASON_TITLE, offset=(20, 20), similarity=0.88)
@@ -373,31 +372,28 @@ class ChaoszeroUI(Maintenance, UI):
                     back.reset()
                     logger.info('At the 卡厄思 entry page, tap the back arrow')
                     self.device.click(CHAOSZERO_BACK)
-                continue
 
             # 游戏停在模擬那几张页里（上一个任务退出时留的、或者手动点进去的）：
             # 那里点画面正中只会点开一张卡片，返回键才是出路。
             # 结算页：按「確認」回配置队伍。返回键在这一屏时灵时不灵（实测同一
             # 个页面 13:41 一次就退出去、14:08 连按四次都留在原地），按钮反而稳。
-            if self.appear(RESULT_CONFIRM, offset=(20, 20)):
+            elif self.appear(RESULT_CONFIRM, offset=(20, 20)):
                 if back.reached():
                     back.reset()
                     logger.info('Result page, press 確認')
                     self.device.click_record_clear()
                     self.device.click(RESULT_CONFIRM)
-                continue
 
-            if self.appear(ROGUE_DEFEAT_TIP, offset=(18, 12), similarity=0.85):
+            elif self.appear(ROGUE_DEFEAT_TIP, offset=(18, 12), similarity=0.85):
                 if back.reached():
                     back.reset()
                     logger.info('Defeat TIP page, press 下一步')
                     self.device.click_record_clear()
                     self.device.click(ROGUE_DEFEAT_TIP)
-                continue
 
             # 方舟都市那一片：政策室、災難修復作戰、咖啡廳、批准页、方舟都市首页。
             # 它们的返回键不一定按得动（政策室首页实测按不动），统一点左上那颗白箭头。
-            if self.appear(ARK_TITLE, offset=(20, 20)) \
+            elif self.appear(ARK_TITLE, offset=(20, 20)) \
                     or self.appear(POLICY_TITLE, offset=(20, 20)) \
                     or self.appear(ARK_WAR_TARGET, offset=(20, 20)) \
                     or self.appear(ARK_WAR_AUTO, offset=(20, 20)) \
@@ -406,26 +402,24 @@ class ChaoszeroUI(Maintenance, UI):
                     back.reset()
                     logger.info('Inside 方舟都市, tap the back arrow')
                     self.device.click(CHAOSZERO_BACK)
-                continue
 
             # 通行證（阿爾基亞農補給）：整屏任务页，没有右上 ✕，只有左上返回箭头。
             # 停在这一页时旧逻辑当成未知屏，一直点顶部直到 300 秒超时
             # （2026-12-21 19:58 真机日志）。
-            if self.handle_pass_page():
-                continue
+            elif self.handle_pass_page():
+                pass
 
             # 超空間的流域 · 次元黃昏：奖励弹窗的 ✕ 与 CHECKIN_CLOSE 同款式，
             # 放在这里先关弹窗；模式选择页左上标题写着「戰鬥訓練」，也必须排在
             # `TRAINING_TITLE` 前面改点左上返回箭头。
-            if self.appear(TWILIGHT_REWARD_TITLE, offset=(20, 20)):
+            elif self.appear(TWILIGHT_REWARD_TITLE, offset=(20, 20)):
                 if back.reached():
                     back.reset()
                     logger.info('超空間的產物 popup is open, tap its X')
                     self.device.click_record_clear()
                     self.tap_point(*TWILIGHT_REWARD_CLOSE_POINT, name='CHAOSZERO_TWILIGHT_REWARD_CLOSE')
-                continue
 
-            if self.appear(TWILIGHT_MAP_TITLE, offset=(20, 20)) \
+            elif self.appear(TWILIGHT_MAP_TITLE, offset=(20, 20)) \
                     or self.appear(TWILIGHT_STAGE_CONFIG, offset=(20, 20)) \
                     or self.appear(TWILIGHT_SAVE_TITLE, offset=(20, 20)) \
                     or self.appear(TWILIGHT_MODE_ENTRY, offset=(20, 20)):
@@ -433,9 +427,8 @@ class ChaoszeroUI(Maintenance, UI):
                     back.reset()
                     logger.info('Inside 超空間的流域, tap the back arrow')
                     self.device.click(CHAOSZERO_BACK)
-                continue
 
-            if self.appear(SIM_PAGE, offset=(20, 20)) \
+            elif self.appear(SIM_PAGE, offset=(20, 20)) \
                     or self.appear(SIM_TITLE, offset=(20, 20)) \
                     or self.appear(TRAINING_TITLE, offset=(20, 20)) \
                     or self.appear(TRAINING_TABS, offset=(20, 20)) \
@@ -444,16 +437,14 @@ class ChaoszeroUI(Maintenance, UI):
                     back.reset()
                     logger.info('Inside 模擬, press back')
                     self.device.adb_shell(['input', 'keyevent', '4'])
-                continue
 
             # 全屏面板（作戰总览、日常任務、其它整页菜单）：这些页的返回键不管用，
             # 只有右上角那颗 ✕ 关得掉。
-            if self.appear(PANEL_CLOSE, offset=(20, 20)):
+            elif self.appear(PANEL_CLOSE, offset=(20, 20)):
                 if back.reached():
                     back.reset()
                     logger.info('A full-screen panel is open, press its X')
                     self.device.click(PANEL_CLOSE)
-                continue
 
             # 什么都不认识。这里可能是 logo、补丁校验、点完之后的黑屏，或者
             # 闲置立绘 —— 前三者点了没反应，后者点了就回主界面，所以点一下是
@@ -463,12 +454,11 @@ class ChaoszeroUI(Maintenance, UI):
             # 那是"和角色互动"，界面不会回来（2026-11-04 实测：信箱面板关掉后
             # 大厅闲着，正中连点三十多次，一路点进角色对话、再点进道具详情，
             # 五分钟超时失败）。顶部那条永远是空的，和 `ark.py` 的唤醒点同一个。
-            if tap.reached():
+            elif tap.reached():
                 tap.reset()
                 logger.info('Unknown screen, tap the top to wake the lobby')
                 self.device.click_record_clear()
                 self.tap_point(*CHAOSZERO_WAKE)  # alas-lint: allow - waking an unknown screen on purpose, a blind tap is the only action that moves it
-                continue
 
             if timeout.reached():
                 logger.warning('Wait game boot timeout')

@@ -169,40 +169,41 @@ class CrosscoreUI(UI):
             # End
             if self.ui_page_appear(page_main):
                 if self.handle_item_popup():
-                    continue
-                if self.handle_lobby_popup():
-                    continue
-                logger.info('Game is at page_main')
-                return True
+                    pass
+                elif self.handle_lobby_popup():
+                    pass
+                else:
+                    logger.info('Game is at page_main')
+                    return True
 
             # Popup over the lobby (item reward first so sign-in rewards close before next tab)
-            if self.handle_item_popup():
-                continue
-            if self.handle_lobby_popup():
-                continue
+            elif self.handle_item_popup():
+                pass
+            elif self.handle_lobby_popup():
+                pass
 
             # Sign-in page (每日签到 / 周年签到), only on the first login of the day
-            if self.handle_sign_in():
-                continue
+            elif self.handle_sign_in():
+                pass
 
             # 「是否退出基地？」 over the base page
-            if self.handle_exit_dialog():
-                continue
+            elif self.handle_exit_dialog():
+                pass
 
             # Title screen
-            if self.handle_title_start():
-                continue
+            elif self.handle_title_start():
+                pass
 
             # The base page's own home button, then the shared header arrow
-            if self.handle_home():
-                continue
+            elif self.handle_home():
+                pass
 
-            if self.handle_sub_page():
-                continue
+            elif self.handle_sub_page():
+                pass
 
             # Nothing known on screen for a while: the lobby is showing its idle
             # view with every icon hidden, one tap brings them back.
-            if idle.reached():
+            elif idle.reached():
                 idle.reset()
                 logger.info('No known page, tap the screen to wake the idle lobby')
                 wake = Button(area=(636, 356, 644, 364), color=(0, 0, 0),
