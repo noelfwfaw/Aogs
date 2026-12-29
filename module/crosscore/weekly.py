@@ -78,17 +78,22 @@ def parse_weekly_countdown(text):
 
 def _next_tile_button(image, state):
     """Pick first untried walkable tile `(point, action)` as a clickable Button."""
+    blocked = state.get('blocked_attacks', ())
     ordered = sorted(
         pick_combat_candidates(image, state.get('pushed', ())),
         key=lambda c: c[1] == 'move' and is_near_any(c[0][0], c[0][1], state['history'], 45, 45),
     )
     for point, action in ordered:
+        if action in ('attack_boss', 'attack_mob') and is_near_any(point[0], point[1], blocked, 35, 35):
+            continue
         if is_near_any(point[0], point[1], state['tried'], 35, 35):
             continue
         state['tried'].append(point)
         if action == 'move':
             state['history'] = (state['history'] + [point])[-6:]
         state['pending_push'] = point if action == 'push_switch' else None
+        state['last_action'] = action
+        state['last_point'] = point
         tx, ty = point
         logger.info(f'Tactical move [{action}] -> ({tx}, {ty})')
         area = (max(0, tx - 15), max(0, ty - 15), min(1280, tx + 15), min(720, ty + 15))
@@ -163,7 +168,9 @@ class CrosscoreWeekly(CrosscoreUI):
         logger.hr('周本战棋作战', level=2)
         state = {
             'fought': False, 'last_board': None, 'tried': [], 'history': [],
-            'pushed': [], 'pending_push': None, 'win_timer': Timer(1.5),
+            'pushed': [], 'pending_push': None, 'attack_fails': [],
+            'blocked_attacks': [], 'last_action': None, 'last_point': None,
+            'win_timer': Timer(1.5),
         }
 
         for _ in self.loop(timeout=600):
@@ -195,6 +202,10 @@ class CrosscoreWeekly(CrosscoreUI):
             state['fought'] = True
             state['tried'].clear()
             state['history'].clear()
+            state.get('attack_fails', []).clear()
+            state.get('blocked_attacks', []).clear()
+            state['last_action'] = None
+            state['last_point'] = None
             self.device.click_record_clear()
             self.device.click(EXERCISE_RESULT_CLICK)
             return 'handled'
@@ -207,6 +218,10 @@ class CrosscoreWeekly(CrosscoreUI):
                 state['fought'] = True
                 state['tried'].clear()
                 state['history'].clear()
+                state.get('attack_fails', []).clear()
+                state.get('blocked_attacks', []).clear()
+                state['last_action'] = None
+                state['last_point'] = None
                 self.device.click_record_clear()
                 self.device.click(EXERCISE_RESULT_CLICK)
             return 'handled'
@@ -223,19 +238,43 @@ class CrosscoreWeekly(CrosscoreUI):
         self.wait_until_still(BATTLEFIELD_AREA, timeout=1.2, threshold=3.5)
         if self.appear(WEEKLY_MAP_HUD, offset=(20, 20), similarity=0.80):
             cur_board = crop(self.device.image, BATTLEFIELD_AREA, copy=True)
-            if state['last_board'] is None or image_diff(state['last_board'], cur_board) >= 5:
+            last_action = state.get('last_action')
+            last_point = state.get('last_point')
+            if last_action in ('attack_boss', 'attack_mob') and last_point is not None:
+                fails = state.setdefault('attack_fails', [])
+                blocked = state.setdefault('blocked_attacks', [])
+                entry = next(
+                    (f for f in fails if abs(f[0] - last_point[0]) <= 35 and abs(f[1] - last_point[1]) <= 35),
+                    None,
+                )
+                if entry is None:
+                    entry = [last_point[0], last_point[1], 0]
+                    fails.append(entry)
+                entry[2] += 1
+                if entry[2] >= 2 and not is_near_any(last_point[0], last_point[1], blocked, 35, 35):
+                    blocked.append(last_point)
+            board_changed = state['last_board'] is None or image_diff(state['last_board'], cur_board) >= 5
+            if board_changed:
                 state['tried'].clear()
-                if state['last_board'] is not None and state.get('pending_push') is not None:
-                    state['pushed'].append(state['pending_push'])
+                if state['last_board'] is not None:
+                    if state.get('pending_push') is not None:
+                        state['pushed'].append(state['pending_push'])
+                    if last_action in ('move', 'push_switch'):
+                        state.setdefault('blocked_attacks', []).clear()
+                        state.setdefault('attack_fails', []).clear()
                 state['pending_push'] = None
                 self.device.click_record_clear()
             state['last_board'] = cur_board
+            state['last_action'] = None
+            state['last_point'] = None
             tile_btn = _next_tile_button(self.device.image, state)
             if tile_btn is not None:
                 self.device.click(tile_btn)
                 return
             logger.warning('No untried walkable tile found on tactical board')
             state['tried'].clear()
+            state.setdefault('blocked_attacks', []).clear()
+            state.setdefault('attack_fails', []).clear()
 
     def read_weekly_crystals(self):
         """Read bottom-left `本周报酬微晶` counter `(current, total)` or None."""
@@ -252,7 +291,11 @@ class CrosscoreWeekly(CrosscoreUI):
 
     def back_to_main(self):
         """Dismiss settlement popups and retreat from any unfinished map before returning home."""
-        state = {'fought': False, 'tried': [], 'history': [], 'win_timer': Timer(1.5)}
+        state = {
+            'fought': False, 'tried': [], 'history': [], 'attack_fails': [],
+            'blocked_attacks': [], 'last_action': None, 'last_point': None,
+            'win_timer': Timer(1.5),
+        }
         for _ in self.loop(timeout=20):
             self.device.stuck_record_clear()
             if self._handle_combat_results(state):

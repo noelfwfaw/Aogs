@@ -555,13 +555,13 @@ class CrosscoreUI(UI):
             bool: If page_main is reached.
         """
         for _ in self.loop(timeout=60):
-            if self.ui_page_appear(page_main):
-                logger.info('Back to page_main')
-                return True
             if self.handle_item_popup():
                 continue
             if self.handle_lobby_popup():
                 continue
+            if self.ui_page_appear(page_main):
+                logger.info('Back to page_main')
+                return True
             if self.handle_exit_dialog():
                 continue
             if self.handle_sign_in():

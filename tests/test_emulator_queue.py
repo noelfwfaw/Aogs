@@ -513,6 +513,28 @@ class SharedEmulatorProtectionTest(unittest.TestCase):
             ),
             'unknown',
         )
+        # MuMu12 ±2 loopback port drift maps to the same emulator unless identity conflicts.
+        self.assertEqual(
+            _compare_emulator_targets(
+                {'serial': '127.0.0.1:16640', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-8'},
+                {'serial': '127.0.0.1:16641', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-8'},
+            ),
+            'same',
+        )
+        self.assertEqual(
+            _compare_emulator_targets(
+                {'serial': '127.0.0.1:16640', 'emulator': 'LDPlayer9'},
+                {'serial': '127.0.0.1:16641', 'emulator': 'LDPlayer9'},
+            ),
+            'distinct',
+        )
+        self.assertEqual(
+            _compare_emulator_targets(
+                {'serial': '127.0.0.1:16640', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-8'},
+                {'serial': '127.0.0.1:16641', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-7'},
+            ),
+            'distinct',
+        )
 
         alive = {101, 102, os.getpid()}
         self.queue._pid_alive = lambda pid: pid in alive

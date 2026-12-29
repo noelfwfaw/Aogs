@@ -42,7 +42,7 @@ from module.coupon.text import read_text
 from module.crosscore.assets import (BOOT_BACK, COUPON_ENTRY, COUPON_INPUT,
                                      COUPON_KEYBOARD_OK, COUPON_MENU,
                                      COUPON_MENU_DISMISS, COUPON_SETTINGS,
-                                     COUPON_SUBMIT, COUPON_TITLE)
+                                     COUPON_SUBMIT, COUPON_TITLE, E_5_1)
 from module.crosscore.crosscore_ui import CrosscoreUI, page_main
 from module.crosscore.utils import image_diff
 from module.logger import logger
@@ -225,7 +225,8 @@ class CrosscoreRedeem(CrosscoreUI):
         # The menu may still be open from an interrupted run.
         if not self.coupon_menu_open():
             if not self.coupon_step(COUPON_MENU, COUPON_SETTINGS,
-                                    'the lobby menu', timeout=timeout):
+                                    'the lobby menu', timeout=timeout,
+                                    clear_popups=True):
                 return False
         if not self.coupon_step(COUPON_SETTINGS, COUPON_ENTRY,
                                 'the settings gear', timeout=timeout):
@@ -237,7 +238,24 @@ class CrosscoreRedeem(CrosscoreUI):
         self.wait_until_still(COUPON_TITLE.area, timeout=3)
         return True
 
-    def coupon_step(self, button, check, label, timeout=8, tries=2):
+    def _coupon_wait_appear(self, button, timeout=8, clear_popups=False):
+        """Wait for `button`, optionally clearing lobby/item popups first.
+
+        Returns:
+            str: `'found'`, `'popup'`, or `'timeout'`.
+        """
+        if not clear_popups:
+            return 'found' if self.wait_until_appear(
+                button, offset=(20, 20), timeout=timeout
+            ) else 'timeout'
+        for _ in self.loop(timeout=timeout):
+            if self.handle_item_popup() or self.handle_lobby_popup():
+                return 'popup'
+            if self.appear(button, offset=(20, 20)):
+                return 'found'
+        return 'timeout'
+
+    def coupon_step(self, button, check, label, timeout=8, tries=2, clear_popups=False):
         """
         Press a button until it opens the next page.
 
@@ -252,20 +270,45 @@ class CrosscoreRedeem(CrosscoreUI):
             label (str): How the log calls that button.
             timeout (int, float): Seconds to wait for the next page.
             tries (int): Attempts at most.
+            clear_popups (bool): Dismiss lobby/item popups without burning tries.
 
         Returns:
             bool: If the next page is on screen.
         """
-        for _ in range(tries):
-            if not self.wait_until_appear(button, offset=(20, 20), timeout=timeout):
+        attempts = 0
+        popups = 0
+        max_popups = 12
+        while attempts < tries:
+            state = self._coupon_wait_appear(button, timeout=timeout,
+                                             clear_popups=clear_popups)
+            if state == 'popup':
+                popups += 1
+                if popups > max_popups:
+                    break
+                continue
+            if state != 'found':
                 logger.warning(f'Cannot see {label}')
+                attempts += 1
                 continue
             self.wait_until_still(button.area, timeout=3)
+            if clear_popups and (self.handle_item_popup() or self.handle_lobby_popup()):
+                popups += 1
+                if popups > max_popups:
+                    break
+                continue
             if self.appear(button, offset=(20, 20)):
                 logger.info(f'Press {label}')
                 self.device.click(button)
-                if self.wait_until_appear(check, offset=(20, 20), timeout=timeout):
+                next_state = self._coupon_wait_appear(check, timeout=timeout,
+                                                      clear_popups=clear_popups)
+                if next_state == 'found':
                     return True
+                if next_state == 'popup':
+                    popups += 1
+                    if popups > max_popups:
+                        break
+                    continue
+            attempts += 1
             logger.info(f'{label} did not open the next page, press it again')
 
         logger.warning(f'{label} does not open the next page')
@@ -549,19 +592,20 @@ class CrosscoreRedeem(CrosscoreUI):
         Returns:
             bool: If the lobby was reached.
         """
-        timeout = Timer(timeout).start()
+        steps = 0
 
-        for _ in range(rounds):
-            if timeout.reached():
+        for _ in self.loop(skip_first=False, timeout=timeout):
+            if steps >= rounds:
                 break
-            self.device.screenshot()
 
-            if self.ui_page_appear(page_main):
-                return True
             if self.handle_item_popup():
                 continue
             if self.handle_lobby_popup():
                 continue
+            if self.appear(E_5_1, offset=(20, 20)):
+                continue
+            if self.ui_page_appear(page_main):
+                return True
             if self.appear(COUPON_TITLE, offset=(20, 20)):
                 # Leave the coupon page first; the settings page behind it has
                 # its own back arrow.
@@ -570,6 +614,7 @@ class CrosscoreRedeem(CrosscoreUI):
                     logger.info('Leave the coupon page')
                     self.device.click(BOOT_BACK)
                     self.wait_until_disappear(COUPON_TITLE, offset=(20, 20), timeout=5)
+                steps += 1
                 continue
             if self.appear(COUPON_SETTINGS, offset=(20, 20)):
                 # The side menu is an overlay on the lobby. Its own icon is
@@ -578,19 +623,26 @@ class CrosscoreRedeem(CrosscoreUI):
                 logger.info('Close the lobby menu')
                 self.device.click(COUPON_MENU_DISMISS)
                 self.wait_until_disappear(COUPON_SETTINGS, offset=(20, 20), timeout=5)
+                steps += 1
                 continue
             if self.appear(BOOT_BACK, offset=(20, 20)):
                 logger.info('Leave the settings page')
                 self.device.click(BOOT_BACK)
                 if self.wait_until_appear(page_main.check_button, offset=(20, 20), timeout=5):
                     return True
+                steps += 1
                 continue
             # A transition frame matches nothing; wait for it to settle.
             self.wait_until_still(BOOT_BACK.area, timeout=3)
+            steps += 1
 
         self.device.screenshot()
-        if self.ui_page_appear(page_main):
-            return True
+        if not self.handle_item_popup() and not self.handle_lobby_popup() \
+                and self.ui_page_appear(page_main):
+            if self.appear(E_5_1, offset=(20, 20)):
+                pass
+            else:
+                return True
 
         logger.warning('The coupon flow could not walk back to the lobby, restart the game')
         self.device.app_stop()

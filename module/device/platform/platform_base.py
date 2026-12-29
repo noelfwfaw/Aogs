@@ -21,6 +21,21 @@ class EmulatorInfo(BaseModel):
     # secret: SecretStr = ''
 
 
+def _local_port(serial: str) -> t.Optional[int]:
+    """Return TCP port for a loopback serial (`127.0.0.1:<port>` or `localhost:<port>`)."""
+    raw = str(serial or '').strip().lower()
+    if raw.startswith('127.0.0.1:'):
+        port_str = raw[len('127.0.0.1:'):]
+    elif raw.startswith('localhost:'):
+        port_str = raw[len('localhost:'):]
+    else:
+        return None
+    try:
+        return int(port_str)
+    except ValueError:
+        return None
+
+
 def serial_to_id(serial: str):
     """
     Predict instance ID from serial
@@ -96,6 +111,34 @@ class PlatformBase(Connection, EmulatorManagerBase):
             self._parse_emulator_info(getattr(config, 'EmulatorInfo_path', '')),
         )
 
+    @staticmethod
+    def _serial_matches_instance(
+            serial: str,
+            instance: EmulatorInstanceBase,
+            configured_name: str = '',
+    ) -> bool:
+        """Match a configured serial to an instance, allowing MuMu12 loopback ±2 port drift."""
+        if not serial or instance is None:
+            return False
+        inst_serial = getattr(instance, 'serial', '')
+        port_serial, _ = get_serial_pair(serial)
+        if inst_serial in (serial, port_serial):
+            return True
+        if getattr(instance, 'type', '') == 'MuMuPlayer12':
+            cfg_port = _local_port(serial)
+            inst_port = _local_port(inst_serial)
+            if cfg_port is None or inst_port is None or abs(inst_port - cfg_port) > 2:
+                return False
+            cfg_id = serial_to_id(serial)
+            inst_id = serial_to_id(inst_serial)
+            if cfg_id is None or inst_id is None or cfg_id != inst_id:
+                return False
+            if configured_name:
+                return getattr(instance, 'name', '') == configured_name
+            mumu_id = getattr(instance, 'MuMuPlayer12_id', None)
+            return mumu_id is None or mumu_id == cfg_id
+        return False
+
     def emulator_instance_matches_config(self):
         """Confirm the cached instance is the emulator described by the config."""
         serial, emulator, name, path = self.get_emulator_target()
@@ -104,8 +147,7 @@ class PlatformBase(Connection, EmulatorManagerBase):
         instance = self.emulator_instance
         if instance is None:
             return False
-        port_serial, _ = get_serial_pair(serial)
-        if instance.serial not in (serial, port_serial):
+        if not self._serial_matches_instance(serial, instance, configured_name=name):
             return False
         if emulator and instance.type != emulator:
             return False
@@ -209,6 +251,16 @@ class PlatformBase(Connection, EmulatorManagerBase):
         # Search by serial
         select = instances.select(**search_args)
         if select.count == 0:
+            instance_id = serial_to_id(serial)
+            if instance_id is not None:
+                mumu_select = instances.select(MuMuPlayer12_id=instance_id)
+                if mumu_select.count == 1 and self._serial_matches_instance(
+                    serial, mumu_select[0], configured_name=name or ''
+                ):
+                    instance = mumu_select[0]
+                    logger.hr('Emulator instance', level=2)
+                    logger.info(f'Found emulator instance: {instance}')
+                    return instance
             logger.warning(f'No emulator instance with {search_args}, serial invalid')
             return None
         if select.count == 1:

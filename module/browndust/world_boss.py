@@ -394,13 +394,18 @@ class EventWorldBoss:
         if not self.wait_until_appear(WB_EDIT_TEAM, offset=(20, 20), timeout=5):
             logger.warning('[World boss] not on the boss page, cannot edit the team')
             return False
+        opened = False
         for attempt in range(2):
+            if attempt > 0:
+                if self.appear(WB_EDIT_TEAM, offset=(20, 20)):
+                    logger.info('[World boss] team page did not open yet, tap 编辑队伍 again')
+                else:
+                    break
             self.device.click(WB_EDIT_TEAM)  # alas-lint: allow - matched right above
             if self._wait_team_page_open(timeout=10):
+                opened = True
                 break
-            if attempt == 0 and self.appear(WB_EDIT_TEAM, offset=(20, 20)):
-                logger.info('[World boss] team page did not open yet, tap 编辑队伍 again')
-        else:
+        if not opened:
             logger.warning('[World boss] the team page did not open')
             self.team_back()
             return False

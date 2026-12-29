@@ -88,6 +88,79 @@ class EmulatorIdentityTest(unittest.TestCase):
         self.assertEqual('MuMuPlayer-12.0-0', instances[0].name)
         self.assertEqual('127.0.0.1:16384', instances[0].serial)
 
+    def test_find_emulator_instance_follows_mumu12_port_drift(self):
+        instance = SimpleNamespace(
+            serial='127.0.0.1:16640',
+            type='MuMuPlayer12',
+            name='MuMuPlayer-12.0-8',
+            path='E:/MuMu/nx_main/MuMuNxMain.exe',
+            MuMuPlayer12_id=8,
+        )
+        platform = PlatformBase.__new__(PlatformBase)
+        platform.serial = '127.0.0.1:16641'
+        platform.__dict__['all_emulator_instances'] = SelectedGrids([instance])
+
+        found = platform.find_emulator_instance(serial='127.0.0.1:16641', name='MuMuPlayer-12.0-8')
+        self.assertIs(found, instance)
+
+        # Mismatched name or different instance index must NOT match via fallback.
+        self.assertIsNone(
+            platform.find_emulator_instance(serial='127.0.0.1:16641', name='MuMuPlayer-12.0-7')
+        )
+        self.assertIsNone(
+            platform.find_emulator_instance(serial='127.0.0.1:16608', name='MuMuPlayer-12.0-8')
+        )
+
+    def test_mumu12_port_drift_matches_config_and_rejects_unsafe_cases(self):
+        instance = SimpleNamespace(
+            serial='127.0.0.1:16641',
+            type='MuMuPlayer12',
+            name='MuMuPlayer-12.0-8',
+            path='E:/MuMu/nx_main/MuMuNxMain.exe',
+            MuMuPlayer12_id=8,
+        )
+        device = Device.__new__(Device)
+        device.serial = '127.0.0.1:16641'
+        device.config = SimpleNamespace(
+            Emulator_Serial='127.0.0.1:16640',
+            EmulatorInfo_Emulator='MuMuPlayer12',
+            EmulatorInfo_name='MuMuPlayer-12.0-8',
+            EmulatorInfo_path='E:/MuMu/nx_main/MuMuNxMain.exe',
+        )
+        device._emulator_stop = Mock()
+        device._emulator_function_wrapper = Mock(return_value=True)
+        device.list_device = Mock(return_value=SelectedGrids([]))
+        device._minitouch_init_thread = None
+        device._maatouch_init_thread = None
+
+        with patch('module.device.device.IS_WINDOWS', True), \
+                patch.object(Device, 'is_over_http', new_callable=PropertyMock, return_value=False), \
+                patch.object(Device, 'is_emulator', new_callable=PropertyMock, return_value=True), \
+                patch.object(Device, 'emulator_instance', new_callable=PropertyMock, return_value=instance):
+            self.assertTrue(device.emulator_instance_matches_config())
+            self.assertTrue(device.emulator_stop_and_wait())
+
+            # Mismatched name
+            device.config.EmulatorInfo_name = 'MuMuPlayer-12.0-7'
+            self.assertFalse(device.emulator_instance_matches_config())
+            device.config.EmulatorInfo_name = 'MuMuPlayer-12.0-8'
+
+            # Remote IP serial
+            device.config.Emulator_Serial = '192.168.1.10:16640'
+            self.assertFalse(device.emulator_instance_matches_config())
+
+            # Different MuMu instance (16384 -> 16416)
+            device.config.Emulator_Serial = '127.0.0.1:16384'
+            self.assertFalse(device.emulator_instance_matches_config())
+
+            # Non-MuMu12 emulator
+            non_mumu = SimpleNamespace(**vars(instance))
+            non_mumu.type = 'LDPlayer9'
+            device.config.Emulator_Serial = '127.0.0.1:16640'
+            device.config.EmulatorInfo_Emulator = 'LDPlayer9'
+            with patch.object(Device, 'emulator_instance', new_callable=PropertyMock, return_value=non_mumu):
+                self.assertFalse(device.emulator_instance_matches_config())
+
 
 class DeviceInitTest(unittest.TestCase):
     def test_idle_shutdown_probe_does_not_warm_up_touch(self):

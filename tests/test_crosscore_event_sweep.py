@@ -114,3 +114,44 @@ class CrosscoreEventSweepQtyTest(unittest.TestCase):
         task.sweep_after_is_negative = Mock(return_value=False)
         task.read_ticket_after = Mock(return_value=9)
         self.assertIsNone(task.sweep_plan())
+
+    def test_sweep_adjust_qty_clears_click_record_on_progress_for_12_steps(self):
+        from module.crosscore.assets import EVENT_SWEEP_PLUS
+        from module.exception import GameTooManyClickError
+
+        # Simulate 1 -> 2 -> 3 -> 4 -> 4 (swallowed) -> 5 -> ... -> 12
+        # with a strict 12-click streak limit matching ALAS's click_record_check.
+        reads = [1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        wait_returns = [2, 3, 4, None, 5, 6, 7, 8, 9, 10, 11, 12]
+        streak = {'count': 0}
+
+        task = _new_task(load_image(SWEEP_15))
+        task.read_sweep_qty = Mock(side_effect=reads)
+        task.sweep_wait_qty_change = Mock(side_effect=wait_returns)
+
+        def strict_click(button):
+            streak['count'] += 1
+            if streak['count'] >= 12:
+                raise GameTooManyClickError(f'Too many click for a button: {button.name}')
+
+        def clear_record():
+            streak['count'] = 0
+
+        task.device.click = Mock(side_effect=strict_click)
+        task.device.click_record_clear = Mock(side_effect=clear_record)
+
+        self.assertTrue(task.sweep_set_qty(12))
+        task.device.swipe.assert_not_called()
+        self.assertEqual(task.device.click.call_count, 12)
+        self.assertTrue(all(c[0][0] is EVENT_SWEEP_PLUS for c in task.device.click.call_args_list))
+        # Cleared only on the 11 advancing steps, NOT on the swallowed tap at 4.
+        self.assertEqual(task.device.click_record_clear.call_count, 11)
+
+    def test_sweep_adjust_qty_does_not_clear_click_record_when_stuck_or_regressing(self):
+        task = _new_task(load_image(SWEEP_15))
+        # First click returns None (stuck at 5), second click regresses (5 -> 4 toward 10),
+        # then third read reaches target 10.
+        task.read_sweep_qty = Mock(side_effect=[5, 5, 10])
+        task.sweep_wait_qty_change = Mock(side_effect=[None, 4])
+        self.assertTrue(task.sweep_adjust_qty(10))
+        task.device.click_record_clear.assert_not_called()

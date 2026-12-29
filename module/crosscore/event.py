@@ -788,7 +788,9 @@ class CrosscoreEvent(CrosscoreUI):
             if self.appear(button, offset=(20, 20)):
                 logger.info(f'Sweep count is {qty}, press {sign} toward {target}')
                 self.device.click(button)  # alas-lint: allow - guarded by appear() right above, one click per verified step
-                self.sweep_wait_qty_change(qty, timeout=2)
+                new_qty = self.sweep_wait_qty_change(qty, timeout=2)
+                if new_qty is not None and abs(target - new_qty) < abs(target - qty):
+                    self.device.click_record_clear()
         logger.warning(f'Cannot set sweep count to {target}')
         return False
 

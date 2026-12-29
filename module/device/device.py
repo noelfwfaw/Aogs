@@ -137,8 +137,7 @@ class Device(Screenshot, Control, AppControl):
 
         from module.device.platform.emulator_windows import Emulator
         instance = self.emulator_instance
-        port_serial, _ = get_serial_pair(self.serial)
-        if instance is None or instance.serial not in (self.serial, port_serial):
+        if instance is None or not self._serial_matches_instance(self.serial, instance):
             logger.warning(f'No emulator instance matching serial "{self.serial}" found')
             return False
         # These legacy stop branches kill shared emulator processes.

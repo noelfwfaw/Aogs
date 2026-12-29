@@ -159,6 +159,21 @@ class BrowndustWorldBossTest(unittest.TestCase):
         )
         self.task.team_back.assert_called_once()
 
+    def test_ensure_team_retry_guards_on_edit_button_visibility(self):
+        # Case 1: WB_EDIT_TEAM disappears after timeout -> no second blind click.
+        self.task.wait_until_appear = Mock(return_value=True)
+        self.task._wait_team_page_open = Mock(return_value=False)
+        self.task.appear = Mock(return_value=False)
+        self.task.team_back = Mock(return_value=True)
+        self.assertFalse(self.task.ensure_team())
+        self.assertEqual(self.task.device.click.call_args_list, [((WB_EDIT_TEAM,),)])
+
+        # Case 2: WB_EDIT_TEAM stays visible after timeout -> retries once.
+        self.task.device.click.reset_mock()
+        self.task.appear = Mock(return_value=True)
+        self.assertFalse(self.task.ensure_team())
+        self.assertEqual(self.task.device.click.call_args_list, [((WB_EDIT_TEAM,),), ((WB_EDIT_TEAM,),)])
+
     def test_real_auto_battle_running_rejects_blue_tent(self):
         shot = os.environ.get('BROWNDUST_WORLD_BOSS_IMAGE')
         if not shot or not os.path.isfile(shot):

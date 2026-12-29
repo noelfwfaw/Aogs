@@ -220,6 +220,21 @@ def _has_identifiable_target(target: Dict) -> bool:
     return bool(_serial_aliases(norm['serial'])) or (_emulator_instance_key(norm) is not None)
 
 
+def _local_serial_port(serial: str) -> Optional[int]:
+    """Return TCP port for a loopback serial (`127.0.0.1:<port>` or `localhost:<port>`)."""
+    raw = str(serial or '').strip().lower()
+    if raw.startswith('127.0.0.1:'):
+        port_str = raw[len('127.0.0.1:'):]
+    elif raw.startswith('localhost:'):
+        port_str = raw[len('localhost:'):]
+    else:
+        return None
+    try:
+        return int(port_str)
+    except ValueError:
+        return None
+
+
 def _same_emulator(target: Dict, other: Dict) -> bool:
     if not isinstance(target, dict) or not isinstance(other, dict):
         return False
@@ -227,7 +242,25 @@ def _same_emulator(target: Dict, other: Dict) -> bool:
         return True
     key_a = _emulator_instance_key(target)
     key_b = _emulator_instance_key(other)
-    return key_a is not None and key_a == key_b
+    if key_a is not None and key_a == key_b:
+        return True
+    n1 = _normalize_target_dict(target)
+    n2 = _normalize_target_dict(other)
+    p1 = _local_serial_port(n1['serial'])
+    p2 = _local_serial_port(n2['serial'])
+    id1 = _mumu12_serial_to_id(n1['serial'])
+    id2 = _mumu12_serial_to_id(n2['serial'])
+    if p1 is not None and p2 is not None and id1 is not None and id1 == id2 and abs(p1 - p2) <= 2:
+        e1 = n1['emulator']
+        e2 = n2['emulator']
+        if e1 in ('', 'auto', 'MuMuPlayer12') and e2 in ('', 'auto', 'MuMuPlayer12'):
+            name_conflict = bool(n1['name'] and n2['name'] and n1['name'] != n2['name'])
+            path1 = _normalize_target_path(n1['path'])
+            path2 = _normalize_target_path(n2['path'])
+            path_conflict = bool(path1 and path2 and path1 != path2)
+            if not name_conflict and not path_conflict:
+                return True
+    return False
 
 
 def _compare_emulator_targets(t1: Dict, t2: Dict) -> str:
