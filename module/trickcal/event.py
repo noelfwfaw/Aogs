@@ -16,6 +16,7 @@ import re
 import numpy as np
 
 from module.base.button import Button
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.base.utils import crop
 from module.logger import logger
@@ -435,6 +436,7 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
         if self._switch_difficulty(hard_area, 'EVENT_DIFF_HARD_TAP', '变态辣', carousel):
             self.event_clear_difficulty_stages('变态辣')
 
+    @cached_method_on_screenshot
     def _read_event_stamina(self):
         """Read current stamina from top bar (`cur/cap`), or None if unreadable."""
         ocr = Ocr(

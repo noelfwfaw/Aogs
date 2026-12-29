@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 
 from module.base.button import Button
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.exception import GameStuckError
 from module.logger import logger
@@ -273,6 +274,7 @@ def _docked_train_position(image):
 class ResonanceMapNav(ResonanceUI):
     """World map city selection, driving assist setup, and train travel."""
 
+    @cached_method_on_screenshot
     def read_selected_station_name(self):
         """Read selected city name from the blue station header."""
         return canonical_city_name(STATION_NAME_OCR.ocr(self.device.image))

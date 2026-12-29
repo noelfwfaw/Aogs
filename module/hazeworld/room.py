@@ -2,6 +2,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 from datetime import datetime, timedelta
 
 from module.base.button import Button
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.config.config import _to_aware_local_datetime
 from module.config.deep import deep_get
@@ -137,6 +138,7 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
                 continue
             self.config.task_delay(target=now, task=task)
 
+    @cached_method_on_screenshot
     def room_stamina(self):
         """
         Read the stamina bar of the room page.

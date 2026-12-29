@@ -11,39 +11,25 @@ import numpy as np
 
 from alasio.base.base import LoopState
 from alasio.base.timer import Timer as AlasioTimer
-from alasio.device.base import DeviceBase
 from module.base.base import ModuleBase
 from module.base.decorator import cached_on_hierarchy, cached_on_screenshot
 from module.base.timer import Timer
 from module.base.utils import load_image
 from module.config import server
+from tests.helpers import ReplayScreenshotDevice
 
 FIXTURES = Path(__file__).resolve().parents[1] / 'dev_tools' / 'fixtures'
 
 
-class _ReplayDevice(DeviceBase):
-    """Minimal DeviceBase subclass supporting deterministic screenshot & hierarchy replay."""
+class _ReplayDevice(ReplayScreenshotDevice):
+    """Minimal ReplayScreenshotDevice subclass with Mock spies for existing assertions."""
 
     def __init__(self, frames=(), hierarchies=()):
-        super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
-        self._frames = iter(frames)
-        self._hierarchies = iter(hierarchies)
-        self.screenshot_calls = 0
-        self.hierarchy_calls = 0
+        super().__init__(frames=frames, hierarchies=hierarchies)
         self.click = Mock()
         self.stuck_record_clear = Mock()
         self.stuck_record_add = Mock()
         self.adb_shell = Mock()
-
-    def screenshot(self):
-        self.screenshot_calls += 1
-        self.set_image(next(self._frames))
-        return self.image
-
-    def dump_hierarchy(self):
-        self.hierarchy_calls += 1
-        self.set_hierarchy(next(self._hierarchies))
-        return self.hierarchy
 
 
 class _CacheProbeModule(ModuleBase):

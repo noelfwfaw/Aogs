@@ -253,6 +253,7 @@ class Device(Screenshot, Control, AppControl):
 
             if is_crash_screen(self.image):
                 self.image = None
+                self._on_new_screenshot()
                 raise GameBugError('Resonance is showing the in-game crash screen')
 
         return self.image

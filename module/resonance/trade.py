@@ -8,7 +8,7 @@ import numpy as np
 from alasio.device.base import DeviceBase
 
 from module.base.button import Button
-from module.base.decorator import cached_on_screenshot
+from module.base.decorator import cached_method_on_screenshot, cached_on_screenshot
 from module.base.timer import Timer
 from module.exception import GameStuckError
 from module.logger import logger
@@ -281,6 +281,7 @@ class ResonanceTrade(ResonanceMapNav):
         loaded, delta, capacity = cargo
         return max(0, capacity - (loaded + delta))
 
+    @cached_method_on_screenshot
     def read_sell_total(self):
         """Read post-tax sell total amount from the right panel, or None."""
         crop = self.device.image[SELL_TOTAL_AREA[1]:SELL_TOTAL_AREA[3], SELL_TOTAL_AREA[0]:SELL_TOTAL_AREA[2]]
@@ -291,6 +292,7 @@ class ResonanceTrade(ResonanceMapNav):
         digits = ''.join(ch for ch in str(text) if ch.isdigit())
         return int(digits) if digits else None
 
+    @cached_method_on_screenshot
     def read_bargain_pct(self):
         """Read current bargain or raise percentage."""
         return parse_pct_text(BARGAIN_PCT_OCR.ocr(self.device.image))
@@ -306,6 +308,7 @@ class ResonanceTrade(ResonanceMapNav):
         yellow = (r > 180) & (g > 140) & (b < 80)
         return int(yellow.sum()) > 200
 
+    @cached_method_on_screenshot(copy=True)
     def visible_buy_cards(self):
         """Return [(normalized_name, click_button, y0, y1), ...] for stocked cards."""
         runs = find_cyan_card_runs(self.device.image)

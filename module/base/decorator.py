@@ -4,6 +4,7 @@ from functools import wraps
 from typing import Callable, Generic, TypeVar
 
 from alasio.base.cache import cached_on_hierarchy, cached_on_screenshot
+from alasio.device.base import DeviceBase
 
 T = TypeVar("T")
 
@@ -98,6 +99,46 @@ class cached_property(Generic[T]):
 
         value = obj.__dict__[self.func.__name__] = self.func(obj)
         return value
+
+
+def cached_method_on_screenshot(func=None, *, copy=False):
+    """
+    Cache a zero-argument method's return value for the current screenshot.
+
+    Built on top of Alasio's ``cached_on_screenshot`` descriptor so cached
+    values are dropped automatically by ``DeviceBase._on_new_screenshot()``.
+
+    Supports both ``@cached_method_on_screenshot`` and
+    ``@cached_method_on_screenshot(copy=True)``. When ``copy=True`` and the
+    cached value is a ``list``, callers receive a shallow copy.
+
+    Calls with positional/keyword arguments or on objects whose ``device`` is
+    not a ``DeviceBase`` instance bypass the cache and invoke the function
+    directly.
+    """
+
+    def _decorate(fn):
+        def _compute(self):
+            return fn(self)
+
+        _compute.__name__ = f'_cached_screenshot_{fn.__qualname__.replace(".", "_")}'
+        prop = cached_on_screenshot(_compute)
+
+        @wraps(fn)
+        def wrapper(self, *args, **kwargs):
+            if args or kwargs or not isinstance(getattr(self, 'device', None), DeviceBase):
+                return fn(self, *args, **kwargs)
+            val = prop.__get__(self, type(self))
+            if copy and isinstance(val, list):
+                return list(val)
+            return val
+
+        wrapper._screenshot_cache_prop = prop
+        return wrapper
+
+    if func is not None:
+        return _decorate(func)
+    return _decorate
 
 
 def del_cached_property(obj, name):

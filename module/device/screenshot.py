@@ -244,6 +244,8 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
                 logger.info('Received orientated screenshot, handling')
                 self.get_orientation()
                 self.image = self._handle_orientated_image(self.image)
+                if hasattr(self, '_on_new_screenshot'):
+                    self._on_new_screenshot()
                 orientated = True
                 width, height = image_size(self.image)
                 if width == 720 and height == 1280:

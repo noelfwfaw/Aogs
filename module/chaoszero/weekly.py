@@ -28,6 +28,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 import datetime
 import re
 
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.chaoszero.assets import TEAM_ENTER, TEAM_TITLE, TRAINING_TITLE
 from module.chaoszero.chaoszero_ui import page_main
@@ -128,6 +129,7 @@ class ChaoszeroWeekly(ChaoszeroSimulation):
         ocr.SHOW_LOG = False
         return self.weekly_parse_fraction(ocr.ocr(self.device.image))
 
+    @cached_method_on_screenshot
     def weekly_read_team_attempts(self):
         """
         Read `m/3` from the `免費進入` pill on the team page.

@@ -23,6 +23,7 @@ asks for is `shop_filter.py`; this module buys it.
 import re
 
 from module.base.button import Button
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.coupon.text import read_text
 from module.exception import GameStuckError
@@ -148,6 +149,7 @@ class HazeworldShopBase(HazeworldUI, ShopGrid, ShopFilter):
                 break
         return value
 
+    @cached_method_on_screenshot
     def shop_balance(self):
         """
         The balance of the currency this shop sells for; None when unreadable,

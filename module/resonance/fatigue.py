@@ -8,6 +8,7 @@ import os
 import cv2
 import numpy as np
 
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.exception import GameStuckError
 from module.logger import logger
@@ -370,6 +371,7 @@ def next_fatigue_refresh_minutes(now=None, use_bento=True, margin_minutes=1):
 class ResonanceFatigue(ResonanceProfile):
     """Controller for recovering fatigue via bento, rest area soda, and safe items."""
 
+    @cached_method_on_screenshot
     def read_bento_fatigue(self):
         """Read (cur, max) fatigue from the bento cabinet top-right bar."""
         x1, y1, x2, y2 = BENTO_FATIGUE_AREA
@@ -384,6 +386,7 @@ class ResonanceFatigue(ResonanceProfile):
             self._last_max_fatigue = fatigue[1]
         return fatigue
 
+    @cached_method_on_screenshot
     def read_rest_drink_fatigue(self):
         """Read (cur, max) fatigue from the rest-area drink selection bar."""
         fatigue = parse_fatigue_text(REST_DRINK_FATIGUE_OCR.ocr(self.device.image), known_max=getattr(self, '_last_max_fatigue', None))

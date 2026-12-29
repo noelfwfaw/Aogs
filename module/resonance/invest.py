@@ -5,6 +5,7 @@ import re
 import cv2
 import numpy as np
 
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr
@@ -91,6 +92,7 @@ def invest_slot_button(row, col):
 class ResonanceInvest(ResonanceFatigue):
     """Station commodity investment controller."""
 
+    @cached_method_on_screenshot
     def read_invest_level(self):
         """Read current commodity level (0..20) from the middle tag card."""
         x1, y1, x2, y2 = INVEST_LEVEL_AREA

@@ -3,6 +3,7 @@ import pytest
 # Ensure pkg_resources shim is registered before any test imports uiautomator2 directly
 import module.device.pkg_resources  # noqa: F401
 from module.config import server
+from tests.helpers import PatchTime, ReplayScreenshotDevice, ScreenshotDevice
 
 _GAME_PREFIXES = (
     'hazeworld',
@@ -47,3 +48,34 @@ def _isolate_game_server(request):
         yield
     finally:
         server.server = saved
+
+
+@pytest.fixture
+def screenshot_device():
+    """Factory fixture returning an offline ``ScreenshotDevice``."""
+
+    def _make(image, file=None):
+        return ScreenshotDevice(image, file=file)
+
+    return _make
+
+
+@pytest.fixture
+def replay_device():
+    """Factory fixture returning an offline ``ReplayScreenshotDevice``."""
+
+    def _make(image=None, frames=(), hierarchies=(), file=None):
+        return ReplayScreenshotDevice(
+            image=image,
+            frames=frames,
+            hierarchies=hierarchies,
+            file=file,
+        )
+
+    return _make
+
+
+@pytest.fixture
+def patch_time():
+    """Return Alasio's ``PatchTime`` context manager class."""
+    return PatchTime

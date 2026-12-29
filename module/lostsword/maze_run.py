@@ -15,6 +15,7 @@ handled first, and the King is tried only when no current node is visible.
 
 import numpy as np
 
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.logger import logger
 from module.lostsword.assets import (AFFECTION_TAP, ARENA_DEFEAT,
@@ -245,6 +246,7 @@ class MazeAutoRun:
         return match(self.device.image, REWARD_POPUP_TITLE,
                      (0, 0, 1280, 720)) > 0.85
 
+    @cached_method_on_screenshot
     def maze_finished(self):
         """
         Whether the map says 「完成」, meaning the maze has been cleared.
@@ -412,6 +414,7 @@ class MazeAutoRun:
             logger.warning('The boss fight did not finish in time')
             return False
 
+    @cached_method_on_screenshot
     def maze_choice_appear(self):
         """
         Whether the game stopped the run to ask something.

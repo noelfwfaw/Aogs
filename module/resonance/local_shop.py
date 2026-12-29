@@ -8,6 +8,7 @@ from itertools import permutations
 
 from requests import RequestException
 
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.config.utils import filepath_config
 from module.exception import GameStuckError
@@ -324,6 +325,7 @@ class ResonanceLocalShop(ResonanceProfile):
             assets.LOCAL_SHOP_CHECK, assets.LOCAL_SHOP_SELECTED, assets.LOCAL_SHOP_BATCH_ON,
         ))
 
+    @cached_method_on_screenshot
     def read_gold_total(self):
         icons = assets.TEMPLATE_LOCAL_SHOP_GOLD.match_multi(
             self.image_crop(TOTAL_CURRENCY), similarity=0.88, threshold=8,
@@ -377,6 +379,7 @@ class ResonanceLocalShop(ResonanceProfile):
         logger.warning('本地商店未能核实购买结果（原余额 %s，订单合计 %s）', balance, total)
         return False
 
+    @cached_method_on_screenshot
     def read_gold_balance(self):
         value = BALANCE.ocr(self.device.image)
         return int(value) if re.fullmatch(r'\d+', value) else None

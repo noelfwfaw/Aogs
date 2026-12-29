@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 
 from module.base.button import Button
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.base.utils import save_image
 from module.exception import GameStuckError, TaskFailed
@@ -1430,6 +1431,7 @@ class ResonancePrison(ResonanceProfile):
         logger.warning('原料领取结果未确认')
         return False
 
+    @cached_method_on_screenshot
     def warehouse_capacities(self):
         image = self.device.image
         values = STORE_CAPS.ocr([image[y:y + 23, 1145:1260] for y in (267, 603)], direct_ocr=True)
@@ -2765,6 +2767,7 @@ class ResonancePrison(ResonanceProfile):
                         self._weekly_deficits[name] = deficit
         return reserved
 
+    @cached_method_on_screenshot
     def current_workshop_index(self):
         return parse_workshop_index(WORKSHOP_HEADER.ocr(self.device.image))
 
@@ -3018,6 +3021,7 @@ class ResonancePrison(ResonanceProfile):
             return True
         return self.switch_workshop_via_nav(index)
 
+    @cached_method_on_screenshot
     def workshop_collection_button(self):
         image = self.device.image
         boxes = [(x, 671, x + 76, 710) for x in (1000, 1095, 1190)]
@@ -3110,6 +3114,7 @@ class ResonancePrison(ResonanceProfile):
             logger.info('车间异常已处理（事件 %d 次，医疗 %d 次）', incident_clicks, medical_clicks)
         return effective
 
+    @cached_method_on_screenshot(copy=True)
     def _workshop_action_labels(self):
         image = self.device.image
         boxes = [(x, 671, x + 76, 710) for x in (905, 1000, 1095, 1190)]
@@ -4472,6 +4477,7 @@ class ResonancePrison(ResonanceProfile):
             return False
         return affordable_materials(materials)
 
+    @cached_method_on_screenshot(copy=True)
     def batch_materials(self):
         image = self.device.image
         materials = []
@@ -4771,6 +4777,7 @@ class ResonancePrison(ResonanceProfile):
                 logger.warning('保存转运滚动诊断失败：%s', exc)
         return delta
 
+    @cached_method_on_screenshot
     def _transfer_fee(self):
         return prison_number(_ocr_first(TRANSFER_FIELD.ocr(
             [self.device.image[594:625, 697:796]], direct_ocr=True)))

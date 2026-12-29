@@ -1,5 +1,6 @@
 from alasio.base.base import ModuleBase as AlasioModuleBase
 from alasio.base.timer import Timer as AlasioTimer
+from alasio.device.base import DeviceBase
 from alasio.ext.cache import cached_class_property
 
 from module.base.button import Button
@@ -43,7 +44,7 @@ class ModuleBase(AlasioModuleBase):
             logger.warning('Alas ModuleBase received an unknown config, assume it is AlasConfig')
             self.config = config
 
-        if isinstance(device, Device):
+        if isinstance(device, (Device, DeviceBase)):
             self.device = device
         elif device is None:
             self.device = Device(config=self.config)
@@ -616,10 +617,12 @@ class ModuleBase(AlasioModuleBase):
         Load image from local file system and set it to self.device.image
         Test an image without taking a screenshot from emulator.
         """
-        if isinstance(value, Image.Image):
-            value = np.array(value)
-        elif isinstance(value, str):
+        if isinstance(value, str):
             value = load_image(value)
+        elif not isinstance(value, np.ndarray):
+            from PIL import Image
+            if isinstance(value, Image.Image):
+                value = np.array(value)
 
         if hasattr(self.device, 'set_image'):
             self.device.set_image(value)

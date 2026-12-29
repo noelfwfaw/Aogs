@@ -15,6 +15,7 @@ from filelock import FileLock, Timeout
 
 from module.config.utils import atomic_read_bytes, atomic_write
 from module.base.button import Button
+from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.chaoszero.rogue import (
     cards as rogue_cards,
@@ -1600,6 +1601,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         """
         return self.appear(ROGUE_FLASH, offset=(10, 6), similarity=0.72)
 
+    @cached_method_on_screenshot
     def rogue_god_text(self):
         """
         Read the bottom `靈光一閃：<神名>` label, returning '' when it is absent.
