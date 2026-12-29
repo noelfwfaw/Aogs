@@ -1796,3 +1796,233 @@ class TestResonanceTrade(unittest.TestCase):
         self.assertEqual(t6._last_buy_staged, {'明前龙井'})
         self.assertFalse(t6._last_buy_partial)
         t6._confirm_and_dismiss_report.assert_called_once()
+
+    def test_cargo_staged_increased_validation_and_sell_parsing(self):
+        from module.resonance.trade import (
+            CARGO_OCR, ResonanceTrade, _cargo_staged_increased, _is_valid_buy_cargo, parse_cargo_text,
+        )
+
+        self.assertTrue(_is_valid_buy_cargo((100, 20, 500)))
+        self.assertFalse(_is_valid_buy_cargo(None))
+        self.assertFalse(_is_valid_buy_cargo((100, 600, 500)))
+        self.assertFalse(_is_valid_buy_cargo((100, -10, 500)))
+        self.assertFalse(_is_valid_buy_cargo((0, 10, 0)))
+
+        # Only same-loaded, same-positive-cap, strictly-increasing valid delta counts.
+        self.assertTrue(_cargo_staged_increased((100, 20, 500), (100, 40, 500)))
+        for before, after in (
+            ((100, 20, 500), (100, 10, 500)),
+            ((100, 20, 500), (100, 20, 500)),
+            ((100, 20, 500), (100, 600, 500)),
+            ((100, 20, 500), (120, 20, 500)),
+            ((100, 20, 500), (120, 30, 500)),
+            ((100, 20, 500), (100, 40, 600)),
+            ((0, 0, 0), (0, 10, 0)),
+            ((100, 20, 500), (100, -10, 500)),
+            (None, (100, 40, 500)),
+            ((100, 20, 500), None),
+        ):
+            with self.subTest(before=before, after=after):
+                self.assertFalse(_cargo_staged_increased(before, after))
+
+        # Sell-tab negative deltas remain parsed normally.
+        self.assertEqual(parse_cargo_text('3-3/994'), (3, -3, 994))
+        self.assertEqual(parse_cargo_text('3-31994'), (3, -3, 994))
+
+        task = ResonanceTrade.__new__(ResonanceTrade)
+        task.device = Mock()
+        task.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
+        with patch.object(CARGO_OCR, 'ocr', return_value=['100+600/500']):
+            self.assertIsNone(task.cargo_remaining())
+        with patch.object(CARGO_OCR, 'ocr', return_value=['100+400/500']):
+            self.assertEqual(task.cargo_remaining(), 0)
+
+    def test_buy_plan_handoff_matrix_and_page_change_guards(self):
+        from types import SimpleNamespace
+        from alasio.device.base import DeviceBase
+        from module.base.button import Button
+        from module.resonance import assets
+        from module.resonance.trade import CARGO_OCR, ResonanceTrade
+
+        class _ReplayBuyDevice(DeviceBase):
+            def __init__(self, frames):
+                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                self._frames = list(frames)
+                self.screenshot_calls = 0
+                self.click = Mock()
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                self.screenshot_calls += 1
+                idx = min(self.screenshot_calls - 1, len(self._frames) - 1)
+                self.set_image(self._frames[idx].copy())
+                return self.image
+
+        buy_base = load_image(assets.TRADE_BUY_CHECK.file)
+        buy_staged = buy_base + load_image(assets.TRADE_CANCEL_ALL.file) + load_image(assets.TRADE_BUY_CONFIRM.file)
+        buy_occluded = buy_staged + load_image(assets.TRADE_RESTOCK_MODAL.file)
+        non_buy = np.zeros_like(buy_staged)
+        btn_a = Button(area=(500, 145, 852, 258), color=(0, 0, 0), button=(660, 170, 830, 233), name='CARD_A')
+        btn_b = Button(area=(500, 264, 852, 377), color=(0, 0, 0), button=(660, 289, 830, 352), name='CARD_B')
+        btn_a_moved = Button(area=(500, 200, 852, 313), color=(0, 0, 0), button=(660, 225, 830, 288), name='CARD_A_MOVED')
+
+        def make_task(frames, cargo_seq, cards_seq):
+            dev = _ReplayBuyDevice(frames)
+            dev.set_image(frames[0].copy())
+            task = ResonanceTrade.__new__(ResonanceTrade)
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.scroll_buy_list = Mock(return_value=False)
+            task.negotiate = Mock()
+            task._confirm_and_dismiss_report = Mock()
+            task.visible_buy_cards = Mock(side_effect=cards_seq)
+            return task, dev, patch.object(CARGO_OCR, 'ocr', side_effect=cargo_seq)
+
+        def leg(*names):
+            return {'restock': 0, 'combinations': [{'name': n, 'buy_lot': 20, 'available_lot': 20} for n in names]}
+
+        card_a_list = [('明前龙井', btn_a, 145, 258)]
+
+        # 1) Cargo unreadable + card visible -> uncertain, 1 click, 0 submits.
+        t, d, cm = make_task([buy_staged] * 6, ['100+20/500', '', '', '', ''], [card_a_list] * 6)
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_staged, set())
+        self.assertEqual(t._last_buy_unconfirmed, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_not_called()
+
+        # 2) Cargo unreadable + 2 consecutive missing frames -> MUST NOT falsely stage.
+        t, d, cm = make_task([buy_staged] * 6, ['100+20/500', '', '', '', ''], [card_a_list, [], [], [], []])
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_staged, set())
+        self.assertEqual(t._last_buy_unconfirmed, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_not_called()
+
+        # 3) Cargo staged decreased (100+10/500) + 2 consecutive missing frames -> uncertain, 0 submits.
+        t, d, cm = make_task(
+            [buy_staged] * 6, ['100+20/500', '100+10/500', '100+10/500', '100+10/500', '100+10/500'],
+            [card_a_list, [], [], [], []],
+        )
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_staged, set())
+        self.assertEqual(t._last_buy_unconfirmed, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_not_called()
+
+        # 4) Cargo unchanged (100+20/500) + card visible -> retry once (2 clicks total), 0 submits.
+        t, d, cm = make_task([buy_staged] * 9, ['100+20/500'] * 9, [card_a_list] * 9)
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 2)
+        self.assertEqual(t._last_buy_staged, set())
+        self.assertEqual(t._last_buy_unconfirmed, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_not_called()
+
+        # 5) Cargo increased (100+40/500) + card visible -> confirmed staged, 1 click, 1 submit.
+        t, d, cm = make_task([buy_staged] * 4, ['100+20/500', '100+40/500'], [card_a_list] * 4)
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertTrue(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_staged, {'明前龙井'})
+        self.assertEqual(t._last_buy_staged_lots, {'明前龙井': 20})
+        t._confirm_and_dismiss_report.assert_called_once()
+
+        # 6a) Over-capacity cargo (100+600/500) + visible -> discarded, uncertain, 1 click, 0 submits.
+        t, d, cm = make_task(
+            [buy_staged] * 6, ['100+20/500', '100+600/500', '100+600/500', '100+600/500', '100+600/500'],
+            [card_a_list] * 6,
+        )
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_staged, set())
+        self.assertEqual(t._last_buy_unconfirmed, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_not_called()
+
+        # 6b) Over-capacity glitch followed by valid increase -> confirms staged on next frame.
+        t, d, cm = make_task(
+            [buy_staged] * 5, ['100+20/500', '100+600/500', '100+40/500'], [card_a_list] * 5,
+        )
+        with cm, patch('module.base.timer.time', side_effect=count(100, 0.5)):
+            self.assertTrue(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_staged, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_called_once()
+
+        # Cross-page missing frames (buy -> non-buy -> buy) do not falsely stage.
+        t, d, cm = make_task(
+            [buy_staged, buy_staged, non_buy, buy_staged, buy_staged],
+            ['100+20/500', '', '', ''],
+            [card_a_list, [], [], []],
+        )
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_staged, set())
+        t._confirm_and_dismiss_report.assert_not_called()
+
+        # P2 replay 1: buy -> non-buy x2 while stub visible_buy_cards still returns card -> no retry!
+        t, d, cm = make_task(
+            [buy_staged, buy_staged, non_buy, non_buy, non_buy],
+            ['100+20/500', '100+20/500', '100+20/500'],
+            [card_a_list] * 6,
+        )
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_unconfirmed, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_not_called()
+
+        # P2 replay 2: buy -> overlay modal (TRADE_BUY_CHECK still visible behind modal) -> no retry!
+        t, d, cm = make_task(
+            [buy_staged, buy_staged, buy_occluded, buy_occluded, buy_occluded],
+            ['100+20/500', '100+20/500', '100+20/500'],
+            [card_a_list] * 6,
+        )
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t.buy_plan(leg('明前龙井')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_unconfirmed, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_not_called()
+
+        # P2 replay 3: swallowed click where card shifts position -> retry uses relocated button!
+        t, d, cm = make_task(
+            [buy_staged] * 6,
+            ['100+20/500', '100+20/500', '100+20/500', '100+20/500', '100+40/500'],
+            [
+                card_a_list,                              # pick initial btn_a
+                card_a_list,                              # wait 1 (unchanged)
+                card_a_list,                              # wait 2 (unchanged)
+                card_a_list,                              # wait 3 (unchanged)
+                [('明前龙井', btn_a_moved, 200, 313)],     # retry re-locates moved button
+                [('明前龙井', btn_a_moved, 200, 313)],     # wait after retry (increased)
+            ],
+        )
+        with cm, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertTrue(t.buy_plan(leg('明前龙井')))
+        self.assertEqual([c[0][0] for c in d.click.call_args_list], [btn_a, btn_a_moved])
+        self.assertEqual(t._last_buy_staged, {'明前龙井'})
+        t._confirm_and_dismiss_report.assert_called_once()
+
+        # Full-cargo early stop: staging A fills cargo -> B skipped, marked partial + cargo_full_early.
+        t, d, cm = make_task(
+            [buy_staged] * 5,
+            ['100+0/500', '100+400/500'],
+            [[('明前龙井', btn_a, 145, 258), ('叫化童鸡', btn_b, 264, 377)]] * 5,
+        )
+        with cm, patch('module.base.timer.time', side_effect=count(100, 0.5)):
+            self.assertTrue(t.buy_plan(leg('明前龙井', '叫化童鸡')))
+        self.assertEqual(d.click.call_count, 1)
+        self.assertEqual(t._last_buy_staged, {'明前龙井'})
+        self.assertEqual(t._last_buy_missing, {'叫化童鸡'})
+        self.assertEqual(t._last_buy_unconfirmed, set())
+        self.assertTrue(t._last_buy_partial)
+        self.assertTrue(t._last_buy_cargo_full_early)
+        t._confirm_and_dismiss_report.assert_called_once()

@@ -297,6 +297,29 @@ class TestResonanceLocalShop(unittest.TestCase):
         self.assertNotIn('cargo', state)
         save.assert_called_once()
 
+    def test_buy_sweep_cargo_keeps_checkpoint_without_rebuying_on_partial_buy(self):
+        task = self.make_task()
+        a, b = '贡露城', '修格里城'
+        task.read_sweep_cargo = Mock(return_value=(0, 0, 400))
+        task.ensure_profile = Mock(return_value={'prestige': {}, 'roles': {}})
+        task.ui_goto_main = Mock()
+        leg = {'profit': 1000000, 'restock': 0, 'combinations': [{'name': 'A', 'buy_lot': 100}]}
+
+        def partial_buy(*args, **kwargs):
+            task._last_buy_partial = True
+            return True
+
+        task.buy_plan = Mock(side_effect=partial_buy)
+        state = {}
+        with patch.object(local_shop, 'fetch_prices', return_value={}), \
+                patch.object(local_shop, 'calc_direction_matrix', return_value={a: {b: {0: leg}}}), \
+                patch.object(local_shop, 'plan_sweep_trade', return_value=(b, leg)), \
+                patch.object(local_shop, '_write_json_dict') as save:
+            self.assertTrue(task.buy_sweep_cargo((a, b), {'cities': [a, b], 'resonance_skills': {}}, state, 'unused'))
+        task.buy_plan.assert_called_once_with(leg, restock_books=0, bargain_target=0)
+        self.assertEqual(state['cargo'], {'bought_city': a, 'target_city': b, 'restock_used': 0})
+        save.assert_called_once()
+
     def test_negative_profit_cancels_staged_sale_and_keeps_checkpoint(self):
         task = self.make_task()
         task.enter_exchange = Mock()

@@ -38,7 +38,7 @@ from module.resonance.passenger_state import passenger_state
 from module.resonance.profile import load_profile, update_profile_unlock_status
 from module.resonance.profit_log import parse_sell_profit_text, record_restock_usage, record_trade_profit
 from module.resonance.route import SORT_ALIASES, _calc_fatigue, recommend_routes
-from module.resonance.shop import filter_names
+from module.resonance.shop import filter_names, normalize_name
 from module.resonance.smart_cycle import (
     DRIVE_FATIGUE_BUFFER, build_edge_options, compute_book_weight, format_cycle_short, format_cycle_summary,
     leg_atomic_fatigue_budget, load_smart_state, normalize_reserve_books, plan_smart_cycle_leg, plan_smart_endgame_leg,
@@ -415,10 +415,15 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         if raw_profit is not None and current_city == WULIN_CITY:
             profit = int(round(raw_profit * WULIN_EXCHANGE_RATE))
         expected = int(state.get('expected_profit') or 0)
-        # 卖出利润 OCR 偶发丢位（如实收 2,250,623 读成 250,623）：当有正向预期利润
+        leg_info = state.get('leg') if isinstance(state.get('leg'), dict) else {}
+        partial_buy = bool(leg_info.get('partial_buy')) or ('partial_buy' in (leg_info.get('reasons') or ()))
+        expected_reliable = expected > 0 and (
+            not partial_buy or bool(leg_info.get('expected_profit_reliable', False))
+        )
+        # 卖出利润 OCR 偶发丢位（如实收 2,250,623 读成 250,623）：当有正向可靠预期利润
         # 且读数正值不足预期的 25%（同时差额 >= 20 万）时，判定疑似丢位，改记预估值
         # 并打 WARNING 保留原始 OCR 读数，防止账本少记数百万。
-        if (profit is not None and expected >= 200000 and 0 < profit < expected * 0.25
+        if (expected_reliable and profit is not None and expected >= 200000 and 0 < profit < expected * 0.25
                 and expected - profit >= 200000):
             logger.warning(
                 '跑商卖出利润 OCR 疑似丢位 (%+d vs 预计 %+d, %s -> %s)，改用预估值记账',
@@ -426,7 +431,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             )
             profit = expected
             estimated = True
-        if profit is None and expected:
+        if profit is None and expected_reliable:
             profit = expected
             estimated = True
         from_city = state.get('bought_city') or ''
@@ -446,8 +451,12 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                             profit, raw_profit, from_city or '未知', current_city)
             else:
                 logger.info('跑商卖出利润: %+d (%s -> %s%s)', profit, from_city or '未知', current_city, tag)
-        elif state.get('restock_used'):
-            record_restock_usage(config_name, state['restock_used'], from_city=from_city, to_city=current_city)
+        else:
+            if partial_buy:
+                logger.warning('跑商部分购买卖出利润 OCR 为空且无可靠预期，不虚构利润 (%s -> %s)',
+                               from_city or '未知', current_city)
+            if state.get('restock_used'):
+                record_restock_usage(config_name, state['restock_used'], from_city=from_city, to_city=current_city)
         return True
 
     def _settled_trade_leg(self, current_city, state):
@@ -455,6 +464,8 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         before = leg.pop('fatigue_before', None)
         target = state['target_city']
         reasons = list(leg.get('reasons', ()))
+        if leg.get('partial_buy') and 'partial_buy' not in reasons:
+            reasons.append('partial_buy')
         if target != current_city and 'diverted_unload' not in reasons:
             reasons.append('diverted_unload')
         leg.update(status='abnormal' if reasons else 'normal', reasons=reasons, planned_to_city=target)
@@ -1408,15 +1419,73 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                 self._finish_passenger_leg(next_city, state)
         return next_city, next_city is not None
 
+    def _estimate_partial_buy_profit(self, plan_leg):
+        """Re-estimate expected profit for a partial buy only when all staged lots are known."""
+        staged = getattr(self, '_last_buy_staged', None)
+        if not staged or getattr(self, '_last_buy_unconfirmed', None):
+            return 0, False
+        if getattr(self, '_last_buy_cargo_full_early', False):
+            return 0, False
+        initial = getattr(self, '_last_buy_initial_cargo', None)
+        if not (isinstance(initial, tuple) and len(initial) == 3 and initial[0] == 0 and initial[1] == 0):
+            return 0, False
+        staged_lots = getattr(self, '_last_buy_staged_lots', None)
+        if not isinstance(staged_lots, dict):
+            return 0, False
+        combos = {}
+        for item in plan_leg.get('combinations', ()):
+            if not isinstance(item, dict):
+                continue
+            cname = normalize_name(item.get('name', ''))
+            if cname:
+                combos[cname] = item
+        total = 0
+        for name in staged:
+            qty = staged_lots.get(name)
+            if not isinstance(qty, int) or qty <= 0:
+                return 0, False
+            combo = combos.get(normalize_name(name))
+            if combo is None:
+                return 0, False
+            avail = combo.get('available_lot')
+            if isinstance(avail, int) and avail > 0 and qty > avail:
+                return 0, False
+            single = combo.get('single_profit')
+            if isinstance(single, (int, float)):
+                total += int(round(float(single) * qty))
+                continue
+            item_profit = combo.get('profit')
+            if combo.get('buy_lot') == qty and isinstance(item_profit, (int, float)):
+                total += int(item_profit)
+                continue
+            return 0, False
+        return (total, True) if total > 0 else (0, False)
+
     def _finish_bought_leg(self, current_city, plan, state, buy_bargain, next_negotiate_sell, next_sell_raise,
                            route_mode, config_name, via_wilderness=False):
         """Persist post-buy checkpoint state and update smart-cycle telemetry."""
-        exp_profit = plan['leg'].get('profit', 0)
+        planned_profit = int(plan['leg'].get('profit', 0) or 0)
+        partial_buy = bool(getattr(self, '_last_buy_partial', False))
+        if partial_buy:
+            exp_profit, expected_reliable = self._estimate_partial_buy_profit(plan['leg'])
+        else:
+            exp_profit, expected_reliable = planned_profit, True
         restock_used = getattr(self, '_last_restock_used', None)
         state.update({'bought_city': current_city, 'target_city': plan['to_city'], 'negotiate_sell': next_negotiate_sell,
                       'expected_profit': exp_profit, 'via_wilderness': bool(via_wilderness), 'wilderness_done': False})
-        state['leg'] = {'route_mode': 'passenger' if plan.get('is_passenger') else route_mode,
-                        'fatigue_before': getattr(self, '_last_buy_fatigue', None), 'expected_profit': exp_profit}
+        leg_meta = {'route_mode': 'passenger' if plan.get('is_passenger') else route_mode,
+                    'fatigue_before': getattr(self, '_last_buy_fatigue', None), 'expected_profit': exp_profit}
+        if partial_buy:
+            reasons = ['partial_buy']
+            if getattr(self, '_last_buy_cargo_full_early', False):
+                reasons.append('cargo_full_early')
+            leg_meta.update(
+                partial_buy=True,
+                planned_expected_profit=planned_profit,
+                expected_profit_reliable=bool(expected_reliable),
+                reasons=reasons,
+            )
+        state['leg'] = leg_meta
         if restock_used is None:
             state.pop('restock_used', None)
         else:

@@ -180,15 +180,23 @@ def scan_visible_buy_lock_status(image, city_products=None):
     return status
 
 
+def _is_valid_buy_cargo(cargo):
+    """Return True when a buy-tab `(loaded, delta, capacity)` reading is coherent."""
+    if cargo is None:
+        return False
+    loaded, delta, cap = cargo
+    return cap > 0 and loaded >= 0 and delta >= 0 and (loaded + delta) <= cap
+
+
 def _cargo_staged_increased(cargo_before, cargo_now):
-    """Return True only when both readings are valid and staged load increased."""
-    if cargo_before is None or cargo_now is None:
+    """Return True only when both buy-tab readings are valid and staged load increased."""
+    if not (_is_valid_buy_cargo(cargo_before) and _is_valid_buy_cargo(cargo_now)):
         return False
     b_loaded, b_delta, b_cap = cargo_before
     n_loaded, n_delta, n_cap = cargo_now
-    if b_cap <= 0 or n_cap != b_cap:
+    if n_cap != b_cap or n_loaded != b_loaded:
         return False
-    return n_delta >= b_delta and (n_loaded + n_delta) > (b_loaded + b_delta)
+    return n_delta > b_delta
 
 
 def _find_warehouse_occupied_slot(image):
@@ -266,12 +274,12 @@ class ResonanceTrade(ResonanceMapNav):
         return self._compute_cargo(self.device.image)
 
     def cargo_remaining(self):
-        """Return remaining cargo slots, or None if cargo OCR failed."""
+        """Return remaining cargo slots on the buy tab, or None if cargo OCR failed/invalid."""
         cargo = self.read_cargo()
-        if cargo is None:
+        if not _is_valid_buy_cargo(cargo):
             return None
         loaded, delta, capacity = cargo
-        return max(0, capacity - (loaded + max(0, delta)))
+        return max(0, capacity - (loaded + delta))
 
     def read_sell_total(self):
         """Read post-tax sell total amount from the right panel, or None."""
@@ -631,46 +639,87 @@ class ResonanceTrade(ResonanceMapNav):
                 return cv2.absdiff(before, self.image_crop(GOODS_LIST)).mean() >= 2
         raise GameStuckError('Resonance buy list did not settle after scrolling')
 
+    def _buy_page_occluded(self):
+        """Return True when a modal, report, or popup occludes the exchange buy screen."""
+        if (self.appear(assets.TRADE_BUY_REPORT, offset=OFFSET, similarity=0.82)
+                or self.appear(assets.TRADE_SELL_REPORT, offset=OFFSET, similarity=0.82)
+                or self.appear(assets.TRADE_RESTOCK_MODAL, offset=OFFSET)
+                or self.appear(assets.TRADE_ITEMS_MODAL, offset=OFFSET)
+                or self.appear(assets.FATIGUE_MODAL_CHECK, offset=OFFSET)
+                or self.appear(assets.FATIGUE_CONFIRM_MODAL, offset=OFFSET)
+                or self.appear(assets.PRESTIGE_MODAL_CHECK, offset=OFFSET)
+                or self.appear(assets.LOGIN_REWARD, offset=OFFSET)
+                or self.appear(assets.NETWORK_RECONNECT_MODAL, offset=(10, 10))
+                or self.appear(assets.NETWORK_RECONNECT_MODAL_WIDE, offset=(10, 10))
+                or self.appear(assets.SERVER_RETRY_MODAL, offset=(10, 10))
+                or self.appear(assets.LOGIN_UPDATE_MODAL, offset=(20, 20))):
+            return True
+        if self.appear(assets.ITEM_DETAIL_MODAL, offset=(10, 10), similarity=0.90):
+            bar = self.device.image[168:171, 100:1180].astype(np.int16)
+            if float(((bar[:, :, 2] > 160) & (bar[:, :, 2] - bar[:, :, 0] > 100)).mean()) >= 0.8:
+                return True
+        return False
+
     def _wait_card_stage_result(self, name, cargo_before, cancel_before=True, timeout=3):
         """
         Wait on fresh frames for a clicked buy card to visibly stage.
 
         Returns:
-            str: `'staged'` when confirmed, `'not_staged'` when the same card
-            and unchanged valid cargo remained visible until timeout, or
-            `'uncertain'` when readouts were incomplete or ambiguous.
+            str: `'staged'` when confirmed, `'not_staged'` when the same card,
+            unchanged valid cargo, and unchanged cart state remained visible on
+            an unoccluded buy page until timeout, or `'uncertain'` when readouts
+            were incomplete, occluded, or ambiguous.
         """
+        self._last_stage_delta = None
+        valid_before = _is_valid_buy_cargo(cargo_before)
         loop_timeout = timeout if isinstance(timeout, Timer) else Timer(timeout, count=2)
-        missing_frames = 0
         unchanged_frames = 0
         last_buy_frame = False
         last_visible = False
         last_cargo = None
+        last_cancel = False
 
         for _ in self.loop(skip_first=False, timeout=loop_timeout):
-            if self.appear(assets.TRADE_BUY_CHECK, offset=OFFSET):
-                last_buy_frame = True
+            if self.appear(assets.TRADE_BUY_CHECK, offset=OFFSET) and not self._buy_page_occluded():
                 cargo_now = self.read_cargo()
                 cancel_now = self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
                 if _cargo_staged_increased(cargo_before, cargo_now):
-                    return 'staged'
-                if not cancel_before and cancel_now:
+                    self._last_stage_delta = cargo_now[1] - cargo_before[1]
                     return 'staged'
 
                 visible = any(match_buy_target(card_name, (name,)) for card_name, _, _, _ in self.visible_buy_cards())
-                cargo_unchanged = cargo_before is not None and cargo_now == cargo_before
+                if not cancel_before and cancel_now and name:
+                    if cargo_now is None:
+                        self._last_stage_delta = None
+                        return 'staged'
+                    if _is_valid_buy_cargo(cargo_now):
+                        if cargo_now[1] > 0 and not valid_before:
+                            self._last_stage_delta = cargo_now[1]
+                            return 'staged'
+                        if not visible:
+                            self._last_stage_delta = (
+                                (cargo_now[1] - cargo_before[1])
+                                if (valid_before and cargo_now[1] > cargo_before[1])
+                                else None
+                            )
+                            return 'staged'
+
+                cargo_unchanged = valid_before and cargo_now == cargo_before
+                cancel_unchanged = cancel_now == cancel_before
+                last_buy_frame = True
                 last_cargo = cargo_now
                 last_visible = visible
-                if visible:
-                    missing_frames = 0
-                    unchanged_frames = unchanged_frames + 1 if cargo_unchanged else 0
-                else:
-                    unchanged_frames = 0
-                    missing_frames += 1
-                    if missing_frames >= 2 and cancel_now and not cargo_unchanged:
-                        return 'staged'
+                last_cancel = cancel_now
+                unchanged_frames = unchanged_frames + 1 if (visible and cargo_unchanged and cancel_unchanged) else 0
+            else:
+                unchanged_frames = 0
+                last_buy_frame = False
+                last_visible = False
+                last_cargo = None
+                last_cancel = False
 
-        if last_buy_frame and last_visible and cargo_before is not None and last_cargo == cargo_before and unchanged_frames >= 1:
+        if (last_buy_frame and last_visible and valid_before and last_cargo == cargo_before
+                and last_cancel == cancel_before and unchanged_frames >= 1):
             return 'not_staged'
         return 'uncertain'
 
@@ -683,21 +732,32 @@ class ResonanceTrade(ResonanceMapNav):
     def _stage_card_with_retry(self, name, btn):
         """Click a target card and retry once only when confirmed not staged."""
         cargo_before = self.read_cargo()
+        if getattr(self, '_last_buy_initial_cargo', None) is None and not getattr(self, '_last_buy_staged', None):
+            self._last_buy_initial_cargo = cargo_before if _is_valid_buy_cargo(cargo_before) else False
         cancel_before = self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
         self.device.click(btn)  # alas-lint: allow - caller verified page_resonance_trade_buy and matched btn from visible_buy_cards()
         status = self._wait_card_stage_result(name, cargo_before, cancel_before=cancel_before)
         if status == 'not_staged':
-            retry_btn = next(
-                (card_btn for card_name, card_btn, _, _ in self.visible_buy_cards()
-                 if match_buy_target(card_name, (name,)) is not None),
-                None,
-            )
-            if retry_btn is None:
+            if self.device.image is None:
                 return 'uncertain'
-            cargo_before = self.read_cargo()
-            cancel_before = self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
-            self.device.click(retry_btn)  # alas-lint: allow - retry_btn re-matched from visible_buy_cards() after confirmed not_staged
-            return self._wait_card_stage_result(name, cargo_before, cancel_before=cancel_before)
+            if self.appear(assets.TRADE_BUY_CHECK, offset=OFFSET) and not self._buy_page_occluded():
+                cargo_retry = self.read_cargo()
+                if _cargo_staged_increased(cargo_before, cargo_retry):
+                    self._last_stage_delta = cargo_retry[1] - cargo_before[1]
+                    return 'staged'
+                cancel_retry = self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
+                if not _is_valid_buy_cargo(cargo_retry) or cargo_retry != cargo_before or cancel_retry != cancel_before:
+                    return 'uncertain'
+                retry_btn = next(
+                    (card_btn for card_name, card_btn, _, _ in self.visible_buy_cards()
+                     if match_buy_target(card_name, (name,)) is not None),
+                    None,
+                )
+                if retry_btn is None:
+                    return 'uncertain'
+                self.device.click(retry_btn)  # alas-lint: allow - retry_btn re-matched from visible_buy_cards() after confirmed not_staged
+                return self._wait_card_stage_result(name, cargo_retry, cancel_before=cancel_retry)
+            return 'uncertain'
         return status
 
     def _stage_visible_targets(self, target_names, unresolved=None, staged=None):
@@ -710,7 +770,7 @@ class ResonanceTrade(ResonanceMapNav):
             pending = target_names - unresolved
             if not pending or self.cargo_remaining() == 0:
                 return staged, unresolved
-            if self.ui_page_appear(page_resonance_trade_buy, offset=OFFSET):
+            if self.ui_page_appear(page_resonance_trade_buy, offset=OFFSET) and not self._buy_page_occluded():
                 match = next(((tgt, btn) for card_name, btn, _, _ in self.visible_buy_cards()
                               for tgt in (match_buy_target(card_name, pending),) if tgt is not None), None)
                 if match is None:
@@ -720,6 +780,10 @@ class ResonanceTrade(ResonanceMapNav):
                 if status == 'staged':
                     target_names.discard(name)
                     staged.add(name)
+                    staged_lots = getattr(self, '_last_buy_staged_lots', None)
+                    delta = getattr(self, '_last_stage_delta', None)
+                    if isinstance(staged_lots, dict) and isinstance(delta, int) and delta > 0:
+                        staged_lots[name] = delta
                 else:
                     if status == 'uncertain':
                         logger.warning('Resonance buy card %s staging uncertain; keeping target without retry', name)
@@ -785,12 +849,15 @@ class ResonanceTrade(ResonanceMapNav):
         self._last_restock_used = 0
         self._last_restock_owned = None
         self._last_buy_cargo_full = False
+        self._last_buy_cargo_full_early = False
         self._last_buy_unlock_updates = {}
         self._last_buy_staged = set()
+        self._last_buy_staged_lots = {}
         self._last_buy_unconfirmed = set()
         self._last_buy_missing = set()
         self._last_buy_partial = False
         self._last_buy_selection_ran = False
+        self._last_buy_initial_cargo = None
 
         self.enter_exchange(page_resonance_trade_buy)
         self.ensure_max_mode(page_resonance_trade_buy)
@@ -827,8 +894,9 @@ class ResonanceTrade(ResonanceMapNav):
             self._select_buy_targets(full_pending)
             if tail_pending and self.cargo_remaining() != 0:
                 self._select_buy_targets(tail_pending)
-        if self._last_buy_selection_ran and self.cargo_remaining() != 0:
+        if self._last_buy_selection_ran:
             self._last_buy_missing = (full_pending | tail_pending) - self._last_buy_unconfirmed
+            self._last_buy_cargo_full_early = bool(self._last_buy_missing and self.cargo_remaining() == 0)
         if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
             if self._last_buy_selection_ran:
                 if not self._last_buy_staged and (self._last_buy_unconfirmed or self._last_buy_missing):
@@ -843,10 +911,11 @@ class ResonanceTrade(ResonanceMapNav):
                 )
                 if self._last_buy_partial:
                     logger.warning(
-                        'Resonance buy partial cart (confirmed=%s, unconfirmed=%s, missing=%s)',
+                        'Resonance buy partial cart (confirmed=%s, unconfirmed=%s, missing=%s, cargo_full_early=%s)',
                         ', '.join(sorted(self._last_buy_staged)),
                         ', '.join(sorted(self._last_buy_unconfirmed)),
                         ', '.join(sorted(self._last_buy_missing)),
+                        self._last_buy_cargo_full_early,
                     )
             if bargain_target > 0:
                 neg_kwargs = {'is_buy': True, 'target_pct': bargain_target, 'max_fatigue_ratio': max_fatigue_ratio}

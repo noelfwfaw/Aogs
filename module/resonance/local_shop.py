@@ -263,7 +263,10 @@ class ResonanceLocalShop(ResonanceProfile):
                 state['cargo'] = {'bought_city': stops[0], 'target_city': target, 'restock_used': 0}
                 save_local_shop_state(self.config.config_name, state)
             if self.buy_plan(leg, restock_books=0, bargain_target=0):
-                logger.info('扫货沿途 0 书买入：%s → %s（预计利润 %s）', stops[0], target, leg['profit'])
+                if getattr(self, '_last_buy_partial', False):
+                    logger.info('扫货沿途 0 书部分买入：%s → %s（原计划预计利润 %s）', stops[0], target, leg['profit'])
+                else:
+                    logger.info('扫货沿途 0 书买入：%s → %s（预计利润 %s）', stops[0], target, leg['profit'])
                 return True
             if self.read_sweep_cargo(page_resonance_trade_buy) != cargo:
                 logger.warning('沿途买入后的货舱状态待确认，保留记录以便续跑')
