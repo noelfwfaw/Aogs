@@ -15,7 +15,6 @@ together than a card gap are bridged before the width test.
 
 import numpy as np
 
-from module.base.decorator import cached_method_on_screenshot
 from module.coupon.text import read_text
 from module.logger import logger
 
@@ -115,7 +114,6 @@ class ShopGrid:
         return [(x1, x2) for x1, x2 in merged
                 if x2 - x1 >= SHOP_MIN_CARD_WIDTH]
 
-    @cached_method_on_screenshot(copy=True)
     def shop_cards(self):
         """
         The cards on screen, measured from their price strips.

@@ -24,7 +24,6 @@ import re
 
 import numpy as np
 
-from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.chaoszero.assets import (
     BATTLE_AUTO, DIALOG_CONFIRM, DIALOG_ENTER, DIALOG_HIGHER_ENTER, RESULT_CONFIRM,
@@ -494,7 +493,6 @@ class ChaoszeroTwilight(ChaoszeroSimulation):
 
     # ------------------------------------------------------------------ 战斗
 
-    @cached_method_on_screenshot
     def _read_result_title(self):
         """OCR the result banner title as a fallback for victory / defeat."""
         ocr = ChaoszeroOcr(TWILIGHT_RESULT_TITLE_AREA, lang='cnocr', scale=2.0,
