@@ -784,8 +784,9 @@ def test_alasio_patch_config_rename_and_del_locked_file_fast_fail(tmp_path):
     from alasio.ext import env
     from alasio.ext.path import PathStr
     from deploy import alasio_patches
+    from deploy.patches import scan_table as scan_table_patch
 
-    assert sum(alasio_patches._FILE_OP_RETRY_DELAYS) < 2.0
+    assert sum(scan_table_patch._FILE_OP_RETRY_DELAYS) < 2.0
 
     old_root = env.PROJECT_ROOT
     old_pool_size = SQLITE_POOL.pool_size
@@ -800,7 +801,7 @@ def test_alasio_patch_config_rename_and_del_locked_file_fast_fail(tmp_path):
         # Persistent PermissionError fails fast with RpcValueError instead of hanging >5s.
         t0 = time.monotonic()
         with mock.patch.object(os, 'name', 'nt'), \
-                mock.patch.object(alasio_patches, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
+                mock.patch.object(scan_table_patch, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
                 mock.patch('deploy.alasio_patches.os.rename', side_effect=PermissionError(13, 'in use')):
             with pytest.raises(RpcValueError, match='占用'):
                 scan_table.config_rename('aogs', '苍雾')
@@ -809,7 +810,7 @@ def test_alasio_patch_config_rename_and_del_locked_file_fast_fail(tmp_path):
 
         t0 = time.monotonic()
         with mock.patch.object(os, 'name', 'nt'), \
-                mock.patch.object(alasio_patches, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
+                mock.patch.object(scan_table_patch, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
                 mock.patch('deploy.alasio_patches.os.unlink', side_effect=PermissionError(13, 'in use')):
             with pytest.raises(RpcValueError, match='占用'):
                 scan_table.config_del('aogs')
@@ -827,7 +828,7 @@ def test_alasio_patch_config_rename_and_del_locked_file_fast_fail(tmp_path):
             return real_rename(src, dst)
 
         with mock.patch.object(os, 'name', 'nt'), \
-                mock.patch.object(alasio_patches, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
+                mock.patch.object(scan_table_patch, '_FILE_OP_RETRY_DELAYS', (0.01, 0.02)), \
                 mock.patch('deploy.alasio_patches.os.rename', side_effect=_flaky_rename):
             scan_table.config_rename('aogs', '苍雾')
         assert calls['n'] == 2
@@ -1151,7 +1152,7 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
             tmp_q.halt('instA', kind='shutdown', reason='test halt')
             tmp_q.fail('instB', 'test fail')
             with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
-                    mock.patch('deploy.alasio_patches._cleanup_idle_emulators_async'):
+                    mock.patch('deploy.patches.serial_hooks._cleanup_idle_emulators_async'):
                 status, _, body = await _dispatch_json(
                     'GET', '/api/aogs/serial-queue', query_string=b'lang=zh-CN'
                 )
@@ -1210,7 +1211,7 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                 fake_sq_mgr.worker_kill.return_value = (True, 'ok')
                 fake_sq_mgr.worker_scheduler_stop.return_value = (True, 'ok')
                 with mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', fake_sq_mgr), \
-                        mock.patch('deploy.alasio_patches._cleanup_idle_emulators_async'):
+                        mock.patch('deploy.patches.serial_hooks._cleanup_idle_emulators_async'):
                     status, _, body = await _dispatch_json(
                         'POST', '/api/aogs/serial-queue/start',
                         payload={'instance': '苍雾'},
@@ -1668,11 +1669,13 @@ def test_serial_queue_stop_all_safety_and_empty_member_semantics(tmp_path):
         await asgi_app.router(scope, receive, send)
         return status_code, json.loads(bytes(resp_body).decode('utf-8'))
 
+    from deploy.patches import state as patch_state
+
     scan_src = ConfigScanSource()
     worker_src = WorkerSource()
     saved_scan = scan_src.data
     saved_worker = worker_src.data
-    saved_async_count = alasio_patches._ACTIVE_ASYNC_SHUTDOWNS
+    saved_async_count = patch_state._ACTIVE_ASYNC_SHUTDOWNS
     saved_pending = set(alasio_patches._PENDING_MANUAL_STOP_HOLDERS)
     saved_mods = dict(MOD_LOADER.dict_mod)
     try:
@@ -1705,7 +1708,7 @@ def test_serial_queue_stop_all_safety_and_empty_member_semantics(tmp_path):
 
             with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
                     mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', fake_mgr), \
-                    mock.patch('deploy.alasio_patches._cleanup_idle_emulators_async'):
+                    mock.patch('deploy.patches.serial_hooks._cleanup_idle_emulators_async'):
                 # P0-1: shutdown halt is NOT cleared by stop-all (even when all stop calls succeed)
                 tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['a', 'b'], 'members': ['a', 'b']})
                 tmp_q.halt('a', kind='shutdown', reason='close failed')
@@ -1779,15 +1782,15 @@ def test_serial_queue_stop_all_safety_and_empty_member_semantics(tmp_path):
                 tmp_q.halt('a', kind='manual_stop', reason='manual keep')
                 fake_mgr.worker_kill.side_effect = None
                 fake_mgr.worker_kill.return_value = (True, 'ok')
-                with alasio_patches._SERIAL_HOOK_LOCK:
-                    alasio_patches._ACTIVE_ASYNC_SHUTDOWNS = 1
+                with patch_state._SERIAL_HOOK_LOCK:
+                    patch_state._ACTIVE_ASYNC_SHUTDOWNS = 1
                 try:
                     status, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/stop', {'all': True})
                     assert status == 200
                     assert resp['status']['halted'] is True
                 finally:
-                    with alasio_patches._SERIAL_HOOK_LOCK:
-                        alasio_patches._ACTIVE_ASYNC_SHUTDOWNS = 0
+                    with patch_state._SERIAL_HOOK_LOCK:
+                        patch_state._ACTIVE_ASYNC_SHUTDOWNS = 0
 
                 # P2: legacy null vs partial vs empty member list semantics
                 tmp_q.resume()
@@ -1844,8 +1847,8 @@ def test_serial_queue_stop_all_safety_and_empty_member_semantics(tmp_path):
     finally:
         scan_src.data = saved_scan
         worker_src.data = saved_worker
-        with alasio_patches._SERIAL_HOOK_LOCK:
-            alasio_patches._ACTIVE_ASYNC_SHUTDOWNS = saved_async_count
+        with patch_state._SERIAL_HOOK_LOCK:
+            patch_state._ACTIVE_ASYNC_SHUTDOWNS = saved_async_count
             alasio_patches._PENDING_MANUAL_STOP_HOLDERS.clear()
             alasio_patches._PENDING_MANUAL_STOP_HOLDERS.update(saved_pending)
         MOD_LOADER.dict_mod.clear()
