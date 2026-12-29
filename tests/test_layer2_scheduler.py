@@ -703,6 +703,231 @@ class TestDeviceCreationAndIdleLifecycle:
             assert sched._run_task('FakeTask') is True
             assert events == [('acquire', 'FakeTask'), 'create_device', 'run_task']
 
+    def test_non_serial_shared_emulator_skips_shutdown_and_guards_race(self):
+        fake_backend = Mock()
+        fake_backend.scheduler_stopping.wait.return_value = True
+
+        # 1) Same serial, ADB alias, localhost alias, and same emulator instance all skip shutdown
+        shared_cases = [
+            (
+                {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+                {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            ),
+            (
+                {'serial': '127.0.0.1:5555', 'emulator': 'LDPlayer9', 'name': 'LD-0', 'path': 'E:/LD/dnplayer.exe'},
+                {'serial': 'emulator-5554', 'emulator': 'LDPlayer9', 'name': 'LD-0', 'path': 'E:/LD/dnplayer.exe'},
+            ),
+            (
+                {'serial': 'localhost:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+                {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            ),
+            (
+                {'serial': 'auto', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-0', 'path': r'E:\MuMu\MuMuNxMain.exe'},
+                {'serial': 'auto', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            ),
+            # Unconfirmed exclusivity: A has unknown target -> B must preserve emulator
+            (
+                {'serial': 'auto', 'emulator': '', 'name': '', 'path': ''},
+                {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            ),
+        ]
+        for target_a, target_b in shared_cases:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                targets = {'a': target_a, 'b': target_b}
+                q = EmulatorQueue(
+                    config_path=os.path.join(tmpdir, 'q.json'),
+                    runtime_path=os.path.join(tmpdir, 'rt.json'),
+                    pid_alive_fn=lambda pid: True,
+                    now_fn=lambda: 1000.0,
+                    target_reader_fn=lambda name, _t=targets: dict(_t.get(name, {})),
+                )
+                q.save_config({'enabled': False, 'max_emulators': 1})
+                assert q.acquire_device_lease('a', target_a, task='HazeworldMail', pid=os.getpid()) == (True, 'acquired')
+
+                sched_b = Scheduler('b')
+                sched_b._emulator_queue = q
+                sched_b.config = SimpleNamespace(
+                    Emulator_Serial=target_b['serial'],
+                    EmulatorInfo=SimpleNamespace(
+                        Emulator=target_b['emulator'],
+                        Name=target_b['name'],
+                        Path=target_b['path'],
+                    ),
+                    Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+                    IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+                    release=Mock(),
+                )
+                fake_dev = Mock()
+                fake_dev.emulator_instance_matches_config.return_value = True
+                fake_dev.emulator_stop_and_wait.return_value = True
+                sched_b.__dict__['device'] = fake_dev
+                with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                        patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                    mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                    try:
+                        sched_b._wait_future('LostswordShop', getnow() + timedelta(hours=1))
+                    except SchedulerStop:
+                        pass
+                assert fake_dev.app_stop.call_count == 0
+                assert fake_dev.emulator_stop_and_wait.call_count == 0
+
+        # 2) Exclusive local device shuts down AND blocks concurrent acquire while closing
+        with tempfile.TemporaryDirectory() as tmpdir:
+            targets = {
+                'a': {'serial': '127.0.0.1:16416', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-1', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+                'b': {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            }
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+                target_reader_fn=lambda name: dict(targets.get(name, {})),
+            )
+            q.save_config({'enabled': False, 'max_emulators': 1})
+            assert q.acquire_device_lease('a', targets['a'], task='TaskA', pid=os.getpid()) == (True, 'acquired')
+
+            observed_during_stop = []
+            sched_b = Scheduler('b')
+            sched_b._emulator_queue = q
+            sched_b.config = SimpleNamespace(
+                Emulator_Serial=targets['b']['serial'],
+                EmulatorInfo=SimpleNamespace(Emulator='MuMuPlayer12', Name='MuMu-0', Path='E:/MuMu/MuMuNxMain.exe'),
+                Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+                IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+                release=Mock(),
+            )
+            fake_dev = Mock(serial='127.0.0.1:16384')
+            fake_dev.emulator_instance_matches_config.return_value = True
+
+            def _stop_and_probe(deadline=None):
+                observed_during_stop.append(
+                    q.acquire_device_lease('c', targets['b'], task='TaskC', pid=os.getpid())
+                )
+                return True
+
+            fake_dev.emulator_stop_and_wait.side_effect = _stop_and_probe
+            sched_b.__dict__['device'] = fake_dev
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                try:
+                    sched_b._wait_future('LostswordShop', getnow() + timedelta(hours=1))
+                except SchedulerStop:
+                    pass
+            assert fake_dev.app_stop.call_count == 1
+            assert fake_dev.emulator_stop_and_wait.call_count == 1
+            assert observed_during_stop == [(False, 'closing')]
+
+        # 3) Resolved emulator_instance colliding with active instance aborts before app_stop()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            targets = {
+                'a': {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+                'b': {'serial': '127.0.0.1:16416', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-1', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            }
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+                target_reader_fn=lambda name: dict(targets.get(name, {})),
+            )
+            q.save_config({'enabled': False, 'max_emulators': 1})
+            assert q.acquire_device_lease('a', targets['a'], task='TaskA', pid=os.getpid()) == (True, 'acquired')
+
+            sched_b = Scheduler('b')
+            sched_b._emulator_queue = q
+            sched_b.config = SimpleNamespace(
+                Emulator_Serial='127.0.0.1:16416',
+                EmulatorInfo=SimpleNamespace(Emulator='MuMuPlayer12', Name='MuMu-1', Path='E:/MuMu/MuMuNxMain.exe'),
+                Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+                IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+                release=Mock(),
+            )
+            fake_dev = Mock(serial='127.0.0.1:16416')
+            fake_dev.emulator_instance = SimpleNamespace(
+                serial='127.0.0.1:16384',
+                type='MuMuPlayer12',
+                name='MuMu-0',
+                path='E:/MuMu/MuMuNxMain.exe',
+            )
+            fake_dev.emulator_instance_matches_config.return_value = True
+            sched_b.__dict__['device'] = fake_dev
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                try:
+                    sched_b._wait_future('LostswordShop', getnow() + timedelta(hours=1))
+                except SchedulerStop:
+                    pass
+            assert fake_dev.app_stop.call_count == 0
+            assert fake_dev.emulator_stop_and_wait.call_count == 0
+
+        # 4) Non-serial end-to-end lease lifecycle via _run_task() and _cleanup_cached_device_without_stop()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            shared = {'serial': '127.0.0.1:16384', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'}
+            targets = {'a': shared, 'b': shared}
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+                target_reader_fn=lambda name: dict(targets.get(name, {})),
+            )
+            q.save_config({'enabled': False, 'max_emulators': 1})
+
+            sched_a = Scheduler('a')
+            sched_a._emulator_queue = q
+            sched_a.config = SimpleNamespace(
+                Emulator_Serial=shared['serial'],
+                EmulatorInfo=SimpleNamespace(Emulator=shared['emulator'], Name=shared['name'], Path=shared['path']),
+                Error_HandleError=True,
+                _serial_yielded=False,
+            )
+            sched_a.__dict__['device'] = Mock(serial=shared['serial'])
+            sched_a.switch_game = Mock(return_value=False)
+
+            sched_b = Scheduler('b')
+            sched_b._emulator_queue = q
+            sched_b.config = SimpleNamespace(
+                Emulator_Serial=shared['serial'],
+                EmulatorInfo=SimpleNamespace(Emulator=shared['emulator'], Name=shared['name'], Path=shared['path']),
+                Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+                IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+                release=Mock(),
+            )
+            dev_b = Mock(serial=shared['serial'])
+            dev_b.emulator_instance_matches_config.return_value = True
+            dev_b.emulator_stop_and_wait.return_value = True
+            sched_b.__dict__['device'] = dev_b
+
+            def _check_while_a_runs():
+                with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                        patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                    mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                    try:
+                        sched_b._wait_future('LostswordShop', getnow() + timedelta(hours=1))
+                    except SchedulerStop:
+                        pass
+
+            sched_a.HazeworldMail = Mock(side_effect=_check_while_a_runs)
+            assert sched_a._run_task('HazeworldMail') is True
+            assert dev_b.app_stop.call_count == 0
+            assert dev_b.emulator_stop_and_wait.call_count == 0
+
+            # Once A cleans up its cached device and releases its lease, B can shut down exclusively
+            sched_a._cleanup_cached_device_without_stop()
+            sched_b.__dict__['device'] = dev_b
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+                mock_watcher.return_value.init.return_value.is_modified.return_value = False
+                try:
+                    sched_b._wait_future('LostswordShop', getnow() + timedelta(hours=1))
+                except SchedulerStop:
+                    pass
+            assert dev_b.app_stop.call_count == 1
+            assert dev_b.emulator_stop_and_wait.call_count == 1
+
 
 class TestRecoveryPriorityAndActions:
     def test_restart_task_at_head_beats_current_game(self):

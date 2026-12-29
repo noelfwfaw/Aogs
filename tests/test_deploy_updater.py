@@ -226,19 +226,40 @@ def test_launcher_exe_gui_subsystem():
 
 
 def test_resolve_pypi_mirrors_and_release_workflow_yaml():
+    import json
+    import os
+    import sys
     import yaml
 
     from deploy.config import DEFAULT_PYPI_MIRRORS
     from dev_tools.build_portable import _resolve_pypi_mirrors
 
-    with mock.patch.dict('os.environ', {'GITHUB_ACTIONS': 'false'}, clear=False):
+    before_git_keys = sorted(k for k in os.environ if k.upper().startswith('GIT_CONFIG_'))
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv('GITHUB_ACTIONS', 'false')
         assert _resolve_pypi_mirrors() == DEFAULT_PYPI_MIRRORS
         explicit = _resolve_pypi_mirrors('https://custom.example/simple')
         assert explicit[0] == 'https://custom.example/simple'
 
-    with mock.patch.dict('os.environ', {'GITHUB_ACTIONS': 'true'}, clear=False):
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv('GITHUB_ACTIONS', 'true')
         ci_mirrors = _resolve_pypi_mirrors()
         assert ci_mirrors[0] == 'https://pypi.org/simple'
+
+    probe = subprocess.run(
+        [
+            sys.executable,
+            '-c',
+            'import json, os; print(json.dumps([k for k in os.environ if k.upper().startswith("GIT_CONFIG_")]))',
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    child_upper = {k.upper() for k in json.loads(probe.stdout)}
+    missing_git_keys = [k for k in before_git_keys if k.upper() not in child_upper]
+    assert not missing_git_keys, f'Missing GIT_CONFIG_* env vars in subprocess: {missing_git_keys}'
 
     wf_path = Path(__file__).resolve().parents[1] / '.github' / 'workflows' / 'release.yml'
     wf = yaml.safe_load(wf_path.read_text(encoding='utf-8'))
@@ -1126,7 +1147,8 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
             tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['苍雾']})
             tmp_q.halt('instA', kind='shutdown', reason='test halt')
             tmp_q.fail('instB', 'test fail')
-            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q):
+            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
+                    mock.patch('deploy.alasio_patches._cleanup_idle_emulators_async'):
                 status, _, body = await _dispatch_json(
                     'GET', '/api/aogs/serial-queue', query_string=b'lang=zh-CN'
                 )
@@ -1507,7 +1529,7 @@ def test_alasio_worker_serial_hooks(tmp_path):
             while not tmp_q.is_halted() and time.time() < deadline:
                 time.sleep(0.02)
             assert tmp_q.is_halted() is True
-            assert tmp_q.get_status()['halt_kind'] == 'manual_stop'
+            assert tmp_q.get_status()['halt_kind'] == 'shutdown'
             tmp_q.resume()
             tmp_q.release('a')
             stop_result['ok'] = True
@@ -1588,3 +1610,239 @@ def test_alasio_worker_serial_hooks(tmp_path):
         app_mod.lifespan = saved_lifespan
         for name, fn in saved_methods.items():
             setattr(WorkerManager, name, fn)
+
+
+def test_serial_queue_stop_all_safety_and_empty_member_semantics(tmp_path):
+    """Cover P0 stop-all halt preservation and P2 empty member list consistency."""
+    import json
+    from types import SimpleNamespace
+    import trio
+    from alasio.backend.topic._worker import WorkerSource
+    from alasio.backend.topic.scan import ConfigScanSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from deploy import alasio_patches
+    from module.scheduler.emulator_queue import EmulatorQueue
+
+    from alasio.backend.app import app as app_mod
+
+    asgi_app = None
+
+    async def _dispatch_json(method, path, payload=None):
+        body_bytes = json.dumps(payload).encode('utf-8') if payload is not None else b''
+        sent = False
+        status_code = 500
+        resp_body = bytearray()
+
+        async def receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {'type': 'http.request', 'body': body_bytes, 'more_body': False}
+            return {'type': 'http.disconnect'}
+
+        async def send(msg):
+            nonlocal status_code
+            if msg['type'] == 'http.response.start':
+                status_code = msg['status']
+            elif msg['type'] == 'http.response.body':
+                resp_body.extend(msg.get('body', b''))
+
+        headers = [(b'content-type', b'application/json')] if payload is not None else []
+        scope = {
+            'type': 'http',
+            'asgi': {'version': '3.0'},
+            'http_version': '1.1',
+            'method': method,
+            'scheme': 'http',
+            'path': path,
+            'raw_path': path.encode('utf-8'),
+            'query_string': b'lang=zh-CN',
+            'headers': headers,
+            'client': ('127.0.0.1', 12345),
+            'server': ('127.0.0.1', 22277),
+        }
+        await asgi_app.router(scope, receive, send)
+        return status_code, json.loads(bytes(resp_body).decode('utf-8'))
+
+    scan_src = ConfigScanSource()
+    worker_src = WorkerSource()
+    saved_scan = scan_src.data
+    saved_worker = worker_src.data
+    saved_async_count = alasio_patches._ACTIVE_ASYNC_SHUTDOWNS
+    saved_pending = set(alasio_patches._PENDING_MANUAL_STOP_HOLDERS)
+    saved_mods = dict(MOD_LOADER.dict_mod)
+    try:
+        alasio_patches._install_frontend_overlay_patches()
+        scan_src.data = {
+            'a': SimpleNamespace(mod='aogs', name='a'),
+            'b': SimpleNamespace(mod='aogs', name='b'),
+        }
+        worker_src.data = {'a': 'running', 'b': 'running'}
+        MOD_LOADER.dict_mod['aogs'] = SimpleNamespace(
+            name='aogs',
+            entry=SimpleNamespace(root=str(tmp_path), path_assets='assets'),
+            resolve_gui_lang=lambda lang: lang,
+            get_queue_i18n=lambda mod, lang: {},
+        )
+        asgi_app = app_mod.create_app()
+
+        tmp_q = EmulatorQueue(
+            config_path=str(tmp_path / 'eq_p0_p2.json'),
+            runtime_path=str(tmp_path / 'eq_p0_p2_rt.json'),
+            pid_alive_fn=lambda _pid: True,
+            target_reader_fn=lambda name: {'serial': f'127.0.0.1:{16384 if name == "a" else 16416}'},
+            stop_emulator_fn=lambda _name: True,
+        )
+
+        async def _run():
+            fake_mgr = mock.Mock()
+            fake_mgr.worker_start.return_value = (True, 'ok')
+            fake_mgr.worker_kill.return_value = (True, 'ok')
+
+            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
+                    mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', fake_mgr), \
+                    mock.patch('deploy.alasio_patches._cleanup_idle_emulators_async'):
+                # P0-1: shutdown halt is NOT cleared by stop-all (even when all stop calls succeed)
+                tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['a', 'b'], 'members': ['a', 'b']})
+                tmp_q.halt('a', kind='shutdown', reason='close failed')
+                assert tmp_q.try_acquire('b', 'TaskB', pid=202) == (False, 'halted')
+
+                status, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/stop', {'all': True})
+                assert status == 200
+                assert resp['status']['halted'] is True
+                assert resp['status']['halt_kind'] == 'shutdown'
+                assert resp['status']['halt_reason'] == 'close failed'
+                assert tmp_q.try_acquire('b', 'TaskB', pid=202) == (False, 'halted')
+
+                # P0-2: partial stop failure keeps both shutdown and manual_stop halts intact
+                fake_mgr.worker_kill.side_effect = lambda name: (False, 'busy') if name == 'b' else (True, 'ok')
+                status, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/stop', {'all': True})
+                assert status == 200
+                assert resp['skipped'] == [{'instance': 'b', 'reason': 'busy'}]
+                assert resp['status']['halted'] is True
+                assert resp['status']['halt_kind'] == 'shutdown'
+                assert tmp_q.try_acquire('b', 'TaskB', pid=202) == (False, 'halted')
+
+                # Explicit resume after shutdown halt allows waiting instances in order
+                tmp_q.resume()
+                tmp_q.release('a')
+                tmp_q.release('b')
+                tmp_q.halt('a', kind='shutdown', reason='re-halt')
+                assert tmp_q.try_acquire('b', 'TaskB', pid=202) == (False, 'halted')
+                assert tmp_q.try_acquire('a', 'TaskA', pid=201) == (False, 'halted')
+                status, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/resume', {})
+                assert status == 200
+                assert resp['status']['halted'] is False
+                assert tmp_q.try_acquire('b', 'TaskB', pid=202) == (False, 'queued')
+                assert tmp_q.try_acquire('a', 'TaskA', pid=201) == (True, 'acquired')
+                tmp_q.release('a')
+                assert tmp_q.try_acquire('b', 'TaskB', pid=202) == (True, 'acquired')
+                tmp_q.release('b')
+
+                # P0-3: manual_stop halt with partial stop failure stays halted
+                tmp_q.halt('a', kind='manual_stop', reason='manual keep')
+                status, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/stop', {'all': True})
+                assert status == 200
+                assert resp['skipped'] == [{'instance': 'b', 'reason': 'busy'}]
+                assert resp['status']['halted'] is True
+                assert resp['status']['halt_kind'] == 'manual_stop'
+
+                # P0-4: manual_stop halt with all stops succeeding clears halt
+                fake_mgr.worker_kill.side_effect = None
+                fake_mgr.worker_kill.return_value = (True, 'ok')
+                status, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/stop', {'all': True})
+                assert status == 200
+                assert resp['skipped'] == []
+                assert resp['status']['halted'] is False
+
+                # P0-5: new shutdown halt triggered during stop-all is NOT cleared by old request
+                tmp_q.halt('a', kind='manual_stop', reason='manual keep')
+
+                def _kill_triggering_new_fault(name):
+                    if name == 'b':
+                        tmp_q.halt('b', kind='shutdown', reason='new shutdown fault')
+                    return True, 'ok'
+
+                fake_mgr.worker_kill.side_effect = _kill_triggering_new_fault
+                status, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/stop', {'all': True})
+                assert status == 200
+                assert resp['status']['halted'] is True
+                assert resp['status']['halt_kind'] == 'shutdown'
+                assert resp['status']['halt_reason'] == 'new shutdown fault'
+
+                # P0-6: async shutdown in flight prevents stop-all from resuming prematurely
+                tmp_q.resume()
+                tmp_q.halt('a', kind='manual_stop', reason='manual keep')
+                fake_mgr.worker_kill.side_effect = None
+                fake_mgr.worker_kill.return_value = (True, 'ok')
+                with alasio_patches._SERIAL_HOOK_LOCK:
+                    alasio_patches._ACTIVE_ASYNC_SHUTDOWNS = 1
+                try:
+                    status, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/stop', {'all': True})
+                    assert status == 200
+                    assert resp['status']['halted'] is True
+                finally:
+                    with alasio_patches._SERIAL_HOOK_LOCK:
+                        alasio_patches._ACTIVE_ASYNC_SHUTDOWNS = 0
+
+                # P2: legacy null vs partial vs empty member list semantics
+                tmp_q.resume()
+                tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['a', 'b'], 'members': None})
+                _, resp = await _dispatch_json('GET', '/api/aogs/serial-queue')
+                assert [r['name'] for r in resp['rows'] if r['is_member']] == ['a', 'b']
+                # Reorder with null keeps all
+                _, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/config', {'order': ['b', 'a'], 'members': None})
+                assert resp['status']['config']['members'] is None
+                assert [r['name'] for r in resp['rows'] if r['is_member']] == ['b', 'a']
+                fake_mgr.worker_start.reset_mock()
+                _, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/start', {'all': True})
+                assert resp['started'] == ['b', 'a']
+
+                # Remove first member -> ['b']; reorder preserves ['b']
+                _, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/config', {'order': ['a', 'b'], 'members': ['b']})
+                assert resp['status']['config']['members'] == ['b']
+                _, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/config', {'order': ['b', 'a'], 'members': ['b']})
+                assert resp['status']['config']['members'] == ['b']
+
+                # Remove last member -> []; update max_emulators & refresh -> stays [] (0 targets)
+                _, resp = await _dispatch_json('POST', '/api/aogs/serial-queue/config', {'order': ['b', 'a'], 'members': []})
+                assert resp['status']['config']['members'] == []
+                assert [r['name'] for r in resp['rows'] if r['is_member']] == []
+
+                _, resp = await _dispatch_json(
+                    'POST', '/api/aogs/serial-queue/config',
+                    {'enabled': True, 'max_emulators': 2, 'order': ['b', 'a'], 'members': []},
+                )
+                assert resp['status']['config']['members'] == []
+                assert resp['status']['config']['max_emulators'] == 2
+                _, resp = await _dispatch_json('GET', '/api/aogs/serial-queue')
+                assert resp['status']['config']['members'] == []
+                assert [r['name'] for r in resp['rows'] if r['is_member']] == []
+
+                fake_mgr.worker_start.reset_mock()
+                fake_mgr.worker_kill.reset_mock()
+                _, start_resp = await _dispatch_json('POST', '/api/aogs/serial-queue/start', {'all': True})
+                _, stop_resp = await _dispatch_json('POST', '/api/aogs/serial-queue/stop', {'all': True})
+                assert start_resp['started'] == []
+                assert stop_resp['stopped'] == []
+                fake_mgr.worker_start.assert_not_called()
+                fake_mgr.worker_kill.assert_not_called()
+
+        trio.run(_run)
+
+        js_src = (Path(__file__).resolve().parents[1] / 'deploy' / 'frontend_overlay' / 'queue_ui.js').read_text(
+            encoding='utf-8'
+        )
+        assert 'Array.isArray(draft.members) ? draft.members.slice() : null' in js_src
+        assert 'draft.members && draft.members.length ? draft.members : null' not in js_src
+        assert '不勾则管理全部' not in js_src
+        assert 'empty = all' not in js_src
+    finally:
+        scan_src.data = saved_scan
+        worker_src.data = saved_worker
+        with alasio_patches._SERIAL_HOOK_LOCK:
+            alasio_patches._ACTIVE_ASYNC_SHUTDOWNS = saved_async_count
+            alasio_patches._PENDING_MANUAL_STOP_HOLDERS.clear()
+            alasio_patches._PENDING_MANUAL_STOP_HOLDERS.update(saved_pending)
+        MOD_LOADER.dict_mod.clear()
+        MOD_LOADER.dict_mod.update(saved_mods)

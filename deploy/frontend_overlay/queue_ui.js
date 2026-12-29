@@ -72,7 +72,12 @@
       serialManualKeep: '保留模拟器（暂停调度）',
       serialManualClose: '关闭模拟器并让出名额',
       serialMaxEmulators: '最大并发模拟器数',
-      serialMembers: '纳管实例（不勾则管理全部）',
+      serialMembers: '纳管范围（清空选择=不纳管任何实例）',
+      serialScopeAll: '当前：管理全部实例',
+      serialScopeNone: '当前：未选择任何实例（0 个纳管）',
+      serialScopePartial: (n, total) => `当前：已纳管 ${n} / ${total} 个实例`,
+      serialManageAllBtn: '管理全部',
+      serialClearMembersBtn: '清空选择',
       serialSaveBtn: '保存设置',
       serialSaved: '串行队列配置已保存',
       serialHolders: '正在占用名额',
@@ -171,7 +176,12 @@
       serialManualKeep: 'Keep emulator (halt queue)',
       serialManualClose: 'Close emulator & release slot',
       serialMaxEmulators: 'Max concurrent emulators',
-      serialMembers: 'Managed instances (empty = all)',
+      serialMembers: 'Managed scope (empty = none)',
+      serialScopeAll: 'Scope: Managing all instances',
+      serialScopeNone: 'Scope: No instances selected (0 managed)',
+      serialScopePartial: (n, total) => `Scope: ${n} / ${total} managed`,
+      serialManageAllBtn: 'Manage All',
+      serialClearMembersBtn: 'Clear Selection',
       serialSaveBtn: 'Save Settings',
       serialSaved: 'Serial queue settings saved',
       serialHolders: 'Active holders',
@@ -950,7 +960,7 @@
         close_emulator_on_manual_stop: !!draft.close_emulator_on_manual_stop,
         max_emulators: Math.max(1, parseInt(String(draft.max_emulators || 1), 10) || 1),
         order: orderToSave,
-        members: draft.members && draft.members.length ? draft.members : null,
+        members: Array.isArray(draft.members) ? draft.members.slice() : null,
       }, labels.serialSaved, { forceDraft: true });
     });
     cfgFooter.appendChild(saveBtn);
@@ -996,6 +1006,38 @@
     if (!rows.length) {
       tableCard.appendChild(el('div', 'aogs-q-muted', labels.serialNoInstances));
     } else {
+      const curOrder = rows.map((r) => r.name);
+      const saveTableOrderMembers = (nextOrder, nextMembers) => {
+        postSerialAction(
+          '/api/aogs/serial-queue/config',
+          { order: nextOrder, members: nextMembers },
+          labels.serialSaved,
+          { forceDraft: true },
+        );
+      };
+
+      const isManageAll = cfg.members === null || cfg.members === undefined;
+      const managedCount = rows.filter((r) => r.is_member).length;
+      const isNoneSelected = !isManageAll && managedCount === 0;
+      const scopeBar = el('div', 'aogs-sq-scope-bar');
+      const scopeText = isManageAll
+        ? labels.serialScopeAll
+        : (isNoneSelected ? labels.serialScopeNone : labels.serialScopePartial(managedCount, rows.length));
+      scopeBar.appendChild(el('span', 'aogs-sq-scope-text', scopeText));
+      const scopeActions = el('div', 'aogs-sq-scope-actions');
+      const manageAllBtn = el('button', 'aogs-sq-pill' + (isManageAll ? ' active' : ''), labels.serialManageAllBtn);
+      manageAllBtn.type = 'button';
+      manageAllBtn.disabled = serialBusy || isManageAll;
+      manageAllBtn.addEventListener('click', () => saveTableOrderMembers(curOrder, null));
+      const clearMembersBtn = el('button', 'aogs-sq-pill' + (isNoneSelected ? ' active' : ''), labels.serialClearMembersBtn);
+      clearMembersBtn.type = 'button';
+      clearMembersBtn.disabled = serialBusy || isNoneSelected;
+      clearMembersBtn.addEventListener('click', () => saveTableOrderMembers(curOrder, []));
+      scopeActions.appendChild(manageAllBtn);
+      scopeActions.appendChild(clearMembersBtn);
+      scopeBar.appendChild(scopeActions);
+      tableCard.appendChild(scopeBar);
+
       const table = el('table', 'aogs-sq-table');
       const thead = document.createElement('thead');
       const headTr = document.createElement('tr');
@@ -1011,15 +1053,6 @@
       table.appendChild(thead);
 
       const tbody = document.createElement('tbody');
-      const curOrder = rows.map((r) => r.name);
-      const saveTableOrderMembers = (nextOrder, nextMembers) => {
-        postSerialAction(
-          '/api/aogs/serial-queue/config',
-          { order: nextOrder, members: nextMembers },
-          labels.serialSaved,
-          { forceDraft: true },
-        );
-      };
 
       rows.forEach((row, idx) => {
         const tr = document.createElement('tr');
@@ -1072,7 +1105,7 @@
         upBtn.addEventListener('click', () => {
           const nextOrder = curOrder.slice();
           [nextOrder[idx - 1], nextOrder[idx]] = [nextOrder[idx], nextOrder[idx - 1]];
-          saveTableOrderMembers(nextOrder, cfg.members === null ? null : (cfg.members || []));
+          saveTableOrderMembers(nextOrder, Array.isArray(cfg.members) ? cfg.members.slice() : null);
         });
         const downBtn = el('button', 'aogs-q-mini-btn', '↓');
         downBtn.type = 'button';
@@ -1080,7 +1113,7 @@
         downBtn.addEventListener('click', () => {
           const nextOrder = curOrder.slice();
           [nextOrder[idx], nextOrder[idx + 1]] = [nextOrder[idx + 1], nextOrder[idx]];
-          saveTableOrderMembers(nextOrder, cfg.members === null ? null : (cfg.members || []));
+          saveTableOrderMembers(nextOrder, Array.isArray(cfg.members) ? cfg.members.slice() : null);
         });
         const runBtn = el(
           'button',

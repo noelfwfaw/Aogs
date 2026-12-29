@@ -440,3 +440,129 @@ class SharedEmulatorProtectionTest(unittest.TestCase):
         self.assertFalse(self.queue.is_holding('a'))
         self.queue.unmark_holder_closing('a')
         self.assertTrue(self.queue.is_holding('a'))
+
+    def test_halt_severity_seq_and_safe_manual_clear(self):
+        self.queue.save_config({'enabled': True, 'max_emulators': 1, 'members': ['a', 'b']})
+        self.queue.halt('a', kind='shutdown', reason='close failed')
+        seq1 = self.queue.get_status()['halt_seq']
+        self.assertGreaterEqual(seq1, 1)
+
+        # Lower-severity manual_stop must NOT overwrite shutdown halt
+        self.queue.halt('b', kind='manual_stop', reason='manual keep')
+        st = self.queue.get_status()
+        self.assertEqual(st['halt_kind'], 'shutdown')
+        self.assertEqual(st['halt_instance'], 'a')
+        self.assertEqual(st['halt_reason'], 'close failed')
+        self.assertEqual(st['halt_seq'], seq1)
+
+        # Safe clear refuses shutdown halt
+        self.assertFalse(
+            self.queue.clear_manual_stop_halt_if_safe(
+                stopped_instances={'a', 'b'}, expected_halt_seq=seq1
+            )
+        )
+        self.assertTrue(self.queue.is_halted())
+
+        # resume preserves monotonic halt_seq
+        self.queue.resume()
+        self.assertEqual(self.queue.get_status()['halt_seq'], seq1)
+
+        # manual_stop halt rejects clear when failure added or waiter unstopped or holder active
+        self.queue.halt('a', kind='manual_stop', reason='manual keep')
+        seq2 = self.queue.get_status()['halt_seq']
+        self.assertGreater(seq2, seq1)
+        self.queue.try_acquire('b', 'TaskB', pid=102)
+        self.assertFalse(
+            self.queue.clear_manual_stop_halt_if_safe(
+                stopped_instances={'a'}, expected_halt_seq=seq2
+            )
+        )
+        self.queue.fail('b', 'new err')
+        self.assertFalse(
+            self.queue.clear_manual_stop_halt_if_safe(
+                stopped_instances={'a', 'b'}, expected_halt_seq=seq2, before_failures={}
+            )
+        )
+        self.queue.clear_failure('b')
+        self.assertTrue(
+            self.queue.clear_manual_stop_halt_if_safe(
+                stopped_instances={'a', 'b'}, expected_halt_seq=seq2, before_failures={}
+            )
+        )
+        self.assertFalse(self.queue.is_halted())
+
+    def test_compare_targets_and_device_lease_protection(self):
+        from module.scheduler.emulator_queue import _compare_emulator_targets
+
+        self.assertEqual(
+            _compare_emulator_targets({'serial': '127.0.0.1:5555'}, {'serial': 'emulator-5554'}),
+            'same',
+        )
+        self.assertEqual(
+            _compare_emulator_targets({'serial': '127.0.0.1:16384'}, {'serial': 'localhost:16384'}),
+            'same',
+        )
+        self.assertEqual(
+            _compare_emulator_targets({'serial': '127.0.0.1:16384'}, {'serial': '127.0.0.1:16416'}),
+            'distinct',
+        )
+        self.assertEqual(
+            _compare_emulator_targets(
+                {'serial': 'auto', 'emulator': 'MuMuPlayer12', 'name': 'MuMu-0', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+                {'serial': '127.0.0.1:16384'},
+            ),
+            'unknown',
+        )
+
+        alive = {101, 102, os.getpid()}
+        self.queue._pid_alive = lambda pid: pid in alive
+        self.targets = {
+            'a': {'serial': '127.0.0.1:5555'},
+            'b': {'serial': 'emulator-5554'},
+            'c': {'serial': '127.0.0.1:5557'},
+            'u': {'serial': 'auto'},
+        }
+        # Serial disabled: device_leases still coordinate across instances
+        self.queue.save_config({'enabled': False, 'max_emulators': 1})
+        self.assertEqual(self.queue.acquire_device_lease('a', self.targets['a'], 'TaskA', pid=101), (True, 'acquired'))
+        self.assertTrue(self.queue.has_active_holder_on_same_emulator('b', self.targets['b']))
+        self.assertEqual(self.queue.begin_device_shutdown('b', self.targets['b'], pid=102), (False, 'shared_with_active'))
+        self.assertEqual(self.queue.begin_device_shutdown('c', self.targets['c'], pid=102), (True, 'reserved'))
+        # While c holds closing lease, acquiring same emulator blocks
+        self.assertEqual(self.queue.acquire_device_lease('c', self.targets['c'], 'TaskC', pid=102), (True, 'acquired'))
+        # Unknown active lease blocks shutdown of identifiable device
+        self.assertEqual(self.queue.acquire_device_lease('u', self.targets['u'], 'TaskU', pid=102), (True, 'acquired'))
+        self.assertEqual(self.queue.begin_device_shutdown('c', self.targets['c'], pid=101), (False, 'unconfirmed_exclusivity'))
+        self.queue.release_device_lease('u')
+        # Re-saving disabled config preserves live device leases
+        self.queue.save_config({'enabled': False, 'max_emulators': 2})
+        self.assertTrue(self.queue.has_active_holder_on_same_emulator('b', self.targets['b']))
+        # Dead PID prunes lease cleanly
+        alive.remove(101)
+        self.assertFalse(self.queue.has_active_holder_on_same_emulator('b', self.targets['b']))
+        self.assertEqual(self.queue.begin_device_shutdown('b', self.targets['b'], pid=102), (True, 'reserved'))
+        # Confirming shutdown with a newly colliding resolved target aborts
+        alive.add(101)
+        self.assertEqual(self.queue.acquire_device_lease('a', self.targets['a'], 'TaskA', pid=101), (False, 'closing'))
+        # Simulate race where 'a' acquired a lease before 'b' confirmed shutdown
+        with self.queue._lock():
+            rt = self.queue._load_runtime_locked()
+            rt['device_leases']['a'] = {
+                'pid': 101,
+                'target': dict(self.targets['a']),
+                'task': 'TaskA',
+                'closing': False,
+                'at': 7000.0,
+            }
+            self.queue._save_runtime_locked(rt)
+        self.assertEqual(self.queue.confirm_device_shutdown('b', self.targets['b']), (False, 'shared_with_active'))
+        self.assertEqual(self.queue.begin_device_shutdown('a', self.targets['a'], pid=101), (True, 'reserved'))
+        # Releasing 'a' leaves 'b' unblocked when 'a' is gone
+        self.queue.release_device_lease('a')
+        self.assertEqual(self.queue.begin_device_shutdown('b', self.targets['b'], pid=102), (True, 'reserved'))
+        self.queue.release_device_lease('b')
+        # Closing lease blocks another instance's acquire_device_lease on same emulator
+        self.assertEqual(self.queue.begin_device_shutdown('a', self.targets['a'], pid=101), (True, 'reserved'))
+        self.assertEqual(self.queue.acquire_device_lease('b', self.targets['b'], 'TaskB', pid=102), (False, 'closing'))
+        self.queue.release_device_lease('a')
+        self.assertEqual(self.queue.acquire_device_lease('b', self.targets['b'], 'TaskB', pid=102), (True, 'acquired'))

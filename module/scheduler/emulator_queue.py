@@ -33,11 +33,13 @@ DEFAULT_RUNTIME = {
     'waiters': {},
     'failures': {},
     'last_yield_until': {},
+    'device_leases': {},
     'halted': False,
     'halt_kind': '',
     'halt_instance': '',
     'halt_reason': '',
     'halt_at': 0.0,
+    'halt_seq': 0,
 }
 
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -117,20 +119,27 @@ def _normalize_runtime(raw: Optional[Dict]) -> Dict:
     waiters = data.get('waiters')
     failures = data.get('failures')
     cooldowns = data.get('last_yield_until')
+    leases = data.get('device_leases')
     try:
         halt_at = float(data.get('halt_at', 0.0) or 0.0)
     except (TypeError, ValueError):
         halt_at = 0.0
+    try:
+        halt_seq = int(data.get('halt_seq', 0) or 0)
+    except (TypeError, ValueError):
+        halt_seq = 0
     return {
         'holders': dict(holders) if isinstance(holders, dict) else {},
         'waiters': dict(waiters) if isinstance(waiters, dict) else {},
         'failures': dict(failures) if isinstance(failures, dict) else {},
         'last_yield_until': dict(cooldowns) if isinstance(cooldowns, dict) else {},
+        'device_leases': dict(leases) if isinstance(leases, dict) else {},
         'halted': bool(data.get('halted', False)),
         'halt_kind': str(data.get('halt_kind', '') or ''),
         'halt_instance': str(data.get('halt_instance', '') or ''),
         'halt_reason': str(data.get('halt_reason', '') or ''),
         'halt_at': halt_at,
+        'halt_seq': max(0, halt_seq),
     }
 
 
@@ -169,22 +178,70 @@ def _normalize_target_path(path: str) -> str:
     return os.path.normcase(os.path.normpath(raw)).replace('\\', '/').rstrip('/')
 
 
+def _normalize_target_dict(target: Optional[Dict]) -> Dict:
+    if not isinstance(target, dict):
+        return {'serial': '', 'emulator': '', 'name': '', 'path': ''}
+    return {
+        key: target[key].strip() if isinstance(target.get(key), str) else ''
+        for key in ('serial', 'emulator', 'name', 'path')
+    }
+
+
+def _merge_targets(*targets: Optional[Dict]) -> Dict:
+    merged = {'serial': '', 'emulator': '', 'name': '', 'path': ''}
+    for raw in targets:
+        norm = _normalize_target_dict(raw)
+        for key in ('serial', 'emulator'):
+            val = norm[key]
+            if val and val.lower() != 'auto':
+                merged[key] = val
+            elif val and not merged[key]:
+                merged[key] = val
+        for key in ('name', 'path'):
+            if norm[key]:
+                merged[key] = norm[key]
+    return merged
+
+
+def _emulator_instance_key(target: Dict) -> Optional[Tuple[str, str, str]]:
+    norm = _normalize_target_dict(target)
+    emu = norm['emulator']
+    if not emu or emu.lower() == 'auto':
+        return None
+    name = norm['name']
+    path = _normalize_target_path(norm['path'])
+    if not name or not path:
+        return None
+    return (emu, name, path)
+
+
+def _has_identifiable_target(target: Dict) -> bool:
+    norm = _normalize_target_dict(target)
+    return bool(_serial_aliases(norm['serial'])) or (_emulator_instance_key(norm) is not None)
+
+
 def _same_emulator(target: Dict, other: Dict) -> bool:
     if not isinstance(target, dict) or not isinstance(other, dict):
         return False
     if _serial_aliases(target.get('serial')) & _serial_aliases(other.get('serial')):
         return True
-    emu_a = str(target.get('emulator') or '').strip()
-    emu_b = str(other.get('emulator') or '').strip()
-    if not emu_a or emu_a.lower() == 'auto' or emu_a != emu_b:
-        return False
-    name_a = str(target.get('name') or '').strip()
-    name_b = str(other.get('name') or '').strip()
-    if not name_a or name_a != name_b:
-        return False
-    path_a = _normalize_target_path(target.get('path', ''))
-    path_b = _normalize_target_path(other.get('path', ''))
-    return bool(path_a and path_a == path_b)
+    key_a = _emulator_instance_key(target)
+    key_b = _emulator_instance_key(other)
+    return key_a is not None and key_a == key_b
+
+
+def _compare_emulator_targets(t1: Dict, t2: Dict) -> str:
+    if _same_emulator(t1, t2):
+        return 'same'
+    n1 = _normalize_target_dict(t1)
+    n2 = _normalize_target_dict(t2)
+    s1 = _serial_aliases(n1['serial'])
+    s2 = _serial_aliases(n2['serial'])
+    i1 = _emulator_instance_key(n1)
+    i2 = _emulator_instance_key(n2)
+    if (s1 and s2) or (i1 is not None and i2 is not None):
+        return 'distinct'
+    return 'unknown'
 
 
 def _read_instance_emulator_target(config_name: str, config_dir: str = 'config') -> Dict:
@@ -401,7 +458,12 @@ class EmulatorQueue:
             runtime = self._load_runtime_locked()
             runtime_changed = False
             if not normalized['enabled']:
+                existing_leases = dict(runtime.get('device_leases') or {})
+                halt_seq = int(runtime.get('halt_seq', 0) or 0)
                 runtime = _normalize_runtime(None)
+                runtime['device_leases'] = existing_leases
+                runtime['halt_seq'] = halt_seq
+                self._prune_dead_locked(runtime, enabled=False)
                 runtime_changed = True
             elif normalized['members'] is not None:
                 allowed = set(normalized['members'])
@@ -476,20 +538,256 @@ class EmulatorQueue:
                 return True
         return False
 
+    def _check_active_emulator_conflicts_locked(
+        self,
+        runtime: Dict,
+        instance: str,
+        candidates: List[Dict],
+        *,
+        include_holders: bool = True,
+        closing_only: bool = False,
+        target_cache: Optional[Dict[str, Dict]] = None,
+    ) -> Tuple[Optional[str], str]:
+        cache = target_cache if target_cache is not None else {}
+        norm_candidates = [_normalize_target_dict(c) for c in candidates if isinstance(c, dict)]
+        if not norm_candidates:
+            norm_candidates = [_normalize_target_dict(None)]
+        self_merged = _merge_targets(*norm_candidates)
+
+        leases = runtime.get('device_leases') if isinstance(runtime.get('device_leases'), dict) else {}
+        holders = runtime.get('holders') if isinstance(runtime.get('holders'), dict) else {}
+        other_names: Set[str] = set()
+        for name, entry in leases.items():
+            if name == instance:
+                continue
+            if closing_only and not (isinstance(entry, dict) and entry.get('closing', False)):
+                continue
+            other_names.add(name)
+        if include_holders:
+            for name, entry in holders.items():
+                if name == instance:
+                    continue
+                if closing_only and not (isinstance(entry, dict) and entry.get('closing', False)):
+                    continue
+                other_names.add(name)
+
+        for other in sorted(other_names):
+            other_candidates: List[Dict] = []
+            lease_entry = leases.get(other)
+            if isinstance(lease_entry, dict) and isinstance(lease_entry.get('target'), dict):
+                other_candidates.append(_normalize_target_dict(lease_entry.get('target')))
+            if other not in cache:
+                cache[other] = _normalize_target_dict(self._target_reader(other))
+            other_candidates.append(cache[other])
+            other_merged = _merge_targets(*other_candidates)
+
+            matched_same = _same_emulator(self_merged, other_merged)
+            if not matched_same:
+                for c1 in norm_candidates:
+                    if any(_same_emulator(c1, c2) for c2 in other_candidates):
+                        matched_same = True
+                        break
+            if matched_same:
+                reason = 'shared_with_holder' if (include_holders and other in holders) else 'shared_with_active'
+                return reason, other
+            if _compare_emulator_targets(self_merged, other_merged) == 'unknown':
+                return 'unconfirmed_exclusivity', other
+        return None, ''
+
     def has_active_holder_on_same_emulator(
         self,
         instance: str,
         target: Optional[Dict] = None,
     ) -> bool:
-        if not self.is_enabled():
-            return False
+        with self._lock():
+            cfg = self.load_config()
+            runtime = self._load_runtime_locked()
+            if self._prune_dead_locked(runtime, enabled=cfg['enabled']):
+                self._save_runtime_locked(runtime)
+            candidates = [self._target_reader(instance) or {}]
+            if isinstance(target, dict):
+                candidates.append(target)
+            if cfg['enabled'] and self._matches_target_against_holders_locked(
+                runtime, instance, extra_target=target
+            ):
+                return True
+            reason, _ = self._check_active_emulator_conflicts_locked(
+                runtime,
+                instance,
+                candidates,
+                include_holders=cfg['enabled'],
+                closing_only=False,
+            )
+            return reason in ('shared_with_holder', 'shared_with_active')
+
+    def acquire_device_lease(
+        self,
+        instance: str,
+        target: Optional[Dict] = None,
+        task: str = '',
+        pid: Optional[int] = None,
+    ) -> Tuple[bool, str]:
+        cur_pid = os.getpid() if pid is None else int(pid)
+        now = float(self._now())
+        with self._lock():
+            cfg = self.load_config()
+            runtime = self._load_runtime_locked()
+            changed = self._prune_dead_locked(runtime, enabled=cfg['enabled'])
+            candidates = [self._target_reader(instance) or {}]
+            if isinstance(target, dict):
+                candidates.append(target)
+            merged_target = _merge_targets(*candidates)
+            conflict, _ = self._check_active_emulator_conflicts_locked(
+                runtime,
+                instance,
+                [merged_target, *candidates],
+                include_holders=True,
+                closing_only=True,
+            )
+            if conflict is not None:
+                if changed:
+                    self._save_runtime_locked(runtime)
+                return False, 'closing'
+            runtime['device_leases'][instance] = {
+                'pid': cur_pid,
+                'target': merged_target,
+                'task': str(task or ''),
+                'closing': False,
+                'at': now,
+            }
+            self._save_runtime_locked(runtime)
+            return True, 'acquired'
+
+    def update_device_lease_target(
+        self,
+        instance: str,
+        target: Optional[Dict] = None,
+        pid: Optional[int] = None,
+    ) -> None:
+        if not isinstance(target, dict):
+            return
         with self._lock():
             runtime = self._load_runtime_locked()
-            if self._prune_dead_locked(runtime, enabled=True):
+            entry = runtime['device_leases'].get(instance)
+            if not isinstance(entry, dict):
+                return
+            if pid is not None and int(entry.get('pid', 0) or 0) != int(pid):
+                return
+            merged = _merge_targets(entry.get('target'), target)
+            if entry.get('target') != merged:
+                entry['target'] = merged
                 self._save_runtime_locked(runtime)
-            return self._matches_target_against_holders_locked(
-                runtime, instance, extra_target=target
+
+    def release_device_lease(self, instance: str, pid: Optional[int] = None) -> None:
+        with self._lock():
+            runtime = self._load_runtime_locked()
+            entry = runtime['device_leases'].get(instance)
+            if entry is None:
+                return
+            if pid is not None and isinstance(entry, dict) and int(entry.get('pid', 0) or 0) != int(pid):
+                return
+            runtime['device_leases'].pop(instance, None)
+            self._save_runtime_locked(runtime)
+
+    def begin_device_shutdown(
+        self,
+        instance: str,
+        target: Optional[Dict] = None,
+        pid: Optional[int] = None,
+        read_only: bool = False,
+    ) -> Tuple[bool, str]:
+        cfg_target = self._target_reader(instance) or {}
+        candidates = [cfg_target]
+        if isinstance(target, dict):
+            candidates.append(target)
+        merged_target = _merge_targets(*candidates)
+        if not _has_identifiable_target(merged_target):
+            return False, 'unconfirmed_target'
+        if read_only and not os.path.exists(self.config_path) and not os.path.exists(self.runtime_path):
+            return True, 'reserved'
+        cur_pid = os.getpid() if pid is None else int(pid)
+        now = float(self._now())
+        with self._lock():
+            cfg = self.load_config()
+            runtime = self._load_runtime_locked()
+            changed = self._prune_dead_locked(runtime, enabled=cfg['enabled'])
+            existing = runtime['device_leases'].get(instance)
+            if isinstance(existing, dict) and isinstance(existing.get('target'), dict):
+                candidates.insert(0, existing['target'])
+                merged_target = _merge_targets(*candidates)
+            if not _has_identifiable_target(merged_target):
+                if changed:
+                    self._save_runtime_locked(runtime)
+                return False, 'unconfirmed_target'
+            reason, other = self._check_active_emulator_conflicts_locked(
+                runtime,
+                instance,
+                [merged_target, *candidates],
+                include_holders=cfg['enabled'],
+                closing_only=False,
             )
+            if reason is not None:
+                logger.warning(f'[{instance}] Skip idle shutdown ({reason}, conflict with [{other}])')
+                if changed:
+                    self._save_runtime_locked(runtime)
+                return False, reason
+            if not read_only:
+                runtime['device_leases'][instance] = {
+                    'pid': cur_pid,
+                    'target': merged_target,
+                    'task': '__closing_idle__',
+                    'closing': True,
+                    'at': now,
+                }
+                self._save_runtime_locked(runtime)
+            elif changed:
+                self._save_runtime_locked(runtime)
+            return True, 'reserved'
+
+    def confirm_device_shutdown(
+        self,
+        instance: str,
+        target: Optional[Dict] = None,
+        read_only: bool = False,
+    ) -> Tuple[bool, str]:
+        if read_only and not os.path.exists(self.config_path) and not os.path.exists(self.runtime_path):
+            return True, 'confirmed'
+        with self._lock():
+            cfg = self.load_config()
+            runtime = self._load_runtime_locked()
+            changed = self._prune_dead_locked(runtime, enabled=cfg['enabled'])
+            candidates: List[Dict] = []
+            existing = runtime['device_leases'].get(instance)
+            if isinstance(existing, dict) and isinstance(existing.get('target'), dict):
+                candidates.append(existing['target'])
+            candidates.append(self._target_reader(instance) or {})
+            if isinstance(target, dict):
+                candidates.append(target)
+            merged_target = _merge_targets(*candidates)
+            reason, other = self._check_active_emulator_conflicts_locked(
+                runtime,
+                instance,
+                [merged_target, *candidates],
+                include_holders=cfg['enabled'],
+                closing_only=False,
+            )
+            if reason is not None:
+                logger.warning(
+                    f'[{instance}] Abort shutdown before app_stop ({reason}, conflict with [{other}])'
+                )
+                if not read_only and isinstance(existing, dict) and existing.get('closing', False):
+                    runtime['device_leases'].pop(instance, None)
+                    changed = True
+                if changed:
+                    self._save_runtime_locked(runtime)
+                return False, reason
+            if not read_only and isinstance(existing, dict):
+                if existing.get('target') != merged_target:
+                    existing['target'] = merged_target
+                    changed = True
+            if changed:
+                self._save_runtime_locked(runtime)
+            return True, 'confirmed'
 
     def begin_holder_shutdown(
         self,
@@ -497,6 +795,7 @@ class EmulatorQueue:
         target: Optional[Dict] = None,
     ) -> Tuple[bool, str]:
         """Atomically reserve `closing` on `instance` if it still holds an unshared slot."""
+        now = float(self._now())
         with self._lock():
             cfg = self.load_config()
             runtime = self._load_runtime_locked()
@@ -516,8 +815,34 @@ class EmulatorQueue:
                 if changed:
                     self._save_runtime_locked(runtime)
                 return False, 'shared_with_holder'
+            candidates = [self._target_reader(instance) or {}]
+            if isinstance(target, dict):
+                candidates.append(target)
+            existing_lease = runtime['device_leases'].get(instance)
+            if isinstance(existing_lease, dict) and isinstance(existing_lease.get('target'), dict):
+                candidates.insert(0, existing_lease['target'])
+            merged_target = _merge_targets(*candidates)
+            reason, other = self._check_active_emulator_conflicts_locked(
+                runtime,
+                instance,
+                [merged_target, *candidates],
+                include_holders=False,
+                closing_only=False,
+            )
+            if reason is not None:
+                logger.warning(f'[{instance}] Skip holder shutdown ({reason}, conflict with [{other}])')
+                if changed:
+                    self._save_runtime_locked(runtime)
+                return False, reason
             holder['closing'] = True
             holder['pid'] = os.getpid()
+            runtime['device_leases'][instance] = {
+                'pid': os.getpid(),
+                'target': merged_target,
+                'task': '__closing_idle__',
+                'closing': True,
+                'at': now,
+            }
             self._save_runtime_locked(runtime)
             return True, 'reserved'
 
@@ -555,11 +880,22 @@ class EmulatorQueue:
             holder = runtime['holders'].get(instance)
             if holder is None or not holder.get('closing'):
                 return
-            others = set(runtime['holders']) - {instance}
+            others = (set(runtime['holders']) | set(runtime['device_leases'])) - {instance}
+            lease_targets = {
+                name: dict(entry.get('target'))
+                for name, entry in runtime['device_leases'].items()
+                if isinstance(entry, dict) and isinstance(entry.get('target'), dict)
+            }
         warning = ''
         try:
-            target = self._target_reader(instance)
-            if any(_same_emulator(target, self._target_reader(name)) for name in others):
+            target = _merge_targets(lease_targets.get(instance), self._target_reader(instance))
+            shared = False
+            for name in others:
+                other_target = _merge_targets(lease_targets.get(name), self._target_reader(name))
+                if _same_emulator(target, other_target):
+                    shared = True
+                    break
+            if shared:
                 warning = '与其他运行实例共用模拟器，已跳过关闭'
             elif not self._stop_emulator(instance):
                 warning = '未能确认模拟器已关闭'
@@ -577,6 +913,8 @@ class EmulatorQueue:
             if holder is not None and holder.get('closing'):
                 runtime['holders'].pop(instance, None)
                 changed = True
+            if runtime['device_leases'].pop(instance, None) is not None:
+                changed = True
             if changed:
                 self._save_runtime_locked(runtime)
 
@@ -590,6 +928,13 @@ class EmulatorQueue:
     def _prune_dead_locked(self, runtime: Dict, enabled: bool) -> bool:
         """A process killed outside the scheduler cannot report its own failure."""
         changed = False
+        leases = runtime.get('device_leases')
+        if isinstance(leases, dict):
+            for name, entry in list(leases.items()):
+                pid = int(entry.get('pid', 0) or 0) if isinstance(entry, dict) else 0
+                if not self._pid_alive(pid):
+                    leases.pop(name, None)
+                    changed = True
         for bucket in ('holders', 'waiters'):
             for name, entry in list(runtime[bucket].items()):
                 if self._pid_alive(int(entry.get('pid', 0) or 0)):
@@ -680,14 +1025,32 @@ class EmulatorQueue:
                 return False, 'queued'
 
             ranked = self._rank_waiters(runtime['waiters'], cfg['order'], now)
-            if runtime['holders']:
-                target_cache: Dict[str, Dict] = {}
-                eligible = [
-                    name for name in ranked
-                    if not self._matches_target_against_holders_locked(
+            target_cache: Dict[str, Dict] = {}
+            has_closing_lease = any(
+                name != instance and isinstance(entry, dict) and entry.get('closing', False)
+                for name, entry in runtime['device_leases'].items()
+            )
+            if runtime['holders'] or has_closing_lease:
+                eligible = []
+                for name in ranked:
+                    if runtime['holders'] and self._matches_target_against_holders_locked(
                         runtime, name, target_cache=target_cache
-                    )
-                ]
+                    ):
+                        continue
+                    if has_closing_lease:
+                        if name not in target_cache:
+                            target_cache[name] = _normalize_target_dict(self._target_reader(name))
+                        conflict, _ = self._check_active_emulator_conflicts_locked(
+                            runtime,
+                            name,
+                            [target_cache[name]],
+                            include_holders=False,
+                            closing_only=True,
+                            target_cache=target_cache,
+                        )
+                        if conflict is not None:
+                            continue
+                    eligible.append(name)
             else:
                 eligible = ranked
             if instance in eligible[:free]:
@@ -760,6 +1123,8 @@ class EmulatorQueue:
             if runtime['holders'].pop(instance, None) is not None:
                 changed = True
             if runtime['waiters'].pop(instance, None) is not None:
+                changed = True
+            if runtime['device_leases'].pop(instance, None) is not None:
                 changed = True
             if yielded:
                 runtime['last_yield_until'][instance] = now + float(yield_cooldown)
@@ -837,16 +1202,67 @@ class EmulatorQueue:
         if not self._is_member(cfg, instance):
             return
         now = float(self._now())
+        norm_kind = str(kind or 'error')
         with self._lock():
             runtime = self._load_runtime_locked()
             runtime['holders'].pop(instance, None)
             runtime['waiters'].pop(instance, None)
+            runtime['device_leases'].pop(instance, None)
+            if runtime['halted'] and runtime['halt_kind'] != 'manual_stop' and norm_kind == 'manual_stop':
+                self._save_runtime_locked(runtime)
+                return
             runtime['halted'] = True
-            runtime['halt_kind'] = str(kind or 'error')
+            runtime['halt_kind'] = norm_kind
             runtime['halt_instance'] = str(instance or '')
             runtime['halt_reason'] = str(reason or '')
             runtime['halt_at'] = now
+            runtime['halt_seq'] = int(runtime.get('halt_seq', 0) or 0) + 1
             self._save_runtime_locked(runtime)
+
+    def clear_manual_stop_halt_if_safe(
+        self,
+        *,
+        stopped_instances: Set[str],
+        expected_halt_seq: int,
+        before_failures: Optional[Dict] = None,
+    ) -> bool:
+        """Clear a `manual_stop` halt only when no higher-severity fault or active work remains."""
+        prev_failures = before_failures if isinstance(before_failures, dict) else {}
+        with self._lock():
+            cfg = self.load_config()
+            runtime = self._load_runtime_locked()
+            pruned = self._prune_dead_locked(runtime, enabled=cfg['enabled'])
+            if not runtime['halted'] or runtime['halt_kind'] != 'manual_stop':
+                if pruned:
+                    self._save_runtime_locked(runtime)
+                return False
+            if runtime['holders']:
+                if pruned:
+                    self._save_runtime_locked(runtime)
+                return False
+            if any(name not in stopped_instances for name in runtime['waiters']):
+                if pruned:
+                    self._save_runtime_locked(runtime)
+                return False
+            for inst, info in runtime['failures'].items():
+                if inst not in prev_failures or prev_failures[inst] != info:
+                    if pruned:
+                        self._save_runtime_locked(runtime)
+                    return False
+            if (
+                int(runtime.get('halt_seq', 0) or 0) != int(expected_halt_seq)
+                and runtime['halt_instance'] not in stopped_instances
+            ):
+                if pruned:
+                    self._save_runtime_locked(runtime)
+                return False
+            runtime['halted'] = False
+            runtime['halt_kind'] = ''
+            runtime['halt_instance'] = ''
+            runtime['halt_reason'] = ''
+            runtime['halt_at'] = 0.0
+            self._save_runtime_locked(runtime)
+            return True
 
     def resume(self) -> None:
         with self._lock():
@@ -902,6 +1318,7 @@ class EmulatorQueue:
             'halt_instance': runtime['halt_instance'],
             'halt_reason': runtime['halt_reason'],
             'halt_at': runtime['halt_at'],
+            'halt_seq': int(runtime.get('halt_seq', 0) or 0),
         }
 
     def reset_runtime_on_startup(self) -> None:
@@ -946,13 +1363,18 @@ class EmulatorQueue:
                                 stem = fname[:-3]
                                 if stem not in ('gui', 'template'):
                                     member_names.append(stem)
-            active_instances = set(runtime['holders'].keys())
+            active_instances = set(runtime['holders'].keys()) | set(runtime['device_leases'].keys())
             if exclude_instance:
                 active_instances.add(exclude_instance)
+            lease_targets = {
+                name: _normalize_target_dict(entry.get('target'))
+                for name, entry in runtime['device_leases'].items()
+                if isinstance(entry, dict) and isinstance(entry.get('target'), dict)
+            }
 
         targets = {}
         for name in set(member_names) | active_instances:
-            targets[name] = self._target_reader(name) or {}
+            targets[name] = _merge_targets(lease_targets.get(name), self._target_reader(name))
 
         candidates = []
         for member in member_names:
@@ -983,7 +1405,7 @@ class EmulatorQueue:
                 cur_cfg = self.load_config()
                 runtime = self._load_runtime_locked()
                 self._prune_dead_locked(runtime, enabled=True)
-                active_now = set(runtime['holders'].keys())
+                active_now = set(runtime['holders'].keys()) | set(runtime['device_leases'].keys())
                 if exclude_instance:
                     active_now.add(exclude_instance)
                 if (
@@ -997,8 +1419,10 @@ class EmulatorQueue:
                     continue
                 shared_with_active = False
                 for other in active_now:
-                    if other not in targets:
-                        targets[other] = self._target_reader(other) or {}
+                    lease_entry = runtime['device_leases'].get(other)
+                    lease_t = lease_entry.get('target') if isinstance(lease_entry, dict) else None
+                    if other not in targets or isinstance(lease_t, dict):
+                        targets[other] = _merge_targets(lease_t, self._target_reader(other))
                     if _same_emulator(t, targets[other]):
                         shared_with_active = True
                         break

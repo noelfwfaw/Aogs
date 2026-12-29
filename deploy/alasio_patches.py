@@ -52,6 +52,7 @@ _SERIAL_HOOK_LOCK = threading.Lock()
 _PENDING_MANUAL_STOP_HOLDERS: set[str] = set()
 _MANUAL_STOP_CONFIGS: set[str] = set()
 _KILLING_IN_PROGRESS: set[str] = set()
+_ACTIVE_ASYNC_SHUTDOWNS = 0
 
 
 def _is_entry_process_alive(entry) -> bool:
@@ -508,6 +509,7 @@ def _cleanup_idle_emulators_async(queue, all_instances: list[str] | None = None)
     from alasio.logger import logger
 
     def _worker() -> None:
+        global _ACTIVE_ASYNC_SHUTDOWNS
         try:
             ok, failed = queue.close_idle_member_emulators(all_instances=all_instances)
             if not ok:
@@ -519,8 +521,19 @@ def _cleanup_idle_emulators_async(queue, all_instances: list[str] | None = None)
                 logger.warning(f'Serial queue halted: failed to stop unscheduled emulator [{failed}]')
         except Exception as e:
             logger.warning(f'Serial queue idle emulator cleanup failed: {e}')
+        finally:
+            with _SERIAL_HOOK_LOCK:
+                _ACTIVE_ASYNC_SHUTDOWNS = max(0, _ACTIVE_ASYNC_SHUTDOWNS - 1)
 
-    threading.Thread(target=_worker, daemon=True).start()
+    global _ACTIVE_ASYNC_SHUTDOWNS
+    with _SERIAL_HOOK_LOCK:
+        _ACTIVE_ASYNC_SHUTDOWNS += 1
+    try:
+        threading.Thread(target=_worker, daemon=True).start()
+    except Exception:
+        with _SERIAL_HOOK_LOCK:
+            _ACTIVE_ASYNC_SHUTDOWNS = max(0, _ACTIVE_ASYNC_SHUTDOWNS - 1)
+        raise
 
 
 def _finalize_manual_stop_holder(manager, config_name: str, queue=None) -> None:
@@ -530,44 +543,57 @@ def _finalize_manual_stop_holder(manager, config_name: str, queue=None) -> None:
     close_on_stop = bool(queue.load_config().get('close_emulator_on_manual_stop', False))
     if close_on_stop:
         def _close_and_release() -> None:
+            global _ACTIVE_ASYNC_SHUTDOWNS
             try:
-                if queue.has_active_holder_on_same_emulator(config_name):
+                try:
+                    if queue.has_active_holder_on_same_emulator(config_name):
+                        queue.release(config_name)
+                        manager.on_worker_info(
+                            config_name,
+                            f'[{config_name}] 与其他运行实例共用模拟器，已跳过关闭并释放串行队列名额',
+                        )
+                        return
+                    stopped = bool(queue._stop_emulator(config_name))
+                except Exception as e:
+                    queue.halt(
+                        config_name,
+                        kind='shutdown',
+                        reason=f'手动停止时关闭模拟器失败（{e}），已暂停串行调度',
+                    )
+                    manager.on_worker_info(
+                        config_name,
+                        f'[{config_name}] 手动停止关闭模拟器失败，已暂停串行调度：{e}',
+                    )
+                    return
+                if stopped:
                     queue.release(config_name)
                     manager.on_worker_info(
                         config_name,
-                        f'[{config_name}] 与其他运行实例共用模拟器，已跳过关闭并释放串行队列名额',
+                        f'[{config_name}] 手动停止已关闭模拟器，释放串行队列名额',
                     )
-                    return
-                stopped = bool(queue._stop_emulator(config_name))
-            except Exception as e:
-                queue.halt(
-                    config_name,
-                    kind='manual_stop',
-                    reason=f'手动停止时关闭模拟器失败（{e}），已暂停串行调度',
-                )
-                manager.on_worker_info(
-                    config_name,
-                    f'[{config_name}] 手动停止关闭模拟器失败，已暂停串行调度：{e}',
-                )
-                return
-            if stopped:
-                queue.release(config_name)
-                manager.on_worker_info(
-                    config_name,
-                    f'[{config_name}] 手动停止已关闭模拟器，释放串行队列名额',
-                )
-            else:
-                queue.halt(
-                    config_name,
-                    kind='manual_stop',
-                    reason='手动停止时关闭模拟器失败，已暂停串行调度',
-                )
-                manager.on_worker_info(
-                    config_name,
-                    f'[{config_name}] 手动停止未能确认模拟器已关闭，已暂停串行调度',
-                )
+                else:
+                    queue.halt(
+                        config_name,
+                        kind='shutdown',
+                        reason='手动停止时关闭模拟器失败，已暂停串行调度',
+                    )
+                    manager.on_worker_info(
+                        config_name,
+                        f'[{config_name}] 手动停止未能确认模拟器已关闭，已暂停串行调度',
+                    )
+            finally:
+                with _SERIAL_HOOK_LOCK:
+                    _ACTIVE_ASYNC_SHUTDOWNS = max(0, _ACTIVE_ASYNC_SHUTDOWNS - 1)
 
-        threading.Thread(target=_close_and_release, daemon=True).start()
+        global _ACTIVE_ASYNC_SHUTDOWNS
+        with _SERIAL_HOOK_LOCK:
+            _ACTIVE_ASYNC_SHUTDOWNS += 1
+        try:
+            threading.Thread(target=_close_and_release, daemon=True).start()
+        except Exception:
+            with _SERIAL_HOOK_LOCK:
+                _ACTIVE_ASYNC_SHUTDOWNS = max(0, _ACTIVE_ASYNC_SHUTDOWNS - 1)
+            raise
     else:
         queue.halt(
             config_name,
@@ -764,6 +790,10 @@ def _install_worker_serial_hooks() -> bool:
                 _MANUAL_STOP_CONFIGS.discard(config)
             if pending_restart:
                 return
+            try:
+                emulator_queue.release_device_lease(config)
+            except Exception as e:
+                logger.warning(f'[AlasioPatch] Device lease release failed for "{config}": {e}')
             if was_pending_holder:
                 _finalize_manual_stop_holder(self, config)
                 return
@@ -1108,6 +1138,17 @@ async def _aogs_serial_queue_stop(request):
         else:
             targets = [single]
 
+        before_status = emulator_queue.get_status()
+        before_halt_seq = int(before_status.get('halt_seq', 0) or 0)
+        before_halted_non_manual = bool(
+            before_status.get('halted') and before_status.get('halt_kind') != 'manual_stop'
+        )
+        before_failures = {
+            k: dict(v)
+            for k, v in (before_status.get('failures') or {}).items()
+            if isinstance(v, dict)
+        }
+
         stopped = []
         skipped = []
         for name in targets:
@@ -1122,8 +1163,15 @@ async def _aogs_serial_queue_stop(request):
             else:
                 skipped.append({'instance': name, 'reason': msg})
 
-        if stop_all and emulator_queue.is_halted():
-            emulator_queue.resume()
+        if stop_all and use_kill and not skipped and not before_halted_non_manual:
+            with _SERIAL_HOOK_LOCK:
+                async_shutdown_busy = _ACTIVE_ASYNC_SHUTDOWNS > 0 or bool(_PENDING_MANUAL_STOP_HOLDERS)
+            if not async_shutdown_busy:
+                emulator_queue.clear_manual_stop_halt_if_safe(
+                    stopped_instances=set(stopped),
+                    expected_halt_seq=before_halt_seq,
+                    before_failures=before_failures,
+                )
         return stopped, skipped, emulator_queue.get_status()
 
     stopped, skipped, status = await trio.to_thread.run_sync(_do_stop)
