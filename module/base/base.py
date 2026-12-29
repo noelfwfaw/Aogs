@@ -1,4 +1,5 @@
 from alasio.base.base import ModuleBase as AlasioModuleBase
+from alasio.base.timer import Timer as AlasioTimer
 from alasio.ext.cache import cached_class_property
 
 from module.base.button import Button
@@ -127,6 +128,12 @@ class ModuleBase(AlasioModuleBase):
 
             if skip_first:
                 skip_first = False
+                try:
+                    image = self.device.image
+                except AttributeError:
+                    image = None
+                if image is None:
+                    self.device.screenshot()
             else:
                 self.device.screenshot()
 
@@ -135,6 +142,37 @@ class ModuleBase(AlasioModuleBase):
             except AttributeError:
                 self.device.screenshot()
                 yield self.device.image
+
+    def loop_state(self, *, skip_first=True, timeout=None, screenshot=True, hierarchy=False):
+        """
+        Opt-in bridge to Alasio's native `LoopState` state loop.
+
+        Keeps `loop()` returning screenshots for all existing callers and
+        subclasses. Subclasses that override `loop()` with per-iteration checks
+        (such as `ResonancePrison` or `Starsavior2`) must also override
+        `loop_state()` before calling it.
+
+        Args:
+            skip_first (bool): True to skip capture on iteration 0 (yields
+                `LoopState(image=None, hierarchy=None, count=0)`); False to
+                capture before iteration 0.
+            timeout (int | float | tuple | Timer | AlasioTimer | None): Timeout
+                limit in seconds, `(seconds, count)`, or a Timer instance.
+            screenshot (bool): Capture a screenshot each iteration.
+            hierarchy (bool): Dump UI hierarchy each iteration.
+
+        Yields:
+            LoopState:
+        """
+        if isinstance(timeout, Timer):
+            timeout = AlasioTimer(timeout.limit, count=timeout.count)
+        return AlasioModuleBase.loop(
+            self,
+            skip_first=skip_first,
+            timeout=timeout,
+            screenshot=screenshot,
+            hierarchy=hierarchy,
+        )
 
     def loop_hierarchy(self, skip_first=True):
         """

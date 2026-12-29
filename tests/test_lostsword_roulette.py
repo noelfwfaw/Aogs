@@ -127,10 +127,59 @@ class LostswordRouletteTest(unittest.TestCase):
         task.wait_overlay_settle = Mock(return_value=True)
 
         self.assertTrue(task.roulette_spin_once())
+        task.loop.assert_called_once_with(skip_first=False, timeout=25)
         task.tap_asset.assert_called_once_with(ROULETTE_PUSH)
         task.handle_reward_popup.assert_called_once_with(timeout=8)
         task.wait_overlay_settle.assert_called_once_with(ROULETTE_PUSH, timeout=8)
         task.device.stuck_record_clear.assert_called_once_with()
+
+    def test_spin_once_ignores_stale_pre_click_reward_frame(self):
+        from itertools import count
+        from alasio.device.base import DeviceBase
+
+        roulette_img = load_image(ROULETTE_SHOT)
+        reward_img = load_image(REWARD_POPUP_TITLE.file)
+
+        class _ReplayDevice(DeviceBase):
+            def __init__(self, frames):
+                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                self._frames = iter(frames)
+                self.screenshot_calls = 0
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+                self.adb_shell = Mock()
+
+            def screenshot(self):
+                self.screenshot_calls += 1
+                self.set_image(next(self._frames))
+                return self.image
+
+        # Stale pre-click image contains both ROULETTE_PUSH and REWARD_POPUP_TITLE;
+        # after tap_asset(ROULETTE_PUSH), roulette_spin_once() must capture a fresh
+        # frame before matching REWARD_POPUP_TITLE.
+        stale_frame = roulette_img.copy()
+        rx1, ry1, rx2, ry2 = REWARD_POPUP_TITLE.area
+        stale_frame[ry1:ry2, rx1:rx2] = reward_img[ry1:ry2, rx1:rx2]
+
+        dev = _ReplayDevice([roulette_img, reward_img])
+        dev.set_image(stale_frame)
+
+        task = LostswordRoulette.__new__(LostswordRoulette)
+        task.device = dev
+        task.config = Mock()
+        task.interval_timer = {}
+        task.handle_reward_popup = Mock(return_value=True)
+        task.wait_overlay_settle = Mock(return_value=True)
+
+        with patch('module.base.timer.time', side_effect=count(100, 0.5)):
+            self.assertTrue(task.roulette_spin_once())
+
+        # Must have captured 2 post-click frames (roulette_img, then reward_img),
+        # never accepting the stale pre-click frame on iteration 0.
+        self.assertEqual(dev.screenshot_calls, 2)
+        dev.adb_shell.assert_called_once()
+        task.handle_reward_popup.assert_called_once_with(timeout=8)
+        task.wait_overlay_settle.assert_called_once_with(ROULETTE_PUSH, timeout=8)
 
     def test_spin_does_not_tap_without_push_or_ignore_missing_reward(self):
         task = self._task()

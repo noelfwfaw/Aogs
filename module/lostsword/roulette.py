@@ -73,7 +73,7 @@ class LostswordRoulette(LostswordUI):
             logger.warning('Roulette push button not found')
             return False
 
-        for _ in self.loop(timeout=25):
+        for _ in self.loop(skip_first=False, timeout=25):
             self.device.stuck_record_clear()
             if self.appear(REWARD_POPUP_TITLE, offset=30):
                 if not self.handle_reward_popup(timeout=8):
@@ -100,6 +100,7 @@ class LostswordRoulette(LostswordUI):
             if not clicked and ROULETTE_TAB.match(image, offset=ROULETTE_TAB_OFFSET):
                 self.tap_asset(ROULETTE_TAB)
                 clicked = True
+                continue
         else:
             self.roulette_fail('Roulette page did not open' if clicked else 'Roulette tab not found')
 

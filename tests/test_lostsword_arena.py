@@ -277,6 +277,140 @@ class LostswordArenaTest(unittest.TestCase):
         self.assertEqual(task.device.click_record_clear.call_count, 2)
         task.config.task_delay.assert_called_once_with(server_update=True)
 
+    def test_arena_ticket_count_recheck_requests_fresh_frame(self):
+        from itertools import count
+        from alasio.device.base import DeviceBase
+
+        class _ReplayDevice(DeviceBase):
+            def __init__(self, frames):
+                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                self._frames = iter(frames)
+                self.screenshot_calls = 0
+
+            def screenshot(self):
+                self.screenshot_calls += 1
+                self.set_image(next(self._frames))
+                return self.image
+
+        frame_a = np.zeros((720, 1280, 3), np.uint8)
+        frame_b = np.full((720, 1280, 3), 255, np.uint8)
+        dev = _ReplayDevice([frame_b])
+        dev.set_image(frame_a)
+
+        task = LostswordArena.__new__(LostswordArena)
+        task.device = dev
+        seen_frames = []
+
+        def fake_ocr():
+            seen_frames.append(task.device.image)
+            return 0 if task.device.image is frame_a else 3
+
+        task._arena_ticket_ocr = Mock(side_effect=fake_ocr)
+        with patch('module.base.timer.time', side_effect=count(100, 0.2)):
+            self.assertEqual(task.arena_ticket_count(), 3)
+        self.assertEqual(len(seen_frames), 2)
+        self.assertIs(seen_frames[0], frame_a)
+        self.assertIs(seen_frames[1], frame_b)
+        self.assertEqual(dev.screenshot_calls, 1)
+
+        # Positive reading on the first frame does not take extra screenshots.
+        dev2 = _ReplayDevice([])
+        dev2.set_image(frame_b)
+        task2 = LostswordArena.__new__(LostswordArena)
+        task2.device = dev2
+        task2._arena_ticket_ocr = Mock(return_value=5)
+        self.assertEqual(task2.arena_ticket_count(), 5)
+        self.assertEqual(dev2.screenshot_calls, 0)
+
+        # Persistent zero times out cleanly and returns 0.
+        # Timer.from_seconds(3) sets count=int(3/0.5)=6, so provide enough frames.
+        dev3 = _ReplayDevice([frame_a] * 10)
+        dev3.set_image(frame_a)
+        task3 = LostswordArena.__new__(LostswordArena)
+        task3.device = dev3
+        task3._arena_ticket_ocr = Mock(return_value=0)
+        with patch('module.base.timer.time', side_effect=count(100, 1.5)):
+            self.assertEqual(task3.arena_ticket_count(), 0)
+        self.assertGreaterEqual(dev3.screenshot_calls, 1)
+
+    def test_arena_pick_and_fight_avoid_duplicate_quick_match_on_same_frame(self):
+        from alasio.device.base import DeviceBase
+
+        class _StubDevice(DeviceBase):
+            def __init__(self, frame):
+                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                self._next = frame
+                self.click = Mock()
+
+            def screenshot(self):
+                self.set_image(self._next)
+                return self.image
+
+        frame = np.zeros((720, 1280, 3), np.uint8)
+        dev = _StubDevice(frame)
+
+        # Quick battle card picked -> arena_fight skips redundant appear(quick) on same frame.
+        task = LostswordArena.__new__(LostswordArena)
+        task.device = dev
+        task.arena_promo_index = Mock(return_value=0)
+        appear_calls = []
+
+        def fake_appear(btn, **kwargs):
+            appear_calls.append(btn)
+            return btn is ARENA_BTN_QUICK_2
+
+        task.appear = fake_appear
+        task.arena_quick_battle = Mock(return_value=True)
+        idx = task.arena_pick(timeout=1)
+        self.assertEqual(idx, 2)
+        appear_calls.clear()
+        self.assertTrue(task.arena_fight(idx))
+        self.assertEqual(appear_calls, [])
+        task.arena_quick_battle.assert_called_once_with(2)
+
+        # Challenge-only card picked -> arena_fight skips appear(quick) and uses challenge path.
+        task2 = LostswordArena.__new__(LostswordArena)
+        task2.device = _StubDevice(frame)
+        task2.arena_promo_index = Mock(return_value=0)
+        appear_calls2 = []
+
+        def fake_appear2(btn, **kwargs):
+            appear_calls2.append(btn)
+            return btn is ARENA_BTN_CHALLENGE_3
+
+        task2.appear = fake_appear2
+        task2.wait_until_appear = Mock(return_value=True)
+        task2.wait_overlay = Mock(return_value=True)
+        task2.arena_battle = Mock(return_value=True)
+        idx2 = task2.arena_pick(timeout=1)
+        self.assertEqual(idx2, 3)
+        appear_calls2.clear()
+        self.assertTrue(task2.arena_fight(idx2))
+        self.assertEqual(appear_calls2, [])
+        task2.device.click.assert_called_once_with(ARENA_BTN_CHALLENGE_3)
+        task2.arena_battle.assert_called_once()
+
+        # New screenshot via set_image() invalidates the hint, so arena_fight re-checks.
+        task3 = LostswordArena.__new__(LostswordArena)
+        dev3 = _StubDevice(frame)
+        task3.device = dev3
+        task3.arena_promo_index = Mock(return_value=0)
+        appear_calls3 = []
+
+        def fake_appear3(btn, **kwargs):
+            appear_calls3.append(btn)
+            return btn is ARENA_BTN_QUICK_1
+
+        task3.appear = fake_appear3
+        task3.arena_quick_battle = Mock(return_value=True)
+        idx3 = task3.arena_pick(timeout=1)
+        self.assertEqual(idx3, 1)
+        appear_calls3.clear()
+        # Even a pixel-identical new screenshot advances _screenshot_epoch.
+        dev3.set_image(frame.copy())
+        self.assertTrue(task3.arena_fight(idx3))
+        self.assertEqual(appear_calls3, [ARENA_BTN_QUICK_1])
+
 
 if __name__ == '__main__':
     unittest.main()

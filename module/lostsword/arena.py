@@ -215,12 +215,9 @@ class LostswordArena(LostswordUI):
         if value:
             return value
 
-        timeout = Timer(3).start()
-        for _ in self.loop():
+        for _ in self.loop(skip_first=False, timeout=3):
             value = self._arena_ticket_ocr()
             if value:
-                return value
-            if timeout.reached():
                 return value
         return value
 
@@ -265,6 +262,25 @@ class LostswordArena(LostswordUI):
             return challenge, False
         return None, False
 
+    def _record_picked_quick(self, index, is_quick):
+        """Remember the button kind found on this exact frame and epoch."""
+        self._picked_quick = (
+            index,
+            bool(is_quick),
+            self.device.image,
+            getattr(self.device, '_screenshot_epoch', None),
+        )
+
+    def _consume_picked_quick(self, index):
+        """Return the cached button kind if the frame and epoch still match."""
+        hint = getattr(self, '_picked_quick', None)
+        self._picked_quick = None
+        if hint is None or hint[0] != index:
+            return None
+        if hint[2] is self.device.image and hint[3] == getattr(self.device, '_screenshot_epoch', None):
+            return hint[1]
+        return None
+
     def arena_pick(self, timeout=4):
         """
         Pick a card: promotion match first, else the first fightable card.
@@ -275,16 +291,22 @@ class LostswordArena(LostswordUI):
         Returns:
             int: 1 to 3, or 0 when nothing can be fought.
         """
+        self._picked_quick = None
         for _ in self.loop(skip_first=False, timeout=timeout):
             index = self.arena_promo_index()
-            if index and self._arena_card_button(index)[0] is not None:
-                return index
+            if index:
+                btn, is_quick = self._arena_card_button(index)
+                if btn is not None:
+                    self._record_picked_quick(index, is_quick)
+                    return index
             for index in (1, 2, 3):
-                if self._arena_card_button(index)[0] is not None:
+                btn, is_quick = self._arena_card_button(index)
+                if btn is not None:
+                    self._record_picked_quick(index, is_quick)
                     return index
         return 0
 
-    def arena_fight(self, index):
+    def arena_fight(self, index, is_quick=None):
         """
         Fight one arena battle and come back to the list.
 
@@ -294,12 +316,19 @@ class LostswordArena(LostswordUI):
 
         Args:
             index (int): Which card to fight, 1 to 3.
+            is_quick (bool | None): Optional pre-resolved button kind for this frame.
 
         Returns:
             bool: If a battle was fought to the end.
         """
         logger.hr(f'Fight card {index}', level=2)
-        if self.appear(ARENA_BTN_QUICKS[index - 1], offset=30):
+        if is_quick is None:
+            is_quick = self._consume_picked_quick(index)
+        else:
+            self._picked_quick = None
+        if is_quick is None:
+            is_quick = self.appear(ARENA_BTN_QUICKS[index - 1], offset=30)
+        if is_quick:
             return self.arena_quick_battle(index)
 
         # Fallback to 「挑战」 -> preview -> battle when quick battle is absent.

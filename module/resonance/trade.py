@@ -5,7 +5,10 @@ import re
 import cv2
 import numpy as np
 
+from alasio.device.base import DeviceBase
+
 from module.base.button import Button
+from module.base.decorator import cached_on_screenshot
 from module.base.timer import Timer
 from module.exception import GameStuckError
 from module.logger import logger
@@ -195,13 +198,28 @@ def _find_warehouse_occupied_slot(image):
 class ResonanceTrade(ResonanceMapNav):
     """Exchange trade controller for buying, selling, restocking, and negotiating."""
 
-    def read_fatigue(self, image=None):
-        """Read (current, capacity) fatigue from the top bar."""
+    def _compute_fatigue(self, image, update_known_max=True):
+        """Run one OCR read on the fatigue bar image."""
+        if image is None:
+            return None
         known_max = getattr(self, '_last_max_fatigue', None)
-        fatigue = parse_fatigue_text(FATIGUE_OCR.ocr(self.device.image if image is None else image), known_max=known_max)
-        if fatigue is not None and image is None:
+        fatigue = parse_fatigue_text(FATIGUE_OCR.ocr(image), known_max=known_max)
+        if fatigue is not None and update_known_max:
             self._last_max_fatigue = fatigue[1]
         return fatigue
+
+    @cached_on_screenshot
+    def _fatigue_in_frame(self):
+        return self._compute_fatigue(self.device.image, update_known_max=True)
+
+    def read_fatigue(self, image=None):
+        """Read (current, capacity) fatigue from the top bar."""
+        if image is None and isinstance(self.device, DeviceBase):
+            return self._fatigue_in_frame
+        return self._compute_fatigue(
+            self.device.image if image is None else image,
+            update_known_max=(image is None),
+        )
 
     def observe_trade_fatigue(self, image):
         try:
@@ -210,10 +228,12 @@ class ResonanceTrade(ResonanceMapNav):
             logger.warning('跑商疲劳观测失败: %s', exc)
             return None
 
-    def read_cargo(self):
-        """Read (loaded, delta, capacity) from the cargo indicator using smooth max-channel."""
-        crop = self.device.image[CARGO_AREA[1]:CARGO_AREA[3], CARGO_AREA[0]:CARGO_AREA[2]]
-        gray = crop.max(axis=2)
+    def _compute_cargo(self, image):
+        """Run one OCR read on the cargo indicator image."""
+        if image is None:
+            return None
+        cargo_crop = image[CARGO_AREA[1]:CARGO_AREA[3], CARGO_AREA[0]:CARGO_AREA[2]]
+        gray = cargo_crop.max(axis=2)
         rgb = np.stack((gray, gray, gray), axis=2)
         raw = CARGO_OCR.ocr([rgb], direct_ocr=True)
         if isinstance(raw, list):
@@ -223,6 +243,16 @@ class ResonanceTrade(ResonanceMapNav):
         if cargo is not None and cargo[2] > 0:
             self._last_max_cargo = cargo[2]
         return cargo
+
+    @cached_on_screenshot
+    def _cargo_in_frame(self):
+        return self._compute_cargo(self.device.image)
+
+    def read_cargo(self):
+        """Read (loaded, delta, capacity) from the cargo indicator using smooth max-channel."""
+        if isinstance(self.device, DeviceBase):
+            return self._cargo_in_frame
+        return self._compute_cargo(self.device.image)
 
     def cargo_remaining(self):
         """Return remaining cargo slots, or None if cargo OCR failed."""
@@ -713,15 +743,27 @@ class ResonanceTrade(ResonanceMapNav):
         logger.warning('Resonance buy staged no items for plan')
         return False
 
-    def read_warehouse_capacity(self):
-        """Read `(used, capacity)` from the private warehouse bottom bar, or None."""
-        raw = WAREHOUSE_CAP_OCR.ocr(self.device.image)
+    def _compute_warehouse_capacity(self, image):
+        """Run one OCR read on the private warehouse capacity bar."""
+        if image is None:
+            return None
+        raw = WAREHOUSE_CAP_OCR.ocr(image)
         if isinstance(raw, list):
             raw = raw[0] if raw else ''
         frac = parse_fraction_text(raw)
         if frac is None and re.match(r'^\s*0\s*/', str(raw or '')):
             return 0, 0
         return frac
+
+    @cached_on_screenshot
+    def _warehouse_capacity_in_frame(self):
+        return self._compute_warehouse_capacity(self.device.image)
+
+    def read_warehouse_capacity(self):
+        """Read `(used, capacity)` from the private warehouse bottom bar, or None."""
+        if isinstance(self.device, DeviceBase):
+            return self._warehouse_capacity_in_frame
+        return self._compute_warehouse_capacity(self.device.image)
 
     def ensure_warehouse_max_mode(self):
         """Ensure the right-hand private warehouse panel uses '最大' mode."""
