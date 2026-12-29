@@ -2,6 +2,7 @@ from module.base.base import ModuleBase
 from module.base.button import ButtonGrid
 from module.base.timer import Timer
 from module.logger import logger
+from module.ui.ui import iter_ui_frames
 
 
 class Navbar:
@@ -140,12 +141,7 @@ class Navbar:
 
         interval = Timer(2, count=4)
         timeout = Timer(10, count=20).start()
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                main.device.screenshot()
-
+        for _ in iter_ui_frames(main, skip_first_screenshot=skip_first_screenshot):
             if timeout.reached():
                 logger.warning(f'{self.name} failed to set {text.strip()}')
                 return False

@@ -2,6 +2,7 @@ from module.base.base import ModuleBase
 from module.base.timer import Timer
 from module.exception import ScriptError
 from module.logger import logger
+from module.ui.ui import iter_ui_frames
 
 
 class Switch:
@@ -139,12 +140,7 @@ class Switch:
         has_unknown = False
         unknown_timer = self.set_unknown_timer.reset()
         click_timer = self.set_click_timer.clear()
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                main.device.screenshot()
-
+        for _ in iter_ui_frames(main, skip_first_screenshot=skip_first_screenshot):
             # Detect
             current = self.get(main=main)
             logger.attr(self.name, current)
@@ -207,12 +203,7 @@ class Switch:
             bool: If success
         """
         timeout = self.wait_timeout.reset()
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                main.device.screenshot()
-
+        for _ in iter_ui_frames(main, skip_first_screenshot=skip_first_screenshot):
             # Detect
             current = self.get(main=main)
             logger.attr(self.name, current)

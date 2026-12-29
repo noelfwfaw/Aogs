@@ -168,18 +168,15 @@ class HazeworldArmor(HazeworldCore):
             return True
 
         logger.info(f'Select armor stage 1-{target_num} ({difficulty})')
-        timeout = Timer(8).start()
         interval = Timer(1.5)
-        while not timeout.reached():
+        for _ in self.loop_state(skip_first=self._skip_first_cached(), timeout=Timer(8)):
             if self.handle_joint_raid():
-                self.device.screenshot()
                 continue
             if self.armor_current_stage() == target_num:
                 return True
             if self.appear(ARMOR_WEEKLY_LABEL, offset=(20, 20)) and interval.reached():
                 self.device.click(button)
                 interval.reset()
-            self.device.screenshot()
 
         logger.warning(f'Stage 1-{target_num} ({difficulty}) did not become selected')
         return False

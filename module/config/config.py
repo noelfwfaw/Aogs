@@ -12,6 +12,9 @@ from module.exception import TaskStop
 # Legacy ALGS compatibility aliases
 TaskEnd = TaskStop
 
+DEFAULT_SUCCESS_DELAY_MINUTES = 0
+DEFAULT_FAILURE_DELAY_MINUTES = 120
+
 _LEGACY_ALIAS = {
     'Emulator_PackageName': ('Game', 'PackageName'),
     'Emulator_ServerName': ('Game', 'ServerName'),
@@ -352,23 +355,12 @@ class ConfigCompatMixin:
         return super().cross_set(task, group, arg, value)
 
     def task_delay(self, success=None, server_update=None, target=None, minute=None, task=None):
-        """Delay a task with compatibility for ALGS `success` and naive/list `target`."""
+        """Delay a task with explicit default intervals for `success` and naive/list `target`."""
         if success is not None and minute is None and server_update is None and target is None:
             if success:
-                try:
-                    minute = self.Scheduler.SuccessInterval
-                except AttributeError:
-                    minute = 0
+                minute = getattr(self.Scheduler, 'SuccessInterval', DEFAULT_SUCCESS_DELAY_MINUTES)
             else:
-                try:
-                    minute = self.Scheduler.FailureInterval
-                except AttributeError:
-                    minute = 120
-        elif success is False and minute is None:
-            try:
-                minute = self.Scheduler.FailureInterval
-            except AttributeError:
-                minute = 120
+                minute = getattr(self.Scheduler, 'FailureInterval', DEFAULT_FAILURE_DELAY_MINUTES)
 
         if target is not None:
             target = _normalize_target_datetime(target)

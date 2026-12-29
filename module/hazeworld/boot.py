@@ -212,8 +212,7 @@ class Boot:
                     init_seen = True
                 # Pause the normal boot timer only for this init frame; never
                 # reset it when leaving init loading.
-                if timeout.started():
-                    timeout._start += dt
+                timeout.pause(dt)
                 if init_elapsed > self.INIT_LOADING_WAIT.limit:
                     self.INIT_LOADING_WAIT.clear()
                     logger.warning('Resource initialisation timeout')

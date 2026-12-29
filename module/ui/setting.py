@@ -7,6 +7,7 @@ from module.base.timer import Timer
 from module.config.utils import dict_to_kv
 from module.exception import ScriptError
 from module.logger import logger
+from module.ui.ui import iter_ui_frames
 
 
 class Setting:
@@ -130,15 +131,9 @@ class Setting:
         status = self._product_setting_status(**kwargs)
 
         logger.info(f'Setting options {self.name}, {dict_to_kv(kwargs)}')
-        skip_first_screenshot = True
         retry = Timer(1, count=2)
         timeout = Timer(10, count=20).start()
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                self.main.device.screenshot()
-
+        for _ in iter_ui_frames(self.main, skip_first_screenshot=True):
             if timeout.reached():
                 logger.warning(f'Set {self.name} options timeout, assuming current options are correct.')
                 return False

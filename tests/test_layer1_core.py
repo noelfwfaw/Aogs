@@ -104,6 +104,14 @@ class TestConfigCompatBridge:
             cfg.task_delay(success=False)
             mock_delay.assert_called_with(minute=120, server_update=None, target=None, task=None)
 
+            cfg.task_delay(success=True)
+            mock_delay.assert_called_with(minute=0, server_update=None, target=None, task=None)
+
+            cfg.task_delay(success=False, target=naive_target)
+            called_target = mock_delay.call_args.kwargs['target']
+            assert called_target.tzinfo is not None
+            assert mock_delay.call_args.kwargs['minute'] is None
+
             cfg.task_delay(target=naive_target)
             called_target = mock_delay.call_args.kwargs['target']
             assert called_target.tzinfo is not None

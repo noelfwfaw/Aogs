@@ -772,9 +772,7 @@ class CrosscoreEvent(CrosscoreUI):
             in: 扫荡弹窗
             out: 扫荡弹窗
         """
-        timeout = Timer(timeout).start()
-        while not timeout.reached():
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False, timeout=Timer(timeout)):
             qty = self.read_sweep_qty()
             if qty == target:
                 logger.info(f'Sweep count set to {qty}')

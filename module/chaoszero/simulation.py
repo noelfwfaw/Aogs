@@ -1038,9 +1038,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
                         for attempt in range(3):
                             self.device.click_record_clear()
                             self.device.click(BATTLE_AUTO)  # alas-lint: allow - inside the ui_battle_appear() branch
-                            lit = Timer(5, count=3).start()
-                            while not lit.reached():
-                                self.device.screenshot()
+                            for _ in self.loop_state(skip_first=False, timeout=Timer(5, count=3)):
                                 self.device.stuck_record_clear()
                                 if self.ui_gold_count(SIM_AUTO_AREA) >= SIM_AUTO_GOLD:
                                     break

@@ -902,6 +902,9 @@ class AogsScheduler(AlasioScheduler):
         if self.is_archived_task(task):
             logger.info(f'Skip archived task `{task}`')
             return True
+        if self.is_tool_task(task):
+            logger.warning(f'Skip standalone tool `{task}` in scheduler; run it via ToolScheduler / dev_tools.run_tool')
+            return False
 
         try:
             func = self.__getattribute__(task)

@@ -1,7 +1,7 @@
 import os
 import traceback
 
-from PIL import ImageDraw
+from PIL import Image, ImageDraw
 
 from module.base.decorator import cached_property
 from module.base.resource import Resource

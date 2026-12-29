@@ -450,3 +450,66 @@ class TestTestingHelpers:
         mod = build_main(ModuleBase, dev)
         assert isinstance(mod, ModuleBase)
         assert mod.device is dev
+
+
+class TestUnifiedTimerButtonMaskAndLoops:
+    def test_timer_inherits_alasio_monotonic_pause_and_compat(self, patch_time):
+        from alasio.base.timer import Timer as AlasioTimer
+        from module.base import timer as timer_mod
+
+        assert issubclass(timer_mod.Timer, AlasioTimer)
+
+        # Default clock ignores wall-clock time.time jumps (uses perf_counter).
+        t = timer_mod.Timer(10).start()
+        with patch('time.time', side_effect=[1.0, 99999.0]):
+            assert t.current_time() < 1.0
+
+        # Works directly under PatchTime without patching module.base.timer.time.
+        anchor = datetime.datetime(2026, 12, 29, 12, 0, 0, tzinfo=datetime.timezone.utc)
+        with patch_time(anchor) as pt:
+            t_pt = timer_mod.Timer(10).start()
+            pt.shift(4)
+            assert t_pt.current_time() == pytest.approx(4.0)
+            t_pt.pause(2.5)
+            assert t_pt.current_time() == pytest.approx(1.5)
+            # Pausing an unstarted timer is a no-op.
+            t_idle = timer_mod.Timer(10)
+            assert t_idle.pause(5) is t_idle
+            assert not t_idle.started()
+            pt.shift(9)
+            assert t_pt.reached() is True
+
+        # Legacy patch('module.base.timer.time', ...) remains supported.
+        ticks = iter([100.0, 105.0, 112.0])
+        with patch('module.base.timer.time', side_effect=lambda: next(ticks)):
+            t_leg = timer_mod.Timer(10).start()
+            assert t_leg.reached() is False
+            assert t_leg.reached() is True
+
+    def test_button_grid_gen_mask_returns_pil_image(self):
+        from PIL import Image
+        from module.base.button import ButtonGrid
+
+        grid = ButtonGrid((10, 20), (40, 0), (15, 25), (2, 1), name='probe_grid')
+        mask = grid.gen_mask()
+        assert isinstance(mask, Image.Image)
+        assert mask.size == (1280, 720)
+        assert mask.getpixel((15, 25)) == (255, 255, 255)
+        assert mask.getpixel((55, 25)) == (255, 255, 255)
+        assert mask.getpixel((0, 0)) == (0, 0, 0)
+
+    def test_module_base_loops_delegate_to_alasio_loop(self):
+        from alasio.base.base import ModuleBase as AlasioModuleBase
+
+        frame = np.zeros((8, 8, 3), dtype=np.uint8)
+        tree = SimpleNamespace(tag='root')
+        dev = ReplayScreenshotDevice(image=frame, frames=[frame], hierarchies=[tree])
+        dev.set_hierarchy(tree)
+        mod = build_main(ModuleBase, dev)
+
+        with patch.object(AlasioModuleBase, 'loop', wraps=AlasioModuleBase.loop) as spy:
+            assert next(mod.loop(skip_first=True, timeout=2)) is frame
+            assert next(mod.loop_hierarchy(skip_first=True)) is tree
+            img, h = next(mod.loop_screenshot_hierarchy(skip_first=True))
+            assert img is frame and h is tree
+            assert spy.call_count == 3

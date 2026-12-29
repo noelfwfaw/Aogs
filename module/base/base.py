@@ -117,27 +117,23 @@ class ModuleBase(AlasioModuleBase):
                 logger.warning('Wait timeout')
         """
         if timeout is not None:
-            if isinstance(timeout, Timer):
-                timeout.reset()
-            else:
-                timeout = Timer.from_seconds(timeout).start()
+            timeout = Timer.from_seconds(timeout)
 
-        while 1:
-            if timeout is not None:
-                if timeout.reached():
-                    return
+        effective_skip = False
+        if skip_first:
+            try:
+                image = self.device.image
+            except AttributeError:
+                image = None
+            effective_skip = image is not None
 
-            if skip_first:
-                skip_first = False
-                try:
-                    image = self.device.image
-                except AttributeError:
-                    image = None
-                if image is None:
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
-
+        for _ in AlasioModuleBase.loop(
+            self,
+            skip_first=effective_skip,
+            timeout=timeout,
+            screenshot=True,
+            hierarchy=False,
+        ):
             try:
                 yield self.device.image
             except AttributeError:
@@ -178,8 +174,8 @@ class ModuleBase(AlasioModuleBase):
         Yields:
             LoopState:
         """
-        if isinstance(timeout, Timer):
-            timeout = AlasioTimer(timeout.limit, count=timeout.count)
+        if timeout is not None and not isinstance(timeout, AlasioTimer):
+            timeout = Timer.from_seconds(timeout)
         return AlasioModuleBase.loop(
             self,
             skip_first=skip_first,
@@ -198,11 +194,12 @@ class ModuleBase(AlasioModuleBase):
         Yields:
             etree._Element: hierarchy
         """
-        while 1:
-            if skip_first:
-                skip_first = False
-            else:
-                self.device.dump_hierarchy()
+        for _ in AlasioModuleBase.loop(
+            self,
+            skip_first=skip_first,
+            screenshot=False,
+            hierarchy=True,
+        ):
             yield self.device.hierarchy
 
     def loop_screenshot_hierarchy(self, skip_first=True):
@@ -215,12 +212,12 @@ class ModuleBase(AlasioModuleBase):
         Yields:
             tuple[np.ndarray, etree._Element]: screenshot, hierarchy
         """
-        while 1:
-            if skip_first:
-                skip_first = False
-            else:
-                self.device.screenshot()
-                self.device.dump_hierarchy()
+        for _ in AlasioModuleBase.loop(
+            self,
+            skip_first=skip_first,
+            screenshot=True,
+            hierarchy=True,
+        ):
             yield self.device.image, self.device.hierarchy
 
     def appear(self, button, offset=0, interval=0, similarity=0.85, threshold=10):

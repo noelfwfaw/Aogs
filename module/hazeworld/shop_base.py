@@ -243,12 +243,10 @@ class HazeworldShopBase(HazeworldUI, ShopGrid, ShopFilter):
         Returns:
             bool: If a popup was found and closed.
         """
-        timer = Timer(timeout).start()
         press = Timer(1).start()
         clicked = False
-        while not timer.reached():
+        for _ in self.loop_state(skip_first=False, timeout=Timer(timeout)):
             self.device.stuck_record_clear()
-            self.device.screenshot()
             if self.appear(REWARD_POPUP, offset=(20, 20), similarity=0.9):
                 if press.reached():
                     press.reset()

@@ -176,6 +176,27 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(sha256_file(brand_icon), sha256_file(circle_svg))
         self.assertFalse(legacy_mod_icon.exists(), f'Unexpected per-instance icon: {legacy_mod_icon}')
 
+    def test_run_task_rejects_standalone_tool_tasks(self):
+        from dev_tools import run_task
+        from module.scheduler.scheduler import AogsScheduler
+
+        for tool_name in ('Starsavior2', 'CrosscoreStory'):
+            with self.subTest(tool=tool_name):
+                fake_sched = mock.Mock()
+                fake_sched.is_tool_task.return_value = True
+                with mock.patch.object(run_task, 'Scheduler', return_value=fake_sched), \
+                        mock.patch.object(run_task.logger, 'critical') as mock_crit:
+                    with self.assertRaises(SystemExit) as cm:
+                        run_task.main([tool_name, '--config', 'aogs'])
+                self.assertEqual(cm.exception.code, 2)
+                fake_sched.is_tool_task.assert_called_once_with(tool_name)
+                fake_sched._run_task.assert_not_called()
+                self.assertIn('dev_tools.run_tool', mock_crit.call_args.args[0])
+
+        sched = AogsScheduler('template')
+        self.assertFalse(sched._run_task('Starsavior2'))
+        self.assertFalse(sched._run_task('CrosscoreStory'))
+
 
 if __name__ == '__main__':
     unittest.main()

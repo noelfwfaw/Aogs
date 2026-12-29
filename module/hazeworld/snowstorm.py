@@ -396,10 +396,8 @@ class HazeworldSnowstorm(HazeworldUI):
             return False
 
         reward_seen = False
-        timeout = Timer(12).start()
         wait_timer = Timer(4).start()
-        while not timeout.reached():
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False, timeout=Timer(12)):
             if self.handle_reward():
                 reward_seen = True
                 wait_timer.reset()

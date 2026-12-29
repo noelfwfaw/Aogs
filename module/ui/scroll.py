@@ -5,6 +5,7 @@ from module.base.button import Button
 from module.base.timer import Timer
 from module.base.utils import color_similarity_2d, random_rectangle_point, rgb2gray
 from module.logger import logger
+from module.ui.ui import iter_ui_frames
 
 
 class Scroll:
@@ -139,12 +140,7 @@ class Scroll:
         if position >= 1 - self.edge_threshold:
             random_range = self.edge_add
 
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-            else:
-                main.device.screenshot()
-
+        for _ in iter_ui_frames(main, skip_first_screenshot=skip_first_screenshot):
             current = self.cal_position(main)
             if abs(position - current) < self.drag_threshold:
                 break

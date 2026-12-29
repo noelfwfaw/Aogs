@@ -175,6 +175,84 @@ class TestUiPageIsolation(unittest.TestCase):
         ui.device.screenshot.assert_called_once_with()
         self.assertIs(ui.ui_current, ls_main)
 
+    def test_ui_pages_none_vs_empty_tuple(self):
+        from module.starsavior.starsavior_ui import StarsaviorUI
+        from module.ui.page import Page
+        from module.ui.ui import UI
+
+        # Import another game's pages into global Page.all_pages.
+        server.set_server('lostsword')
+        from module.lostsword import page as _ls_page  # noqa: F401
+        self.assertGreater(len(list(Page.iter_pages())), 0)
+
+        # Explicit empty tuple `pages = ()` must stay empty and never fall through.
+        ss_ui = StarsaviorUI.__new__(StarsaviorUI)
+        self.assertEqual(tuple(ss_ui.ui_iter_pages()), ())
+
+        # Unset `pages = None` still falls back to Page.iter_pages().
+        class _DefaultUI(UI):
+            pass
+
+        default_ui = _DefaultUI.__new__(_DefaultUI)
+        self.assertIsNone(default_ui.pages)
+        self.assertGreater(len(list(default_ui.ui_iter_pages())), 0)
+
+    def test_ui_widgets_capture_first_frame_when_image_is_none(self):
+        from module.base.button import Button, ButtonGrid
+        from module.ui.navbar import Navbar
+        from module.ui.scroll import Scroll
+        from module.ui.setting import Setting
+        from module.ui.switch import Switch
+        from module.ui.ui import UI
+
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        def _make_main():
+            main = UI.__new__(UI)
+            main.config = Mock()
+            main.interval_timer = {}
+            main.ui_additional = Mock(return_value=False)
+            dev = Mock(image=None, has_cached_image=False)
+            dev.screenshot.side_effect = lambda: setattr(dev, 'image', frame)
+            main.device = dev
+            return main
+
+        # Switch.set & Switch.wait
+        m_sw_set = _make_main()
+        sw = Switch('test_sw')
+        sw.add_state('on', check_button=Button((0, 0, 10, 10), (0, 0, 0), (0, 0, 10, 10)))
+        sw.get = Mock(return_value='on')
+        self.assertFalse(sw.set('on', main=m_sw_set, skip_first_screenshot=True))
+        m_sw_set.device.screenshot.assert_called_once_with()
+
+        m_sw_wait = _make_main()
+        self.assertTrue(sw.wait(main=m_sw_wait, skip_first_screenshot=True))
+        m_sw_wait.device.screenshot.assert_called_once_with()
+
+        # Scroll.set
+        m_sc = _make_main()
+        sc = Scroll((0, 0, 20, 100), (255, 255, 255), name='test_scroll')
+        sc.cal_position = Mock(return_value=0.0)
+        self.assertEqual(sc.set(0.0, main=m_sc, skip_first_screenshot=True), 0)
+        m_sc.device.screenshot.assert_called_once_with()
+
+        # Navbar.set
+        m_nb = _make_main()
+        grid = ButtonGrid((0, 0), (20, 0), (10, 10), (3, 1), name='test_nav')
+        nb = Navbar(grid, name='test_nav')
+        nb.get_info = Mock(return_value=(1, 1, 3))
+        self.assertTrue(nb.set(m_nb, left=1, skip_first_screenshot=True))
+        m_nb.device.screenshot.assert_called_once_with()
+
+        # Setting._set_execute
+        m_st = _make_main()
+        st = Setting('test_setting', main=m_st)
+        st.show_active_buttons = Mock()
+        st.get_buttons_to_click = Mock(return_value=[])
+        st._product_setting_status = Mock(return_value={})
+        self.assertTrue(st._set_execute())
+        m_st.device.screenshot.assert_called_once_with()
+
 
 if __name__ == '__main__':
     unittest.main()

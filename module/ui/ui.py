@@ -17,6 +17,37 @@ override `ui_additional()` to handle their own popups.
 """
 
 
+def _has_cached_ui_frame(device, skip_first_screenshot=True) -> bool:
+    """Return True only when skipping frame 0 is safe (a cached image is present)."""
+    if not skip_first_screenshot:
+        return False
+    if getattr(device, 'image', None) is None:
+        return False
+    return bool(getattr(device, 'has_cached_image', True))
+
+
+def iter_ui_frames(main, skip_first_screenshot=True, timeout=None):
+    """Yield LoopState-compatible iterations for UI widgets with safe frame-0 guards."""
+    skip_first = _has_cached_ui_frame(main.device, skip_first_screenshot)
+    if hasattr(main, 'loop_state'):
+        yield from main.loop_state(skip_first=skip_first, timeout=timeout)
+        return
+
+    if timeout is not None:
+        timeout = Timer.from_seconds(timeout).reset()
+    first = skip_first
+    while 1:
+        if timeout is not None and timeout.reached():
+            return
+        if first:
+            first = False
+            if getattr(main.device, 'image', None) is None:
+                main.device.screenshot()
+        else:
+            main.device.screenshot()
+        yield None
+
+
 class UI(ModuleBase):
     ui_current: Page
     # Home page of the current game, set by subclass
@@ -24,19 +55,21 @@ class UI(ModuleBase):
     # Pages of this game, in the order they should be matched. `Page.all_pages`
     # is a registry shared by every game in the process, and matching a page of
     # another game raises `KeyError: '<namespace>'` on every asset lookup, so a
-    # game has to name its own pages. Left empty by a single game setup, which
-    # then falls back to the whole registry.
-    pages = ()
+    # game has to name its own pages. `None` means a single-game setup did not
+    # declare any pages and falls back to the whole registry; an explicit empty
+    # tuple `()` (e.g. `StarsaviorUI`) means the game has no registered pages
+    # and must never fall through to other games' pages.
+    pages = None
 
     def ui_iter_pages(self):
         """
         Pages of the game this UI belongs to.
 
         Returns:
-            Iterable[Page]: Own pages, or every registered page when the game
-            did not declare any.
+            Iterable[Page]: Own pages, or every registered page only when
+            `self.pages` is `None`.
         """
-        return self.pages if self.pages else Page.iter_pages()
+        return Page.iter_pages() if self.pages is None else self.pages
 
     def ui_iter_check_buttons(self):
         """
@@ -171,14 +204,7 @@ class UI(ModuleBase):
         click_timer = Timer(retry_wait, count=retry_wait // 0.5)
         confirm_wait = confirm_wait if additional is not None else 0
         confirm_timer = Timer(confirm_wait, count=confirm_wait // 0.5).start()
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if self.device.image is None or not getattr(self.device, 'has_cached_image', True):
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
-
+        for _ in self.loop_state(skip_first=_has_cached_ui_frame(self.device, skip_first_screenshot)):
             if self.ui_process_check_button(check_button, offset=offset):
                 if confirm_timer.reached():
                     break
@@ -244,14 +270,7 @@ class UI(ModuleBase):
         orientation_timer = Timer(5)
 
         timeout = Timer(10, count=20).start()
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if self.device.image is None or not getattr(self.device, 'has_cached_image', True):
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
-
+        for _ in self.loop_state(skip_first=_has_cached_ui_frame(self.device, skip_first_screenshot)):
             # End
             if timeout.reached():
                 break
@@ -305,9 +324,7 @@ class UI(ModuleBase):
         Returns:
             bool: If the page left.
         """
-        timeout = Timer(timeout).start()
-        while not timeout.reached():
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False, timeout=Timer(timeout)):
             if not self.ui_page_appear(page, offset=offset):
                 return True
 
@@ -396,19 +413,11 @@ class UI(ModuleBase):
 
         logger.hr(f"UI goto {destination}")
         try:
-            while 1:
-                if skip_first_screenshot:
-                    skip_first_screenshot = False
-                    if self.device.image is None or not getattr(self.device, 'has_cached_image', True):
-                        self.device.screenshot()
-                else:
-                    self.device.screenshot()
-
+            for _ in self.loop_state(skip_first=_has_cached_ui_frame(self.device, skip_first_screenshot)):
                 # A loading screen covers the page that is coming up, so every check
                 # below would read the page that is going away.
                 if self.ui_loading_appear():
                     self.ui_wait_loading()
-                    skip_first_screenshot = False
                     continue
 
                 # Destination page
@@ -503,14 +512,7 @@ class UI(ModuleBase):
         """
         logger.hr("UI ensure index")
         retry = Timer(1, count=2)
-        while 1:
-            if skip_first_screenshot:
-                skip_first_screenshot = False
-                if self.device.image is None or not getattr(self.device, 'has_cached_image', True):
-                    self.device.screenshot()
-            else:
-                self.device.screenshot()
-
+        for _ in self.loop_state(skip_first=_has_cached_ui_frame(self.device, skip_first_screenshot)):
             if isinstance(letter, Ocr):
                 current = letter.ocr(self.device.image)
             else:

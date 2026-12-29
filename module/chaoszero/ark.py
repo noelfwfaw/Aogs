@@ -587,9 +587,7 @@ class ChaoszeroArk(ChaoszeroUI):
                          point_random=(0, 0, 0, 0), hold_duration=0.4)
 
         # 拖动本身会被转场吃掉（实测同一个点时有成功时有失败），离座才是证据。
-        moved = Timer(6, count=3).start()
-        while not moved.reached():
-            self.device.screenshot()
+        for _ in self.loop_state(skip_first=False, timeout=Timer(6, count=3)):
             self.device.stuck_record_clear()
             if not self.ui_stamp_ready():
                 break

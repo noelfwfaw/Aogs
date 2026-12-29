@@ -301,9 +301,7 @@ class CrosscoreExercise(CrosscoreUI):
             if self.appear(EXERCISE_RESULT, offset=(20, 20)):
                 # The decorative line can match while the result title is still
                 # scaling in; wait briefly for the title to finish settling.
-                settle = Timer(1.5).start()
-                while not settle.reached():
-                    self.device.screenshot()
+                for _ in self.loop_state(skip_first=False, timeout=Timer(1.5)):
                     if self.appear(EXERCISE_WIN, offset=(20, 20), similarity=0.8, threshold=30):
                         title = 'win'
                         break

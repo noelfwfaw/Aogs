@@ -54,10 +54,8 @@ class HazeworldFriend(HazeworldUI):
             logger.info('Like all friends')
             self.device.click(FRIEND_LIKE_ALL)
 
-            timeout = Timer(REWARD_WAIT).start()
             dismissed = False
-            while not timeout.reached():
-                self.device.screenshot()
+            for _ in self.loop_state(skip_first=False, timeout=Timer(REWARD_WAIT)):
                 if self.handle_reward():
                     dismissed = True
                     continue

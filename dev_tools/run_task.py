@@ -45,6 +45,13 @@ def main(argv=None):
     scheduler = Scheduler(config_name=args.config)
     task = args.task
 
+    if scheduler.is_tool_task(task):
+        logger.critical(
+            f'Task `{task}` is a standalone tool (TOOL_TASKS); '
+            f'run it via `python -m dev_tools.run_tool {task} --config {args.config}` instead'
+        )
+        sys.exit(2)
+
     game = scheduler.task_game(task)
     if game is None:
         logger.critical(f'Cannot tell which game `{task}` belongs to')
