@@ -129,6 +129,73 @@ class BrowndustMailPassTest(unittest.TestCase):
         mail.mail_claim_available = MagicMock(return_value=False)
         self.assertEqual(mail.mail_close_reward(), 'dimmed')
 
+    def test_task_page_without_tabs_not_misidentified_as_mail_page(self):
+        from module.browndust.assets import MAIL_CLAIM, TASK_CLAIM_ALL
+        from module.browndust.browndust_ui import BrowndustUI, page_mail
+
+        ui = BrowndustUI.__new__(BrowndustUI)
+        ui.device = Mock()
+        ui.interval_timer = {}
+        ui.appear = lambda btn, offset=(20, 20), interval=0, similarity=0.85: btn.match(
+            ui.device.image, offset=offset, similarity=similarity
+        )
+
+        # Slide-in page_task frame: TASK_CLAIM_ALL present without left task tabs.
+        task_img = np.full((720, 1280, 3), 50, dtype=np.uint8)
+        x1, y1, x2, y2 = TASK_CLAIM_ALL.area
+        task_img[y1:y2, x1:x2] = load_image(TASK_CLAIM_ALL.file, TASK_CLAIM_ALL.area)
+        ui.device.image = task_img
+        self.assertFalse(ui.ui_page_appear(page_mail, offset=(30, 30)))
+
+        # Real page_mail (both bright and dimmed) still matches page_mail.
+        mail_src = load_image(MAIL_CLAIM.file, MAIL_CLAIM.area)
+        mx1, my1, mx2, my2 = MAIL_CLAIM.area
+        for scale in (1.0, 0.45):
+            mail_img = np.full((720, 1280, 3), 50, dtype=np.uint8)
+            mail_img[my1:my2, mx1:mx2] = np.clip(
+                mail_src.astype(np.float32) * scale, 0, 255,
+            ).astype(np.uint8)
+            ui.device.image = mail_img
+            self.assertTrue(ui.ui_page_appear(page_mail, offset=(30, 30)))
+
+        MAIL_CLAIM.clear_offset()
+        TASK_CLAIM_ALL.clear_offset()
+
+    def test_task_swallowed_click_not_counted_and_retries(self):
+        from module.browndust.assets import TASK_CLAIM_ALL
+        from module.browndust.task import BrowndustTask
+
+        task = BrowndustTask.__new__(BrowndustTask)
+        task.device = MagicMock()
+        ready_seq = iter([True, True, False])
+        task.task_claim_ready = MagicMock(side_effect=lambda: next(ready_seq, False))
+        close_seq = iter(['swallowed', 'reward'])
+        task.task_close_reward = MagicMock(side_effect=lambda: next(close_seq, ''))
+        task.task_claim_area = MagicMock(return_value=TASK_CLAIM_ALL.area)
+        task.ui_bright_count = MagicMock(return_value=0)
+
+        claimed = task.task_claim_all()
+        self.assertEqual(claimed, 1)
+        self.assertEqual(task.device.click.call_count, 2)
+        task.device.click.assert_called_with(TASK_CLAIM_ALL)
+
+    def test_task_close_reward_distinguishes_swallowed_vs_dimmed(self):
+        from module.browndust.assets import TASK_CLAIM_ALL
+        from module.browndust.task import BrowndustTask
+
+        task = BrowndustTask.__new__(BrowndustTask)
+        task.device = MagicMock()
+        task.wait_until_appear = MagicMock(return_value=False)
+        task.ui_page_appear = MagicMock(return_value=True)
+        task.wait_until_still = MagicMock(return_value=True)
+        task.task_claim_area = MagicMock(return_value=TASK_CLAIM_ALL.area)
+
+        task.task_claim_available = MagicMock(return_value=True)
+        self.assertEqual(task.task_close_reward(), 'swallowed')
+
+        task.task_claim_available = MagicMock(return_value=False)
+        self.assertEqual(task.task_close_reward(), 'dimmed')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -231,6 +231,8 @@ LEVEL_THRESHOLD = 170
 AP_AREA = (1144, 28, 1178, 52)
 AP_THRESHOLD = 170
 
+# 两个模式共用每天 5 次免费活动 AP。
+EVENT_DAILY_AP = 5
 # 一轮连打的上限。5 张 AP、每场 20~30 秒，加上转场三分钟足够；给 15 分钟是留给
 # 模拟器卡顿和某一关卡住。
 BATTLE_TIMEOUT = 900
@@ -329,7 +331,7 @@ class EventBattle:
         if not pages:
             return
         # 开荒直接拉满当天的 5 次共享 AP；普通全通关后若开了 Both 会自动把剩余 AP 留给挑战。
-        budget = 5
+        budget = EVENT_DAILY_AP
         defeat_index = None
         for index, (tab, name) in enumerate(pages):
             logger.hr(name, level=2)
@@ -346,7 +348,7 @@ class EventBattle:
                 break
             if used == 0 and index < len(pages) - 1:
                 # 前一个模式一场没花（全通关跳过），共享 AP 全留给后一个模式开荒。
-                budget = 5
+                budget = EVENT_DAILY_AP
 
         if defeat_index is None:
             # 全部开荒完成（或本来就全通关），最后一个模式已经把 AP 花掉了。
@@ -358,7 +360,9 @@ class EventBattle:
         if defeat_index != 0 and not self.battle_enter(tab, name):
             logger.warning(f'[Event battle] cannot go back to {name} for sweeping')
             return
-        self.battle_sweep(name, budget)
+        # 战败不扣活动 AP（实测 5/5 -> DEFEAT -> 5/5），`battle_sweep()` 会按实时
+        # `battle_ap_left() == 0` 或 `EVENT_AP_SHORT` 收工，这里只用每日上限兜底。
+        self.battle_sweep(name, EVENT_DAILY_AP)
         # `battle_sweep()` 打完停在关卡列表上，回活动页交给外层下一步的 `ui_goto`。
 
     def battle_pages(self):

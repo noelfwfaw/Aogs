@@ -394,8 +394,13 @@ class EventWorldBoss:
         if not self.wait_until_appear(WB_EDIT_TEAM, offset=(20, 20), timeout=5):
             logger.warning('[World boss] not on the boss page, cannot edit the team')
             return False
-        self.device.click(WB_EDIT_TEAM)  # alas-lint: allow - matched right above
-        if not self._wait_team_page_open(timeout=10):
+        for attempt in range(2):
+            self.device.click(WB_EDIT_TEAM)  # alas-lint: allow - matched right above
+            if self._wait_team_page_open(timeout=10):
+                break
+            if attempt == 0 and self.appear(WB_EDIT_TEAM, offset=(20, 20)):
+                logger.info('[World boss] team page did not open yet, tap 编辑队伍 again')
+        else:
             logger.warning('[World boss] the team page did not open')
             self.team_back()
             return False
@@ -573,6 +578,15 @@ class EventWorldBoss:
         # 刚切过难度，面板正在重画（血量、通关奖励都换了一套）。这时候点「去战斗」
         # 会被动画吃掉 —— 实测 2026-10-29 点下去 30 秒都没反应。
         self.wait_until_still(BOSS_PANEL_AREA, timeout=10)
+
+        edit_mean = float(self.image_crop(WB_EDIT_TEAM.area, copy=False).mean())
+        fight_mean = float(self.image_crop(FIGHT.area, copy=False).mean())
+        if edit_mean >= WB_BUTTON_ACTIVE_MEAN and fight_mean < WB_BUTTON_ACTIVE_MEAN:
+            logger.warning(f'[World boss] {name}: 去战斗 is greyed out '
+                           f'(mean={fight_mean:.1f}, edit={edit_mean:.1f}), '
+                           'team may be empty or level locked')
+            self.device.save_screenshot(genre='world_boss_no_fight')
+            return None, 0
 
         # 进战斗会重载整个游戏，魔兽页整块消失；它消失就是"确实进了"。没消失就再点
         # 一次 —— 这一步失败等于这一档今天不打了，值得多试一下。

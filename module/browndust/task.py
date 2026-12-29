@@ -75,6 +75,8 @@ TASK_TAP_INTERVAL = 2
 TASK_CLAIM_TRIES = 3
 # 切页签之后等选中态画出来。实测 0.6 秒就完成，给一屏动画的时间。
 TASK_TAB_TIMEOUT = 10
+# 任务列表区域（右侧主列表，避开左栏页签与底部按钮），切页签后先等列表静止。
+TASK_LIST_AREA = (340, 110, 1180, 620)
 # 判「全部获得」暗不暗时，要求"暗"连续看到这么久才算数。切页签的滑入动画和
 # 结算页的淡出都在这个窗口里走完，实测 1 秒内一定画稳。默认值定义在
 # `browndust_ui.py` 的 `BROWNDUST_CLAIM_SETTLE`（活动任务那边也用同一套）。
@@ -102,6 +104,15 @@ class BrowndustTask(BrowndustUI):
         """
         return self.ui_bright_count(button.area, TASK_LABEL_LUMA) >= TASK_LABEL_PIXELS
 
+    def task_claim_area(self):
+        """Return the matched `TASK_CLAIM_ALL` rect so small UI shifts stay covered."""
+        if self.appear(TASK_CLAIM_ALL, offset=(30, 30)):
+            return TASK_CLAIM_ALL.button
+        return TASK_CLAIM_ALL.area
+
+    def task_claim_available(self):
+        return self.ui_bright_count(self.task_claim_area(), TASK_CLAIM_LUMA) >= TASK_CLAIM_PIXELS
+
     def task_claim_ready(self):
         """
         Wait for the list to finish drawing, then say whether 「全部获得」 is live.
@@ -114,8 +125,9 @@ class BrowndustTask(BrowndustUI):
         Returns:
             bool: True if 「全部获得」 turns bright.
         """
-        return self.ui_bright_settled(TASK_CLAIM_ALL, TASK_CLAIM_LUMA, TASK_CLAIM_PIXELS,
-                                      timeout=TASK_CLAIM_SETTLE)
+        self.wait_until_still(TASK_LIST_AREA, timeout=2)
+        return self.ui_bright_settled(self.task_claim_area(), TASK_CLAIM_LUMA,
+                                      TASK_CLAIM_PIXELS, timeout=TASK_CLAIM_SETTLE)
 
     @alasio_task('BrowndustTask')
     def run(self):
@@ -189,26 +201,29 @@ class BrowndustTask(BrowndustUI):
             int: How many batches went through.
         """
         claimed = 0
+        pressed = False
         # 切页签之后整个列表都在重画（列表是滑入的），画到一半时读亮度会得到
         # "没东西可领"。`task_claim_ready()` 会等到画稳再回答。
         for i in range(TASK_CLAIM_TRIES):
             if not self.task_claim_ready():
                 break
+            pressed = True
             logger.info(f'Claim all the quests ({i + 1})')
             self.device.click(TASK_CLAIM_ALL)  # alas-lint: allow - the button being bright is checked right above, and the reward screen below is the proof it took
-            # 先记上再判结果：按钮已经按下去了，这一批奖励就已经进包，哪怕结算页
-            # 没点掉，也**不能**当成"没领到"报出去。
-            claimed += 1
-            if not self.task_close_reward():
+            outcome = self.task_close_reward()
+            if not outcome:
                 logger.warning('The claim did not come back to the task list')
                 break
+            if outcome in ('reward', 'dimmed'):
+                claimed += 1
             # 领完之后这一页要重画（每行变成 ✓、新任务插到顶上），下一轮
             # `task_claim_ready()` 同样会等它画稳再问。
 
-        # `claimed == 0` 就是"一次都没点下去"（每次点下去都会 +1），所以这里
-        # 不需要另一个标志位来区分"没奖"和"点了没回来" —— 后者上面已经 warning 了。
-        if not claimed:
-            logger.info('No quest reward to claim')
+        if not claimed and not pressed:
+            bright = self.ui_bright_count(self.task_claim_area(), TASK_CLAIM_LUMA)
+            logger.info(f'No quest reward to claim (bright={bright}/{TASK_CLAIM_PIXELS})')
+        elif pressed and not claimed:
+            logger.warning('Task claim clicks were swallowed and did not claim any quest')
         return claimed
 
     def task_close_reward(self):
@@ -224,17 +239,22 @@ class BrowndustTask(BrowndustUI):
             out: page_task
 
         Returns:
-            bool: If the task list is back.
+            str: `'reward'` if a reward screen opened and closed, `'dimmed'` if
+                no reward screen appeared but `TASK_CLAIM_ALL` turned grey,
+                `'swallowed'` if `TASK_CLAIM_ALL` stayed bright (caller should
+                retry), or `''` on failure.
         """
         if not self.wait_until_appear(HUNT_REWARD, offset=(20, 20),
                                       timeout=TASK_REWARD_TIMEOUT, settle=2):
             if self.ui_page_appear(page_task, offset=(20, 20)):
-                # 按钮亮着但一次奖励都没领到（比如只剩"前往某处"这种不给东西的
-                # 任务）时不会弹结算页，直接回到列表。
-                logger.info('No reward screen, already back to the task list')
-                return True
+                self.wait_until_still(self.task_claim_area(), timeout=2)
+                if not self.task_claim_available():
+                    logger.info('No reward screen, 全部获得 dimmed after claim')
+                    return 'dimmed'
+                logger.info('No reward screen and 全部获得 is still bright, retry')
+                return 'swallowed'
             logger.warning('Neither the reward screen nor the task list came back')
-            return False
+            return ''
 
         tap = Timer(TASK_TAP_INTERVAL).start()
         for _ in self.loop(timeout=TASK_RESULT_TIMEOUT):
@@ -245,7 +265,8 @@ class BrowndustTask(BrowndustUI):
                     self.device.click(TASK_REWARD_TAP)  # alas-lint: allow - the reward screen has no button, it says 点击画面即可返回
                 continue
             if self.ui_page_appear(page_task, offset=(20, 20)):
-                return True
+                self.wait_until_still(self.task_claim_area(), timeout=2)
+                return 'reward'
 
         logger.warning('The reward screen did not go away')
-        return False
+        return ''

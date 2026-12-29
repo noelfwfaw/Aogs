@@ -91,5 +91,5 @@ WB_EDIT_TEAM = Button(area={'browndust': (712, 631, 814, 664)}, color={'browndus
 WB_RECOMMEND = Button(area={'browndust': (741, 655, 835, 689)}, color={'browndust': (198, 194, 187)}, button={'browndust': (741, 655, 835, 689)}, file={'browndust': './assets/browndust/browndust/WB_RECOMMEND.png'})
 WB_RECOMMEND_TITLE = Button(area={'browndust': (592, 128, 688, 164)}, color={'browndust': (99, 107, 121)}, button={'browndust': (592, 128, 688, 164)}, file={'browndust': './assets/browndust/browndust/WB_RECOMMEND_TITLE.png'})
 WB_RESULT_BACK = Button(area={'browndust': (985, 650, 1036, 678)}, color={'browndust': (204, 200, 193)}, button={'browndust': (985, 650, 1036, 678)}, file={'browndust': './assets/browndust/browndust/WB_RESULT_BACK.png'})
-WB_TEAM_HEADER = Button(area={'browndust': (0, 0, 1280, 720)}, color={'browndust': (65, 67, 74)}, button={'browndust': (0, 0, 1280, 720)}, file={'browndust': './assets/browndust/browndust/WB_TEAM_HEADER.png'})
+WB_TEAM_HEADER = Button(area={'browndust': (184, 21, 238, 60)}, color={'browndust': (116, 126, 139)}, button={'browndust': (184, 21, 238, 60)}, file={'browndust': './assets/browndust/browndust/WB_TEAM_HEADER.png'})
 WB_VICTORY = Button(area={'browndust': (856, 33, 992, 64)}, color={'browndust': (131, 135, 145)}, button={'browndust': (856, 33, 992, 64)}, file={'browndust': './assets/browndust/browndust/WB_VICTORY.png'})

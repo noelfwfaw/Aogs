@@ -27,7 +27,7 @@ try:
                                            page_world_boss,
                                            page_world_boss_team)
     from module.browndust.world_boss import (AUTO_BATTLE, AUTO_GLOW,  # noqa: E402
-                                         EventWorldBoss, TEAM_TAB_EDIT,
+                                         EventWorldBoss, FIGHT, TEAM_TAB_EDIT,
                                          TEAM_TAB_FORMATION, TEAM_TAB_GEAR,
                                          _auto_glow_ratio)
 finally:
@@ -80,6 +80,7 @@ class BrowndustWorldBossTest(unittest.TestCase):
 
     def test_team_header_matches_template_and_links_to_world_boss(self):
         WB_TEAM_HEADER.ensure_template()
+        self.assertEqual(WB_TEAM_HEADER.area, (184, 21, 238, 60))
         x1, y1, x2, y2 = WB_TEAM_HEADER.area
         self.task.device.image[y1:y2, x1:x2] = WB_TEAM_HEADER.image
 
@@ -87,6 +88,21 @@ class BrowndustWorldBossTest(unittest.TestCase):
         self.assertIn(page_world_boss_team, BrowndustUI.pages)
         self.assertIn(page_world_boss, page_world_boss_team.links)
         self.assertIn(page_event, page_world_boss.links)
+
+    def test_wb_battle_skips_when_fight_button_greyed_out(self):
+        img = np.zeros((720, 1280, 3), dtype=np.uint8)
+        ex1, ey1, ex2, ey2 = WB_EDIT_TEAM.area
+        fx1, fy1, fx2, fy2 = FIGHT.area
+        img[ey1:ey2, ex1:ex2] = 200
+        img[fy1:fy2, fx1:fx2] = 80
+        self.task.device.image = img
+        self.task.wait_until_appear = Mock(return_value=True)
+        self.task.wait_until_still = Mock(return_value=True)
+        self.task.tap_asset = Mock()
+
+        self.assertEqual(self.task.wb_battle('EASY'), (None, 0))
+        self.task.tap_asset.assert_not_called()
+        self.task.device.save_screenshot.assert_called_once_with(genre='world_boss_no_fight')
 
     def test_ensure_team_switches_left_tab_to_reveal_recommend(self):
         state = {'recommend_visible': False}

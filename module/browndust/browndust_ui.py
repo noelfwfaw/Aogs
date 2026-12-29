@@ -36,6 +36,7 @@ PRE-ORDER 广告，**没有一个是任务需要的**，而且大多数右上角
 """
 import re
 
+import cv2
 import numpy as np
 
 from module.base.button import Button
@@ -188,6 +189,32 @@ class BrowndustUI(UI):
         x1, y1, x2, y2 = button.button
         self.tap_point((x1 + x2) // 2, (y1 + y2) // 2)
 
+    def _is_mail_claim_text(self):
+        """
+        Distinguish 「全部领取」 (`MAIL_CLAIM`) from 「全部获得」 (`TASK_CLAIM_ALL`).
+
+        Full-capsule template matching scores ~0.95 across the two pages, so a
+        mid-slide-in `page_task` frame (before `TASK_TAB_DAILY` appears) used to
+        match `page_mail` and trigger `MAIL_BACK`. Comparing the inner 4-char
+        text separates the two by >0.21 even when dimmed.
+        """
+        MAIL_CLAIM.ensure_template()
+        TASK_CLAIM_ALL.ensure_template()
+        image = self.device.image
+        if image is None:
+            return False
+        x1, y1, _, _ = (int(v) for v in MAIL_CLAIM.button)
+        tx1, ty1 = max(0, x1 + 44), max(0, y1 + 4)
+        tx2, ty2 = min(image.shape[1], x1 + 127), min(image.shape[0], y1 + 36)
+        roi = image[ty1:ty2, tx1:tx2]
+        mail_tpl = MAIL_CLAIM.image[8:32, 48:123]
+        task_tpl = TASK_CLAIM_ALL.image[8:32, 48:123]
+        if roi.shape[0] < mail_tpl.shape[0] or roi.shape[1] < mail_tpl.shape[1]:
+            return False
+        sim_mail = float(cv2.matchTemplate(mail_tpl, roi, cv2.TM_CCOEFF_NORMED).max())
+        sim_task = float(cv2.matchTemplate(task_tpl, roi, cv2.TM_CCOEFF_NORMED).max())
+        return sim_mail >= 0.85 and sim_mail > sim_task
+
     def ui_page_appear(self, page, offset=(30, 30), interval=0):
         """
         Whether the given page is on screen.
@@ -229,7 +256,11 @@ class BrowndustUI(UI):
         if page is self.page_hunt:
             return self.appear(HUNT_BUTTON, offset=offset, interval=interval) and self.ui_hunt_clean(offset=offset)
         if page is self.page_mail:
-            return self.appear(MAIL_CLAIM, offset=offset, interval=interval) and self.ui_reward_clean(offset=offset)
+            return (not self.appear(TASK_TAB_DAILY, offset=offset)  # alas-lint: allow - reject page_task tabs before positive MAIL_CLAIM and text checks
+                    and not self.appear(TASK_TAB_WEEKLY, offset=offset)  # alas-lint: allow - reject page_task tabs before positive MAIL_CLAIM and text checks
+                    and self.appear(MAIL_CLAIM, offset=offset, interval=interval)
+                    and self._is_mail_claim_text()
+                    and self.ui_reward_clean(offset=offset))
         if page is self.page_manager:
             return self.appear(MANAGER_TITLE, offset=offset, interval=interval) and self.ui_reward_clean(offset=offset)
         if page is self.page_task:
