@@ -2119,3 +2119,88 @@ class TestResonanceTrade(unittest.TestCase):
                 self.assertEqual(task._last_buy_over_plan_lots, exp_over_plan)
                 self.assertEqual(task._last_buy_cargo_full_early, exp_full_early)
                 task._confirm_and_dismiss_report.assert_called_once()
+
+    def test_sell_all_base_reconfirm_guard_and_buy_plan_unaffected(self):
+        from types import SimpleNamespace
+        from alasio.device.base import DeviceBase
+        from module.resonance import assets
+        from module.resonance.trade import (
+            GOODS_NAME_OCR, PROFIT_OCR, ResonanceTrade, has_only_unsellable_sell_cards,
+        )
+
+        class _ReplayDevice(DeviceBase):
+            def __init__(self, initial, on_click=None):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self.set_image(initial.copy())
+                self.clicks = []
+                self._on_click = on_click
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                return self.image
+
+            def click(self, button, *args, **kwargs):
+                name = getattr(button, 'name', str(button))
+                self.clicks.append(name)
+                if self._on_click is not None:
+                    self._on_click(self, button, name)
+
+        sell_base = load_image(assets.TRADE_SELL_CHECK.file)
+        sell_stocked = sell_base + load_image(assets.TRADE_SELL_ALL.file)
+        sell_stocked[150:260, 484:496] = (230, 190, 40)
+        sell_staged = sell_base + load_image(assets.TRADE_CANCEL_ALL.file) + load_image(assets.TRADE_SELL_CONFIRM.file)
+        sell_report = load_image(assets.TRADE_SELL_REPORT.file)
+
+        # 1) has_only_unsellable_sell_cards requires positive unsellable tokens on every visible card
+        with patch.object(GOODS_NAME_OCR, 'ocr', return_value=['本地特产不可出售', '无法卖出']):
+            self.assertTrue(has_only_unsellable_sell_cards(sell_stocked))
+        with patch.object(GOODS_NAME_OCR, 'ocr', return_value=['明前龙井', '100%']):
+            self.assertFalse(has_only_unsellable_sell_cards(sell_stocked))
+        self.assertFalse(has_only_unsellable_sell_cards(sell_base))
+
+        # 2) Base ResonanceTrade.sell_all protects retry confirms even without caravan subclass
+        def _click_shift(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(sell_staged.copy())
+
+        dev = _ReplayDevice(sell_stocked, on_click=_click_shift)
+        task = ResonanceTrade.__new__(ResonanceTrade)
+        task.device = dev
+        task.interval_timer = {}
+        task.enter_exchange = Mock()
+        task.ensure_max_mode = Mock()
+        task.wait_until_still = Mock(return_value=True)
+        task.read_cargo = Mock(side_effect=[(8, -8, 8), (8, -4, 8)])
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                patch('module.base.timer.time', side_effect=count(100, 1.0)):
+            self.assertFalse(task.sell_all(raise_target=0))
+        self.assertEqual(dev.clicks.count('TRADE_SELL_CONFIRM'), 1)
+        self.assertEqual(task._last_sell_aborted['status'], 'reconfirm_batch_changed')
+
+        # 3) buy_plan confirm retry stays unaffected (no sell reconfirm guard applied)
+        buy_base = load_image(assets.TRADE_BUY_CHECK.file)
+        buy_staged = buy_base + load_image(assets.TRADE_CANCEL_ALL.file) + load_image(assets.TRADE_BUY_CONFIRM.file)
+        buy_report = load_image(assets.TRADE_BUY_REPORT.file)
+
+        def _click_buy_retry(d, btn, name):
+            if btn is assets.TRADE_BUY_CONFIRM and d.clicks.count('TRADE_BUY_CONFIRM') >= 2:
+                d.set_image(buy_report.copy())
+            elif btn is assets.TRADE_BUY_REPORT:
+                d.set_image(buy_base.copy())
+
+        buy_dev = _ReplayDevice(buy_staged, on_click=_click_buy_retry)
+        buy_task = ResonanceTrade.__new__(ResonanceTrade)
+        buy_task.device = buy_dev
+        buy_task.interval_timer = {}
+        buy_task.enter_exchange = Mock()
+        buy_task.ensure_max_mode = Mock()
+        buy_task.cargo_remaining = Mock(return_value=50)
+        buy_task._select_buy_targets = Mock()
+        buy_task.read_cargo = Mock(side_effect=AssertionError('buy_plan must not invoke sell reconfirm guard'))
+        with patch('module.base.timer.time', side_effect=count(200, 2.5)):
+            self.assertTrue(buy_task.buy_plan(
+                {'restock': 0, 'combinations': [{'name': '明前龙井', 'buy_lot': 5, 'available_lot': 10}]},
+            ))
+        self.assertEqual(buy_dev.clicks.count('TRADE_BUY_CONFIRM'), 2)
+        self.assertEqual(buy_dev.clicks.count('TRADE_BUY_REPORT'), 1)

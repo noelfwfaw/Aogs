@@ -277,20 +277,42 @@ class ResonanceLocalShop(ResonanceProfile):
                 save_local_shop_state(self.config.config_name, state)
             del matrix[stops[0]][target]
 
+    def _read_sell_profit_raw(self, image):
+        return read_sell_profit(image)
+
     def sell_sweep_cargo(self, city, state, path):
         cargo = self.read_sweep_cargo(page_resonance_trade_sell)
         if cargo is None:
             return False
         if cargo[0]:
             profit = None
+            last_seen = None
 
             def approve(image):
-                nonlocal profit
-                profit = read_sell_profit(image)
-                return profit is not None and profit > 0
+                nonlocal profit, last_seen
+                current = self._read_sell_profit(image, use_cache=True)
+                last_seen = current
+                if profit is None:
+                    if current is None or current <= 0:
+                        return False
+                    profit = current
+                    return True
+                return current is not None and current > 0 and current == profit
 
-            if not self.sell_all(raise_target=0, approve=approve):
-                logger.warning('%s 无法确认沿途货物可盈利卖出，保留货物稍后重试（利润 %s）', city, profit)
+            self._last_sell_profit_read = None
+            self._pending_sell_profit_ctx = {
+                'city': city,
+                'bought_city': state['cargo'].get('bought_city', ''),
+                'has_pending_leg': True,
+                'currency_rate': 1,
+            }
+            try:
+                sold = self.sell_all(raise_target=0, approve=approve)
+            finally:
+                self._pending_sell_profit_ctx = None
+            if not sold:
+                logger.warning('%s 无法确认沿途货物可盈利卖出，保留货物稍后重试（利润 %s）', city,
+                               profit if profit is not None else last_seen)
                 return False
             record_trade_profit(self.config.config_name, profit, from_city=state['cargo']['bought_city'], to_city=city,
                                 restock_used=state['cargo'].get('restock_used'))

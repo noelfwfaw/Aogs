@@ -4495,12 +4495,123 @@ class TestResonanceCaravan(unittest.TestCase):
             ))
         self.assertIsNone(task._last_sell_aborted)
 
-        # P1-3d: Local-only unsellable goods (yellow bar present, 2 clicks no stage on attempt 0) returns False cleanly
+        # P1-3d: Confirmed local-only unsellable goods (loaded cards all marked unsellable + valid unstaged cargo)
+        # finishes cleanly without TaskFailed or infinite retry.
+        from module.resonance.trade import GOODS_NAME_OCR
+
         dev = _ScriptedSellDevice()
         task = make_task(dev)
-        with patch('module.base.timer.time', side_effect=count(650, 1.0)):
+        task.read_cargo = Mock(return_value=(8, 0, 500))
+        with patch.object(GOODS_NAME_OCR, 'ocr', return_value=['本地特产不可出售', '无法出售']), \
+                patch('module.base.timer.time', side_effect=count(650, 1.0)):
             self.assertFalse(task._sell_and_record_profit(
                 'B', {'bought_city': 'A', 'target_city': 'B', 'expected_profit': 800000}
             ))
         self.assertIsNone(task._last_sell_aborted)
-        self.assertGreaterEqual(count_clicks(dev, 'TRADE_SELL_ALL'), 2)
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_ALL'), 2)
+
+        # P1-3e: First-entry 2x TRADE_SELL_ALL with no response and no unsellable evidence (cargo (8, 0, 8))
+        # MUST abort with stage_sell_unverified, preserving checkpoint across execute_one_leg, rest_area, formation,
+        # and restart recovery (and NOT recording restock usage or clearing state!).
+        for caller in ('execute_one_leg', 'rest_area', 'formation', 'restart_recovery'):
+            with self.subTest(unverified_stage_caller=caller), tempfile.TemporaryDirectory() as tmp:
+                sp = os.path.join(tmp, 'trade_state.json')
+                save_trade_state('A', 'B', expected_profit=800000, restock_used=2, path=sp)
+                before = load_trade_state(sp)
+                self.assertEqual(before['bought_city'], 'A')
+                self.assertEqual(before['target_city'], 'B')
+                self.assertEqual(before['expected_profit'], 800000)
+                self.assertEqual(before['restock_used'], 2)
+                mem = dict(before)
+                dev = _ScriptedSellDevice()
+                task = make_task(dev, state_path=sp)
+                task.read_cargo = Mock(return_value=(8, 0, 8))
+                with patch.object(GOODS_NAME_OCR, 'ocr', return_value=['明前龙井', '100%']), \
+                        patch('module.resonance.caravan.record_trade_profit') as rec, \
+                        patch('module.resonance.caravan.record_restock_usage') as rec_restock, \
+                        patch('module.base.timer.time', side_effect=count(700, 1.0)):
+                    if caller == 'execute_one_leg':
+                        with self.assertRaises(TaskFailed):
+                            task._execute_one_leg('B', {}, {'roles': {}}, mem, opts)
+                    elif caller == 'rest_area':
+                        task.travel_to = Mock()
+                        task._read_current_fatigue = Mock(return_value=(350, 500))
+                        task._passenger_enabled_today = Mock(return_value=False)
+                        with patch('module.resonance.caravan.is_rest_area_done_today', return_value=False), \
+                                patch('module.resonance.caravan.nearest_rest_area_city', return_value=('C', 10)):
+                            with self.assertRaises(TaskFailed):
+                                task._maybe_drink_rest_area('B', {'roles': {}}, mem, False, False, {})
+                        task.travel_to.assert_not_called()
+                    elif caller == 'formation':
+                        task.get_current_city = Mock(return_value='B')
+                        task.formation_overview = Mock(return_value=((100, 100), (0, 100), (8, 500)))
+                        with self.assertRaises(TaskFailed):
+                            task._sell_formation_cargo(mem)
+                    else:
+                        # Restart recovery: first run fails with stage_sell_unverified, preserving on-disk leg;
+                        # fresh reloaded caravan resumes from the intact state and settles cleanly.
+                        with self.assertRaises(TaskFailed):
+                            task._execute_one_leg('B', {}, {'roles': {}}, mem, opts)
+                        self.assertEqual(load_trade_state(sp), before)
+                        reloaded = load_trade_state(sp)
+                        self.assertEqual(reloaded, before)
+
+                        def _click_recover(d, btn, name):
+                            if btn is assets.TRADE_SELL_ALL:
+                                d.set_image(f8_500.copy())
+                            elif btn is assets.TRADE_SELL_CONFIRM:
+                                d.set_image(sell_report.copy())
+                            elif btn is assets.TRADE_SELL_REPORT:
+                                d.set_image(sell_blank.copy())
+
+                        dev2 = _ScriptedSellDevice(on_click=_click_recover)
+                        task2 = make_task(dev2, state_path=sp)
+                        task2.read_cargo = Mock(return_value=(8, -8, 8))
+                        with patch.object(PROFIT_OCR, 'ocr', return_value=['+500,000']):
+                            self.assertTrue(task2._sell_and_record_profit('B', reloaded))
+                        self.assertEqual(count_clicks(dev2, 'TRADE_SELL_CONFIRM'), 1)
+                        rec.assert_called_once()
+                        self.assertEqual(rec.call_args[0][1], 500000)
+                        self.assertEqual(rec.call_args[1]['restock_used'], 2)
+                        rec_restock.assert_not_called()
+                        continue
+
+                self.assertEqual(count_clicks(dev, 'TRADE_SELL_ALL'), 2)
+                self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 0)
+                rec.assert_not_called()
+                rec_restock.assert_not_called()
+                task.ui_goto_main.assert_called_once()
+                task.config.task_delay.assert_called_once_with(minute=10)
+                self.assertEqual(task._last_sell_aborted['status'], 'stage_sell_unverified')
+                self.assertEqual(mem, before)
+                self.assertEqual(load_trade_state(sp), before)
+
+        # P1-3f: After cancel/re-entry, 2x TRADE_SELL_ALL no response still aborts with restage_failed
+        # and preserves the pending trade leg.
+        with tempfile.TemporaryDirectory() as tmp:
+            sp = os.path.join(tmp, 'trade_state.json')
+            save_trade_state('A', 'B', expected_profit=800000, restock_used=2, path=sp)
+            before = load_trade_state(sp)
+            mem = dict(before)
+
+            def _click_restage_fail(d, btn, name):
+                if btn is assets.TRADE_SELL_ALL and count_clicks(d, 'TRADE_SELL_ALL') == 1:
+                    d.set_image(f8_150.copy())
+                elif btn is assets.TRADE_CANCEL_ALL:
+                    d.set_image(sell_stocked.copy())
+
+            dev = _ScriptedSellDevice(on_click=_click_restage_fail)
+            task = make_task(dev, state_path=sp)
+            task.read_cargo = Mock(side_effect=[(8, -8, 500), (4, -4, 500), (8, 0, 500)])
+            with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                    patch('module.resonance.caravan.record_trade_profit') as rec, \
+                    patch('module.resonance.caravan.record_restock_usage') as rec_restock, \
+                    patch('module.base.timer.time', side_effect=count(800, 1.0)):
+                with self.assertRaises(TaskFailed):
+                    task._execute_one_leg('B', {}, {'roles': {}}, mem, opts)
+            self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 0)
+            self.assertEqual(task._last_sell_aborted['status'], 'restage_failed')
+            rec.assert_not_called()
+            rec_restock.assert_not_called()
+            self.assertEqual(mem, before)
+            self.assertEqual(load_trade_state(sp), before)

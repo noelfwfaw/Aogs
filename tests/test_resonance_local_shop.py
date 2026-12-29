@@ -376,3 +376,218 @@ class TestResonanceLocalShop(unittest.TestCase):
         task._last_max_cargo = 934
         with patch.object(CARGO_OCR, 'ocr', return_value=['41934']):
             self.assertEqual(task.read_sweep_cargo(local_shop.page_resonance_trade_buy), (4, 0, 934))
+
+    def test_sweep_sell_reconfirm_guard_matrix(self):
+        from itertools import count
+        from types import SimpleNamespace
+        from PIL import Image, ImageDraw, ImageFont
+        from alasio.device.base import DeviceBase
+        from module.base.utils import load_image
+        from module.exception import GameStuckError
+        from module.resonance import assets
+        from module.resonance.ocr import get_resonance_ocr
+        from module.resonance.trade import CARGO_AREA
+
+        def _combine(*buttons):
+            acc = np.zeros_like(load_image(buttons[0].file), dtype=np.int16)
+            for b in buttons:
+                acc += load_image(b.file).astype(np.int16)
+            return np.clip(acc, 0, 255).astype(np.uint8)
+
+        sell_stocked = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_SELL_ALL)
+        sell_stocked[150:400, 484:496] = (230, 190, 40)
+        sell_staged_base = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_CANCEL_ALL, assets.TRADE_SELL_CONFIRM)
+        sell_report = load_image(assets.TRADE_SELL_REPORT.file)
+        disconnect_frame = sell_staged_base.copy()
+        disconnect_frame = np.clip(
+            disconnect_frame.astype(np.int16) + load_image(assets.NETWORK_RECONNECT_MODAL.file).astype(np.int16),
+            0, 255,
+        ).astype(np.uint8)
+
+        font_path = next(
+            (p for p in ('C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf')
+             if os.path.exists(p)),
+            None,
+        )
+        profit_font = ImageFont.truetype(font_path, 26) if font_path else ImageFont.load_default()
+        cargo_font = ImageFont.truetype(font_path, 20) if font_path else ImageFont.load_default()
+
+        def make_sell_frame(cargo_text, profit_text, profit_color=(245, 245, 245)):
+            pil = Image.fromarray(sell_staged_base.copy())
+            draw = ImageDraw.Draw(pil)
+            if cargo_text is not None:
+                draw.rectangle(CARGO_AREA, fill=(24, 24, 28))
+                draw.text((CARGO_AREA[0] + 6, CARGO_AREA[1] + 4), cargo_text, fill=(245, 245, 245), font=cargo_font)
+            if profit_text is not None:
+                draw.rectangle((1050, 534, 1255, 566), fill=(24, 24, 28))
+                draw.text((1062, 535), profit_text, fill=profit_color, font=profit_font)
+            return np.array(pil)
+
+        class _ScriptedSweepDevice(DeviceBase):
+            def __init__(self, initial, on_click=None, on_screenshot=None):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self.set_image(initial.copy())
+                self.clicks = []
+                self.shots = 0
+                self._on_click = on_click
+                self._on_screenshot = on_screenshot
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                self.shots += 1
+                if self._on_screenshot is not None:
+                    frame = self._on_screenshot(self, self.shots)
+                    if frame is not None:
+                        self.set_image(frame.copy())
+                return self.image
+
+            def click(self, button, *args, **kwargs):
+                name = getattr(button, 'name', str(button))
+                self.clicks.append((name, self.image.copy()))
+                if self._on_click is not None:
+                    self._on_click(self, button, name)
+
+        def make_sweep_task(dev):
+            task = self.make_task()
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.wait_until_still = Mock(return_value=True)
+            task.handle_reward_popup = Mock(return_value=False)
+            task.read_sweep_cargo = Mock(return_value=(8, 0, 8))
+            return task
+
+        def count_clicks(dev, btn_name):
+            return sum(1 for n, _ in dev.clicks if n == btn_name)
+
+        f8_pos150 = make_sell_frame('8-8/8', '+150,000')
+        f4_red75 = make_sell_frame('8-4/8', '75,000', profit_color=(240, 60, 60))
+        f4_pos75 = make_sell_frame('8-4/8', '+75,000')
+        f8_pos75 = make_sell_frame('8-8/8', '+75,000')
+        f8_blank = make_sell_frame('8-8/8', None)
+
+        # 1) Real ONNX OCR: 8-8/8 +150,000 -> swallowed 1st confirm -> 8-4/8 red loss -75,000 or +75,000
+        if get_resonance_ocr().available():
+            for label, second_frame, exp_status in (
+                ('red_loss_batch_shift', f4_red75, 'reconfirm_batch_changed'),
+                ('profit_drop_batch_shift', f4_pos75, 'reconfirm_batch_changed'),
+                ('same_cargo_price_drop', f8_pos75, 'reconfirm_profit_changed'),
+                ('blank_profit_on_reconfirm', f8_blank, 'reconfirm_profit_unverified'),
+            ):
+                with self.subTest(onnx_case=label):
+                    def _on_click(d, btn, name, sf=second_frame):
+                        if btn is assets.TRADE_SELL_ALL:
+                            d.set_image(f8_pos150.copy())
+                        elif btn is assets.TRADE_SELL_CONFIRM:
+                            d.set_image(sf.copy())
+
+                    dev = _ScriptedSweepDevice(sell_stocked, on_click=_on_click)
+                    task = make_sweep_task(dev)
+                    state = {'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0}}
+                    with patch.object(local_shop, 'record_trade_profit') as rec, \
+                            patch.object(local_shop, '_write_json_dict') as save, \
+                            patch('module.base.timer.time', side_effect=count(100, 1.0)):
+                        self.assertFalse(task.sell_sweep_cargo('修格里城', state, 'unused'))
+                    self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+                    self.assertEqual(task._last_sell_aborted['status'], exp_status)
+                    rec.assert_not_called()
+                    save.assert_not_called()
+                    self.assertIn('cargo', state)
+
+        # 2) Deterministic mocked OCR: same cargo + same profit but custom approve flips False -> abort
+        dev = _ScriptedSweepDevice(sell_stocked, on_click=lambda d, btn, n: (
+            d.set_image(f8_pos150.copy()) if btn is assets.TRADE_SELL_ALL else None
+        ))
+        task = make_sweep_task(dev)
+        task.read_cargo = Mock(return_value=(8, -8, 8))
+        approve_calls = {'n': 0}
+
+        def flip_approve(img):
+            approve_calls['n'] += 1
+            return approve_calls['n'] == 1
+
+        with patch.object(local_shop, 'read_sell_profit', return_value=150000), \
+                patch('module.base.timer.time', side_effect=count(200, 1.0)):
+            self.assertFalse(task.sell_all(raise_target=0, approve=flip_approve))
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+        self.assertEqual(task._last_sell_aborted['status'], 'reconfirm_approve_rejected')
+
+        # 3) Post-confirm disconnect modal: wait without double-selling, raises GameStuckError without recording
+        def _on_click_disc(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_pos150.copy())
+            elif btn is assets.TRADE_SELL_CONFIRM:
+                d.set_image(disconnect_frame.copy())
+
+        dev = _ScriptedSweepDevice(sell_stocked, on_click=_on_click_disc)
+        task = make_sweep_task(dev)
+        task.read_cargo = Mock(return_value=(8, -8, 8))
+        state = {'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0}}
+        with patch.object(local_shop, 'read_sell_profit', return_value=150000), \
+                patch.object(local_shop, 'record_trade_profit') as rec, \
+                patch.object(local_shop, '_write_json_dict') as save, \
+                patch('module.base.timer.time', side_effect=count(300, 2.0)):
+            with self.assertRaises(GameStuckError):
+                task.sell_sweep_cargo('修格里城', state, 'unused')
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+        rec.assert_not_called()
+        save.assert_not_called()
+        self.assertIn('cargo', state)
+
+        # 4) Late report arrives on retry fresh frame -> settles once with 1 confirm and records approved profit once
+        def _on_click_late(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_pos150.copy())
+            elif btn is assets.TRADE_SELL_REPORT:
+                d.set_image(sell_stocked.copy())
+
+        def _on_shot_late(d, n):
+            if count_clicks(d, 'TRADE_SELL_CONFIRM') == 1 and count_clicks(d, 'TRADE_SELL_REPORT') == 0 and n >= 4:
+                return sell_report
+            return None
+
+        dev = _ScriptedSweepDevice(sell_stocked, on_click=_on_click_late, on_screenshot=_on_shot_late)
+        task = make_sweep_task(dev)
+        task.read_cargo = Mock(return_value=(8, -8, 8))
+        state = {'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0}}
+        with patch.object(local_shop, 'read_sell_profit', return_value=150000), \
+                patch.object(local_shop, 'record_trade_profit') as rec, \
+                patch.object(local_shop, '_write_json_dict') as save, \
+                patch('module.base.timer.time', side_effect=count(400, 1.0)):
+            self.assertTrue(task.sell_sweep_cargo('修格里城', state, 'unused'))
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 1)
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_REPORT'), 1)
+        rec.assert_called_once_with(
+            'local-shop-test', 150000, from_city='贡露城', to_city='修格里城', restock_used=0,
+        )
+        save.assert_called_once()
+        self.assertNotIn('cargo', state)
+
+        # 5) Same batch genuinely unsubmitted on 1st click -> bounded 2nd confirm succeeds and records once
+        def _on_click_same(d, btn, name):
+            if btn is assets.TRADE_SELL_ALL:
+                d.set_image(f8_pos150.copy())
+            elif btn is assets.TRADE_SELL_CONFIRM:
+                if count_clicks(d, 'TRADE_SELL_CONFIRM') >= 2:
+                    d.set_image(sell_report.copy())
+            elif btn is assets.TRADE_SELL_REPORT:
+                d.set_image(sell_stocked.copy())
+
+        dev = _ScriptedSweepDevice(sell_stocked, on_click=_on_click_same)
+        task = make_sweep_task(dev)
+        task.read_cargo = Mock(return_value=(8, -8, 8))
+        state = {'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0}}
+        with patch.object(local_shop, 'read_sell_profit', return_value=150000), \
+                patch.object(local_shop, 'record_trade_profit') as rec, \
+                patch.object(local_shop, '_write_json_dict') as save, \
+                patch('module.base.timer.time', side_effect=count(500, 1.0)):
+            self.assertTrue(task.sell_sweep_cargo('修格里城', state, 'unused'))
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_CONFIRM'), 2)
+        self.assertEqual(count_clicks(dev, 'TRADE_SELL_REPORT'), 1)
+        rec.assert_called_once_with(
+            'local-shop-test', 150000, from_city='贡露城', to_city='修格里城', restock_used=0,
+        )
+        save.assert_called_once()
+        self.assertNotIn('cargo', state)

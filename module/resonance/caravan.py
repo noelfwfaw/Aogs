@@ -5,14 +5,12 @@ import copy
 from datetime import datetime, timedelta
 import re
 
-import numpy as np
 from requests import RequestException
 
 from module.base.timer import Timer
 from module.config.config import _to_aware_local_datetime
 from module.exception import GameStuckError, TaskFailed
 from module.logger import logger
-from module.resonance.ocr import ResonanceOcr as Ocr
 from module.resonance import assets
 from module.resonance.prison import PRISON_CITY, RESIDENTS, ResonancePrison, prison_fraction
 from module.resonance.aquarium import maybe_buy_aquarium
@@ -37,7 +35,7 @@ from module.resonance.page import page_main, page_resonance_fatigue, page_resona
 from module.resonance.passenger import ResonancePassenger
 from module.resonance.passenger_state import passenger_state
 from module.resonance.profile import load_profile, update_profile_unlock_status
-from module.resonance.profit_log import parse_sell_profit_text, record_restock_usage, record_trade_profit
+from module.resonance.profit_log import record_restock_usage, record_trade_profit
 from module.resonance.route import SORT_ALIASES, _calc_fatigue, recommend_routes
 from module.resonance.shop import filter_names, normalize_name
 from module.resonance.smart_cycle import (
@@ -46,13 +44,13 @@ from module.resonance.smart_cycle import (
     record_negotiation_fatigue, record_zero_book_buy, safe_negotiation_budget, update_smart_books,
 )
 from module.resonance.trade import (
-    OFFSET, WULIN_CITY, WULIN_EXCHANGE_RATE, is_suspect_low_sell_profit, is_valid_sell_cargo,
+    OFFSET, PROFIT_OCR, WULIN_CITY, WULIN_EXCHANGE_RATE, _scale_sell_profit,
+    is_suspect_low_sell_profit, is_valid_sell_cargo, read_sell_profit,
 )
 from module.resonance.trade_state import clear_trade_state, load_trade_state, save_trade_state, trade_state_path
 from module.resonance.train_formation import FormationCargoBlocked
 from module.resonance.wilderness_recycle import ResonanceWildernessRecycle
 
-PROFIT_OCR = Ocr((1050, 534, 1255, 566), lang='cnocr', threshold=128, alphabet='0123456789,+-', name='Sell profit')
 PASSENGER_ROUTES = {WULIN_CITY: '岚心城', '岚心城': WULIN_CITY}
 LEGACY_PASSENGER_ROUTES = {'岚心城': '汇流塔', CAPE_CITY: '岚心城'}
 
@@ -202,38 +200,11 @@ def plan_next_leg(current_city, prices, player_config, sort_by, data, manual_cit
     return _reposition_leg(current_city, src, prices, player_config, data, best)
 
 
-def _scale_sell_profit(raw_profit, currency_rate):
-    """Convert raw sell profit (e.g. 交子 at rate 20) into iron coins, or None."""
-    if raw_profit is None:
-        return None
-    rate = float(currency_rate or 1)
-    return int(round(raw_profit * rate)) if rate != 1 else int(raw_profit)
-
-
-def read_sell_profit(image):
-    """Read staged sell profit (signed int) from the exchange sell panel, or None."""
-    if image is None:
-        return None
-    crop = image[534:566, 1050:1255]
-    gray = crop.max(axis=2)
-    up = np.repeat(np.repeat(gray, 2, axis=0), 2, axis=1)
-    rgb = np.stack((up, up, up), axis=2)
-    raw = PROFIT_OCR.ocr([rgb], direct_ocr=True)
-    text = str(raw[0] if isinstance(raw, list) and raw else raw or '').strip()
-    val = parse_sell_profit_text(text)
-    if val is None:
-        return None
-    if val > 0:
-        bright = crop[crop.max(axis=2) > 140].astype(int)
-        if len(bright):
-            red_mask = (bright[:, 0] - bright[:, 1] > 60) & (bright[:, 0] > 150)
-            if int(red_mask.sum()) > len(bright) * 0.4:
-                val = -val
-    return val
-
-
 class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePassenger):
     """Scheduled multi-leg trading loop with repositioning and fatigue recovery."""
+
+    def _read_sell_profit_raw(self, image):
+        return read_sell_profit(image)
 
     def _wilderness_enabled(self):
         return bool(getattr(getattr(self.config, 'ResonanceTrade', None), 'RecycleAtWilderness', False))
@@ -545,51 +516,6 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             initial_profit, recheck_raws, expected, bought_city or '未知', city,
         )
         return dict(base_check, status='conflict', allow_confirm=True, cargo=cargo_before)
-
-    def _verify_sell_reconfirm(self, check, approve=None):
-        """Re-check report, page, cargo batch, and profit before retrying sell confirm."""
-        if self.appear(assets.TRADE_SELL_REPORT, offset=OFFSET, similarity=0.82):
-            return 'report'
-        if (self.device.image is None
-                or not (self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
-                        and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
-                        and self.appear(assets.TRADE_SELL_CONFIRM, offset=OFFSET))):
-            return 'wait'
-        cargo_before = check.get('cargo')
-        cargo_now = self.read_cargo()
-        if not is_valid_sell_cargo(cargo_before) or not is_valid_sell_cargo(cargo_now):
-            return ('abort', 'reconfirm_cargo_unverified', {'reconfirm_cargo': cargo_now})
-        if cargo_now != cargo_before:
-            return ('abort', 'reconfirm_batch_changed', {'reconfirm_cargo': cargo_now})
-        rate = check.get('currency_rate', 1) or 1
-        raw_now = read_sell_profit(self.device.image)
-        profit_now = _scale_sell_profit(raw_now, rate)
-        approved_profit = check.get('profit')
-        if approved_profit is not None:
-            if profit_now != approved_profit:
-                return (
-                    'abort', 'reconfirm_profit_changed',
-                    {
-                        'reconfirm_cargo': cargo_now,
-                        'reconfirm_raw_profit': raw_now,
-                        'reconfirm_profit': profit_now,
-                    },
-                )
-        elif raw_now is not None:
-            return (
-                'abort', 'reconfirm_profit_changed',
-                {
-                    'reconfirm_cargo': cargo_now,
-                    'reconfirm_raw_profit': raw_now,
-                    'reconfirm_profit': profit_now,
-                },
-            )
-        if approve is not None and not approve(self.device.image):
-            return (
-                'abort', 'reconfirm_approve_rejected',
-                {'reconfirm_cargo': cargo_now, 'reconfirm_profit': profit_now},
-            )
-        return 'allow'
 
     def _sell_and_record_profit(self, current_city, state, raise_target=0):
         """Sell cargo and persist actual (or expected fallback) profit into the 30-day ledger."""

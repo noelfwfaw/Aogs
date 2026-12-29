@@ -19,6 +19,7 @@ from module.resonance.page import (
     page_resonance_city, page_resonance_trade_buy, page_resonance_trade_hub, page_resonance_trade_sell,
     page_resonance_trade_warehouse,
 )
+from module.resonance.profit_log import parse_sell_profit_text
 from module.resonance.shop import normalize_name
 from module.resonance.trade_parse import (
     match_buy_target, parse_cargo_text, parse_fatigue_text, parse_fraction_text, parse_pct_text,
@@ -35,6 +36,8 @@ LEFT_BAR_Y = (135, 695)
 BUY_CARD_STRIDE = 119.33
 BUY_CARD_HEIGHT = 113
 LOCKED_CARD_TOKENS = ('解锁', '投资方案', '声望达到')
+UNSELLABLE_CARD_TOKENS = ('不可出售', '无法出售', '不可卖出', '无法卖出', '不可售', '不可卖', '本地特产', '原产地')
+_UNSET = object()
 BARGAIN_PIP_Y = (485, 487)
 BARGAIN_PIP_XS = (
     (1109, 1124), (1126, 1141), (1143, 1158), (1160, 1175),
@@ -55,6 +58,7 @@ WAREHOUSE_GRID = (887, 144, 91, 94, 85, 85, 4, 5)
 FATIGUE_OCR = Ocr((940, 16, 1040, 48), lang='cnocr', threshold=128, alphabet='0123456789/', name='Trade fatigue')
 CARGO_OCR = Ocr([], lang='cnocr', threshold=128, alphabet='0123456789/+-', name='Trade cargo')
 SELL_TOTAL_OCR = Ocr([], lang='cnocr', threshold=128, alphabet='0123456789', name='Trade sell total')
+PROFIT_OCR = Ocr((1050, 534, 1255, 566), lang='cnocr', threshold=128, alphabet='0123456789,+-', name='Sell profit')
 BARGAIN_PCT_OCR = Ocr((980, 445, 1058, 480), lang='cnocr', threshold=128, alphabet='0123456789.%', name='Trade bargain pct')
 RESTOCK_QTY_OCR = Ocr((575, 355, 705, 390), lang='cnocr', threshold=128, alphabet='0123456789/', name='Restock quantity')
 RESTOCK_OWN_OCR = Ocr((585, 305, 695, 335), lang='cnocr', threshold=128,
@@ -84,6 +88,86 @@ def find_cyan_card_runs(image):
     if prev + 1 - start >= 65:
         runs.append((LEFT_BAR_Y[0] + start, LEFT_BAR_Y[0] + prev + 1))
     return runs
+
+
+def find_yellow_card_runs(image):
+    """Find (y0, y1) spans of sell-list cards by their yellow left accent bar."""
+    if image is None or not hasattr(image, 'shape'):
+        return []
+    strip = image[LEFT_BAR_Y[0]:LEFT_BAR_Y[1], LEFT_BAR_X[0]:LEFT_BAR_X[1]].astype(np.int16)
+    r, g, b = strip[:, :, 0], strip[:, :, 1], strip[:, :, 2]
+    yellow = (r > 180) & (g > 140) & (b < 80)
+    ys = np.where(yellow.mean(axis=1) > 0.3)[0]
+    if len(ys) == 0:
+        return []
+    runs = []
+    start = prev = int(ys[0])
+    for y in ys[1:]:
+        yi = int(y)
+        if yi > prev + 3:
+            if prev + 1 - start >= 65:
+                runs.append((LEFT_BAR_Y[0] + start, LEFT_BAR_Y[0] + prev + 1))
+            start = yi
+        prev = yi
+    if prev + 1 - start >= 65:
+        runs.append((LEFT_BAR_Y[0] + start, LEFT_BAR_Y[0] + prev + 1))
+    return runs
+
+
+def has_only_unsellable_sell_cards(image):
+    """Return True only when visible sell cards are loaded and every card carries an unsellable marker."""
+    runs = find_yellow_card_runs(image)
+    if not runs:
+        return False
+    crops = []
+    card_slices = []
+    for y0, y1 in runs:
+        start_idx = len(crops)
+        for by0, by1 in ((y0 + 42, min(y1, y0 + 74)), (y0 + 74, min(y1, y0 + 108))):
+            if by1 - by0 >= 12:
+                crops.append(image[by0:by1, 520:848])
+        if len(crops) == start_idx:
+            return False
+        card_slices.append((start_idx, len(crops)))
+    raw = GOODS_NAME_OCR.ocr(crops, direct_ocr=True)
+    texts = [raw] if isinstance(raw, str) else list(raw or ())
+    if len(texts) != len(crops):
+        return False
+    for start_idx, end_idx in card_slices:
+        card_text = ' '.join(str(t or '') for t in texts[start_idx:end_idx])
+        if not any(tok in card_text for tok in UNSELLABLE_CARD_TOKENS):
+            return False
+    return True
+
+
+def _scale_sell_profit(raw_profit, currency_rate):
+    """Convert raw sell profit (e.g. 交子 at rate 20) into iron coins, or None."""
+    if raw_profit is None:
+        return None
+    rate = float(currency_rate or 1)
+    return int(round(raw_profit * rate)) if rate != 1 else int(raw_profit)
+
+
+def read_sell_profit(image):
+    """Read staged sell profit (signed int) from the exchange sell panel, or None."""
+    if image is None or not hasattr(image, 'shape'):
+        return None
+    crop = image[534:566, 1050:1255]
+    gray = crop.max(axis=2)
+    up = np.repeat(np.repeat(gray, 2, axis=0), 2, axis=1)
+    rgb = np.stack((up, up, up), axis=2)
+    raw = PROFIT_OCR.ocr([rgb], direct_ocr=True)
+    text = str(raw[0] if isinstance(raw, list) and raw else raw or '').strip()
+    val = parse_sell_profit_text(text)
+    if val is None:
+        return None
+    if val > 0:
+        bright = crop[crop.max(axis=2) > 140].astype(int)
+        if len(bright):
+            red_mask = (bright[:, 0] - bright[:, 1] > 60) & (bright[:, 0] > 150)
+            if int(red_mask.sum()) > len(bright) * 0.4:
+                val = -val
+    return val
 
 
 def count_bargain_pips_in_image(image):
@@ -268,7 +352,7 @@ class ResonanceTrade(ResonanceMapNav):
 
     def _compute_cargo(self, image):
         """Run one OCR read on the cargo indicator image."""
-        if image is None:
+        if image is None or not hasattr(image, 'shape'):
             return None
         cargo_crop = image[CARGO_AREA[1]:CARGO_AREA[3], CARGO_AREA[0]:CARGO_AREA[2]]
         gray = cargo_crop.max(axis=2)
@@ -661,6 +745,114 @@ class ResonanceTrade(ResonanceMapNav):
         self._last_sell_aborted = abort
         return False
 
+    def _read_sell_profit_raw(self, image):
+        """Read staged sell profit from `image` (overridden by subclasses with module-level patch targets)."""
+        return read_sell_profit(image)
+
+    def _read_sell_profit(self, image=_UNSET, use_cache=False):
+        """Read staged sell profit from `image` (or current frame), optionally reusing same-frame cache."""
+        target = self.device.image if image is _UNSET else image
+        if use_cache and target is not None:
+            cached = getattr(self, '_last_sell_profit_read', None)
+            if cached is not None and cached[0] is target:
+                return cached[1]
+        val = self._read_sell_profit_raw(target)
+        self._last_sell_profit_read = (target, val)
+        return val
+
+    def _sell_page_occluded(self):
+        """Return True when a modal or popup occludes the exchange sell screen."""
+        return bool(
+            self.appear(assets.TRADE_BUY_REPORT, offset=OFFSET, similarity=0.82)
+            or self.appear(assets.TRADE_RESTOCK_MODAL, offset=OFFSET)
+            or self.appear(assets.TRADE_ITEMS_MODAL, offset=OFFSET)
+            or self.appear(assets.FATIGUE_MODAL_CHECK, offset=OFFSET)
+            or self.appear(assets.FATIGUE_CONFIRM_MODAL, offset=OFFSET)
+            or self.appear(assets.PRESTIGE_MODAL_CHECK, offset=OFFSET)
+            or self.appear(assets.LOGIN_REWARD, offset=OFFSET)
+            or self.appear(assets.NETWORK_RECONNECT_MODAL, offset=(10, 10))
+            or self.appear(assets.NETWORK_RECONNECT_MODAL_WIDE, offset=(10, 10))
+            or self.appear(assets.SERVER_RETRY_MODAL, offset=(10, 10))
+            or self.appear(assets.LOGIN_UPDATE_MODAL, offset=(20, 20))
+        )
+
+    def _is_confirmed_local_unsellable_only(self, cargo=None):
+        """Return True only when an unoccluded sell page shows valid unstaged cargo and solely unsellable cards."""
+        if self.device.image is None or self._sell_page_occluded():
+            return False
+        if not (self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
+                and self.appear(assets.TRADE_SELL_ALL, offset=OFFSET)):
+            return False
+        if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
+            return False
+        if cargo is None:
+            cargo = self.read_cargo()
+        if not (cargo is not None and cargo[2] > 0 and cargo[0] > 0 and cargo[1] == 0):
+            return False
+        return has_only_unsellable_sell_cards(self.device.image)
+
+    def _build_sell_reconfirm_check(self, image):
+        """Capture baseline batch and profit for retry-confirm verification when no caravan pre-check ran."""
+        ctx = getattr(self, '_pending_sell_profit_ctx', None)
+        rate = (ctx.get('currency_rate', 1) or 1) if isinstance(ctx, dict) else 1
+        raw_profit = self._read_sell_profit(image, use_cache=True)
+        self._last_sell_profit_read = None
+        return {
+            'cargo': self.read_cargo(),
+            'raw_profit': raw_profit,
+            'profit': _scale_sell_profit(raw_profit, rate),
+            'currency_rate': rate,
+        }
+
+    def _verify_sell_reconfirm(self, check, approve=None):
+        """Re-check report, page, cargo batch, profit, and approval before retrying sell confirm."""
+        if self.appear(assets.TRADE_SELL_REPORT, offset=OFFSET, similarity=0.82):
+            return 'report'
+        if (self.device.image is None
+                or self._sell_page_occluded()
+                or not (self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
+                        and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
+                        and self.appear(assets.TRADE_SELL_CONFIRM, offset=OFFSET))):
+            return 'wait'
+        cargo_before = check.get('cargo')
+        cargo_now = self.read_cargo()
+        if not is_valid_sell_cargo(cargo_before) or not is_valid_sell_cargo(cargo_now):
+            return ('abort', 'reconfirm_cargo_unverified', {'reconfirm_cargo': cargo_now})
+        if cargo_now != cargo_before:
+            return ('abort', 'reconfirm_batch_changed', {'reconfirm_cargo': cargo_now})
+        rate = check.get('currency_rate', 1) or 1
+        self._last_sell_profit_read = None
+        try:
+            raw_now = self._read_sell_profit(self.device.image, use_cache=False)
+            profit_now = _scale_sell_profit(raw_now, rate)
+            approved_profit = check.get('profit')
+            if approved_profit is None or profit_now is None:
+                return (
+                    'abort', 'reconfirm_profit_unverified',
+                    {
+                        'reconfirm_cargo': cargo_now,
+                        'reconfirm_raw_profit': raw_now,
+                        'reconfirm_profit': profit_now,
+                    },
+                )
+            if profit_now != approved_profit:
+                return (
+                    'abort', 'reconfirm_profit_changed',
+                    {
+                        'reconfirm_cargo': cargo_now,
+                        'reconfirm_raw_profit': raw_now,
+                        'reconfirm_profit': profit_now,
+                    },
+                )
+            if approve is not None and not approve(self.device.image):
+                return (
+                    'abort', 'reconfirm_approve_rejected',
+                    {'reconfirm_cargo': cargo_now, 'reconfirm_profit': profit_now},
+                )
+            return 'allow'
+        finally:
+            self._last_sell_profit_read = None
+
     def _stage_sell_all(self, attempt, previous_abort, previous_abort_check):
         """Stage all sellable cargo on the exchange sell tab; return True to proceed or False to stop."""
         self.interval_clear(assets.TRADE_SELL_ALL)
@@ -701,6 +893,24 @@ class ResonanceTrade(ResonanceMapNav):
                     if previous_abort is not None:
                         logger.warning('Resonance sell restage failed after %s, preserving trade leg', previous_abort)
                         return self._abort_sell_attempt(previous_abort_check, 'restage_failed', previous_abort)
+                    if strict_empty:
+                        cargo = self.read_cargo()
+                        if (not self.has_sell_cargo()
+                                and cargo is not None and cargo[2] > 0 and cargo[0] == 0 and cargo[1] == 0):
+                            self._last_sell_aborted = None
+                            logger.info('Resonance sell cargo is empty, skipping sell')
+                            return False
+                        if self._is_confirmed_local_unsellable_only(cargo=cargo):
+                            self._last_sell_aborted = None
+                            logger.info('货舱中仅剩已确认本地不可卖货物，跳过卖出')
+                            return False
+                        logger.warning(
+                            'Resonance sell staging unverified after %d clicks (cargo=%s), preserving trade leg',
+                            stage_clicks, cargo,
+                        )
+                        return self._abort_sell_attempt(
+                            previous_abort_check, 'stage_sell_unverified', previous_abort, cargo=cargo,
+                        )
                     logger.info('货舱中仅剩本地不可卖货物，跳过卖出')
                     return False
                 if self.appear_then_click(assets.TRADE_SELL_ALL, offset=OFFSET, interval=2):
@@ -733,6 +943,7 @@ class ResonanceTrade(ResonanceMapNav):
         self._last_sell_image = None
         self._last_sell_profit_check = None
         self._last_sell_aborted = None
+        self._last_sell_profit_read = None
         negotiated = False
         previous_abort = None
         previous_abort_check = None
@@ -748,12 +959,15 @@ class ResonanceTrade(ResonanceMapNav):
                 self.negotiate(is_buy=False, target_pct=raise_target, max_fatigue_ratio=max_fatigue_ratio)
                 stable = self.wait_until_still(SELL_SUMMARY_AREA, timeout=2.0, threshold=0.25, skip_first_screenshot=False)
                 negotiated = True
+            self._last_sell_profit_read = None
             if approve is not None and (not stable or not approve(self.device.image)):
+                self._last_sell_profit_read = None
                 self._cancel_staged_sell(timeout=4)
                 return False
             self._last_sell_image = self.device.image
             check = self._prepare_sell_profit_before_confirm()
             if isinstance(check, dict) and check.get('allow_confirm') is False:
+                self._last_sell_profit_read = None
                 if self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET) and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
                     if not self._cancel_staged_sell(timeout=4):
                         logger.warning(
@@ -781,21 +995,20 @@ class ResonanceTrade(ResonanceMapNav):
             if previous_abort is not None and isinstance(check, dict):
                 check = dict(check, reverified=True, previous_abort=previous_abort)
             self._last_sell_profit_check = check
-            guard = None
-            max_clicks = None
-            reconfirm_fn = getattr(self, '_verify_sell_reconfirm', None)
-            if isinstance(check, dict) and callable(reconfirm_fn):
-                guard = lambda: reconfirm_fn(check, approve=approve)
-                max_clicks = 3
+            reconfirm_check = (
+                check if isinstance(check, dict)
+                else self._build_sell_reconfirm_check(self._last_sell_image)
+            )
+            guard = lambda: self._verify_sell_reconfirm(reconfirm_check, approve=approve)
             confirm_res = self._confirm_and_dismiss_report(
                 assets.TRADE_SELL_CHECK, assets.TRADE_SELL_CONFIRM, assets.TRADE_SELL_REPORT,
-                reconfirm_guard=guard, max_confirm_clicks=max_clicks,
+                reconfirm_guard=guard, max_confirm_clicks=3,
             )
             if isinstance(confirm_res, tuple) and confirm_res[0] == 'abort':
                 reason = confirm_res[1]
                 extra = confirm_res[2] if len(confirm_res) > 2 and isinstance(confirm_res[2], dict) else {}
                 logger.warning('Resonance sell re-confirm aborted (%s), refusing confirm', reason)
-                return self._abort_sell_attempt(check, reason, **extra)
+                return self._abort_sell_attempt(reconfirm_check, reason, **extra)
             return True
 
     def scroll_buy_list(self, direction):
