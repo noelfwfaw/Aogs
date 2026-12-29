@@ -125,6 +125,35 @@
       toolsDispatchTitle: '派遣库存',
       toolsPlannerTitle: '材料规划进度',
       toolsWinterTitle: '冬之塔进度',
+      toolsPrisonTitle: '整顿中心状态（订单与在产）',
+      toolsPrisonShortTitle: '整顿中心状态',
+      toolsRawBalanceTitle: '原料平衡检测',
+      prisonWorkshops: '生产车间',
+      prisonRawRooms: '原料车间',
+      prisonWeeklyOrders: '周订单',
+      prisonDailyOrders: '日订单',
+      prisonColRoom: '车间',
+      prisonColItem: '产物',
+      prisonColQty: '数量',
+      prisonColTier: '挡位',
+      prisonColEta: '剩余时间',
+      prisonColOrder: '订单',
+      prisonColProgress: '进度',
+      prisonColStock: '库存',
+      prisonColStatus: '状态',
+      balanceColItem: '原料',
+      balanceColStock: '库存',
+      balanceColSupply: '产出(/h)',
+      balanceColDemand: '消耗(/h)',
+      balanceColNet: '净额(/h)',
+      balanceColStatus: '状态',
+      balanceStatusMap: {
+        Surplus: '盈余',
+        Deficit: '短缺',
+        Balanced: '平衡',
+        Idle: '空闲',
+        Unknown: '未知',
+      },
       toolsNoData: '暂无记录',
       toolsRogueTitle: '卡厄思肉鸽事件选择器',
       toolsRogueDesc: '直接读取并原子保存到 config/rogue/rogue_event_picks.json。',
@@ -245,6 +274,35 @@
       toolsDispatchTitle: 'Dispatch Stock',
       toolsPlannerTitle: 'Material Planner',
       toolsWinterTitle: 'Winter Tower',
+      toolsPrisonTitle: 'Reforming Center Status (Orders & Production)',
+      toolsPrisonShortTitle: 'Reforming Center',
+      toolsRawBalanceTitle: 'Raw Material Balance',
+      prisonWorkshops: 'Workshops',
+      prisonRawRooms: 'Raw Workshops',
+      prisonWeeklyOrders: 'Weekly Orders',
+      prisonDailyOrders: 'Daily Orders',
+      prisonColRoom: 'Room',
+      prisonColItem: 'Item',
+      prisonColQty: 'Qty',
+      prisonColTier: 'Tier',
+      prisonColEta: 'ETA',
+      prisonColOrder: 'Order',
+      prisonColProgress: 'Progress',
+      prisonColStock: 'Stock',
+      prisonColStatus: 'Status',
+      balanceColItem: 'Raw',
+      balanceColStock: 'Stock',
+      balanceColSupply: 'Output(/h)',
+      balanceColDemand: 'Demand(/h)',
+      balanceColNet: 'Net(/h)',
+      balanceColStatus: 'Status',
+      balanceStatusMap: {
+        Surplus: 'Surplus',
+        Deficit: 'Deficit',
+        Balanced: 'Balanced',
+        Idle: 'Idle',
+        Unknown: 'Unknown',
+      },
       toolsNoData: 'No data yet',
       toolsRogueTitle: 'Chaos Zero Rogue Event Selector',
       toolsRogueDesc: 'Reads and atomically saves directly to config/rogue/rogue_event_picks.json.',
@@ -290,6 +348,8 @@
   let runGameStatus = '';
   let runGamePending = false;
   let rogueIframeOpen = false;
+  let prisonStatusOpen = false;
+  let rawBalanceOpen = false;
   let pendingForceRefresh = false;
   let serialData = null;
   let serialDataAt = 0;
@@ -894,6 +954,7 @@
     if (force) {
       toolsStatusMsg = '';
       renderOverviewResonanceStatus();
+      renderInlinePrisonPanels();
     }
     try {
       const res = await fetch(`/api/aogs/resonance-status?config=${encodeURIComponent(cfg)}`, {
@@ -912,6 +973,7 @@
     } finally {
       toolsLoading = false;
       renderOverviewResonanceStatus();
+      renderInlinePrisonPanels();
       if (modalOpen && activeModalTab === 'tools') renderModalContent();
     }
   }
@@ -1698,9 +1760,199 @@
     }
   }
 
+  function formatRateVal(val) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+    const num = Number(val);
+    return Number.isInteger(num) ? String(num) : num.toFixed(1);
+  }
+
+  function formatSignedRate(val) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+    const num = Number(val);
+    const body = Number.isInteger(num) ? String(num) : num.toFixed(1);
+    return num > 0 ? `+${body}` : body;
+  }
+
+  function buildPrisonStatusDetails(prison, labels) {
+    const wrap = el('div', 'aogs-prison-details-body');
+    if (!prison || !prison.has_data) {
+      wrap.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+      return wrap;
+    }
+
+    const metaParts = [];
+    if (prison.meta_line) metaParts.push(prison.meta_line);
+    if (prison.updated_text) metaParts.push(prison.updated_text);
+    if (metaParts.length) {
+      wrap.appendChild(el('div', 'aogs-q-muted aogs-prison-meta', metaParts.join(' · ')));
+    }
+
+    const appendTable = (title, headers, rows) => {
+      if (!Array.isArray(rows) || !rows.length) return;
+      wrap.appendChild(el('div', 'aogs-prison-section-title', title));
+      const tw = el('div', 'aogs-prison-table-wrap');
+      const table = el('table', 'aogs-prison-table');
+      const thead = document.createElement('thead');
+      const headTr = document.createElement('tr');
+      headers.forEach((h) => headTr.appendChild(el('th', '', h)));
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      rows.forEach((cols) => {
+        const tr = document.createElement('tr');
+        cols.forEach((c) => tr.appendChild(el('td', '', c === null || c === undefined || c === '' ? '—' : String(c))));
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      tw.appendChild(table);
+      wrap.appendChild(tw);
+    };
+
+    appendTable(
+      labels.prisonWorkshops,
+      [labels.prisonColRoom, labels.prisonColItem, labels.prisonColQty, labels.prisonColTier, labels.prisonColEta],
+      (prison.active_workshops || []).map((w) => [w.room, w.item, w.output ? String(w.output) : '—', w.tier_label, w.eta]),
+    );
+    appendTable(
+      labels.prisonRawRooms,
+      [labels.prisonColRoom, labels.prisonColItem, labels.prisonColQty, labels.prisonColTier, labels.prisonColEta],
+      (prison.active_raw || []).map((r) => [r.room, r.item, r.qty_text, r.speed_label, r.eta]),
+    );
+    appendTable(
+      labels.prisonWeeklyOrders,
+      [labels.prisonColOrder, labels.prisonColProgress, labels.prisonColStock, labels.prisonColStatus],
+      (prison.weekly_orders || []).map((w) => [w.name, w.progress_text, String(w.stock ?? 0), w.status]),
+    );
+    appendTable(
+      labels.prisonDailyOrders,
+      [labels.prisonColOrder, labels.prisonColQty, labels.prisonColStock, labels.prisonColStatus],
+      (prison.daily_orders || []).map((d) => [d.name, String(d.amount ?? 0), String(d.stock ?? 0), d.status]),
+    );
+
+    if (!wrap.querySelector('.aogs-prison-table') && Array.isArray(prison.overview_lines)) {
+      prison.overview_lines.forEach((ln) => wrap.appendChild(el('div', 'aogs-q-kv-text', ln)));
+    }
+    return wrap;
+  }
+
+  function buildRawBalanceDetails(rows, labels) {
+    const wrap = el('div', 'aogs-prison-details-body');
+    if (!Array.isArray(rows) || !rows.length) {
+      wrap.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+      return wrap;
+    }
+
+    const statusMap = labels.balanceStatusMap || {};
+    const tw = el('div', 'aogs-prison-table-wrap');
+    const table = el('table', 'aogs-prison-table');
+    const thead = document.createElement('thead');
+    const headTr = document.createElement('tr');
+    [
+      labels.balanceColItem,
+      labels.balanceColStock,
+      labels.balanceColSupply,
+      labels.balanceColDemand,
+      labels.balanceColNet,
+      labels.balanceColStatus,
+    ].forEach((h) => headTr.appendChild(el('th', '', h)));
+    thead.appendChild(headTr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    rows.forEach((row) => {
+      const tr = document.createElement('tr');
+      tr.appendChild(el('td', '', row.item || '—'));
+      tr.appendChild(el('td', '', row.stock === null || row.stock === undefined ? '—' : String(row.stock)));
+      tr.appendChild(el('td', '', formatRateVal(row.supply)));
+      tr.appendChild(el('td', '', formatRateVal(row.demand)));
+      tr.appendChild(el('td', '', formatSignedRate(row.net)));
+      const stTd = document.createElement('td');
+      const stKey = row.status || 'Unknown';
+      const pill = el('span', 'aogs-balance-pill', statusMap[stKey] || stKey);
+      pill.dataset.status = stKey;
+      stTd.appendChild(pill);
+      tr.appendChild(stTd);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    tw.appendChild(table);
+    wrap.appendChild(tw);
+    return wrap;
+  }
+
+  function renderInlinePrisonPanels() {
+    const cfg = parseConfigName();
+    if (!cfg) return;
+    const host = document.querySelector('[data-group-key="card-ResonancePrison-ResonancePrison"] [data-slot="card"]');
+    if (!host) return;
+
+    let panel = host.querySelector(':scope > .aogs-prison-inline-panel');
+    if (!panel) {
+      panel = el('div', 'aogs-prison-inline-panel');
+      host.appendChild(panel);
+    } else if (panel.nextElementSibling !== null) {
+      host.appendChild(panel);
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const dataForCfg = toolsData && (!toolsData.config || toolsData.config === cfg) ? toolsData : null;
+    const dataSig = resonanceStatusSignature(dataForCfg);
+    const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${toolsStatusMsg}|${dataSig}`;
+
+    if (panel.dataset.sig !== sig) {
+      panel.dataset.sig = sig;
+      panel.innerHTML = '';
+
+      const actions = el('div', 'aogs-prison-inline-actions');
+      const refreshBtn = el(
+        'button',
+        'aogs-q-action-btn aogs-ovr-refresh-btn',
+        toolsLoading ? labels.loading : labels.refreshBtn,
+      );
+      refreshBtn.type = 'button';
+      refreshBtn.disabled = toolsLoading;
+      refreshBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        loadResonanceStatus(true);
+      });
+      actions.appendChild(refreshBtn);
+      if (toolsStatusMsg) {
+        actions.appendChild(el('span', 'aogs-q-status-note', toolsStatusMsg));
+      }
+      panel.appendChild(actions);
+
+      const statusDetails = document.createElement('details');
+      statusDetails.className = 'aogs-prison-details';
+      statusDetails.open = prisonStatusOpen;
+      statusDetails.addEventListener('toggle', () => {
+        prisonStatusOpen = statusDetails.open;
+      });
+      statusDetails.appendChild(el('summary', 'aogs-prison-summary', labels.toolsPrisonTitle));
+      statusDetails.appendChild(buildPrisonStatusDetails(dataForCfg && dataForCfg.prison, labels));
+      panel.appendChild(statusDetails);
+
+      const balanceDetails = document.createElement('details');
+      balanceDetails.className = 'aogs-prison-details';
+      balanceDetails.open = rawBalanceOpen;
+      balanceDetails.addEventListener('toggle', () => {
+        rawBalanceOpen = balanceDetails.open;
+      });
+      balanceDetails.appendChild(el('summary', 'aogs-prison-summary', labels.toolsRawBalanceTitle));
+      balanceDetails.appendChild(buildRawBalanceDetails(dataForCfg && dataForCfg.raw_balance, labels));
+      panel.appendChild(balanceDetails);
+    }
+
+    if (!dataForCfg && !toolsLoading) {
+      loadResonanceStatus(false);
+    }
+  }
+
   function resonanceStatusSignature(data) {
     if (!data) return 'none';
     try {
+      const pr = data.prison || null;
+      const rb = Array.isArray(data.raw_balance) ? data.raw_balance : [];
       return JSON.stringify({
         c: data.config || '',
         m: data.market || null,
@@ -1708,6 +1960,19 @@
         d: data.dispatch || null,
         mp: data.material_planner || null,
         wt: data.winter_tower || null,
+        pr: pr
+          ? {
+            h: !!pr.has_data,
+            u: pr.updated_text || '',
+            ml: pr.meta_line || '',
+            ol: pr.overview_lines || [],
+            wl: (pr.active_workshops || []).length,
+            rl: (pr.active_raw || []).length,
+            wol: (pr.weekly_orders || []).length,
+            dol: (pr.daily_orders || []).length,
+          }
+          : null,
+        rb: rb.map((r) => `${r.item}|${r.stock}|${r.supply}|${r.demand}|${r.net}|${r.status}`),
       });
     } catch {
       return String(Date.now());
@@ -1793,6 +2058,47 @@
       wtCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
     }
     grid.appendChild(wtCard);
+
+    const prisonCard = el('div', 'aogs-ovr-card');
+    prisonCard.appendChild(el('div', 'aogs-ovr-card-head', labels.toolsPrisonShortTitle));
+    const prison = data && data.prison;
+    if (prison && prison.has_data) {
+      if (prison.meta_line) prisonCard.appendChild(el('div', 'aogs-q-kv-text', prison.meta_line));
+      for (const ln of (prison.overview_lines || []).slice(0, 4)) {
+        prisonCard.appendChild(el('div', 'aogs-q-muted', ln));
+      }
+      if (prison.updated_text) prisonCard.appendChild(el('div', 'aogs-q-muted', prison.updated_text));
+    } else {
+      prisonCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+    }
+    grid.appendChild(prisonCard);
+
+    const balanceCard = el('div', 'aogs-ovr-card');
+    balanceCard.appendChild(el('div', 'aogs-ovr-card-head', labels.toolsRawBalanceTitle));
+    const rbRows = data && Array.isArray(data.raw_balance) ? data.raw_balance : [];
+    if (rbRows.length > 0) {
+      const rank = { Deficit: 0, Surplus: 1, Balanced: 2, Unknown: 3, Idle: 4 };
+      const sorted = rbRows
+        .slice()
+        .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
+      const active = sorted.filter((r) => r.status !== 'Idle');
+      const shown = (active.length ? active : sorted).slice(0, 6);
+      const statusMap = labels.balanceStatusMap || {};
+      shown.forEach((r) => {
+        const stKey = r.status || 'Unknown';
+        const stLabel = statusMap[stKey] || stKey;
+        const rateTxt = r.net !== null && r.net !== undefined ? `${formatSignedRate(r.net)}/h` : '—';
+        const rowEl = el('div', 'aogs-q-kv-row');
+        rowEl.appendChild(el('span', '', `${r.item}: ${rateTxt}`));
+        const pill = el('span', 'aogs-balance-pill', stLabel);
+        pill.dataset.status = stKey;
+        rowEl.appendChild(pill);
+        balanceCard.appendChild(rowEl);
+      });
+    } else {
+      balanceCard.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+    }
+    grid.appendChild(balanceCard);
 
     return grid;
   }
@@ -2381,7 +2687,7 @@
       if (parseConfigName() && ((modalOpen && activeModalTab === 'tools') || document.querySelector('.aogs-tool-inline-bar, .aogs-tool-standalone-wrap'))) {
         loadToolStatus(true);
       }
-      if (parseConfigName() && document.querySelector('.aogs-overview-resonance') && Date.now() - lastResonanceFetchAt >= 15000) {
+      if (parseConfigName() && document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel') && Date.now() - lastResonanceFetchAt >= 15000) {
         loadResonanceStatus(false);
       }
     }, interval);
@@ -2411,6 +2717,7 @@
     renderCrosscoreToolCard();
     renderCrosscoreNavItem();
     renderInlineRogueSelector();
+    renderInlinePrisonPanels();
     renderOverviewResonanceStatus();
   }
 
@@ -2424,7 +2731,7 @@
     if (!document.hidden) {
       if (parseConfigName()) {
         fetchQueue(true);
-        if (document.querySelector('.aogs-overview-resonance')) loadResonanceStatus(false);
+        if (document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel')) loadResonanceStatus(false);
       } else {
         loadSerialQueue(true);
       }
@@ -2438,7 +2745,7 @@
       target &&
       target.closest &&
       target.closest(
-        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-overview-resonance',
+        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-prison-inline-panel, .aogs-overview-resonance',
       )
     );
   }

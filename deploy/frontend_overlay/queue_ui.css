@@ -1558,6 +1558,129 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
   line-height: 1.35;
 }
 
+/* Inline Resonance Reforming Center collapsible panels */
+.aogs-prison-inline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 16px var(--card-spacing, 24px) 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.aogs-prison-inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aogs-prison-details {
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 32%, var(--card));
+  overflow: hidden;
+}
+
+.aogs-prison-summary {
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+  cursor: pointer;
+  user-select: none;
+  list-style: disclosure-closed inside;
+}
+
+.aogs-prison-details[open] > .aogs-prison-summary {
+  list-style-type: disclosure-open;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+}
+
+.aogs-prison-summary:hover {
+  background: var(--accent);
+}
+
+.aogs-prison-details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+}
+
+.aogs-prison-meta {
+  font-size: 11.5px;
+}
+
+.aogs-prison-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+  margin-top: 2px;
+}
+
+.aogs-prison-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.aogs-prison-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.aogs-prison-table th,
+.aogs-prison-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.aogs-prison-table th {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted-foreground);
+}
+
+.aogs-prison-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.aogs-balance-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.aogs-balance-pill[data-status="Surplus"],
+.aogs-balance-pill[data-status="Balanced"] {
+  background: color-mix(in srgb, #16a34a 16%, transparent);
+  color: #15803d;
+}
+
+.dark .aogs-balance-pill[data-status="Surplus"],
+.dark .aogs-balance-pill[data-status="Balanced"] {
+  color: #86efac;
+}
+
+.aogs-balance-pill[data-status="Deficit"] {
+  background: color-mix(in srgb, #dc2626 16%, transparent);
+  color: #b91c1c;
+}
+
+.dark .aogs-balance-pill[data-status="Deficit"] {
+  color: #fca5a5;
+}
+
 .aogs-ovr-card .aogs-q-badge-line {
   font-size: 10.5px;
   padding: 1.5px 7px;

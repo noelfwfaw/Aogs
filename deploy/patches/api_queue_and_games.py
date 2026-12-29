@@ -365,6 +365,18 @@ def _read_resonance_status_sync(config_name: str, mod=None) -> dict:
     except Exception:
         winter_tower_data = None
 
+    prison_data = None
+    raw_balance_data = []
+    try:
+        from module.resonance.prison_state import format_prison_status, format_raw_balance, load_prison_state
+
+        prison_state = load_prison_state(config_name)
+        prison_data = format_prison_status(prison_state)
+        raw_balance_data = format_raw_balance(prison_state)
+    except Exception:
+        prison_data = None
+        raw_balance_data = []
+
     return {
         'ok': True,
         'config': config_name,
@@ -374,6 +386,8 @@ def _read_resonance_status_sync(config_name: str, mod=None) -> dict:
         'dispatch': dispatch_data,
         'material_planner': planner_data,
         'winter_tower': winter_tower_data,
+        'prison': prison_data,
+        'raw_balance': raw_balance_data,
     }
 
 

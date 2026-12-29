@@ -1300,8 +1300,10 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                 r_payload = json.loads(body.decode('utf-8'))
                 assert r_payload['ok'] is True
                 assert r_payload.get('python_cmd')
-                for key in ('market', 'profit', 'dispatch', 'material_planner', 'winter_tower'):
+                for key in ('market', 'profit', 'dispatch', 'material_planner', 'winter_tower', 'prison', 'raw_balance'):
                     assert key in r_payload
+                assert isinstance(r_payload['raw_balance'], list)
+                assert r_payload['prison'] is None or 'has_data' in r_payload['prison']
 
             # Game run-now endpoint uses Mod native batch set and broadcasts ConfigArg events
             batch_events = []
@@ -2077,6 +2079,11 @@ def test_standalone_tool_api_and_worker_isolation(tmp_path):
             'running_count',
             'holder_count',
             "'running'",
+            'card-ResonancePrison-ResonancePrison',
+            'aogs-prison-inline-panel',
+            '整顿中心状态（订单与在产）',
+            '原料平衡检测',
+            'raw_balance',
         ):
             assert marker in js_src, f'Missing marker in queue_ui.js: {marker}'
         css_src = (Path(__file__).resolve().parents[1] / 'deploy' / 'frontend_overlay' / 'queue_ui.css').read_text(
