@@ -40,8 +40,8 @@ def _new_ark_task():
 class TestArkPolicy(unittest.TestCase):
     def setUp(self):
         self.task = _new_ark_task()
-        self.task.config.ChaoszeroArk_PolicySide = 'left'
-        self.task.config.Scheduler_ServerUpdate = '05:00'
+        self.task.config.ChaoszeroArk.PolicySide = 'left'
+        self.task.config.Scheduler.ServerUpdate = '05:00'
 
     def test_stamp_waits_for_result_and_next_approval(self):
         task = self.task
@@ -62,14 +62,14 @@ class TestArkPolicy(unittest.TestCase):
         task.policy_open = Mock(return_value=True)
         task.policy_stamp = Mock(side_effect=[True, False, True])
         self.assertFalse(task.policy_run(2))
-        task.config.cross_get.return_value = task.config.cross_set.call_args[0][1]
+        task.config.cross_get.return_value = task.config.cross_set.call_args[0][3]
         self.assertTrue(task.policy_run(2))
         self.assertEqual(task.policy_stamp.call_count, 3)
-        self.assertEqual(task.config.cross_set.call_args[0][1]['approved'], 2)
+        self.assertEqual(task.config.cross_set.call_args[0][3]['approved'], 2)
 
     def test_stuck_policy_does_not_start_cafe_on_unknown_page(self):
         task = self.task
-        task.config.ChaoszeroArk_PolicyTimes = 0
+        task.config.ChaoszeroArk.PolicyTimes = 0
         task.ui_page_appear = Mock(side_effect=[True, False])
         task.ark_enter = Mock(return_value=True)
         task.policy_run = Mock(return_value=False)
@@ -310,9 +310,9 @@ class TestChaoszeroArkCafe(unittest.TestCase):
         self.assertEqual(self.task.shop_buy.call_count, 8)
 
     def test_unconfirmed_order_reports_failure_after_shop(self):
-        self.task.config.ChaoszeroArk_PolicyEnable = False
-        self.task.config.ChaoszeroArk_CafeOrder = True
-        self.task.config.ChaoszeroArk_ShopPurchase = True
+        self.task.config.ChaoszeroArk.PolicyEnable = False
+        self.task.config.ChaoszeroArk.CafeOrder = True
+        self.task.config.ChaoszeroArk.ShopPurchase = True
         self.task.ui_page_appear = Mock(return_value=True)
         self.task.ark_enter = Mock(return_value=True)
         self.task.ark_appear = Mock(return_value=True)

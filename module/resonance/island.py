@@ -54,8 +54,6 @@ PROMO_METHOD_TABS = {
 }
 SIDEBAR_ROI = (10, 80, 260, 715)
 ISLAND_CARD_ROI = (15, 240, 220, 700)
-# Lives in the ResonanceTrade task, so it is read through `config.cross_get`.
-RECYCLE_AT_WILDERNESS = 'ResonanceTrade.ResonanceTrade.RecycleAtWilderness'
 
 
 def _box_button(box, name):
@@ -159,7 +157,7 @@ class ResonanceIsland(ResonanceUI):
         cross_get = getattr(self.config, 'cross_get', None)
         if not callable(cross_get):
             return False
-        return bool(cross_get(RECYCLE_AT_WILDERNESS, False))
+        return bool(cross_get('ResonanceTrade', 'ResonanceTrade', 'RecycleAtWilderness', False))
 
     def clean_train_garbage_once(self):
         """Run the paid train-car cleanup at most once per 05:00 day.
@@ -280,13 +278,14 @@ class ResonanceIsland(ResonanceUI):
             in: page_resonance_island_hub
             out: page_resonance_island_hub
         """
-        promo_type = getattr(self.config, 'ResonanceIsland_PromotionType', 'promotion')
-        method = getattr(self.config, 'ResonanceIsland_PromotionMethod', 'flyer')
+        island_cfg = getattr(self.config, 'ResonanceIsland', None)
+        promo_type = getattr(island_cfg, 'PromotionType', 'promotion')
+        method = getattr(island_cfg, 'PromotionMethod', 'flyer')
         if promo_type == 'none':
             return
         cross_get = getattr(self.config, 'cross_get', None)
-        if (callable(cross_get) and cross_get('ResonanceTrade.Scheduler.Enable', False)
-                and passenger_due(self.config, enabled=cross_get('ResonanceTrade.ResonanceTrade.Passenger', False))):
+        if (callable(cross_get) and cross_get('ResonanceTrade', 'Scheduler', 'Enable', False)
+                and passenger_due(self.config, enabled=cross_get('ResonanceTrade', 'ResonanceTrade', 'Passenger', False))):
             logger.info('客运仍有未完成行程，海岛暂缓使用传单和广告投放券')
             return
         self.ui_ensure(page_resonance_island_promo, skip_first_screenshot=False)
@@ -446,14 +445,15 @@ class ResonanceIsland(ResonanceUI):
 
     @alasio_task('ResonanceIsland')
     def run(self):
-        promo_type = getattr(self.config, 'ResonanceIsland_PromotionType', 'promotion')
-        play_vb = getattr(self.config, 'ResonanceIsland_PlayVolleyball', True)
-        buy_vb_ball = play_vb and getattr(self.config, 'ResonanceIsland_BuyVolleyballBall', False) is True
-        collect_own = getattr(self.config, 'ResonanceIsland_CollectOwnGarbage', True)
-        collect_income = getattr(self.config, 'ResonanceIsland_CollectIncome', True)
-        friend_fight = getattr(self.config, 'ResonanceIsland_FriendFight', True)
-        friend_arrest = getattr(self.config, 'ResonanceIsland_FriendArrest', False)
-        friend_clean = getattr(self.config, 'ResonanceIsland_FriendClean', True)
+        island_cfg = getattr(self.config, 'ResonanceIsland', None)
+        promo_type = getattr(island_cfg, 'PromotionType', 'promotion')
+        play_vb = getattr(island_cfg, 'PlayVolleyball', True)
+        buy_vb_ball = play_vb and getattr(island_cfg, 'BuyVolleyballBall', False) is True
+        collect_own = getattr(island_cfg, 'CollectOwnGarbage', True)
+        collect_income = getattr(island_cfg, 'CollectIncome', True)
+        friend_fight = getattr(island_cfg, 'FriendFight', True)
+        friend_arrest = getattr(island_cfg, 'FriendArrest', False)
+        friend_clean = getattr(island_cfg, 'FriendClean', True)
 
         config_name = getattr(self.config, 'config_name', '') or 'default'
         if self.is_recycle_at_wilderness():
@@ -471,10 +471,10 @@ class ResonanceIsland(ResonanceUI):
             if promo_type != 'none':
                 self.run_promotion()
             if play_vb:
-                match_limit = getattr(self.config, 'ResonanceIsland_VolleyballMatchesPerDay', 'auto')
+                match_limit = getattr(island_cfg, 'VolleyballMatchesPerDay', 'auto')
                 ball_limit = 0
                 if buy_vb_ball:
-                    ball_limit = int(getattr(self.config, 'ResonanceIsland_VolleyballBallsPerDay', 1))
+                    ball_limit = int(getattr(island_cfg, 'VolleyballBallsPerDay', 1))
                     run_island_exchange_ball_purchase(self, daily_limit=ball_limit)
                 if match_limit == 'auto' and not ball_limit:
                     run_beach_volleyball(self)

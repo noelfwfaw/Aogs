@@ -52,8 +52,9 @@ class TestRogueEntry(unittest.TestCase):
         x1, y1, x2, y2 = ui.ROGUE_TEAM_MODE_DARK.area
         frame[y1:y2, x1:x2] = label[y1:y2, x1:x2]
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
-        task.config = Mock(ChaoszeroRogue_RogueRuns=0, ChaoszeroRogue_RogueLoop=True,
-                           ChaoszeroRogue_RogueCure=False)
+        task.config = Mock(
+            ChaoszeroRogue=SimpleNamespace(RogueRuns=0, RogueLoop=True, RogueCure=False),
+        )
         task.device = Mock(image=frame)
         task.rogue_enter = Mock(return_value=True)
         task.rogue_state_save = Mock()
@@ -83,7 +84,7 @@ class TestRogueEntry(unittest.TestCase):
             with self.subTest(page=button.name):
                 frame = cv2.cvtColor(cv2.imread(button.file), cv2.COLOR_BGR2RGB)
                 task = ChaoszeroRogue.__new__(ChaoszeroRogue)
-                task.config = SimpleNamespace(data={})
+                task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace())
                 task.device = Mock(image=frame)
                 task.tap_point = Mock()
                 task.loop = Mock(return_value=range(1))
@@ -121,7 +122,9 @@ class TestRogueEntry(unittest.TestCase):
         mode = cv2.cvtColor(cv2.imread(ui.ROGUE_MODE_ENTRY.file), cv2.COLOR_BGR2RGB)
         team = cv2.cvtColor(cv2.imread(assets.ROGUE_TEAM_ENTER.file), cv2.COLOR_BGR2RGB)
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
-        task.config = SimpleNamespace(ChaoszeroRogue_RogueWorld='', ChaoszeroRogue_RogueDreamMode='')
+        task.config = SimpleNamespace(
+            ChaoszeroRogue=SimpleNamespace(RogueWorld='', RogueDreamMode=''),
+        )
         task.device = Mock()
         task.interval_timer = {}
         task.tap_point = Mock()
@@ -153,7 +156,9 @@ class TestRogueEntry(unittest.TestCase):
         detail = capture(Path(assets.ROGUE_WORLD_ENTER.file).resolve())
         world_list = capture(Path(assets.ROGUE_WORLD_LANHU.file).resolve())
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
-        task.config = SimpleNamespace(ChaoszeroRogue_RogueWorld='藍壺', ChaoszeroRogue_RogueDreamMode='開啟')
+        task.config = SimpleNamespace(
+            ChaoszeroRogue=SimpleNamespace(RogueWorld='藍壺', RogueDreamMode='開啟'),
+        )
         task.device = Mock()
         task.interval_timer = {}
         task.rogue_resume_appear = Mock(return_value=False)
@@ -183,7 +188,9 @@ class TestRogueEntry(unittest.TestCase):
         team = capture(Path(assets.ROGUE_TEAM_ENTER.file).resolve())
         detail = capture(Path(assets.ROGUE_WORLD_ENTER.file).resolve())
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
-        task.config = SimpleNamespace(ChaoszeroRogue_RogueWorld='藍壺', ChaoszeroRogue_RogueDreamMode='開啟')
+        task.config = SimpleNamespace(
+            ChaoszeroRogue=SimpleNamespace(RogueWorld='藍壺', RogueDreamMode='開啟'),
+        )
         task.device = Mock()
         task.interval_timer = {}
         task.rogue_resume_appear = Mock(return_value=False)
@@ -594,11 +601,12 @@ class TestRoute(unittest.TestCase):
         # 1. Facing BOSS on 3D map (read_cards == []): skips 2D preview and taps NODE_FALLBACK.
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
         task.config = SimpleNamespace(
-            data={},
-            ChaoszeroRogue_RogueCure=False,
-            ChaoszeroRogue_RogueSave=False,
-            ChaoszeroRogue_RogueAvoidElite=True,
-            ChaoszeroRogue_RogueMeditate=False,
+            ChaoszeroRogue=SimpleNamespace(
+                RogueCure=False,
+                RogueSave=False,
+                RogueAvoidElite=True,
+                RogueMeditate=False,
+            ),
         )
         blank = np.zeros((720, 1280, 3), dtype=np.uint8)
         task.device = Mock(image=blank, click_record=[])

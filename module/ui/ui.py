@@ -235,7 +235,7 @@ class UI(ModuleBase):
 
         @run_once
         def minicap_check():
-            if getattr(self.config, 'Emulator_ControlMethod', None) == "uiautomator2" \
+            if getattr(getattr(self.config, 'Emulator', None), 'ControlMethod', None) == "uiautomator2" \
                     and hasattr(self.device, 'uninstall_minicap'):
                 self.device.uninstall_minicap()
 
@@ -278,8 +278,8 @@ class UI(ModuleBase):
 
         # Unknown page, need manual switching
         logger.warning("Unknown ui page")
-        logger.attr("EMULATOR__SCREENSHOT_METHOD", self.config.Emulator_ScreenshotMethod)
-        logger.attr("EMULATOR__CONTROL_METHOD", self.config.Emulator_ControlMethod)
+        logger.attr("EMULATOR__SCREENSHOT_METHOD", self.config.Emulator.ScreenshotMethod)
+        logger.attr("EMULATOR__CONTROL_METHOD", self.config.Emulator.ControlMethod)
         logger.warning("Starting from current page is not supported")
         logger.warning(f"Supported page: {[str(page) for page in self.ui_iter_pages()]}")
         logger.critical("Please switch to a supported page before starting")

@@ -25,26 +25,28 @@ class EmulatorIdentityTest(unittest.TestCase):
             path='C:/MuMu/MuMuPlayer.exe',
         )
         changes = (
-            ('EmulatorInfo_Emulator', 'BlueStacks5'),
-            ('EmulatorInfo_name', 'Pie64'),
-            ('EmulatorInfo_path', 'C:/BlueStacks/HD-Player.exe'),
+            ('Emulator', 'BlueStacks5'),
+            ('Name', 'Pie64'),
+            ('Path', 'C:/BlueStacks/HD-Player.exe'),
         )
         for field, value in changes:
             with self.subTest(field=field):
                 config = SimpleNamespace(
-                    Emulator_Serial=serial,
-                    EmulatorInfo_Emulator=instance.type,
-                    EmulatorInfo_name=instance.name,
-                    EmulatorInfo_path=instance.path,
+                    Emulator=SimpleNamespace(Serial=serial),
+                    EmulatorInfo=SimpleNamespace(
+                        Emulator=instance.type,
+                        Name=instance.name,
+                        Path=instance.path,
+                    ),
                 )
-                setattr(config, field, value)
+                setattr(config.EmulatorInfo, field, value)
                 platform = PlatformBase.__new__(PlatformBase)
                 platform.serial = serial
                 platform.config = config
                 platform.__dict__['all_emulator_instances'] = SelectedGrids([instance])
 
                 self.assertIsNone(platform.emulator_instance)
-                self.assertEqual(value, getattr(config, field))
+                self.assertEqual(value, getattr(config.EmulatorInfo, field))
                 self.assertIsNotNone(platform._emulator_instance_mismatch)
 
     def test_device_init_reports_emulator_info_mismatch_clearly(self):
@@ -63,7 +65,7 @@ class EmulatorIdentityTest(unittest.TestCase):
             path='E:/MuMu/nx_main/MuMuNxMain.exe',
         )
         device = Device.__new__(Device)
-        device.config = SimpleNamespace(Emulator_Serial=serial)
+        device.config = SimpleNamespace(Emulator=SimpleNamespace(Serial=serial))
         device._emulator_instance_mismatch = (found, configured)
 
         with patch.object(Screenshot, '__init__', side_effect=EmulatorNotRunningError('offline')), \
@@ -122,10 +124,12 @@ class EmulatorIdentityTest(unittest.TestCase):
         device = Device.__new__(Device)
         device.serial = '127.0.0.1:16641'
         device.config = SimpleNamespace(
-            Emulator_Serial='127.0.0.1:16640',
-            EmulatorInfo_Emulator='MuMuPlayer12',
-            EmulatorInfo_name='MuMuPlayer-12.0-8',
-            EmulatorInfo_path='E:/MuMu/nx_main/MuMuNxMain.exe',
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16640'),
+            EmulatorInfo=SimpleNamespace(
+                Emulator='MuMuPlayer12',
+                Name='MuMuPlayer-12.0-8',
+                Path='E:/MuMu/nx_main/MuMuNxMain.exe',
+            ),
         )
         device._emulator_stop = Mock()
         device._emulator_function_wrapper = Mock(return_value=True)
@@ -141,23 +145,23 @@ class EmulatorIdentityTest(unittest.TestCase):
             self.assertTrue(device.emulator_stop_and_wait())
 
             # Mismatched name
-            device.config.EmulatorInfo_name = 'MuMuPlayer-12.0-7'
+            device.config.EmulatorInfo.Name = 'MuMuPlayer-12.0-7'
             self.assertFalse(device.emulator_instance_matches_config())
-            device.config.EmulatorInfo_name = 'MuMuPlayer-12.0-8'
+            device.config.EmulatorInfo.Name = 'MuMuPlayer-12.0-8'
 
             # Remote IP serial
-            device.config.Emulator_Serial = '192.168.1.10:16640'
+            device.config.Emulator.Serial = '192.168.1.10:16640'
             self.assertFalse(device.emulator_instance_matches_config())
 
             # Different MuMu instance (16384 -> 16416)
-            device.config.Emulator_Serial = '127.0.0.1:16384'
+            device.config.Emulator.Serial = '127.0.0.1:16384'
             self.assertFalse(device.emulator_instance_matches_config())
 
             # Non-MuMu12 emulator
             non_mumu = SimpleNamespace(**vars(instance))
             non_mumu.type = 'LDPlayer9'
-            device.config.Emulator_Serial = '127.0.0.1:16640'
-            device.config.EmulatorInfo_Emulator = 'LDPlayer9'
+            device.config.Emulator.Serial = '127.0.0.1:16640'
+            device.config.EmulatorInfo.Emulator = 'LDPlayer9'
             with patch.object(Device, 'emulator_instance', new_callable=PropertyMock, return_value=non_mumu):
                 self.assertFalse(device.emulator_instance_matches_config())
 
@@ -168,8 +172,10 @@ class DeviceInitTest(unittest.TestCase):
             with self.subTest(method=method):
                 device = Device.__new__(Device)
                 device.config = SimpleNamespace(
-                    EmulatorInfo_Emulator='MuMuPlayer12', Emulator_ScreenshotMethod='ADB',
-                    Emulator_ControlMethod=method, is_template_config=False, is_actual_task=True,
+                    EmulatorInfo=SimpleNamespace(Emulator='MuMuPlayer12'),
+                    Emulator=SimpleNamespace(ScreenshotMethod='ADB', ControlMethod=method),
+                    is_template_config=False,
+                    is_actual_task=True,
                 )
                 with patch.object(Screenshot, '__init__'), patch.object(Device, 'screenshot_interval_set'), \
                         patch.object(Device, 'method_check'), patch.object(Device, init_name) as warm_up:
@@ -194,8 +200,8 @@ class DeviceInitTest(unittest.TestCase):
         error = EmulatorNotRunningError('offline')
         instance = SimpleNamespace(serial='127.0.0.1:16384')
         config = SimpleNamespace(
-            EmulatorInfo_Emulator='auto',
-            Emulator_ScreenshotMethod='ADB',
+            EmulatorInfo=SimpleNamespace(Emulator='auto'),
+            Emulator=SimpleNamespace(ScreenshotMethod='ADB'),
             is_template_config=True,
             is_actual_task=False,
         )
@@ -226,10 +232,12 @@ class DeviceEmulatorStopTest(unittest.TestCase):
             path='C:/MuMu/MuMuPlayer.exe',
         )
         self.device.config = SimpleNamespace(
-            Emulator_Serial=self.serial,
-            EmulatorInfo_Emulator=self.instance.type,
-            EmulatorInfo_name=self.instance.name,
-            EmulatorInfo_path=self.instance.path,
+            Emulator=SimpleNamespace(Serial=self.serial),
+            EmulatorInfo=SimpleNamespace(
+                Emulator=self.instance.type,
+                Name=self.instance.name,
+                Path=self.instance.path,
+            ),
         )
         self.device._emulator_stop = Mock()
         self.device.emulator_stop = Mock(side_effect=AssertionError('unsafe stop called'))
@@ -295,7 +303,7 @@ class DeviceEmulatorStopTest(unittest.TestCase):
 
     def test_paired_adb_serial_must_also_go_offline(self):
         self.device.serial = 'emulator-5554'
-        self.device.config.Emulator_Serial = 'emulator-5554'
+        self.device.config.Emulator.Serial = 'emulator-5554'
         self.instance.serial = '127.0.0.1:5555'
         paired = SimpleNamespace(serial=self.instance.serial, status='device')
         self.device.list_device.side_effect = [SelectedGrids([paired]), SelectedGrids([])]
@@ -322,14 +330,17 @@ class DeviceEmulatorStopTest(unittest.TestCase):
 
     def test_same_serial_changed_instance_info_is_rejected(self):
         changes = (
-            ('EmulatorInfo_Emulator', 'BlueStacks5'),
-            ('EmulatorInfo_name', 'Pie64'),
-            ('EmulatorInfo_path', 'C:/BlueStacks/HD-Player.exe'),
+            ('Emulator', 'BlueStacks5'),
+            ('Name', 'Pie64'),
+            ('Path', 'C:/BlueStacks/HD-Player.exe'),
         )
         for field, value in changes:
             with self.subTest(field=field):
-                config = SimpleNamespace(**vars(self.device.config))
-                setattr(config, field, value)
+                config = SimpleNamespace(
+                    Emulator=SimpleNamespace(**vars(self.device.config.Emulator)),
+                    EmulatorInfo=SimpleNamespace(**vars(self.device.config.EmulatorInfo)),
+                )
+                setattr(config.EmulatorInfo, field, value)
                 self.device.config = config
                 self.wrapper.reset_mock()
                 self.assertFalse(self.device.emulator_stop_and_wait())
@@ -337,8 +348,11 @@ class DeviceEmulatorStopTest(unittest.TestCase):
                 self.device.list_device.assert_not_called()
 
     def test_auto_serial_is_rejected_without_instance_lookup(self):
-        config = SimpleNamespace(**vars(self.device.config))
-        config.Emulator_Serial = 'auto'
+        config = SimpleNamespace(
+            Emulator=SimpleNamespace(**vars(self.device.config.Emulator)),
+            EmulatorInfo=SimpleNamespace(**vars(self.device.config.EmulatorInfo)),
+        )
+        config.Emulator.Serial = 'auto'
         self.device.config = config
         self.assertFalse(self.device.emulator_stop_and_wait())
         self.emulator_instance.assert_not_called()
@@ -532,7 +546,7 @@ class MuMuControlTest(unittest.TestCase):
         other = SimpleNamespace(name='MuMuPlayer-12.0-8', serial='127.0.0.1:16608')
         self.instance.emulator.iter_instances = Mock(return_value=[other, updated])
         self.platform.serial = self.instance.serial
-        self.platform.config = SimpleNamespace(Emulator_Serial=self.instance.serial)
+        self.platform.config = SimpleNamespace(Emulator=SimpleNamespace(Serial=self.instance.serial))
         self.platform.adb_client = Mock()
         self.platform.adb_client.connect.return_value = 'connected'
         online = SelectedGrids([SimpleNamespace(serial=updated.serial, status='device')])
@@ -556,7 +570,7 @@ class MuMuControlTest(unittest.TestCase):
 
         self.platform.adb_client.connect.assert_called_once_with(updated.serial)
         self.assertEqual(updated.serial, self.platform.serial)
-        self.assertEqual(updated.serial, self.platform.config.Emulator_Serial)
+        self.assertEqual(updated.serial, self.platform.config.Emulator.Serial)
         self.assertEqual(4, self.platform.adb_shell.call_count)
         self.platform.list_known_packages.assert_called_once_with(show_log=False)
 
@@ -565,7 +579,7 @@ class MuMuControlTest(unittest.TestCase):
         other = SimpleNamespace(name='MuMuPlayer-12.0-8', serial='127.0.0.1:16608')
         self.instance.emulator.iter_instances = Mock(return_value=[other, updated])
         self.platform.serial = self.instance.serial
-        self.platform.config = SimpleNamespace(Emulator_Serial=self.instance.serial)
+        self.platform.config = SimpleNamespace(Emulator=SimpleNamespace(Serial=self.instance.serial))
         self.platform.adb_client = Mock()
         self.platform.adb_client.connect.return_value = 'connected'
         old_online = SelectedGrids([
@@ -592,7 +606,7 @@ class MuMuControlTest(unittest.TestCase):
 
         self.platform.adb_client.connect.assert_called_once_with(updated.serial)
         self.assertEqual(updated.serial, self.platform.serial)
-        self.assertEqual(updated.serial, self.platform.config.Emulator_Serial)
+        self.assertEqual(updated.serial, self.platform.config.Emulator.Serial)
         self.assertEqual(2, self.platform.adb_shell.call_count)
         self.platform.list_known_packages.assert_called_once_with(show_log=False)
 

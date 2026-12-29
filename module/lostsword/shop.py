@@ -106,7 +106,7 @@ class LostswordShop(LostswordUI, LostswordExchange):
                 # a different list whose first row sits exactly where 每日 sits.
                 # Going on would click the first card of 促销, a paid one.
                 logger.warning('Goods tab is unavailable, nothing claimed')
-                if self.config.LostswordShop_ExchangeEnable:
+                if self.config.LostswordShop.ExchangeEnable:
                     self.exchange_run()
                 self.ui_goto_main()
                 self.config.task_delay(server_update=True)
@@ -127,7 +127,7 @@ class LostswordShop(LostswordUI, LostswordExchange):
             claimed += self.shop_claim_card(card)
 
         logger.info(f'Free gifts claimed: {claimed}')
-        if self.config.LostswordShop_ExchangeEnable:
+        if self.config.LostswordShop.ExchangeEnable:
             self.exchange_run()
         self.ui_goto_main()
         # The game day turns over at 23:00 and `Scheduler.ServerUpdate` of this

@@ -24,8 +24,9 @@ class TestResonanceAquarium(unittest.TestCase):
         self.aquarium = aquarium
         self.ui = ResonanceUI.__new__(ResonanceUI)
         self.ui.device = Mock()
-        self.ui.config = SimpleNamespace(config_name='test', ResonanceTrade_BuyFishAtCape=True,
-                                         Emulator_ControlMethod='nemu_ipc')
+        self.ui.config = SimpleNamespace(config_name='test',
+                                         ResonanceTrade=SimpleNamespace(BuyFishAtCape=True),
+                                         Emulator=SimpleNamespace(ControlMethod='nemu_ipc'))
         self.ui.interval_timer = {}
         self.ui.ui_goto_main = Mock()
         self.ui.ui_loading_appear = Mock(return_value=False)
@@ -335,9 +336,9 @@ class TestResonanceAquarium(unittest.TestCase):
                     patch.object(aquarium, '_buy_all', side_effect=[False, True, True, True]) as bought, \
                     patch('module.resonance.fatigue.datetime') as clock:
                 clock.now.return_value = datetime(2026, 12, 6, 4, 59)
-                self.ui.config.ResonanceTrade_BuyFishAtCape = False
+                self.ui.config.ResonanceTrade.BuyFishAtCape = False
                 buy(self.ui, aquarium.CAPE_CITY, state_dir)
-                self.ui.config.ResonanceTrade_BuyFishAtCape = True
+                self.ui.config.ResonanceTrade.BuyFishAtCape = True
                 buy(self.ui, '岚心城', state_dir)
                 opened.assert_not_called()
                 buy(self.ui, aquarium.CAPE_CITY, state_dir)

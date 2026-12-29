@@ -1,6 +1,7 @@
 """Offline tests for the CrosscoreEvent (Winter Chaos event) flow."""
 
 import os
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
@@ -49,7 +50,10 @@ def _new_task():
     task.device.swipe = Mock()
     task.device.click_record_clear = Mock()
     task.device.stuck_record_add = Mock()
-    task.config = Mock()
+    task.config = SimpleNamespace(
+        CrosscoreEvent=SimpleNamespace(Mode='', Stage=''),
+        task_delay=Mock(),
+    )
     task.interval_timer = {}
     task.handle_item_popup = Mock(return_value=False)
     task.handle_lobby_popup = Mock(return_value=False)
@@ -489,8 +493,8 @@ class TestCrosscoreEventFlow(unittest.TestCase):
 
     def test_run_success_and_failure_delays(self):
         task = _new_task()
-        task.config.CrosscoreEvent_Mode = '困难模式'
-        task.config.CrosscoreEvent_Stage = '第3关'
+        task.config.CrosscoreEvent.Mode = '困难模式'
+        task.config.CrosscoreEvent.Stage = '第3关'
         for name in ('event_enter_hub', 'event_enter_main', 'event_exchange',
                      'event_enter_stage', 'event_enable_bonus', 'event_sweep_all'):
             setattr(task, name, Mock(return_value=True))
@@ -503,8 +507,8 @@ class TestCrosscoreEventFlow(unittest.TestCase):
         task.config.task_delay.assert_called_once_with(server_update=True)
 
         task_fail = _new_task()
-        task_fail.config.CrosscoreEvent_Mode = 'unknown'
-        task_fail.config.CrosscoreEvent_Stage = '第99关'
+        task_fail.config.CrosscoreEvent.Mode = 'unknown'
+        task_fail.config.CrosscoreEvent.Stage = '第99关'
         task_fail.event_enter_hub = Mock(return_value=False)
         task_fail.run()
         task_fail.back_to_main.assert_called_once_with()

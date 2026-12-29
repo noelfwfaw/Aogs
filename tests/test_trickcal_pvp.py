@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -56,8 +57,10 @@ def _make_pvp_task():
     pvp.ui_page_appear = MagicMock(return_value=False)
     pvp.appear = MagicMock(return_value=False)
     pvp.handle_reward_popup = MagicMock(return_value=False)
-    pvp.config = MagicMock()
-    pvp.config.TrickcalPvp_Opponent = 1
+    pvp.config = SimpleNamespace(
+        TrickcalPvp=SimpleNamespace(Opponent=1),
+        task_delay=MagicMock(),
+    )
     return pvp
 
 

@@ -64,7 +64,7 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
             if self.screenshot_method_override:
                 method = self.screenshot_method_override
             else:
-                method = self.config.Emulator_ScreenshotMethod
+                method = self.config.Emulator.ScreenshotMethod
             if method == 'nemu_ipc' and time.monotonic() < self._nemu_retry_at:
                 method = 'ADB'
             try:
@@ -74,12 +74,12 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
                 self._nemu_retry_at = time.monotonic() + 30
                 self.image = self.screenshot_adb()
 
-            if self.config.Emulator_ScreenshotDedithering:
+            if self.config.Emulator.ScreenshotDedithering:
                 # This will take 40-60ms
                 cv2.fastNlMeansDenoising(self.image, self.image, h=17, templateWindowSize=1, searchWindowSize=2)
             self.image = self._handle_orientated_image(self.image)
 
-            if self.config.Error_SaveError:
+            if self.config.Error.SaveError:
                 self.screenshot_deque.append({'time': datetime.now(), 'image': self.image})
 
             self._image_time = time.time()
@@ -131,9 +131,9 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
     @cached_property_threadsafe
     def screenshot_deque(self):
         try:
-            length = int(self.config.Error_ScreenshotLength)
+            length = int(self.config.Error.ScreenshotLength)
         except ValueError:
-            logger.error(f'Error_ScreenshotLength={self.config.Error_ScreenshotLength} is not an integer')
+            logger.error(f'Error.ScreenshotLength={self.config.Error.ScreenshotLength} is not an integer')
             raise RequestHumanTakeover
         # Limit in 1~300
         length = max(1, min(length, 300))
@@ -182,23 +182,23 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
         Args:
             interval (int, float, str):
                 Minimum interval between 2 screenshots in seconds.
-                Or None for Optimization_ScreenshotInterval, 'combat' for Optimization_CombatScreenshotInterval
+                Or None for Optimization.ScreenshotInterval, 'combat' for Optimization.CombatScreenshotInterval
         """
         if interval is None:
-            origin = self.config.Optimization_ScreenshotInterval
+            origin = self.config.Optimization.ScreenshotInterval
             interval = limit_in(origin, 0.1, 0.3)
             if interval != origin:
                 logger.warning(f'Optimization.ScreenshotInterval {origin} is revised to {interval}')
-                self.config.Optimization_ScreenshotInterval = interval
+                self.config.Optimization.ScreenshotInterval = interval
             # Allow nemu_ipc to have a lower default
-            if self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl']:
+            if self.config.Emulator.ScreenshotMethod in ['nemu_ipc', 'ldopengl']:
                 interval = limit_in(origin, 0.1, 0.2)
         elif interval == 'combat':
-            origin = self.config.Optimization_CombatScreenshotInterval
+            origin = self.config.Optimization.CombatScreenshotInterval
             interval = limit_in(origin, 0.3, 1.0)
             if interval != origin:
                 logger.warning(f'Optimization.CombatScreenshotInterval {origin} is revised to {interval}')
-                self.config.Optimization_CombatScreenshotInterval = interval
+                self.config.Optimization.CombatScreenshotInterval = interval
         elif isinstance(interval, (int, float)):
             # No limitation for manual set in code
             pass
@@ -207,7 +207,7 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
             raise ScriptError(f'Unknown screenshot interval: {interval}')
         # Screenshot interval in scrcpy is meaningless,
         # video stream is received continuously no matter you use it or not.
-        if self.config.Emulator_ScreenshotMethod == 'scrcpy':
+        if self.config.Emulator.ScreenshotMethod == 'scrcpy':
             interval = 0.1
 
         if interval != self._screenshot_interval.limit:
@@ -253,7 +253,7 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
                     return True
                 else:
                     continue
-            elif self.config.Emulator_Serial == 'wsa-0':
+            elif self.config.Emulator.Serial == 'wsa-0':
                 self.display_resize_wsa(0)
                 return False
             elif hasattr(self, 'app_is_running') and not self.app_is_running():
@@ -271,7 +271,7 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
         # May get a pure black screenshot on some emulators.
         color = get_color(self.image, area=(0, 0, 1280, 720))
         if sum(color) < 1:
-            if self.config.Emulator_Serial == 'wsa-0':
+            if self.config.Emulator.Serial == 'wsa-0':
                 for _ in range(2):
                     display = self.get_display_id()
                     if display == 0:
@@ -280,7 +280,7 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
                 logger.warning('Game not running on display 0, will be restarted')
                 self.app_stop_uiautomator2()
                 return False
-            elif self.config.Emulator_ScreenshotMethod == 'uiautomator2':
+            elif self.config.Emulator.ScreenshotMethod == 'uiautomator2':
                 logger.warning(f'Received pure black screenshots from emulator, color: {color}')
                 logger.warning('Uninstall minicap and retry')
                 self.uninstall_minicap()
@@ -288,10 +288,10 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
                 return False
             else:
                 logger.warning(f'Received pure black screenshots from emulator, color: {color}')
-                logger.warning(f'Screenshot method `{self.config.Emulator_ScreenshotMethod}` '
+                logger.warning(f'Screenshot method `{self.config.Emulator.ScreenshotMethod}` '
                                f'may not work on emulator `{self.serial}`, or the emulator is not fully started')
                 if self.is_mumu_family:
-                    if self.config.Emulator_ScreenshotMethod == 'DroidCast':
+                    if self.config.Emulator.ScreenshotMethod == 'DroidCast':
                         self.droidcast_stop()
                     else:
                         logger.warning('If you are using MuMu X, please upgrade to version >= 12.1.5.0')

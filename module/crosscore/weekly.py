@@ -110,14 +110,14 @@ class CrosscoreWeekly(CrosscoreUI):
         logger.hr('交错周本（碎星虚影）', level=1)
         self.ui_ensure(page_main)
 
-        map_name = str(self.config.CrosscoreWeekly_Map)
+        map_name = str(self.config.CrosscoreWeekly.Map)
         if map_name not in MAP_BUTTONS:
             logger.warning(f'Unknown weekly map <{map_name}>, fall back to 戈里刻虚影')
             map_name = '戈里刻虚影'
 
-        stage_idx = STAGE_INDEX.get(str(self.config.CrosscoreWeekly_Stage))
+        stage_idx = STAGE_INDEX.get(str(self.config.CrosscoreWeekly.Stage))
         if stage_idx is None:
-            logger.warning(f'Unknown weekly stage <{self.config.CrosscoreWeekly_Stage}>, fall back to 第6关')
+            logger.warning(f'Unknown weekly stage <{self.config.CrosscoreWeekly.Stage}>, fall back to 第6关')
             stage_idx = 6
 
         logger.info(f'Weekly target: {map_name} - 第{stage_idx}关')
@@ -320,7 +320,7 @@ class CrosscoreWeekly(CrosscoreUI):
 
     def _weekly_cap_reached(self):
         """Whether current weekly crystal count has reached the weekly limit."""
-        if self.config.CrosscoreWeekly_IgnoreCap:
+        if self.config.CrosscoreWeekly.IgnoreCap:
             logger.info('IgnoreCap enabled, skip weekly crystal cap check')
             return False
         crystals = self.read_weekly_crystals()

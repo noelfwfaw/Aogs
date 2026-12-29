@@ -131,14 +131,14 @@ class LostswordBoss(LostswordUI):
         self.boss_goto_page()
         self.boss_dismiss_dialogs()
 
-        battle_day = boss_game_day(self.config.Scheduler_ServerUpdate)
+        battle_day = boss_game_day(self.config.Scheduler.ServerUpdate)
         ledger = self.boss_battle_ledger()
         if load_boss_battle_day(ledger) == battle_day:
             logger.info('Boss battle already done today, skip the battle')
         elif self.boss_battle():
             save_boss_battle_day(battle_day, ledger)
 
-        if self.config.LostswordBoss_Sweep:
+        if self.config.LostswordBoss.Sweep:
             swept = self.boss_sweep_all()
             logger.info(f'Swept {swept} time(s)')
         else:

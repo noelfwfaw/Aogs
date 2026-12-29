@@ -37,10 +37,11 @@ OFFSET = (5, 5)
 class ResonanceOperations(ResonanceUI):
     @alasio_task('ResonanceOperations')
     def run(self):
+        ops_cfg = self.config.ResonanceOperations
         plan = (
-            ('siege', self.config.ResonanceOperations_SiegeRuns, self.config.ResonanceOperations_SiegeStage),
-            ('supply', self.config.ResonanceOperations_SupplyRuns, self.config.ResonanceOperations_SupplyStage),
-            ('weekly', self.config.ResonanceOperations_WeeklyRuns, 'Blind_Box'),
+            ('siege', ops_cfg.SiegeRuns, ops_cfg.SiegeStage),
+            ('supply', ops_cfg.SupplyRuns, ops_cfg.SupplyStage),
+            ('weekly', ops_cfg.WeeklyRuns, 'Blind_Box'),
         )
         if plan[0][1] and planner_owns_siege(self.config):
             plan = plan[1:]
@@ -154,7 +155,7 @@ class ResonanceOperations(ResonanceUI):
                 return 'started'
             if self.appear(assets.CLARITY_PROMPT, offset=OFFSET) or self.appear(assets.CLARITY_RECOVERY_CHECK, offset=OFFSET):
                 mode = clarity_mode if clarity_mode is not None else getattr(
-                    self.config, 'ResonanceOperations_UseClarityItem', 'none')
+                    getattr(self.config, 'ResonanceOperations', None), 'UseClarityItem', 'none')
                 if handle_clarity_recovery(self, mode):
                     self.interval_clear((assets.OP_START, assets.OP_START_WIDE))
                     sent = False
@@ -174,7 +175,7 @@ class ResonanceOperations(ResonanceUI):
 
     def wait_for_victory(self, on_victory=None):
         """Observe victory before optional arrest, then return the battle outcome."""
-        arrest = new_arrest_state() if getattr(self.config, 'ResonanceOperations_ArrestPrisoners', False) is True else None
+        arrest = new_arrest_state() if getattr(getattr(self.config, 'ResonanceOperations', None), 'ArrestPrisoners', False) is True else None
         auto_confirmed = False
         defeated = False
         auto_off = Timer(0.5, count=2).start()

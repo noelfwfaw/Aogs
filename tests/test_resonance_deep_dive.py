@@ -726,11 +726,11 @@ class TestResonanceDeepDive(unittest.TestCase):
         task = self.replay_points(
             (promo, 'hub', right), (left, 'hub'), waiting=tuple(pulsing(frame) for frame in (right, right, left, left)))
         task.device.image = promo
-        task.config.ResonanceDeepDive_TargetPoints = 2400
-        task.config.ResonanceDeepDive_IgnorePoints = False
-        task.config.ResonanceDeepDive_Depth = 'I'
-        task.config.ResonanceDeepDive_Strategy = 'guard'
-        task.config.ResonanceDeepDive_Formation = 1
+        task.config.ResonanceDeepDive.TargetPoints = 2400
+        task.config.ResonanceDeepDive.IgnorePoints = False
+        task.config.ResonanceDeepDive.Depth = 'I'
+        task.config.ResonanceDeepDive.Strategy = 'guard'
+        task.config.ResonanceDeepDive.Formation = 1
         task.open_promo = Mock()
         task.read_points = Mock(return_value=(2400, 2400))
         task.prepare_dive = Mock()
@@ -837,7 +837,7 @@ class TestResonanceDeepDive(unittest.TestCase):
 
     def test_two_unproductive_dives_are_delayed(self):
         task = self.make_task((3400, 3400, 3400))
-        task.config.ResonanceDeepDive_TargetPoints = 3600
+        task.config.ResonanceDeepDive.TargetPoints = 3600
 
         with self.assertRaises(TaskFailed):
             task.run()
@@ -858,7 +858,7 @@ class TestResonanceDeepDive(unittest.TestCase):
 
     def test_target_above_reward_milestone_keeps_diving_until_reached(self):
         task = self.make_task((2300, 2400, 3400, 3400, 3700))
-        task.config.ResonanceDeepDive_TargetPoints = 3600
+        task.config.ResonanceDeepDive.TargetPoints = 3600
         task.run()
 
         self.assertEqual(task.prepare_dive.call_count, 4)
@@ -867,7 +867,7 @@ class TestResonanceDeepDive(unittest.TestCase):
 
     def test_already_above_reward_milestone_with_default_target_goes_to_rewards(self):
         task = self.make_task((3400,))
-        task.config.ResonanceDeepDive_TargetPoints = 2400
+        task.config.ResonanceDeepDive.TargetPoints = 2400
         task.run()
         task.prepare_dive.assert_not_called()
         task.play_dive.assert_not_called()
@@ -875,7 +875,7 @@ class TestResonanceDeepDive(unittest.TestCase):
 
     def test_ignore_points_keeps_diving_with_unchanged_points_above_target(self):
         task = self.make_task((3400, 3400, 3400, 3400))
-        task.config.ResonanceDeepDive_IgnorePoints = True
+        task.config.ResonanceDeepDive.IgnorePoints = True
         task.prepare_dive.side_effect = [None, None, None, GameStuckError('开局超时')]
 
         with self.assertRaisesRegex(GameStuckError, '开局超时'):
@@ -907,9 +907,10 @@ class TestResonanceDeepDive(unittest.TestCase):
 
         task = ResonanceDeepDive.__new__(ResonanceDeepDive)
         task.device = Mock()
-        task.config = Mock(ResonanceDeepDive_TargetPoints=1800, ResonanceDeepDive_Depth='I',
-                           ResonanceDeepDive_Strategy='guard', ResonanceDeepDive_Formation=1,
-                           ResonanceDeepDive_IgnorePoints=Config('template').ResonanceDeepDive.IgnorePoints)
+        task.config = Mock(ResonanceDeepDive=Mock(
+            TargetPoints=1800, Depth='I', Strategy='guard', Formation=1,
+            IgnorePoints=Config('template').ResonanceDeepDive.IgnorePoints,
+        ))
         task._see = Mock(return_value=False)
         task.open_promo = Mock()
         task.read_points = Mock(side_effect=[(score, 2400) for score in points])

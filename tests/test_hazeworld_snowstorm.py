@@ -45,9 +45,11 @@ def _new_task(difficulty='Hell', sweep_count=0):
     task.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
     task.device.stuck_record_clear = Mock()
     task.config = SimpleNamespace(
-        HazeworldSnowstorm_Difficulty=difficulty,
-        HazeworldSnowstorm_SweepCount=sweep_count,
-        Scheduler_ServerUpdate='05:00',
+        HazeworldSnowstorm=SimpleNamespace(
+            Difficulty=difficulty,
+            SweepCount=sweep_count,
+        ),
+        Scheduler=SimpleNamespace(ServerUpdate='05:00'),
         task_delay=Mock(),
     )
     task.interval_timer = {}

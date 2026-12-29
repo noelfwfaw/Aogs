@@ -986,7 +986,7 @@ class Starsavior2(
           漏了会静默失败。`cross_set` 直接走 modified + 落盘，不依赖绑定。
         """
         try:
-            self.config.cross_set('Starsavior2.Starsavior2.Round', int(value))
+            self.config.cross_set('Starsavior2', 'Starsavior2', 'Round', int(value))
         except Exception as e:
             logger.warning('写入轮数失败（不影响刷初始）：%s' % e)
 
@@ -1178,20 +1178,20 @@ class Starsavior2(
 
     def load_plan(self):
         """把 GUI 的配置落成实例状态：昵称 / 达标条件 / 目标 / 停节点。"""
-        self.nickname = self.make_nickname(self.config.Starsavior2_Nickname)
+        self.nickname = self.make_nickname(self.config.Starsavior2.Nickname)
         self.target_mode = self.read_mode()
         self.targets = self.read_targets()
         self.stop_at = self.read_stop()
         # 刷初始次数：跑满这么多轮就停，**不重置**。0 / 留空 = 不限。
         try:
-            self.reroll_count = max(0, int(self.config.Starsavior2_RerollCount or 0))
+            self.reroll_count = max(0, int(self.config.Starsavior2.RerollCount or 0))
         except (TypeError, ValueError):
             logger.warning('「刷初始次数」填的不是数字，按「不限」处理')
             self.reroll_count = 0
 
         # SSR 数量兜底：不重复 SSR 达到这个数就停（不重置）。0 = 不启用。
         try:
-            self.stop_ssr = max(0, int(self.config.Starsavior2_StopSSRCount or 0))
+            self.stop_ssr = max(0, int(self.config.Starsavior2.StopSSRCount or 0))
         except (TypeError, ValueError):
             logger.warning('「SSR 数量兜底」填的不是数字，按「不启用」处理')
             self.stop_ssr = 0
@@ -1235,7 +1235,7 @@ class Starsavior2(
         seen = set()
         for index, field in enumerate(TARGET_FIELDS, start=1):
             # `getattr` 兜底：`config_generated.py` 还没重新生成时不会 AttributeError。
-            label = str(getattr(self.config, 'Starsavior2_' + field, 'none') or 'none').strip()
+            label = str(getattr(self.config.Starsavior2, field, 'none') or 'none').strip()
             if label in ('', 'none'):
                 continue
             if label in seen:
@@ -1251,10 +1251,10 @@ class Starsavior2(
     def read_count(self, index):
         """第 `index` 个目标要几只（1~4）。字段名 `TargetCount` + 序号，第 1 个没有后缀。"""
         field = 'TargetCount' if index == 1 else 'TargetCount%d' % index
-        if not hasattr(self.config, 'Starsavior2_' + field):
+        if not hasattr(self.config.Starsavior2, field):
             # 旧配置（`config_generated.py` 没重新生成）只有 TargetCount 一个，退回用它。
             field = 'TargetCount'
-        raw = getattr(self.config, 'Starsavior2_' + field, 1)
+        raw = getattr(self.config.Starsavior2, field, 1)
         try:
             count = int(raw or 1)
         except (TypeError, ValueError):
@@ -1264,16 +1264,16 @@ class Starsavior2(
 
     def read_mode(self):
         """`TargetMode`：`any` = 任意一个角色凑够就停，`all` = 挂上的全都要凑够。"""
-        if not hasattr(self.config, 'Starsavior2_TargetMode'):
+        if not hasattr(self.config.Starsavior2, 'TargetMode'):
             return TARGET_MODE_ANY
-        mode = str(self.config.Starsavior2_TargetMode or TARGET_MODE_ANY).strip()
+        mode = str(self.config.Starsavior2.TargetMode or TARGET_MODE_ANY).strip()
         if mode not in TARGET_MODES:
             logger.warning('未知的达标条件 %r，按「任意一个角色」处理' % mode)
             return TARGET_MODE_ANY
         return mode
 
     def read_stop(self):
-        stop = str(self.config.Starsavior2_StopAt or STOP_NONE).strip()
+        stop = str(self.config.Starsavior2.StopAt or STOP_NONE).strip()
         if stop not in STOP_CHOICES:
             logger.warning('未知的停节点 %r，按「不中途停」处理' % stop)
             return STOP_NONE
@@ -1464,7 +1464,7 @@ class Starsavior2(
           用户确认；目标达成、停节点、刷满次数仍由 `run()` 决定停不停。
           没配 / 发失败都只记一条日志，绝不影响刷初始本身。
         """
-        data, conf = load_onepush_conf(getattr(self.config, 'Error_OnePushConfig', ''))
+        data, conf = load_onepush_conf(getattr(getattr(self.config, 'Error', None), 'OnePushConfig', ''))
         provider = data.get('provider')
         if not provider or str(provider).strip().lower() in ('null', 'none'):
             logger.info('推送：Error.OnePushConfig 没配 provider，跳过')

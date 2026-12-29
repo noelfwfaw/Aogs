@@ -348,7 +348,8 @@ class RogueCooking:
 
     def rogue_cooking_priority(self):
         """Return party slot priority order as a permutation of `[1, 2, 3]`."""
-        raw = str(getattr(self.config, 'ChaoszeroRogue_RogueCookingPriority', '1 > 2 > 3') or '')
+        rogue_cfg = getattr(self.config, 'ChaoszeroRogue', None)
+        raw = str(getattr(rogue_cfg, 'RogueCookingPriority', '1 > 2 > 3') or '')
         order = []
         for ch in raw:
             if ch in '123' and int(ch) not in order:
@@ -360,7 +361,8 @@ class RogueCooking:
 
     def rogue_cooking_slot_pref(self, slot):
         """Return configured dish preference for party `slot` (`1..3`)."""
-        raw = str(getattr(self.config, f'ChaoszeroRogue_RogueCookingSlot{slot}', SLOT_PREF_BOTH) or '').strip()
+        rogue_cfg = getattr(self.config, 'ChaoszeroRogue', None)
+        raw = str(getattr(rogue_cfg, f'RogueCookingSlot{slot}', SLOT_PREF_BOTH) or '').strip()
         if raw in (SLOT_PREF_NONE, '無', '无', 'None'):
             return SLOT_PREF_NONE
         if raw in (SLOT_PREF_DISH1, '目标料理1', '目標料理1', 'Dish1'):
@@ -374,8 +376,9 @@ class RogueCooking:
         return any(self.rogue_cooking_slot_pref(s) != SLOT_PREF_NONE for s in (1, 2, 3))
 
     def _cook_raw_dish_cfg(self):
-        raw1 = str(getattr(self.config, 'ChaoszeroRogue_RogueCookingDish1', '自動') or '自動').strip()
-        raw2 = str(getattr(self.config, 'ChaoszeroRogue_RogueCookingDish2', '自動') or '自動').strip()
+        rogue_cfg = getattr(self.config, 'ChaoszeroRogue', None)
+        raw1 = str(getattr(rogue_cfg, 'RogueCookingDish1', '自動') or '自動').strip()
+        raw2 = str(getattr(rogue_cfg, 'RogueCookingDish2', '自動') or '自動').strip()
         return raw1, raw2
 
     def rogue_cooking_dish_slots(self):

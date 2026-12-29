@@ -58,11 +58,11 @@ WEEKDAY_CLASS_SUBJECTS = (
 )
 CLASS_CARDS_SETTLE_ROI = (10, 125, 1270, 570)
 SUBJECT_LESSON_ATTR = {
-    'green': 'TrickcalClass_GreenLesson',
-    'blue': 'TrickcalClass_BlueLesson',
-    'red': 'TrickcalClass_RedLesson',
-    'yellow': 'TrickcalClass_YellowLesson',
-    'purple': 'TrickcalClass_PurpleLesson',
+    'green': 'GreenLesson',
+    'blue': 'BlueLesson',
+    'red': 'RedLesson',
+    'yellow': 'YellowLesson',
+    'purple': 'PurpleLesson',
 }
 
 CLASS_HUB_COUNT_AREA = (704, 612, 762, 654)
@@ -291,8 +291,8 @@ class TrickcalClass(TrickcalUI):
             self.config.task_delay(server_update=True)
             return
 
-        sat = self.config.TrickcalClass_SaturdaySubject
-        sun = self.config.TrickcalClass_SundaySubject
+        sat = self.config.TrickcalClass.SaturdaySubject
+        sun = self.config.TrickcalClass.SundaySubject
         stats = inspect_class_subjects(self.device.image)
         open_subjects = find_open_class_subjects(self.device.image)
         subject = pick_class_subject(open_subjects, sat, sun)
@@ -328,7 +328,7 @@ class TrickcalClass(TrickcalUI):
             self.config.task_delay(server_update=True)
             return
 
-        raw_lesson = getattr(self.config, SUBJECT_LESSON_ATTR[active_subject], 0)
+        raw_lesson = getattr(self.config.TrickcalClass, SUBJECT_LESSON_ATTR[active_subject], 0)
         target = max(0, min(25, int(raw_lesson)))
         selected = (
             self._select_highest_three_star_lesson()

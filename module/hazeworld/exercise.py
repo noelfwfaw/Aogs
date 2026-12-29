@@ -119,7 +119,7 @@ class HazeworldExercise(HazeworldUI):
 
         self.ui_ensure(page_exercise)
 
-        if self.config.HazeworldExercise_ProxyBattle:
+        if self.config.HazeworldExercise.ProxyBattle:
             self.exercise_proxy()
         else:
             self.exercise_manual()

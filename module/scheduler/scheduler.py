@@ -366,7 +366,7 @@ class AogsScheduler(AlasioScheduler):
             return True
 
     def stop_game(self, package):
-        if not self.config.Error_HandleError:
+        if not self.config.Error.HandleError:
             logger.warning('No app stop, because HandleError disabled')
             return False
         if not self.game_alive(package):
@@ -376,7 +376,7 @@ class AogsScheduler(AlasioScheduler):
         return True
 
     def stop_games(self, packages):
-        if not self.config.Error_HandleError:
+        if not self.config.Error.HandleError:
             logger.warning('No app stop, because HandleError disabled')
             return False
         targets = []
@@ -582,10 +582,10 @@ class AogsScheduler(AlasioScheduler):
         emu = getattr(cfg, 'Emulator', None) if cfg is not None else None
         info = getattr(cfg, 'EmulatorInfo', None) if cfg is not None else None
 
-        serial = _prefer(_str_attr(emu, 'Serial'), _str_attr(cfg, 'Emulator_Serial'))
-        emulator = _prefer(_str_attr(info, 'Emulator'), _str_attr(cfg, 'EmulatorInfo_Emulator'))
-        name = _str_attr(info, 'Name') or _str_attr(cfg, 'EmulatorInfo_name')
-        path = _str_attr(info, 'Path') or _str_attr(cfg, 'EmulatorInfo_path')
+        serial = _str_attr(emu, 'Serial')
+        emulator = _str_attr(info, 'Emulator')
+        name = _str_attr(info, 'Name')
+        path = _str_attr(info, 'Path')
 
         if device is not None:
             dev_serial = _str_attr(device, 'serial')
@@ -709,7 +709,7 @@ class AogsScheduler(AlasioScheduler):
         shared_aborted = False
         try:
             if stop_device is None:
-                serial = getattr(self.config, 'Emulator_Serial', None)
+                serial = getattr(getattr(self.config, 'Emulator', None), 'Serial', None)
                 if not serial or serial == 'auto':
                     logger.info('Emulator target is unconfirmed, wait without probing a device')
                     probe_failed = True

@@ -84,9 +84,9 @@ class LostswordTreasure(LostswordUI):
         logger.hr('Treasure explore', level=1)
         self.ui_ensure(page_treasure)
 
-        if self.config.LostswordTreasure_Claim:
+        if self.config.LostswordTreasure.Claim:
             self.treasure_claim()
-        if self.config.LostswordTreasure_Quick:
+        if self.config.LostswordTreasure.Quick:
             # Closing the reward popup takes the panel with it (one tap is
             # consumed by the popup and by the panel underneath), so the panel
             # is entered again instead of assumed to be still open.

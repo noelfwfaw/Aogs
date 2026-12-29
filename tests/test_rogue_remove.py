@@ -414,8 +414,7 @@ class LiveRemovalCaptureRegressionTest(unittest.TestCase):
         task.card_reader = CardReader()
         node = {'RogueDeleteFilter': '劍光 = 2\n劍幕 = 1\n速射彈 = 2\n山茶花幻象 = 1\n水箭 = 1'}
         task.config = SimpleNamespace(
-            data={'ChaoszeroRogue': {'ChaoszeroRogue': node}},
-            ChaoszeroRogue_RogueDeleteFilter=node['RogueDeleteFilter'],
+            ChaoszeroRogue=SimpleNamespace(RogueDeleteFilter=node['RogueDeleteFilter']),
         )
         task.remove_counts = {}
         task.device.image = np.array(Image.open(os.path.join(SAMPLE_DIR, '001531.png')))
@@ -440,8 +439,7 @@ class ConfiguredRemovalTest(unittest.TestCase):
         del task.rogue_delete_times
         task.remove_counts = dict(remove_counts or {})
         task.config = SimpleNamespace(
-            data={'ChaoszeroRogue': {'ChaoszeroRogue': {'RogueDeleteFilter': delete_filter}}},
-            ChaoszeroRogue_RogueDeleteFilter=delete_filter,
+            ChaoszeroRogue=SimpleNamespace(RogueDeleteFilter=delete_filter),
         )
         return task
 
@@ -477,8 +475,7 @@ class ConfiguredRemovalTest(unittest.TestCase):
             'RogueRemoveMember': 2,
         }
         task.config = SimpleNamespace(
-            data={'ChaoszeroRogue': {'ChaoszeroRogue': node}},
-            **{f'ChaoszeroRogue_{k}': v for k, v in node.items()},
+            ChaoszeroRogue=SimpleNamespace(**node),
         )
         self.assertEqual(task.rogue_remove_targets(), ['水護盾', '劍幕'])
         points = [(450 + i * 210, 220, 82, 360 + i * 210, 188, 280) for i in range(2)]
@@ -650,13 +647,13 @@ class ShopFrameTest(unittest.TestCase):
 class ShopBudgetAndSaveQualityTest(unittest.TestCase):
     def _make_task(self):
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
-        task.config = SimpleNamespace(data={'ChaoszeroRogue': {'ChaoszeroRogue': {
-            'RogueSlot1Member': '30093',
-            'RogueSlot2Member': '1033',
-            'RogueSlot3Member': '1039',
-            'RogueSaveKeep': 1,
-            'RogueDeleteFilter': '水護盾 = 1\n劍幕 = 1\n劍光 = 2',
-        }}})
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(
+            RogueSlot1Member='30093',
+            RogueSlot2Member='1033',
+            RogueSlot3Member='1039',
+            RogueSaveKeep=1,
+            RogueDeleteFilter='水護盾 = 1\n劍幕 = 1\n劍光 = 2',
+        ))
         task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
         task.core_started = False
         task.route_step = 6

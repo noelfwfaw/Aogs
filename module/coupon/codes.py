@@ -226,15 +226,14 @@ def clear_record_if_requested(config, task, book):
     Returns:
         bool: True when the ledger was cleared this run.
     """
-    keys = f'{task}.Coupon.ClearRecord'
-    if not config.cross_get(keys, default=False):
+    if not config.cross_get(task, 'Coupon', 'ClearRecord', default=False):
         return False
 
     logger.hr('Clear coupon ledger', level=2)
     book.clear()
     # Reset before redeeming anything: if the rest of the run dies, the next
     # run must not clear the fresh records again.
-    config.cross_set(keys, False)
+    config.cross_set(task, 'Coupon', 'ClearRecord', False)
     logger.info('兑换码记录已清空，本轮重新兑换一遍；开关已自动关闭')
     return True
 

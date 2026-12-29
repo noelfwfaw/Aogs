@@ -90,9 +90,9 @@ class LostswordAvalon(LostswordUI):
     def avalon_cities(self):
         """Return ordered unique target cities `[city1, city2]` with valid fallbacks."""
         cities = []
-        for key, default in (('LostswordAvalon_City', AVALON_DEFAULT_CITY),
-                             ('LostswordAvalon_City2', AVALON_DEFAULT_CITY2)):
-            city = getattr(self.config, key, default)
+        for key, default in (('City', AVALON_DEFAULT_CITY),
+                             ('City2', AVALON_DEFAULT_CITY2)):
+            city = getattr(self.config.LostswordAvalon, key, default)
             if city not in AVALON_CITIES:
                 logger.warning(f'[Avalon] Unknown city "{city}", fallback to {default}')
                 city = default

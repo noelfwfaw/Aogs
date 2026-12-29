@@ -7,7 +7,6 @@ from datetime import datetime, timedelta
 from module.base.button import Button
 from module.base.timer import Timer
 from module.config.config import _to_aware_local_datetime
-from module.config.deep import deep_get
 from module.hazeworld.assets import (ARMOR_WEEKLY_LABEL, CORE_BTN_SWEEP,
                                      CORE_TYPE_ARMOR, CORE_TYPE_ATTACK,
                                      CORE_TYPE_LIFE)
@@ -128,7 +127,7 @@ class HazeworldArmor(HazeworldCore):
     def armor_configured_counts(self):
         """Return ordered `(boss, target_count)` pairs from user config."""
         return [
-            (boss, int(getattr(self.config, f'HazeworldArmor_{boss}Count', 0)))
+            (boss, int(getattr(self.config.HazeworldArmor, f'{boss}Count', 0)))
             for boss in ARMOR_BOSS_ORDER
         ]
 
@@ -237,9 +236,9 @@ class HazeworldArmor(HazeworldCore):
         defer_to = retry_at + timedelta(minutes=DEFER_MARGIN_MINUTES)
         defer_cmp = _to_aware_local_datetime(defer_to)
         for task in ARMOR_DEFER_TASKS:
-            if not deep_get(self.config.data, f'{task}.Scheduler.Enable', default=False):
+            if not self.config.cross_get(task, 'Scheduler', 'Enable', default=False):
                 continue
-            next_run = deep_get(self.config.data, f'{task}.Scheduler.NextRun')
+            next_run = self.config.cross_get(task, 'Scheduler', 'NextRun')
             if next_run is not None:
                 try:
                     next_run = _to_aware_local_datetime(next_run)
@@ -293,7 +292,7 @@ class HazeworldArmor(HazeworldCore):
                 skipped_locked = True
                 continue
 
-            diff = getattr(self.config, f'HazeworldArmor_{boss}Difficulty', 'Hell')
+            diff = getattr(self.config.HazeworldArmor, f'{boss}Difficulty', 'Hell')
             if not self.armor_select_stage(diff):
                 skipped_locked = True
                 continue

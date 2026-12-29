@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock
 
@@ -64,8 +65,10 @@ def _make_base():
     base.wait_until_still = MagicMock(return_value=True)
     base.handle_item_popup = MagicMock(return_value=False)
     base.order_library_wait = MagicMock(return_value=True)
-    base.config = MagicMock()
-    base.config.CrosscoreBase_Exchange18Order = False
+    base.config = SimpleNamespace(
+        CrosscoreBase=SimpleNamespace(Exchange18Order=False),
+        task_delay=MagicMock(),
+    )
     return base
 
 
@@ -333,7 +336,7 @@ class TestCrosscoreBaseOrders(unittest.TestCase):
 
     def test_order_scan_skips_18_blackbox_orders_when_disabled(self):
         base = _make_base()
-        base.config.CrosscoreBase_Exchange18Order = False
+        base.config.CrosscoreBase.Exchange18Order = False
         base.order_confirm = MagicMock(return_value=True)
         base.device.image = _library_with_rare_lacked()
 
@@ -353,7 +356,7 @@ class TestCrosscoreBaseOrders(unittest.TestCase):
 
     def test_order_scan_skips_ready_18_blackbox_order_when_disabled(self):
         base = _make_base()
-        base.config.CrosscoreBase_Exchange18Order = False
+        base.config.CrosscoreBase.Exchange18Order = False
         base.order_confirm = MagicMock(return_value=True)
         base.device.image = _library_with_rare_lacked()
         base.read_number = MagicMock(return_value=18)
@@ -364,7 +367,7 @@ class TestCrosscoreBaseOrders(unittest.TestCase):
 
     def test_order_scan_allows_18_blackbox_orders_when_enabled(self):
         base = _make_base()
-        base.config.CrosscoreBase_Exchange18Order = True
+        base.config.CrosscoreBase.Exchange18Order = True
         base.order_confirm = MagicMock(return_value=True)
         base.device.image = _library_with_rare_lacked()
 

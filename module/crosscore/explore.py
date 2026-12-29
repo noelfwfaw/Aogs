@@ -101,7 +101,7 @@ class CrosscoreExplore(CrosscoreUI):
         logger.hr('交错每日探索', level=1)
         self.ui_ensure(page_main)
 
-        name = self.config.CrosscoreExplore_Explore
+        name = self.config.CrosscoreExplore.Explore
         if name not in OPTIONS:
             logger.warning(f'Unknown explore option <{name}>, fall back to 技能磨砺')
             name = '技能磨砺'

@@ -282,7 +282,7 @@ class LostswordArenaTest(unittest.TestCase):
 
         class _ReplayDevice(DeviceBase):
             def __init__(self, frames, clock, step=0.2):
-                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
                 self._frames = iter(frames)
                 self._clock = clock
                 self._step = step
@@ -345,7 +345,7 @@ class LostswordArenaTest(unittest.TestCase):
 
         class _StubDevice(DeviceBase):
             def __init__(self, frame):
-                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
                 self._next = frame
                 self.click = Mock()
 

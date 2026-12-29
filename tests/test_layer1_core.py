@@ -26,6 +26,7 @@ from module.log_retention import prune_diagnostics
 from module.notify.notify import load_onepush_conf
 from module.ocr import Digit, DigitCounter, Duration, Ocr
 from module.ui.page import Page
+from tests.helpers import make_config
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -350,13 +351,13 @@ class TestConfigCompatBridge:
             server.set_server('lostsword')
             from module.lostsword.lostsword_ui import LostswordUI
             ls = LostswordUI.__new__(LostswordUI)
-            ls.config = Mock()
-            ls.config.data = {
-                'LostswordShop': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
-                'LostswordMail': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
-            }
-            ls.config.multi_set.return_value.__enter__ = Mock()
-            ls.config.multi_set.return_value.__exit__ = Mock(return_value=False)
+            ls.config = make_config(
+                tasks={
+                    'LostswordShop': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
+                    'LostswordMail': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
+                },
+                scheduler_priority='LostswordShop > LostswordMail',
+            )
             ls.config.task_stop.side_effect = TaskStop('maintenance')
             with pytest.raises(TaskStop):
                 ls._delay_for_maintenance()
@@ -368,25 +369,27 @@ class TestConfigCompatBridge:
             from module.hazeworld.armor import HazeworldArmor
             from module.hazeworld.room import HazeworldRoom
             armor = HazeworldArmor.__new__(HazeworldArmor)
-            armor.config = Mock()
-            armor.config.data = {
-                'HazeworldCore': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
-                'HazeworldSnowstorm': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
-            }
+            armor.config = make_config(
+                tasks={
+                    'HazeworldCore': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
+                    'HazeworldSnowstorm': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
+                },
+            )
             armor.armor_defer_lower_priority(datetime.now() + timedelta(minutes=10))
             armor.config.task_delay.assert_called_once()
             assert armor.config.task_delay.call_args.kwargs['task'] == 'HazeworldCore'
 
             room = HazeworldRoom.__new__(HazeworldRoom)
-            room.config = Mock()
-            room.config.data = {
-                'HazeworldTask': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
-                'HazeworldPass': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
-                'HazeworldArmor': {
-                    'Scheduler': {'Enable': True, 'NextRun': past_aware},
-                    'HazeworldArmor': {'NiaiCount': 2, 'SobekCount': 0, 'LeviathanCount': 0},
+            room.config = make_config(
+                tasks={
+                    'HazeworldTask': {'Scheduler': {'Enable': True, 'NextRun': future_aware}},
+                    'HazeworldPass': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
+                    'HazeworldArmor': {
+                        'Scheduler': {'Enable': True, 'NextRun': past_aware},
+                        'HazeworldArmor': {'NiaiCount': 2, 'SobekCount': 0, 'LeviathanCount': 0},
+                    },
                 },
-            }
+            )
             room.room_pull_claim_tasks()
             room.config.task_delay.assert_called_once()
             assert room.config.task_delay.call_args.kwargs['task'] == 'HazeworldTask'
@@ -397,9 +400,10 @@ class TestConfigCompatBridge:
             from module.resonance.caravan import ResonanceCaravan
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
             caravan._passenger = {}
-            caravan.config = Mock()
-            caravan.config.cross_get.side_effect = lambda key, default=None: (
-                True if key == 'ResonancePrison.Scheduler.Enable' else past_aware
+            caravan.config = make_config(
+                tasks={
+                    'ResonancePrison': {'Scheduler': {'Enable': True, 'NextRun': past_aware}},
+                },
             )
             assert caravan._should_yield_to_prison() is True
 
@@ -661,9 +665,11 @@ class TestDeviceIntegration:
     def test_screenshot_updates_epoch_and_sends_preview(self):
         dev = Device.__new__(Device)
         dev.config = SimpleNamespace(
-            Emulator_ScreenshotMethod='ADB',
-            Emulator_ScreenshotDedithering=False,
-            Error_SaveError=False,
+            Emulator=SimpleNamespace(
+                ScreenshotMethod='ADB',
+                ScreenshotDedithering=False,
+            ),
+            Error=SimpleNamespace(SaveError=False),
         )
         dev._screenshot_interval = SimpleNamespace(wait=lambda: None, reset=lambda: None)
         dev._screenshot_epoch = 0
@@ -688,7 +694,7 @@ class TestDeviceIntegration:
 
     def test_on_idle_and_on_task_switch(self):
         dev = Device.__new__(Device)
-        dev.config = SimpleNamespace(Emulator_ScreenshotMethod='ADB')
+        dev.config = SimpleNamespace(Emulator=SimpleNamespace(ScreenshotMethod='ADB'))
         dev.image = np.zeros((10, 10, 3), dtype=np.uint8)
         dev._image_time = 123.0
         dev._screenshot_epoch = 0
@@ -869,9 +875,11 @@ class TestConfigDataViewAndContracts:
         class _DummyDevice(Device):
             def __init__(self):
                 DeviceBase.__init__(self, SimpleNamespace(
-                    Error_ScreenshotLength=5,
-                    Error_HandleError=True,
-                    Emulator_ControlMethod='ADB',
+                    Error=SimpleNamespace(
+                        ScreenshotLength=5,
+                        HandleError=True,
+                    ),
+                    Emulator=SimpleNamespace(ControlMethod='ADB'),
                 ))
                 self._stuck = 0
                 self._clicks = 0

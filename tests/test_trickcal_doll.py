@@ -1,4 +1,5 @@
 import os
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -50,8 +51,10 @@ def _make_doll_task():
     doll.ui_page_appear = MagicMock(return_value=False)
     doll.appear = MagicMock(return_value=False)
     doll.handle_reward_popup = MagicMock(return_value=False)
-    doll.config = MagicMock()
-    doll.config.TrickcalDoll_Race = 'witch'
+    doll.config = SimpleNamespace(
+        TrickcalDoll=SimpleNamespace(Race='witch'),
+        task_delay=MagicMock(),
+    )
     return doll
 
 
@@ -153,7 +156,7 @@ class TestTrickcalDoll(unittest.TestCase):
 
     def test_full_run_witch_and_sweep(self):
         doll = _make_doll_task()
-        doll.config.TrickcalDoll_Race = 'witch'
+        doll.config.TrickcalDoll.Race = 'witch'
         state = {'page': page_doll, 'tickets': 4, 'stamina': 120, 'in_sweep': False, 'step': 0}
         doll.ui_page_appear.side_effect = lambda p: p == state['page']
 

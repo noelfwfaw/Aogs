@@ -466,7 +466,7 @@ class ResonancePassenger(ResonanceTrainFormation):
                 return True
         if seats[0] >= seats[1]:
             return True
-        if stock[0] < 10 and quota and getattr(self.config, 'ResonanceTrade_PassengerReprint', True):
+        if stock[0] < 10 and quota and getattr(getattr(self.config, 'ResonanceTrade', None), 'PassengerReprint', True):
             amount = min(quota, stock[1] - stock[0], max(10 - stock[0], seats[1] - seats[0] - stock[0]))
             if amount > 0:
                 if self.passenger_print(amount, journal, stock[0], quota):

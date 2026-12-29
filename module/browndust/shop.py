@@ -710,9 +710,9 @@ class EventShop:
         Returns:
             int: 买了几次。
         """
-        active_rules = shop_filter_parse(self.config.BrowndustEvent_ShopFilter)
+        active_rules = shop_filter_parse(self.config.BrowndustEvent.ShopFilter)
         logger.attr('Shop priority', ' > '.join(active_rules))
-        buy_max = str(self.config.BrowndustEvent_BuyAmount).lower() == 'max'
+        buy_max = str(self.config.BrowndustEvent.BuyAmount).lower() == 'max'
 
         bought = 0
         # 是被"买不动"停下来的，还是真的没有可买的了。收尾那句日志要分开说。

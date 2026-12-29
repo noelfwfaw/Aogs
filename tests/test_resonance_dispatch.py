@@ -91,10 +91,10 @@ def _new_dispatch_task(task1='patrol', task2='drill', duration='12h'):
     task = ResonanceDispatch.__new__(ResonanceDispatch)
     task.device = Mock()
     task.config = Mock()
-    task.config.ResonanceDispatch_Task1 = task1
-    task.config.ResonanceDispatch_Task2 = task2
-    task.config.ResonanceDispatch_Duration = duration
-    task.config.ResonanceDispatch_SmartBalance = False
+    task.config.ResonanceDispatch.Task1 = task1
+    task.config.ResonanceDispatch.Task2 = task2
+    task.config.ResonanceDispatch.Duration = duration
+    task.config.ResonanceDispatch.SmartBalance = False
     task.interval_timer = {}
     task.ui_ensure = Mock()
     task.ui_goto_main = Mock()
@@ -189,7 +189,7 @@ class TestResonanceDispatch(unittest.TestCase):
         from module.resonance.dispatch_stock import dispatch_day
 
         task = _new_dispatch_task(task1='patrol', task2='none', duration='20h')
-        task.config.ResonanceDispatch_SmartBalance = True
+        task.config.ResonanceDispatch.SmartBalance = True
         stock = dict(drill=2, enhance=19, collect=3, materialize=14)
         record = dict(day=dispatch_day(), stock=stock)
         task.claim_completed_and_scan = Mock(side_effect=lambda: (stock.update(drill=7) or []))

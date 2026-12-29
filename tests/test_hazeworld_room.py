@@ -7,7 +7,14 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from module.base.utils import load_image
-from module.hazeworld.room import HazeworldRoom
+from module.config import server
+
+_IMPORT_SERVER = server.server
+try:
+    server.set_server('hazeworld')
+    from module.hazeworld.room import HazeworldRoom  # noqa: E402
+finally:
+    server.set_server(_IMPORT_SERVER)
 
 ROOM_SHOT = 'screenshots/hazeworld/room_stamina_20261202.png'
 ROOM_AFTER_SHOT = 'screenshots/hazeworld/room_collect_after_20261202.png'
@@ -19,8 +26,7 @@ def _make_room(next_run=None, enable=True):
     room = HazeworldRoom.__new__(HazeworldRoom)
     room.device = Mock()
     room.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
-    room.config = Mock()
-    room.config.data = {
+    tasks = {
         'HazeworldCore': {
             'Scheduler': {
                 'Enable': enable,
@@ -28,6 +34,13 @@ def _make_room(next_run=None, enable=True):
             },
         },
     }
+
+    def cross_get(task_name, group, arg, default=None):
+        return tasks.get(task_name, {}).get(group, {}).get(arg, default)
+
+    room._tasks = tasks
+    room.config = Mock()
+    room.config.cross_get.side_effect = cross_get
     return room
 
 
@@ -126,7 +139,7 @@ class TestRoomPullCore(unittest.TestCase):
 
     def test_snowstorm_is_pulled_when_core_disabled(self):
         room = _make_room(enable=False)
-        room.config.data['HazeworldSnowstorm'] = {
+        room._tasks['HazeworldSnowstorm'] = {
             'Scheduler': {
                 'Enable': True,
                 'NextRun': datetime.now() + timedelta(hours=6),
@@ -139,7 +152,7 @@ class TestRoomPullCore(unittest.TestCase):
 
     def test_core_takes_priority_over_snowstorm_when_both_enabled(self):
         room = _make_room(enable=True)
-        room.config.data['HazeworldSnowstorm'] = {
+        room._tasks['HazeworldSnowstorm'] = {
             'Scheduler': {
                 'Enable': True,
                 'NextRun': datetime.now() + timedelta(hours=6),
@@ -154,9 +167,9 @@ class TestRoomPullCore(unittest.TestCase):
         from module.hazeworld.core import CORE_WEEKDAY_KEYS
 
         room = _make_room(enable=True)
-        room.config.data['HazeworldCore']['Scheduler']['ServerUpdate'] = '00:00'
-        room.config.data['HazeworldCore']['HazeworldCore'] = {k: 'None' for k in CORE_WEEKDAY_KEYS}
-        room.config.data['HazeworldSnowstorm'] = {
+        room._tasks['HazeworldCore']['Scheduler']['ServerUpdate'] = '00:00'
+        room._tasks['HazeworldCore']['HazeworldCore'] = {k: 'None' for k in CORE_WEEKDAY_KEYS}
+        room._tasks['HazeworldSnowstorm'] = {
             'Scheduler': {
                 'Enable': True,
                 'NextRun': datetime.now() + timedelta(hours=6),
@@ -169,13 +182,13 @@ class TestRoomPullCore(unittest.TestCase):
 
     def test_armor_takes_priority_over_core_and_snowstorm_when_pending(self):
         room = _make_room(enable=True)
-        room.config.data['HazeworldSnowstorm'] = {
+        room._tasks['HazeworldSnowstorm'] = {
             'Scheduler': {
                 'Enable': True,
                 'NextRun': datetime.now() + timedelta(hours=6),
             },
         }
-        room.config.data['HazeworldArmor'] = {
+        room._tasks['HazeworldArmor'] = {
             'Scheduler': {
                 'Enable': True,
                 'NextRun': datetime.now() + timedelta(hours=2),
@@ -193,7 +206,7 @@ class TestRoomPullCore(unittest.TestCase):
         from module.hazeworld.schedule import next_week_refresh
 
         room = _make_room(enable=True)
-        room.config.data['HazeworldArmor'] = {
+        room._tasks['HazeworldArmor'] = {
             'Scheduler': {
                 'Enable': True,
                 'NextRun': next_week_refresh(),
@@ -207,7 +220,7 @@ class TestRoomPullCore(unittest.TestCase):
 
     def test_soon_armor_skips_pull_without_falling_through_to_core(self):
         room = _make_room(enable=True)
-        room.config.data['HazeworldArmor'] = {
+        room._tasks['HazeworldArmor'] = {
             'Scheduler': {
                 'Enable': True,
                 'NextRun': datetime.now() + timedelta(minutes=2),

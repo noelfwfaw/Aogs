@@ -1,5 +1,9 @@
 """Shared offline testing helpers built on Alasio's ``alasio.testing``."""
 
+import contextlib
+from types import SimpleNamespace
+from unittest.mock import Mock
+
 from alasio.device.base import DeviceBase
 from alasio.device.config import DeviceConfig
 from alasio.testing.patch_time import PatchTime
@@ -69,10 +73,83 @@ class ReplayScreenshotDevice(ScreenshotDevice):
         return 0
 
 
+class StubConfig:
+    """Offline typed config stub mirroring Alasio's nested ``config.Group.Arg`` layout.
+
+    Deliberately does NOT expose legacy ``Group_Arg`` attribute fallbacks or
+    1-arg ``cross_get``/``cross_set`` bridges.
+    """
+
+    def __init__(self, tasks=None, scheduler_priority=None, **groups):
+        self._tasks = {}
+        if tasks:
+            for task_name, task_groups in tasks.items():
+                if isinstance(task_groups, dict):
+                    self._tasks[task_name] = {
+                        g: SimpleNamespace(**v) if isinstance(v, dict) else v
+                        for g, v in task_groups.items()
+                    }
+                else:
+                    self._tasks[task_name] = task_groups
+        for group_name, values in groups.items():
+            if isinstance(values, dict):
+                setattr(self, group_name, SimpleNamespace(**values))
+            else:
+                setattr(self, group_name, values)
+        self.SCHEDULER_PRIORITY = (
+            scheduler_priority if scheduler_priority is not None else {}
+        )
+        self.task_delay = Mock()
+        self.task_stop = Mock()
+        self.override = Mock()
+
+    def batch_set(self):
+        return contextlib.nullcontext()
+
+    def cross_get(self, task, group, arg, default=None):
+        task_data = self._tasks.get(task)
+        if task_data is None:
+            return default
+        group_data = (
+            task_data.get(group)
+            if isinstance(task_data, dict)
+            else getattr(task_data, group, None)
+        )
+        if group_data is None:
+            return default
+        if isinstance(group_data, dict):
+            return group_data.get(arg, default)
+        return getattr(group_data, arg, default)
+
+    def cross_set(self, task, group, arg, value):
+        task_data = self._tasks.setdefault(task, {})
+        if isinstance(task_data, dict):
+            group_data = task_data.get(group)
+            if group_data is None:
+                group_data = SimpleNamespace()
+                task_data[group] = group_data
+        else:
+            group_data = getattr(task_data, group, None)
+            if group_data is None:
+                group_data = SimpleNamespace()
+                setattr(task_data, group, group_data)
+        if isinstance(group_data, dict):
+            group_data[arg] = value
+        else:
+            setattr(group_data, arg, value)
+
+
+def make_config(tasks=None, scheduler_priority=None, **groups):
+    """Create a typed ``StubConfig`` with nested ``SimpleNamespace`` groups."""
+    return StubConfig(tasks=tasks, scheduler_priority=scheduler_priority, **groups)
+
+
 __all__ = [
     'PatchTime',
     'ReplayScreenshotDevice',
     'ScreenshotDevice',
     'ScreenshotNotProvided',
+    'StubConfig',
     'build_main',
+    'make_config',
 ]

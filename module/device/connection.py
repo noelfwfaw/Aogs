@@ -129,7 +129,7 @@ class Connection(ConnectionAttr):
         logger.attr('AdbDevice', self.adb)
 
         # Package
-        self.package = self.config.Emulator_PackageName
+        self.package = self.config.Game.PackageName
         if self.package == 'auto':
             self.detect_package()
         else:
@@ -980,7 +980,7 @@ class Connection(ConnectionAttr):
         if self.check_adb_server_health(reconnect=True, force=True):
             self.detect_device()
             return
-        if self.config.Emulator_AdbRestart and len(self.list_device()) == 0:
+        if self.config.Emulator.AdbRestart and len(self.list_device()) == 0:
             # Restart Adb
             self.adb_restart()
             # Connect to device
@@ -1156,7 +1156,7 @@ class Connection(ConnectionAttr):
                     logger.info(f'{device.serial} ({device.status})')
 
             # brute_force_connect
-            if self.config.Emulator_Serial == 'auto' and available.count == 0:
+            if self.config.Emulator.Serial == 'auto' and available.count == 0:
                 logger.warning(f'No available device found')
                 if IS_WINDOWS:
                     brute_force_connect()
@@ -1167,14 +1167,14 @@ class Connection(ConnectionAttr):
                 break
 
         # Auto device detection
-        if self.config.Emulator_Serial == 'auto':
+        if self.config.Emulator.Serial == 'auto':
             if available.count == 0:
                 logger.critical('No available device found, auto device detection cannot work, '
                                 'please set an exact serial in Alas.Emulator.Serial instead of using "auto"')
                 raise RequestHumanTakeover
             elif available.count == 1:
                 logger.info(f'Auto device detection found only one device, using it')
-                self.config.Emulator_Serial = self.serial = available[0].serial
+                self.config.Emulator.Serial = self.serial = available[0].serial
                 del_cached_property(self, 'adb')
             elif available.count == 2 \
                     and available.select(serial='127.0.0.1:7555') \
@@ -1183,7 +1183,7 @@ class Connection(ConnectionAttr):
                 # For MuMu12 serials like 127.0.0.1:7555 and 127.0.0.1:16384
                 # ignore 7555 use 16384
                 remain = available.select(may_mumu12_family=True).first_or_none()
-                self.config.Emulator_Serial = self.serial = remain.serial
+                self.config.Emulator.Serial = self.serial = remain.serial
                 del_cached_property(self, 'adb')
             else:
                 logger.critical('Multiple devices found, auto device detection cannot decide which to choose, '
@@ -1226,7 +1226,7 @@ class Connection(ConnectionAttr):
                 if mumu12.count == 1:
                     emu_serial = mumu12.first_or_none().serial
                     logger.warning(f'Redirect MuMu12 {self.serial} to {emu_serial}')
-                    self.config.Emulator_Serial = self.serial = emu_serial
+                    self.config.Emulator.Serial = self.serial = emu_serial
                     break
                 elif mumu12.count >= 2:
                     logger.warning(f'Multiple MuMu12 serial found, cannot redirect')
@@ -1330,7 +1330,7 @@ class Connection(ConnectionAttr):
             self.package = packages[0]
             # Set config
             if set_config:
-                self.config.Emulator_PackageName = self.package
+                self.config.Game.PackageName = self.package
         else:
             # One emulator with several games installed is the normal setup here.
             # Only one package can be bound at a time, and the scheduler switches

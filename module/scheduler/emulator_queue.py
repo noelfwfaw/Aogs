@@ -1512,7 +1512,7 @@ def stop_emulator_for_config(config_name: str) -> bool:
         from module.exception import EmulatorNotRunningError
 
         config = Config(config_name=config_name)
-        serial = getattr(config, 'Emulator_Serial', None)
+        serial = getattr(getattr(config, 'Emulator', None), 'Serial', None)
         if not serial or serial == 'auto':
             return False
         try:

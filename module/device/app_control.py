@@ -15,7 +15,7 @@ class AppControl(Adb, WSA, Uiautomator2):
     _hierarchy_interval = Timer(0.1)
 
     def app_current(self) -> str:
-        method = self.config.Emulator_ControlMethod
+        method = self.config.Emulator.ControlMethod
         if self.is_wsa:
             package = self.app_current_wsa()
         elif method in AppControl._app_u2_family:
@@ -31,9 +31,9 @@ class AppControl(Adb, WSA, Uiautomator2):
         return package == self.package
 
     def app_start(self):
-        method = self.config.Emulator_ControlMethod
+        method = self.config.Emulator.ControlMethod
         logger.info(f'App start: {self.package}')
-        if self.config.Emulator_Serial == 'wsa-0':
+        if self.config.Emulator.Serial == 'wsa-0':
             self.app_start_wsa(display=0)
         elif callable(getattr(self, 'mumu_app_launch', None)) and self.mumu_app_launch(self.package):
             return
@@ -43,7 +43,7 @@ class AppControl(Adb, WSA, Uiautomator2):
             self.app_start_adb()
 
     def app_stop(self):
-        method = self.config.Emulator_ControlMethod
+        method = self.config.Emulator.ControlMethod
         logger.info(f'App stop: {self.package}')
         if callable(getattr(self, 'mumu_app_close', None)):
             self.mumu_app_close(self.package)
@@ -74,7 +74,7 @@ class AppControl(Adb, WSA, Uiautomator2):
         self._hierarchy_interval.wait()
         self._hierarchy_interval.reset()
 
-        method = self.config.Emulator_ControlMethod
+        method = self.config.Emulator.ControlMethod
         if method in AppControl._app_u2_family:
             self.hierarchy = self.dump_hierarchy_uiautomator2()
         else:

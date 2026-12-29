@@ -59,7 +59,7 @@ class ResonanceMaterialPlanner(ResonanceOperations):
                     day = dispatch_day(now)
                     recheck = pending_recheck(name, progress)
                     self.config.task_delay(target=next_reset(now), task=TASK)
-                targets, error = parse_targets(self.config.cross_get(f'{TASK}.{TASK}.Targets', default=''))
+                targets, error = parse_targets(self.config.cross_get(TASK, TASK, 'Targets', default=''))
                 if error:
                     raise TaskFailed(f'Resonance material planner: invalid target on line {error}')
                 if not targets or (not recheck and progress.get('day') == day):
@@ -164,7 +164,7 @@ class ResonanceMaterialPlanner(ResonanceOperations):
             return 'Unavailable', owned
         if dispatch_day() != day:
             return 'Pending', owned
-        mode = self.config.cross_get(f'{TASK}.{TASK}.UseClarityItem', default='none')
+        mode = self.config.cross_get(TASK, TASK, 'UseClarityItem', default='none')
         if self.start_battle(clarity_mode=mode) == 'no_clarity':
             return 'NoClarity', owned
         rewards = None

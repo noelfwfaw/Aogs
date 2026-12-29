@@ -95,16 +95,14 @@ class HazeworldPass(HazeworldUI):
         Returns:
             int: Times claimed.
         """
-        from module.config.deep import deep_get
-
         if not self.open_sidebar_page(page_pass):
             return 0
         count = 0
-        if deep_get(self.config.data, 'HazeworldPass.HazeworldPass.ClaimTask',
-                    default=True):
+        if self.config.cross_get('HazeworldPass', 'HazeworldPass', 'ClaimTask',
+                                 default=True):
             count += self.pass_claim_task()
-        if deep_get(self.config.data, 'HazeworldPass.HazeworldPass.ClaimAll',
-                    default=True):
+        if self.config.cross_get('HazeworldPass', 'HazeworldPass', 'ClaimAll',
+                                 default=True):
             count += self.pass_claim_reward()
         self.ui_goto_main()
         return count

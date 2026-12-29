@@ -86,8 +86,10 @@ class TestLostswordSlime(unittest.TestCase):
         task = LostswordSlime.__new__(LostswordSlime)
         task.config = SimpleNamespace(
             BUTTON_OFFSET=(30, 30),
-            Emulator_ControlMethod='minitouch',
-            Emulator_ScreenshotMethod='nemu_ipc',
+            Emulator=SimpleNamespace(
+                ControlMethod='minitouch',
+                ScreenshotMethod='nemu_ipc',
+            ),
             task_delay=Mock(),
         )
         task.interval_timer = {}

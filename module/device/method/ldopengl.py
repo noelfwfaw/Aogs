@@ -297,8 +297,8 @@ class LDOpenGL(Platform):
         Initialize a ldopengl implementation
         """
         # Try existing settings first
-        if self.config.EmulatorInfo_path:
-            folder = os.path.abspath(os.path.join(self.config.EmulatorInfo_path, '../'))
+        if self.config.EmulatorInfo.Path:
+            folder = os.path.abspath(os.path.join(self.config.EmulatorInfo.Path, '../'))
             index = LDOpenGLImpl.serial_to_id(self.serial)
             if index is not None:
                 try:
@@ -331,8 +331,8 @@ class LDOpenGL(Platform):
             return False
         if not self.is_ldplayer_bluestacks_family:
             return False
-        logger.attr('EmulatorInfo_Emulator', self.config.EmulatorInfo_Emulator)
-        if self.config.EmulatorInfo_Emulator not in ['LDPlayer9', 'LDPlayer14']:
+        logger.attr('EmulatorInfo.Emulator', self.config.EmulatorInfo.Emulator)
+        if self.config.EmulatorInfo.Emulator not in ['LDPlayer9', 'LDPlayer14']:
             return False
 
         try:

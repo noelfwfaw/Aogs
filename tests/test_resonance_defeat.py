@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -30,8 +31,8 @@ class TestResonanceDefeat(unittest.TestCase):
         task.device = Mock(image=frames[0])
         task.interval_timer = {}
         task.config = Mock(
-            ResonanceOperations_ArrestPrisoners=True,
-            ResonanceBookMaze_ArrestPrisoners=True,
+            ResonanceOperations=SimpleNamespace(ArrestPrisoners=True),
+            ResonanceBookMaze=SimpleNamespace(ArrestPrisoners=True),
         )
         remaining = iter(frames[1:])
         task.device.screenshot.side_effect = lambda: setattr(task.device, 'image', next(remaining))

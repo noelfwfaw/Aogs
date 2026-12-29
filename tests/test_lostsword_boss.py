@@ -59,8 +59,12 @@ class LostswordBossTest(unittest.TestCase):
         tasks = []
         for name in ('first', 'second'):
             task = LostswordBoss.__new__(LostswordBoss)
-            task.config = SimpleNamespace(config_name=name, Scheduler_ServerUpdate='23:00',
-                                          LostswordBoss_Sweep=False, task_delay=Mock())
+            task.config = SimpleNamespace(
+                config_name=name,
+                Scheduler=SimpleNamespace(ServerUpdate='23:00'),
+                LostswordBoss=SimpleNamespace(Sweep=False),
+                task_delay=Mock(),
+            )
             task.boss_goto_page = Mock()
             task.boss_dismiss_dialogs = Mock()
             task.boss_battle = Mock(return_value=True)

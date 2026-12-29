@@ -60,8 +60,6 @@ def _resolve_game_and_ui(config, device, game=None):
             pkg = getattr(game_grp, 'PackageName', None)
         except Exception:
             pkg = None
-        if not pkg:
-            pkg = getattr(config, 'Emulator_PackageName', None)
         resolved = _package_to_game(pkg)
 
     if resolved is None and config is not None and not getattr(config, 'is_template_config', False):
@@ -119,7 +117,7 @@ class DeviceSchedulerTasks:
         logger.info('Restart device')
         if self.device is None:
             raise EmulatorNotRunningError('No device available for RestartDevice')
-        if not getattr(self.config, 'Error_HandleError', True):
+        if not getattr(getattr(self.config, 'Error', None), 'HandleError', True):
             raise RequestHumanTakeover('No device restart, because HandleError disabled')
         if (
             getattr(self.device, 'is_emulator', True)

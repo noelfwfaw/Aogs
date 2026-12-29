@@ -385,7 +385,7 @@ class RogueEventUI:
         self.event_last_enc = None
         self.event_unknown = False
         self.event_missing_pick = None
-        if not self.config.ChaoszeroRogue_RogueEventPick:
+        if not self.config.ChaoszeroRogue.RogueEventPick:
             self.event_unknown = True
             return None
         if self.event_library is None:
@@ -393,7 +393,7 @@ class RogueEventUI:
         if self.card_reader is None:
             self.card_reader = rogue_cards.CardReader()
 
-        world = self.config.ChaoszeroRogue_RogueWorld
+        world = self.config.ChaoszeroRogue.RogueWorld
         packs = rogue_events.packs_for_world(world)
 
         image = self.device.image
@@ -530,7 +530,7 @@ class RogueEventUI:
         Identify Floor 3 either from persisted state (`floor3_started`) or from
         a cold-takeover two-card unknown page whose second border glows purple.
         """
-        if getattr(self.config, 'ChaoszeroRogue_RogueWorld', '') not in rogue_events.SEASON_WORLDS:
+        if getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueWorld', '') not in rogue_events.SEASON_WORLDS:
             return False
         if len(points) < 2 or ranked:
             return False
@@ -857,12 +857,7 @@ class RogueEventUI:
 
     def rogue_event_capture(self):
         """Whether unrecognized or unmatched event pages should dump a debug screenshot."""
-        data = getattr(self.config, 'data', None)
-        if isinstance(data, dict):
-            node = (data.get('ChaoszeroRogue', {}) or {}).get('ChaoszeroRogue', {})
-            if isinstance(node, dict) and 'RogueEventCapture' in node:
-                return bool(node['RogueEventCapture'])
-        return bool(getattr(self.config, 'ChaoszeroRogue_RogueEventCapture', False))
+        return bool(getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueEventCapture', False))
 
     def handle_rogue_event(self, press):
         """Select and submit one recognized event page, without stale positions."""
@@ -913,7 +908,7 @@ class RogueEventUI:
                 self.rogue_dump_unknown()
             if self.event_missing_pick:
                 event_id, name = self.event_missing_pick
-                world = self.config.ChaoszeroRogue_RogueWorld
+                world = self.config.ChaoszeroRogue.RogueWorld
                 message = (
                     f'{world}「{name}」({event_id}) 缺少选择。'
                     f'请在事件选择器配置并保存这个分支（自动写入 {EVENT_PICKS_FILE}）。')
@@ -1041,7 +1036,7 @@ class RogueEventUI:
             ranked = self.event_library.candidates(texts, packs, disaster=bool(disaster_cards))
             record = {
                 'time': time.strftime('%Y-%m-%d %H:%M:%S'),
-                'world': self.config.ChaoszeroRogue_RogueWorld,
+                'world': self.config.ChaoszeroRogue.RogueWorld,
                 'packs': list(packs or ()),
                 # ❗points 是 numpy 标量，`json.dump` 会在这一项直接抛异常，
                 # 结果文件只写到一半（14 个记录全是断在 points 后面，

@@ -71,7 +71,7 @@ class ModuleBase(AlasioModuleBase):
         ```
         def func(image):
             logger.info('Update thread start')
-            with self.config.multi_set():
+            with self.config.batch_set():
                 self.dungeon_get_simuni_point(image)
                 self.dungeon_update_stamina(image)
         ModuleBase.worker.submit(func, self.device.image)

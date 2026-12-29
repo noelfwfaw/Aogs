@@ -50,7 +50,6 @@ from module.resonance.train_formation import FormationCargoBlocked
 from module.resonance.wilderness_recycle import ResonanceWildernessRecycle
 
 PROFIT_OCR = Ocr((1050, 534, 1255, 566), lang='cnocr', threshold=128, alphabet='0123456789,+-', name='Sell profit')
-ISLAND_FRIEND_CLEAN = 'ResonanceIsland.ResonanceIsland.FriendClean'
 PASSENGER_ROUTES = {WULIN_CITY: '岚心城', '岚心城': WULIN_CITY}
 LEGACY_PASSENGER_ROUTES = {'岚心城': '汇流塔', CAPE_CITY: '岚心城'}
 
@@ -108,15 +107,16 @@ def _route_restock_books(plan):
 
 def build_player_config(profile, config, data):
     """Merge auto-scanned player profile with WebUI trading parameters."""
-    raw_excluded = filter_names(getattr(config, 'ResonanceTrade_ExcludedCities', ''))
+    trade_cfg = getattr(config, 'ResonanceTrade', None)
+    raw_excluded = filter_names(getattr(trade_cfg, 'ExcludedCities', ''))
     excluded = {canonical_city_name(name) for name in raw_excluded if canonical_city_name(name)}
     for city in data['cities']:
         if city not in MAP_COORDS_05X:
             excluded.add(city)
 
-    bargain_pct = int(getattr(config, 'ResonanceTrade_BargainPercent', 20) or 0)
-    raise_pct = int(getattr(config, 'ResonanceTrade_RaisePercent', 20) or 0)
-    return_bargain = bool(getattr(config, 'ResonanceTrade_ReturnBargain', False))
+    bargain_pct = int(getattr(trade_cfg, 'BargainPercent', 20) or 0)
+    raise_pct = int(getattr(trade_cfg, 'RaisePercent', 20) or 0)
+    return_bargain = bool(getattr(trade_cfg, 'ReturnBargain', False))
     bargain_cfg = {
         'bargainPercent': bargain_pct, 'raisePercent': raise_pct,
         'bargainFatigue': 0, 'raiseFatigue': 0, 'disabled': bargain_pct == 0 and raise_pct == 0,
@@ -130,8 +130,8 @@ def build_player_config(profile, config, data):
         'prestige': dict(profile.get('prestige', {})), 'roles': dict(profile.get('roles', {})),
         'productUnlockStatus': dict(profile.get('productUnlockStatus') or {}),
         'onegraph': {
-            'maxRestock': int(getattr(config, 'ResonanceTrade_RestockBooks', 2) or 0),
-            'goAndReturn': bool(getattr(config, 'ResonanceTrade_RoundTrip', False)),
+            'maxRestock': int(getattr(trade_cfg, 'RestockBooks', 2) or 0),
+            'goAndReturn': bool(getattr(trade_cfg, 'RoundTrip', False)),
         },
         'bargain': dict(bargain_cfg), 'returnBargain': ret_bargain_cfg, 'excludedCities': sorted(excluded),
     }
@@ -225,10 +225,10 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
     """Scheduled multi-leg trading loop with repositioning and fatigue recovery."""
 
     def _wilderness_enabled(self):
-        return bool(getattr(self.config, 'ResonanceTrade_RecycleAtWilderness', False))
+        return bool(getattr(getattr(self.config, 'ResonanceTrade', None), 'RecycleAtWilderness', False))
 
     def _island_invest_enabled(self):
-        return bool(getattr(self.config, 'ResonanceTrade_InvestIslandAtCape', False))
+        return bool(getattr(getattr(self.config, 'ResonanceTrade', None), 'InvestIslandAtCape', False))
 
     def _invest_island_at_cape(self):
         from module.resonance.island import ResonanceIsland
@@ -277,7 +277,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
     def _pending_sell_raise(self, state):
         sell_raise = state.get('sell_raise_target')
         if sell_raise is None and state.get('negotiate_sell'):
-            sell_raise = int(getattr(self.config, 'ResonanceTrade_RaisePercent', 20) or 0)
+            sell_raise = int(getattr(getattr(self.config, 'ResonanceTrade', None), 'RaisePercent', 20) or 0)
         return int(sell_raise or 0)
 
     def _checkpoint_empty_leg(self, current_city, plan, state, via_wilderness,
@@ -322,8 +322,8 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         """Return True when 海岛物语 has friend garbage cleaning enabled."""
         cross_get = getattr(self.config, 'cross_get', None)
         if callable(cross_get):
-            return bool(cross_get(ISLAND_FRIEND_CLEAN, True))
-        return bool(getattr(self.config, 'ResonanceIsland_FriendClean', True))
+            return bool(cross_get('ResonanceIsland', 'ResonanceIsland', 'FriendClean', True))
+        return bool(getattr(getattr(self.config, 'ResonanceIsland', None), 'FriendClean', True))
 
     def _clean_at_wilderness(self, config_name, city_verified=False):
         """Dump at 荒原站, clean ready island friends if enabled, then dump again if needed."""
@@ -493,7 +493,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             if not at_destination:
                 self._mark_trade_leg(state, 'diverted_unload')
                 checkpoint_changed = True
-        if (sold and raise_target > 0 and getattr(self.config, 'ResonanceTrade_RouteMode', 'auto') == 'smart_cycle'
+        if (sold and raise_target > 0 and getattr(getattr(self.config, 'ResonanceTrade', None), 'RouteMode', 'auto') == 'smart_cycle'
                 and getattr(self, '_last_negotiate_fatigue', None)):
             config_name = getattr(self.config, 'config_name', '') or 'default'
             record_negotiation_fatigue(config_name, False, raise_target, self._last_negotiate_fatigue)
@@ -515,9 +515,9 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
 
     def _sell_private_warehouse_at(self, current_city, raise_pct=0, max_batches=3):
         """Withdraw private warehouse goods into empty cargo and sell them at `current_city`."""
-        setting = getattr(self.config, 'ResonanceTrade_SellWarehouseCities', '')
+        setting = getattr(getattr(self.config, 'ResonanceTrade', None), 'SellWarehouseCities', '')
         cross_get = getattr(self.config, 'cross_get', None)
-        prison_sell = cross_get('ResonancePrison.TransportSell', 'none') if callable(cross_get) else 'none'
+        prison_sell = cross_get('ResonancePrison', 'ResonancePrison', 'TransportSell', 'none') if callable(cross_get) else 'none'
         if not should_sell_warehouse_at(current_city, setting, prison_transport_sell=prison_sell):
             return False
         any_sold = False
@@ -543,7 +543,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         """Return to main screen and schedule NextRun based on 6 min/fatigue recovery, capped at next refresh."""
         record_live_fatigue(getattr(getattr(self, 'config', None), 'config_name', '') or 'default', cur_fatigue)
         wait_min = max(6, compute_fatigue_recovery_minutes(cur_fatigue, max_fatigue, needed_fatigue))
-        use_bento = bool(getattr(self.config, 'ResonanceTrade_UseBento', True))
+        use_bento = bool(getattr(getattr(self.config, 'ResonanceTrade', None), 'UseBento', True))
         refresh_min, refresh_at = next_fatigue_refresh_minutes(use_bento=use_bento)
         remaining = max(0, max_fatigue - cur_fatigue)
         if wait_min > max(6, refresh_min):
@@ -643,7 +643,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
     def _maybe_drink_rest_area(self, current_city, player_cfg, state, use_ramming, assist_done, data):
         """Visit nearest rest area to drink sodas when fatigue >= 300 and daily quota remains."""
         config_name = getattr(getattr(self, 'config', None), 'config_name', None)
-        use_silver = getattr(getattr(self, 'config', None), 'ResonanceTrade_UseSilverBranch', False) is True
+        use_silver = getattr(getattr(getattr(self, 'config', None), 'ResonanceTrade', None), 'UseSilverBranch', False) is True
         silver_open = use_silver and not is_silver_branch_exhausted_today(config_name=config_name)
         if (is_rest_area_done_today(config_name=config_name) and not silver_open) or state.get('bought_city') == current_city:
             return current_city, assist_done
@@ -718,7 +718,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         return True
 
     def _restock_reserve_books(self):
-        return normalize_reserve_books(getattr(self.config, 'ResonanceTrade_RestockReserveBooks', 0))
+        return normalize_reserve_books(getattr(getattr(self.config, 'ResonanceTrade', None), 'RestockReserveBooks', 0))
 
     def _check_market_gate(self, prices, player_cfg, sort_by, manual_cities, cur_fatigue,
                            market_filter, overflow_protect, wait_min, data, route_mode='auto'):
@@ -815,7 +815,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
 
     def _passenger_enabled_today(self):
         journal = getattr(self, '_passenger', None)
-        return bool(journal is not None and getattr(self.config, 'ResonanceTrade_Passenger', False)
+        return bool(journal is not None and getattr(getattr(self.config, 'ResonanceTrade', None), 'Passenger', False)
                     and not getattr(self, '_passenger_unavailable', False)
                     and journal.get('day') == server_day_key() and journal.get('leg', 0) < 2)
 
@@ -1151,7 +1151,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         if not callable(cross_get):
             return
         option = 'Admit' if city == PRISON_CITY else 'TransportPrisoners'
-        if cross_get('ResonancePrison.ResonancePrison.' + option, False) is not True or self.get_current_city() != city:
+        if cross_get('ResonancePrison', 'ResonancePrison', option, False) is not True or self.get_current_city() != city:
             return
         prison = ResonancePrison(self.config, device=self.device)
         if city != PRISON_CITY:
@@ -1170,7 +1170,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                 prison.admit_local_prisoners(residents)
             elif prison.open_transfer_center():
                 _, idle_fleet = prison.read_transfer_routes()
-                screen = idle_fleet and cross_get('ResonancePrison.ResonancePrison.PrisonerFilter', 'none') == 'blue'
+                screen = idle_fleet and cross_get('ResonancePrison', 'ResonancePrison', 'PrisonerFilter', 'none') == 'blue'
                 prison.service_prisoner_transfer(
                     city, residents, idle_fleet, screen=screen, transport=True, retry_minutes=None,
                 )
@@ -1187,9 +1187,9 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         if passenger.get('target') or passenger.get('formation'):
             return False
         cross_get = getattr(getattr(self, 'config', None), 'cross_get', None)
-        if not callable(cross_get) or not cross_get('ResonancePrison.Scheduler.Enable', False):
+        if not callable(cross_get) or not cross_get('ResonancePrison', 'Scheduler', 'Enable', False):
             return False
-        next_run = cross_get('ResonancePrison.Scheduler.NextRun', None)
+        next_run = cross_get('ResonancePrison', 'Scheduler', 'NextRun', None)
         if isinstance(next_run, datetime):
             due = _to_aware_local_datetime(next_run)
         elif isinstance(next_run, str) and next_run.strip():
@@ -1270,7 +1270,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             return None, assist_done
         passenger = not state and self._passenger_enabled_today()
         passenger_transfer = False
-        allow_empty = bool(getattr(self.config, 'ResonanceTrade_PassengerAllowEmpty', True))
+        allow_empty = bool(getattr(getattr(self.config, 'ResonanceTrade', None), 'PassengerAllowEmpty', True))
         market_open = None
         plan = None
         via_wilderness = False
@@ -1563,21 +1563,21 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
 
     def _collect_run_config(self):
         """Collect runtime ResonanceTrade options from config into a flat tuple."""
-        cfg = self.config
-        route_mode = getattr(cfg, 'ResonanceTrade_RouteMode', 'auto')
-        manual = (getattr(cfg, 'ResonanceTrade_ManualCityA', ''), getattr(cfg, 'ResonanceTrade_ManualCityB', '')) if route_mode == 'manual' else None
+        cfg = getattr(self.config, 'ResonanceTrade', None)
+        route_mode = getattr(cfg, 'RouteMode', 'auto')
+        manual = (getattr(cfg, 'ManualCityA', ''), getattr(cfg, 'ManualCityB', '')) if route_mode == 'manual' else None
         market_opts = (
-            getattr(cfg, 'ResonanceTrade_MarketFilter', 'all'),
-            bool(getattr(cfg, 'ResonanceTrade_MarketOverflowProtect', True)),
-            max(5, int(getattr(cfg, 'ResonanceTrade_MarketWaitMinutes', 30) or 30)),
+            getattr(cfg, 'MarketFilter', 'all'),
+            bool(getattr(cfg, 'MarketOverflowProtect', True)),
+            max(5, int(getattr(cfg, 'MarketWaitMinutes', 30) or 30)),
         )
         return (
-            getattr(cfg, 'ResonanceTrade_SortBy', 'profit_per_fatigue'),
-            int(getattr(cfg, 'ResonanceTrade_BargainPercent', 20) or 0), int(getattr(cfg, 'ResonanceTrade_RaisePercent', 20) or 0),
-            bool(getattr(cfg, 'ResonanceTrade_ReturnBargain', False)), bool(getattr(cfg, 'ResonanceTrade_UseRamming', False)),
-            normalize_fatigue_item_mode(getattr(cfg, 'ResonanceTrade_UseFatigueItem', 'none')),
-            bool(getattr(cfg, 'ResonanceTrade_UseBento', False)), bool(getattr(cfg, 'ResonanceTrade_UseRestArea', False)),
-            bool(getattr(cfg, 'ResonanceTrade_AutoInvest', False)), route_mode, manual, market_opts,
+            getattr(cfg, 'SortBy', 'profit_per_fatigue'),
+            int(getattr(cfg, 'BargainPercent', 20) or 0), int(getattr(cfg, 'RaisePercent', 20) or 0),
+            bool(getattr(cfg, 'ReturnBargain', False)), bool(getattr(cfg, 'UseRamming', False)),
+            normalize_fatigue_item_mode(getattr(cfg, 'UseFatigueItem', 'none')),
+            bool(getattr(cfg, 'UseBento', False)), bool(getattr(cfg, 'UseRestArea', False)),
+            bool(getattr(cfg, 'AutoInvest', False)), route_mode, manual, market_opts,
         )
 
     @alasio_task('ResonanceTrade')
@@ -1588,7 +1588,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         state = load_trade_state(self._trade_state_file())
         self._mark_trade_leg(state, 'resumed')
         active = journal.get('formation') or journal.get('target')
-        self._passenger = journal if active or getattr(self.config, 'ResonanceTrade_Passenger', False) else None
+        self._passenger = journal if active or getattr(getattr(self.config, 'ResonanceTrade', None), 'Passenger', False) else None
         if active:
             self.device.screenshot()
             if (self.appear(assets.TRAIN_FORMATION_DISCARD, offset=(5, 5))
@@ -1631,7 +1631,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
 
         cross_get = getattr(self.config, 'cross_get', None)
         if (not (self._passenger or {}).get('target')
-                and cross_get and cross_get('ResonanceLocalShop.Scheduler.Enable', False)
+                and cross_get and cross_get('ResonanceLocalShop', 'Scheduler', 'Enable', False)
                 and load_local_shop_state(self.config.config_name).get('cargo')):
             logger.info('扫货任务有沿途货物待售，本次常规跑商延后')
             self.config.task_delay(minute=15)
@@ -1643,7 +1643,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         if not recovering or self.ui_any_page_appear():
             self.ui_ensure(page_main, skip_first_screenshot=False)
         self.wait_until_docked()
-        force_refresh = bool(getattr(self.config, 'ResonanceTrade_RefreshProfile', False))
+        force_refresh = bool(getattr(getattr(self.config, 'ResonanceTrade', None), 'RefreshProfile', False))
         passenger_formation = (self._passenger or {}).get('formation')
         if passenger_formation:
             profile = load_profile(config_name=self.config.config_name) or {}
@@ -1652,7 +1652,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         else:
             profile = self.ensure_profile(force_refresh=force_refresh)
         if force_refresh and not passenger_formation:
-            self.config.ResonanceTrade_RefreshProfile = False
+            self.config.ResonanceTrade.RefreshProfile = False
         player_cfg = build_player_config(profile, self.config, data)
         current_city = self.get_current_city()
         if current_city not in MAP_COORDS_05X:

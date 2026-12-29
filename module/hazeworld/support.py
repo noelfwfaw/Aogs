@@ -40,7 +40,7 @@ class HazeworldSupport(HazeworldUI):
         logger.hr('Support coin claim', level=1)
         self.ui_ensure(page_support)
 
-        if self.config.HazeworldSupport_ClaimAll:
+        if self.config.HazeworldSupport.ClaimAll:
             self.support_claim_all()
 
         self.ui_goto_main()

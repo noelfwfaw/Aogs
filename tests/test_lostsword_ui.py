@@ -1,5 +1,6 @@
 """Offline regressions for Lostsword boot and reward popups."""
 
+from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path
 import unittest
@@ -51,12 +52,17 @@ class LostswordBootTest(unittest.TestCase):
         task = self._boot_task(load_image(BOOT_MAINTENANCE.file), [], 1)
         task.config = MagicMock()
         now = datetime.now()
-        task.config.data = {
+        tasks = {
             'LostswordTreasure': {'Scheduler': {'Enable': True, 'NextRun': str(now)}},
             'LostswordShop': {'Scheduler': {'Enable': True, 'NextRun': now + timedelta(hours=2)}},
             'LostswordMail': {'Scheduler': {'Enable': False, 'NextRun': now}},
             'BrowndustMail': {'Scheduler': {'Enable': True, 'NextRun': now}},
         }
+        task.config.SCHEDULER_PRIORITY = 'LostswordTreasure > LostswordShop > LostswordMail > BrowndustMail'
+        task.config.batch_set.side_effect = nullcontext
+        task.config.cross_get.side_effect = (
+            lambda task_name, group, arg, default=None: tasks.get(task_name, {}).get(group, {}).get(arg, default)
+        )
         task.config.task_stop.side_effect = TaskEnd
         with self.assertRaises(TaskEnd):
             task.handle_app_boot()
@@ -307,10 +313,13 @@ class LostswordSessionAndFriendTest(unittest.TestCase):
         ui = LostswordUI.__new__(LostswordUI)
         ui.device = Mock()
         ui.config = MagicMock()
-        ui.config.data = {
+        tasks = {
             'LostswordTask': {'LostswordTask': {'Claim': True}, 'Scheduler': {'Enable': True}},
             'LostswordPass': {'Scheduler': {'Enable': True}},
         }
+        ui.config.cross_get.side_effect = (
+            lambda task_name, group, arg, default=None: tasks.get(task_name, {}).get(group, {}).get(arg, default)
+        )
         with patch('module.lostsword.task.LostswordTask') as task_cls, \
                 patch('module.lostsword.battle_pass.LostswordBattlePass') as pass_cls:
             self.assertTrue(ui.handle_session_claim())
@@ -318,8 +327,8 @@ class LostswordSessionAndFriendTest(unittest.TestCase):
             pass_cls.assert_not_called()
 
         # When neither task is scheduled, session claim runs both backups.
-        ui.config.data['LostswordTask']['Scheduler']['Enable'] = False
-        ui.config.data['LostswordPass']['Scheduler']['Enable'] = False
+        tasks['LostswordTask']['Scheduler']['Enable'] = False
+        tasks['LostswordPass']['Scheduler']['Enable'] = False
         with patch('module.lostsword.task.LostswordTask') as task_cls, \
                 patch('module.lostsword.battle_pass.LostswordBattlePass') as pass_cls:
             self.assertTrue(ui.handle_session_claim())

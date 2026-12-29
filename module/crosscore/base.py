@@ -375,8 +375,8 @@ class CrosscoreBase(CrosscoreUI):
     def team_hours(self, team):
         """Configured working hours of a team."""
         if team == 1:
-            return float(self.config.CrosscoreBase_Team1Hours)
-        return float(self.config.CrosscoreBase_Team2Hours)
+            return float(self.config.CrosscoreBase.Team1Hours)
+        return float(self.config.CrosscoreBase.Team2Hours)
 
     def state_get(self):
         """
@@ -388,7 +388,7 @@ class CrosscoreBase(CrosscoreUI):
         Returns:
             dict: Team and LastSwitch, empty on the first visit.
         """
-        return self.config.cross_get('CrosscoreBase.Storage.Storage', {}) or {}
+        return self.config.cross_get('CrosscoreBase', 'Storage', 'Storage', default={}) or {}
 
     def state_set(self, **kwargs):
         """
@@ -402,7 +402,7 @@ class CrosscoreBase(CrosscoreUI):
         """
         state = self.state_get()
         state.update(kwargs)
-        self.config.cross_set('CrosscoreBase.Storage.Storage', state)
+        self.config.cross_set('CrosscoreBase', 'Storage', 'Storage', state)
 
     def preset_panel_open(self):
         """
@@ -632,7 +632,7 @@ class CrosscoreBase(CrosscoreUI):
             str: 'empty' (nothing deliverable left), 'lacked' (needs crafting),
                 or 'stuck' (the 交付 click did not raise the confirm dialog).
         """
-        exchange_18 = bool(self.config.CrosscoreBase_Exchange18Order)
+        exchange_18 = bool(self.config.CrosscoreBase.Exchange18Order)
         handled = []
         for _ in range(8):
             if self.handle_item_popup():

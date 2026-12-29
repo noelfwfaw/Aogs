@@ -35,13 +35,13 @@ def _sample_prices():
 
 class TestResonanceCaravan(unittest.TestCase):
     def test_prison_stops_dispatch_from_outer_station_then_admit_at_base(self):
-        from module.config.config import AlasConfig
         from module.resonance.caravan import PRISON_CITY, ResonanceCaravan, ResonancePrison
 
         task = ResonanceCaravan.__new__(ResonanceCaravan)
         options = {'Admit': True, 'TransportPrisoners': True, 'PrisonerFilter': 'blue'}
-        task.config = AlasConfig.__new__(AlasConfig)
-        task.config.data = {'ResonancePrison': {'ResonancePrison': options}}
+        task.config = SimpleNamespace(
+            cross_get=lambda t, g, a, d=None: options.get(a, d) if (t, g) == ('ResonancePrison', 'ResonancePrison') else d,
+        )
         task.device = SimpleNamespace(image=None)
         task.get_current_city = Mock(side_effect=['七号自由港', PRISON_CITY])
         task.travel_to = Mock()
@@ -73,16 +73,15 @@ class TestResonanceCaravan(unittest.TestCase):
         self.assertEqual(task.get_current_city.call_count, 2)
 
     def test_prison_stops_share_only_confirmed_empty_cities_with_standalone_task(self):
-        from module.config.config import AlasConfig
         from module.resonance.caravan import ResonanceCaravan, ResonancePrison
         from module.resonance.prison_state import load_prison_state
 
         task = ResonanceCaravan.__new__(ResonanceCaravan)
-        task.config = AlasConfig.__new__(AlasConfig)
-        task.config.config_name = 'caravan'
-        task.config.data = {'ResonancePrison': {'ResonancePrison': {
-            'TransportPrisoners': True, 'PrisonerFilter': 'none',
-        }}}
+        prison_opts = {'TransportPrisoners': True, 'PrisonerFilter': 'none'}
+        task.config = SimpleNamespace(
+            config_name='caravan',
+            cross_get=lambda t, g, a, d=None: prison_opts.get(a, d) if (t, g) == ('ResonancePrison', 'ResonancePrison') else d,
+        )
         task.device = SimpleNamespace(image=None)
         task.get_current_city = Mock(side_effect=['岚心城', '岚心城', '海角城', '海角城'])
         prison = ResonancePrison.__new__(ResonancePrison)
@@ -103,7 +102,7 @@ class TestResonanceCaravan(unittest.TestCase):
             prison.release_common_prisoners.assert_not_called()
             self.assertEqual(set(load_prison_state('caravan')['prisoner_transfer_empty_until']), {'岚心城'})
             standalone = ResonancePrison.__new__(ResonancePrison)
-            standalone.config = SimpleNamespace(config_name='caravan', ResonancePrison_PrisonerFilter='blue')
+            standalone.config = SimpleNamespace(config_name='caravan', ResonancePrison=SimpleNamespace(PrisonerFilter='blue'))
             standalone.load_prison_ledger()
             standalone.open_transfer_center = Mock()
             standalone._run_transfer_center('岚心城', (110, 132), False, False, 'none')
@@ -249,8 +248,10 @@ class TestResonanceCaravan(unittest.TestCase):
                 state = load_trade_state(state_path)
 
                 task = ResonanceCaravan.__new__(ResonanceCaravan)
-                task.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RaisePercent=20,
-                                              ResonanceTrade_RouteMode='smart_cycle')
+                task.config = SimpleNamespace(
+                    config_name='TEST',
+                    ResonanceTrade=SimpleNamespace(RaisePercent=20, RouteMode='smart_cycle'),
+                )
                 task._trade_state_file = Mock(return_value=state_path)
                 task._last_sell_image = object()
                 task.observe_trade_fatigue = Mock(return_value=(180, 900))
@@ -299,8 +300,10 @@ class TestResonanceCaravan(unittest.TestCase):
             state = load_trade_state(state_path)
 
             task = ResonanceCaravan.__new__(ResonanceCaravan)
-            task.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RaisePercent=20,
-                                          ResonanceTrade_RouteMode='auto')
+            task.config = SimpleNamespace(
+                config_name='TEST',
+                ResonanceTrade=SimpleNamespace(RaisePercent=20, RouteMode='auto'),
+            )
             task._trade_state_file = Mock(return_value=state_path)
             task.get_current_city = Mock(return_value='阿妮塔发射中心')
             task.sell_all = Mock(return_value=False)
@@ -376,10 +379,10 @@ class TestResonanceCaravan(unittest.TestCase):
         for first_dock in ('荒原站', '汇流塔'):
             with self.subTest(first_dock=first_dock), tempfile.TemporaryDirectory() as directory:
                 task = self._wilderness_caravan()
-                task.config.ResonanceTrade_Passenger = True
-                task.config.ResonanceTrade_RouteMode = 'smart_cycle'
-                task.config.ResonanceTrade_ExcludedCities = '武林源'
-                task.config.cross_get = lambda key, default=None: False
+                task.config.ResonanceTrade.Passenger = True
+                task.config.ResonanceTrade.RouteMode = 'smart_cycle'
+                task.config.ResonanceTrade.ExcludedCities = '武林源'
+                task.config.cross_get = lambda task_name, group, arg, default=None: False
                 task.device = Mock()
                 task.appear = Mock(return_value=False)
                 task.ui_any_page_appear = Mock(return_value=False)
@@ -715,7 +718,7 @@ class TestResonanceCaravan(unittest.TestCase):
                          'is_reposition': True, 'is_return': False, 'is_passenger': True}
         repriced = dict(original_plan, leg=leg)
         task = ResonanceCaravan.__new__(ResonanceCaravan)
-        task.config = SimpleNamespace(config_name='test', ResonanceTrade_Passenger=True)
+        task.config = SimpleNamespace(config_name='test', ResonanceTrade=SimpleNamespace(Passenger=True))
         task._passenger = {'day': server_day_key(), 'leg': 0}
         task._sell_and_record_profit = Mock(return_value=False)
         task._island_invest_enabled = Mock(return_value=False)
@@ -784,8 +787,10 @@ class TestResonanceCaravan(unittest.TestCase):
             with self.subTest(via=via):
                 cfg = {'roles': {'波克士': {'resonance': 1}}, 'excludedCities': ['岚心城', '海角城', '武林源']}
                 task = ResonanceCaravan.__new__(ResonanceCaravan)
-                task.config = SimpleNamespace(config_name='TEST', ResonanceTrade_Passenger=True,
-                                              ResonanceTrade_RecycleAtWilderness=via)
+                task.config = SimpleNamespace(
+                    config_name='TEST',
+                    ResonanceTrade=SimpleNamespace(Passenger=True, RecycleAtWilderness=via),
+                )
                 journal = task._passenger = {'day': server_day_key(), 'leg': 0}
                 task.save_passenger = Mock()
                 task._sell_and_record_profit = Mock(return_value=False)
@@ -858,7 +863,7 @@ class TestResonanceCaravan(unittest.TestCase):
 
         data = load_columba_data()
         task = ResonanceCaravan.__new__(ResonanceCaravan)
-        task.config = SimpleNamespace(config_name='test', ResonanceTrade_Passenger=True)
+        task.config = SimpleNamespace(config_name='test', ResonanceTrade=SimpleNamespace(Passenger=True))
         cfg = {'roles': {}, 'excludedCities': ['武林源']}
         normal_plan = {'leg': {'combinations': [], 'restock': 0, 'profit': 0, 'fatigue': 37},
                        'is_reposition': False, 'is_return': False}
@@ -900,7 +905,7 @@ class TestResonanceCaravan(unittest.TestCase):
 
         data = load_columba_data()
         task = ResonanceCaravan.__new__(ResonanceCaravan)
-        task.config = SimpleNamespace(ResonanceTrade_RecycleAtWilderness=True)
+        task.config = SimpleNamespace(ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True))
         task._passenger = {'leg': 1}
         cfg = {'roles': {'波克士': {'resonance': 1}}, 'excludedCities': ['武林源']}
 
@@ -909,7 +914,7 @@ class TestResonanceCaravan(unittest.TestCase):
         self.assertEqual(legacy['to_city'], '海角城')
         task._passenger['first_origin'] = '海角城'
         self.assertIsNone(task._passenger_empty_plan('岚心城', cfg, data, 90))
-        task.config.ResonanceTrade_RecycleAtWilderness = False
+        task.config.ResonanceTrade.RecycleAtWilderness = False
         direct = task._passenger_empty_plan('岚心城', cfg, data, 90)
         self.assertTrue(direct['is_passenger'])
         self.assertEqual((direct['to_city'], direct['leg']['fatigue']), ('汇流塔', 78))
@@ -1004,20 +1009,24 @@ class TestResonanceCaravan(unittest.TestCase):
         data = load_columba_data()
         profile = {'maxLot': 994, 'prestige': {c: 20 for c in PRESTIGE_CITIES}, 'roles': {}}
         cfg = SimpleNamespace(
-            ResonanceTrade_SortBy='profit',
-            ResonanceTrade_RoundTrip=False,
-            ResonanceTrade_RestockBooks=3,
-            ResonanceTrade_BargainPercent=20,
-            ResonanceTrade_RaisePercent=20,
-            ResonanceTrade_ReturnBargain=False,
-            ResonanceTrade_ExcludedCities='武林源',
+            ResonanceTrade=SimpleNamespace(
+                SortBy='profit',
+                RoundTrip=False,
+                RestockBooks=3,
+                BargainPercent=20,
+                RaisePercent=20,
+                ReturnBargain=False,
+                ExcludedCities='武林源',
+            ),
         )
         player_cfg = build_player_config(profile, cfg, data)
         self.assertIn('武林源', player_cfg['excludedCities'])
         self.assertFalse(player_cfg['bargain']['disabled'])
         self.assertTrue(player_cfg['returnBargain']['disabled'])
 
-        cfg_ret = SimpleNamespace(**{**cfg.__dict__, 'ResonanceTrade_ReturnBargain': True})
+        cfg_ret = SimpleNamespace(
+            ResonanceTrade=SimpleNamespace(**{**cfg.ResonanceTrade.__dict__, 'ReturnBargain': True}),
+        )
         self.assertFalse(build_player_config(profile, cfg_ret, data)['returnBargain']['disabled'])
 
         prices = _sample_prices()
@@ -1061,17 +1070,19 @@ class TestResonanceCaravan(unittest.TestCase):
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
             caravan.device = Mock()
             caravan.config = SimpleNamespace(
-                ResonanceTrade_SortBy='profit_per_fatigue',
-                ResonanceTrade_RoundTrip=False,
-                ResonanceTrade_RestockBooks=2,
-                ResonanceTrade_BargainPercent=20,
-                ResonanceTrade_RaisePercent=20,
-                ResonanceTrade_ReturnBargain=False,
-                ResonanceTrade_UseRamming=False,
-                ResonanceTrade_UseFatigueItem=False,
-                ResonanceTrade_ExcludedCities='武林源',
-                ResonanceTrade_RefreshProfile=False,
                 task_delay=Mock(),
+                ResonanceTrade=SimpleNamespace(
+                    SortBy='profit_per_fatigue',
+                    RoundTrip=False,
+                    RestockBooks=2,
+                    BargainPercent=20,
+                    RaisePercent=20,
+                    ReturnBargain=False,
+                    UseRamming=False,
+                    UseFatigueItem=False,
+                    ExcludedCities='武林源',
+                    RefreshProfile=False,
+                ),
             )
             caravan.ui_ensure = Mock()
             caravan.ui_any_page_appear = Mock(return_value=False)
@@ -1138,8 +1149,9 @@ class TestResonanceCaravan(unittest.TestCase):
         data = load_columba_data()
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
         caravan.config = SimpleNamespace(
-            config_name='TEST', ResonanceTrade_RecycleAtWilderness=False,
-            ResonanceTrade_RaisePercent=20, task_delay=Mock(),
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=False, RaisePercent=20),
         )
         caravan.sell_all = Mock(return_value=False)
         caravan._last_restock_used = 0
@@ -1205,16 +1217,18 @@ class TestResonanceCaravan(unittest.TestCase):
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
         caravan.device = Mock()
         caravan.config = SimpleNamespace(
-            ResonanceTrade_SortBy='profit',
-            ResonanceTrade_RoundTrip=False,
-            ResonanceTrade_RestockBooks=0,
-            ResonanceTrade_BargainPercent=0,
-            ResonanceTrade_RaisePercent=0,
-            ResonanceTrade_UseRamming=True,
-            ResonanceTrade_UseFatigueItem=True,
-            ResonanceTrade_ExcludedCities='武林源',
-            ResonanceTrade_RefreshProfile=False,
             task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(
+                SortBy='profit',
+                RoundTrip=False,
+                RestockBooks=0,
+                BargainPercent=0,
+                RaisePercent=0,
+                UseRamming=True,
+                UseFatigueItem=True,
+                ExcludedCities='武林源',
+                RefreshProfile=False,
+            ),
         )
         caravan.ui_ensure = Mock()
         caravan.wait_until_docked = Mock()
@@ -1251,17 +1265,19 @@ class TestResonanceCaravan(unittest.TestCase):
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
         caravan.device = Mock()
         caravan.config = SimpleNamespace(
-            ResonanceTrade_SortBy='profit',
-            ResonanceTrade_RoundTrip=False,
-            ResonanceTrade_RestockBooks=2,
-            ResonanceTrade_BargainPercent=20,
-            ResonanceTrade_RaisePercent=20,
-            ResonanceTrade_ReturnBargain=False,
-            ResonanceTrade_UseRamming=False,
-            ResonanceTrade_UseFatigueItem=False,
-            ResonanceTrade_ExcludedCities='武林源',
-            ResonanceTrade_RefreshProfile=False,
             task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(
+                SortBy='profit',
+                RoundTrip=False,
+                RestockBooks=2,
+                BargainPercent=20,
+                RaisePercent=20,
+                ReturnBargain=False,
+                UseRamming=False,
+                UseFatigueItem=False,
+                ExcludedCities='武林源',
+                RefreshProfile=False,
+            ),
         )
         caravan.ui_ensure = Mock()
         caravan.wait_until_docked = Mock()
@@ -1353,7 +1369,7 @@ class TestResonanceCaravan(unittest.TestCase):
         from module.resonance.fatigue import nearest_rest_area_city, server_day_key
 
         task = ResonanceCaravan.__new__(ResonanceCaravan)
-        task.config = SimpleNamespace(config_name='TEST', ResonanceTrade_Passenger=True)
+        task.config = SimpleNamespace(config_name='TEST', ResonanceTrade=SimpleNamespace(Passenger=True))
         task._passenger = {'day': server_day_key(), 'leg': 1, 'formation': {'slot': 5}}
         task._read_current_fatigue = Mock(return_value=(400, 912))
         task.travel_to = Mock()
@@ -1384,7 +1400,7 @@ class TestResonanceCaravan(unittest.TestCase):
         def make(use_silver):
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
             caravan.device = Mock()
-            caravan.config = SimpleNamespace(config_name='t', ResonanceTrade_UseSilverBranch=use_silver)
+            caravan.config = SimpleNamespace(config_name='t', ResonanceTrade=SimpleNamespace(UseSilverBranch=use_silver))
             caravan._read_current_fatigue = Mock(return_value=(400, 912))
             caravan.drink_rest_area_soda = Mock(return_value=(3, True, (250, 912)))
             return caravan
@@ -1471,20 +1487,22 @@ class TestResonanceCaravan(unittest.TestCase):
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
             caravan.device = Mock()
             caravan.config = SimpleNamespace(
-                ResonanceTrade_SortBy='profit',
-                ResonanceTrade_RoundTrip=False,
-                ResonanceTrade_RestockBooks=0,
-                ResonanceTrade_BargainPercent=0,
-                ResonanceTrade_RaisePercent=0,
-                ResonanceTrade_UseRamming=False,
-                ResonanceTrade_UseFatigueItem='none',
-                ResonanceTrade_UseBento=False,
-                ResonanceTrade_ExcludedCities='武林源',
-                ResonanceTrade_RefreshProfile=False,
-                ResonanceTrade_MarketFilter=market_filter,
-                ResonanceTrade_MarketOverflowProtect=overflow_protect,
-                ResonanceTrade_MarketWaitMinutes=wait_min,
                 task_delay=Mock(),
+                ResonanceTrade=SimpleNamespace(
+                    SortBy='profit',
+                    RoundTrip=False,
+                    RestockBooks=0,
+                    BargainPercent=0,
+                    RaisePercent=0,
+                    UseRamming=False,
+                    UseFatigueItem='none',
+                    UseBento=False,
+                    ExcludedCities='武林源',
+                    RefreshProfile=False,
+                    MarketFilter=market_filter,
+                    MarketOverflowProtect=overflow_protect,
+                    MarketWaitMinutes=wait_min,
+                ),
             )
             caravan.ui_ensure = Mock()
             caravan.wait_until_docked = Mock()
@@ -1558,13 +1576,15 @@ class TestResonanceCaravan(unittest.TestCase):
         data = load_columba_data()
         profile = {'maxLot': 994, 'prestige': {c: 20 for c in PRESTIGE_CITIES}, 'roles': {}}
         cfg = SimpleNamespace(
-            ResonanceTrade_SortBy='profit',
-            ResonanceTrade_RoundTrip=False,
-            ResonanceTrade_RestockBooks=2,
-            ResonanceTrade_BargainPercent=20,
-            ResonanceTrade_RaisePercent=20,
-            ResonanceTrade_ReturnBargain=False,
-            ResonanceTrade_ExcludedCities='武林源',
+            ResonanceTrade=SimpleNamespace(
+                SortBy='profit',
+                RoundTrip=False,
+                RestockBooks=2,
+                BargainPercent=20,
+                RaisePercent=20,
+                ReturnBargain=False,
+                ExcludedCities='武林源',
+            ),
         )
         player_cfg = build_player_config(profile, cfg, data)
 
@@ -1615,20 +1635,22 @@ class TestResonanceCaravan(unittest.TestCase):
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
         caravan.device = Mock()
         caravan.config = SimpleNamespace(
-            ResonanceTrade_SortBy='profit',
-            ResonanceTrade_RoundTrip=False,
-            ResonanceTrade_RestockBooks=0,
-            ResonanceTrade_BargainPercent=0,
-            ResonanceTrade_RaisePercent=0,
-            ResonanceTrade_UseRamming=False,
-            ResonanceTrade_UseFatigueItem='none',
-            ResonanceTrade_UseBento=False,
-            ResonanceTrade_ExcludedCities='武林源',
-            ResonanceTrade_RefreshProfile=False,
-            ResonanceTrade_MarketFilter='good',
-            ResonanceTrade_MarketOverflowProtect=True,
-            ResonanceTrade_MarketWaitMinutes=30,
             task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(
+                SortBy='profit',
+                RoundTrip=False,
+                RestockBooks=0,
+                BargainPercent=0,
+                RaisePercent=0,
+                UseRamming=False,
+                UseFatigueItem='none',
+                UseBento=False,
+                ExcludedCities='武林源',
+                RefreshProfile=False,
+                MarketFilter='good',
+                MarketOverflowProtect=True,
+                MarketWaitMinutes=30,
+            ),
         )
         caravan.ui_ensure = Mock()
         caravan.wait_until_docked = Mock()
@@ -1661,18 +1683,20 @@ class TestResonanceCaravan(unittest.TestCase):
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
             caravan.device = Mock()
             caravan.config = SimpleNamespace(
-                ResonanceTrade_SortBy='profit',
-                ResonanceTrade_RoundTrip=False,
-                ResonanceTrade_RestockBooks=2,
-                ResonanceTrade_BargainPercent=20,
-                ResonanceTrade_RaisePercent=20,
-                ResonanceTrade_ReturnBargain=False,
-                ResonanceTrade_UseRamming=False,
-                ResonanceTrade_UseFatigueItem='none',
-                ResonanceTrade_UseBento=False,
-                ResonanceTrade_ExcludedCities='武林源',
-                ResonanceTrade_RefreshProfile=False,
                 task_delay=Mock(),
+                ResonanceTrade=SimpleNamespace(
+                    SortBy='profit',
+                    RoundTrip=False,
+                    RestockBooks=2,
+                    BargainPercent=20,
+                    RaisePercent=20,
+                    ReturnBargain=False,
+                    UseRamming=False,
+                    UseFatigueItem='none',
+                    UseBento=False,
+                    ExcludedCities='武林源',
+                    RefreshProfile=False,
+                ),
             )
             caravan.ui_ensure = Mock()
             caravan.wait_until_docked = Mock()
@@ -1726,8 +1750,11 @@ class TestResonanceCaravan(unittest.TestCase):
 
         data = load_columba_data()
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=True,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True, RaisePercent=20),
+        )
         caravan.sell_all = Mock(return_value=False)
         caravan.buy_plan = Mock(return_value=True)
         caravan._last_restock_used = 1
@@ -1779,8 +1806,11 @@ class TestResonanceCaravan(unittest.TestCase):
                        + _calc_fatigue('荒原站', '岚心城', {}, data))
         self.assertGreater(split_drive, 71)
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=True,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True, RaisePercent=20),
+        )
         caravan.sell_all = Mock(return_value=False)
         caravan.buy_plan = Mock(return_value=True)
         caravan._read_current_fatigue = Mock(return_value=(737, 912))  # 175: direct needs 163, split needs 182
@@ -1805,8 +1835,11 @@ class TestResonanceCaravan(unittest.TestCase):
 
         data = load_columba_data()
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=False,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=False, RaisePercent=20),
+        )
         caravan.sell_all = Mock(return_value=False)
         caravan.buy_plan = Mock(return_value=False)
         caravan._read_current_fatigue = Mock(return_value=(0, 912))
@@ -1837,8 +1870,11 @@ class TestResonanceCaravan(unittest.TestCase):
         data = load_columba_data()
         events = []
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=True,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True, RaisePercent=20),
+        )
         caravan.sell_all = Mock(return_value=False)
         caravan.buy_plan = Mock()
         caravan._read_current_fatigue = Mock(return_value=(0, 912))
@@ -1872,7 +1908,11 @@ class TestResonanceCaravan(unittest.TestCase):
                              sell_raise_target=20, restock_used=2, path=state_path, via_wilderness=True)
             pending = load_trade_state(state_path)
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-            caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=True, task_delay=Mock())
+            caravan.config = SimpleNamespace(
+                config_name='TEST',
+                task_delay=Mock(),
+                ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True),
+            )
             caravan._garbage_cleaned_today = Mock(return_value=False)
             caravan.recycle_wilderness_garbage = Mock(return_value=False)
             caravan._mark_garbage_cleaned = Mock()
@@ -1902,8 +1942,11 @@ class TestResonanceCaravan(unittest.TestCase):
             save_trade_state('阿妮塔发射中心', '岚心城', path=state_path, via_wilderness=True)
             pending = load_trade_state(state_path)
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-            caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=False,
-                                             ResonanceTrade_RaisePercent=20, task_delay=Mock())
+            caravan.config = SimpleNamespace(
+                config_name='TEST',
+                task_delay=Mock(),
+                ResonanceTrade=SimpleNamespace(RecycleAtWilderness=False, RaisePercent=20),
+            )
             caravan._read_current_fatigue = Mock(return_value=(0, 912))
             caravan.recycle_wilderness_garbage = Mock()
             caravan._mark_garbage_cleaned = Mock()
@@ -1959,8 +2002,11 @@ class TestResonanceCaravan(unittest.TestCase):
 
         data = load_columba_data()
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=False,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=False, RaisePercent=20),
+        )
         caravan._read_current_fatigue = Mock(return_value=(0, 912))
         caravan._ensure_fatigue_for_leg = Mock(return_value=True)
         caravan.get_current_city = Mock(side_effect=['荒原站', '岚心城'])
@@ -2003,8 +2049,11 @@ class TestResonanceCaravan(unittest.TestCase):
 
         data = load_columba_data()
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=False,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=False, RaisePercent=20),
+        )
         caravan._read_current_fatigue = Mock(return_value=(0, 912))
         caravan._ensure_fatigue_for_leg = Mock(return_value=True)
         caravan.get_current_city = Mock()
@@ -2051,8 +2100,11 @@ class TestResonanceCaravan(unittest.TestCase):
         data = load_columba_data()
         events = []
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=True,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True, RaisePercent=20),
+        )
         caravan._garbage_cleaned_today = Mock(return_value=False)
         caravan.recycle_wilderness_garbage = Mock(side_effect=lambda: events.append('clean') or True)
         caravan._clean_island_friends_at_wilderness = Mock(side_effect=lambda: events.append('island_clean') or 2)
@@ -2093,8 +2145,11 @@ class TestResonanceCaravan(unittest.TestCase):
                         'expected_neg_fatigue': 1, 'atomic_fatigue': leg_atomic_fatigue_budget(71, 20, 20),
                         'cycle': {'book_weight': 30, 'neg_fatigue': None}})
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=True,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True, RaisePercent=20),
+        )
         caravan.sell_all = Mock(return_value=False)
         caravan.buy_plan = Mock(return_value=True)
         caravan._last_restock_used = 1
@@ -2127,8 +2182,11 @@ class TestResonanceCaravan(unittest.TestCase):
         from module.resonance.caravan import ResonanceCaravan
 
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-        caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=True,
-                                         ResonanceTrade_RaisePercent=20, task_delay=Mock())
+        caravan.config = SimpleNamespace(
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True, RaisePercent=20),
+        )
         caravan.sell_all = Mock(return_value=False)
         caravan.buy_plan = Mock(return_value=True)
         caravan._last_restock_used = 1
@@ -2159,11 +2217,19 @@ class TestResonanceCaravan(unittest.TestCase):
                 events = []
                 caravan = ResonanceCaravan.__new__(ResonanceCaravan)
                 caravan.config = SimpleNamespace(
-                    config_name='TEST', ResonanceTrade_RecycleAtWilderness=True,
-                    ResonanceTrade_UseRestArea=True, ResonanceTrade_UseFatigueItem='none',
-                    ResonanceTrade_UseBento=False, ResonanceTrade_RefreshProfile=False,
-                    ResonanceTrade_MarketFilter='all', ResonanceTrade_MarketOverflowProtect=False,
-                    ResonanceTrade_MarketWaitMinutes=30, ResonanceTrade_RaisePercent=20, task_delay=Mock(),
+                    config_name='TEST',
+                    task_delay=Mock(),
+                    ResonanceTrade=SimpleNamespace(
+                        RecycleAtWilderness=True,
+                        UseRestArea=True,
+                        UseFatigueItem='none',
+                        UseBento=False,
+                        RefreshProfile=False,
+                        MarketFilter='all',
+                        MarketOverflowProtect=False,
+                        MarketWaitMinutes=30,
+                        RaisePercent=20,
+                    ),
                 )
                 caravan.ui_ensure = Mock()
                 caravan.wait_until_docked = Mock()
@@ -2213,9 +2279,15 @@ class TestResonanceCaravan(unittest.TestCase):
         caravan.device = Mock()
         caravan.ui_any_page_appear = Mock(return_value=True)
         caravan.config = SimpleNamespace(
-            config_name='TEST', ResonanceTrade_RecycleAtWilderness=False,
-            ResonanceTrade_UseRestArea=True, ResonanceTrade_UseFatigueItem='none',
-            ResonanceTrade_UseBento=False, ResonanceTrade_RefreshProfile=False, task_delay=Mock(),
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(
+                RecycleAtWilderness=False,
+                UseRestArea=True,
+                UseFatigueItem='none',
+                UseBento=False,
+                RefreshProfile=False,
+            ),
         )
         caravan.ui_ensure = Mock()
         caravan.wait_until_docked = Mock()
@@ -2379,13 +2451,16 @@ class TestResonanceCaravan(unittest.TestCase):
         ])
 
     def test_wilderness_skips_island_friend_clean_and_second_dump_when_friend_clean_disabled(self):
-        from module.resonance.caravan import ISLAND_FRIEND_CLEAN, ResonanceCaravan
+        from module.resonance.caravan import ResonanceCaravan
 
         caravan = ResonanceCaravan.__new__(ResonanceCaravan)
         caravan.config = SimpleNamespace(
             config_name='TEST',
-            ResonanceTrade_RecycleAtWilderness=True,
-            cross_get=Mock(side_effect=lambda key, default=None: False if key == ISLAND_FRIEND_CLEAN else default),
+            ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True),
+            cross_get=Mock(
+                side_effect=lambda task_name, group, arg, default=None:
+                    False if (task_name, group, arg) == ('ResonanceIsland', 'ResonanceIsland', 'FriendClean') else default
+            ),
         )
         caravan.get_current_city = Mock(return_value='荒原站')
         caravan.recycle_wilderness_garbage = Mock(return_value=True)
@@ -2396,7 +2471,7 @@ class TestResonanceCaravan(unittest.TestCase):
         caravan.recycle_wilderness_garbage.assert_called_once_with()
         caravan._mark_garbage_cleaned.assert_called_once_with('TEST')
         caravan._clean_island_friends_at_wilderness.assert_not_called()
-        caravan.config.cross_get.assert_called_once_with(ISLAND_FRIEND_CLEAN, True)
+        caravan.config.cross_get.assert_called_once_with('ResonanceIsland', 'ResonanceIsland', 'FriendClean', True)
 
     def test_wilderness_second_dump_failure_raises_task_failed_and_keeps_pending_state(self):
         from module.exception import TaskFailed
@@ -2408,7 +2483,11 @@ class TestResonanceCaravan(unittest.TestCase):
                              sell_raise_target=20, restock_used=2, path=state_path, via_wilderness=True)
             pending = load_trade_state(state_path)
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
-            caravan.config = SimpleNamespace(config_name='TEST', ResonanceTrade_RecycleAtWilderness=True, task_delay=Mock())
+            caravan.config = SimpleNamespace(
+                config_name='TEST',
+                task_delay=Mock(),
+                ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True),
+            )
             caravan.recycle_wilderness_garbage = Mock(side_effect=[True, False, False])
             caravan._clean_island_friends_at_wilderness = Mock(return_value=1)
             caravan._mark_garbage_cleaned = Mock()
@@ -2436,10 +2515,19 @@ class TestResonanceCaravan(unittest.TestCase):
         events = []
         c_fresh = ResonanceCaravan.__new__(ResonanceCaravan)
         c_fresh.config = SimpleNamespace(
-            config_name='TEST', ResonanceTrade_RecycleAtWilderness=True, ResonanceTrade_UseRestArea=False,
-            ResonanceTrade_UseFatigueItem='none', ResonanceTrade_UseBento=False, ResonanceTrade_RefreshProfile=False,
-            ResonanceTrade_MarketFilter='all', ResonanceTrade_MarketOverflowProtect=False,
-            ResonanceTrade_MarketWaitMinutes=30, ResonanceTrade_RaisePercent=20, task_delay=Mock(),
+            config_name='TEST',
+            task_delay=Mock(),
+            ResonanceTrade=SimpleNamespace(
+                RecycleAtWilderness=True,
+                UseRestArea=False,
+                UseFatigueItem='none',
+                UseBento=False,
+                RefreshProfile=False,
+                MarketFilter='all',
+                MarketOverflowProtect=False,
+                MarketWaitMinutes=30,
+                RaisePercent=20,
+            ),
         )
         c_fresh.ui_ensure = Mock()
         c_fresh.wait_until_docked = Mock()
@@ -2489,7 +2577,7 @@ class TestResonanceCaravan(unittest.TestCase):
         data = load_columba_data()
         for via_wilderness, get_cities in ((False, ['岚心城']), (True, ['荒原站', '岚心城'])):
             caravan = self._wilderness_caravan()
-            caravan.config.ResonanceTrade_RecycleAtWilderness = via_wilderness
+            caravan.config.ResonanceTrade.RecycleAtWilderness = via_wilderness
             caravan._garbage_cleaned_today = Mock(return_value=True)
             caravan.recycle_wilderness_garbage = Mock(return_value=True)
             caravan._clean_island_friends_at_wilderness = Mock(return_value=0)
@@ -2607,8 +2695,8 @@ class TestResonanceCaravan(unittest.TestCase):
         # Caravan forwards reserve_books and route_restock_books to buy_plan and persists observed owned books
         data = load_columba_data()
         caravan = self._wilderness_caravan()
-        caravan.config.ResonanceTrade_RecycleAtWilderness = False
-        caravan.config.ResonanceTrade_RestockReserveBooks = 50
+        caravan.config.ResonanceTrade.RecycleAtWilderness = False
+        caravan.config.ResonanceTrade.RestockReserveBooks = 50
         caravan._plan_leg_for_mode = Mock(return_value={
             'from_city': '阿妮塔发射中心', 'to_city': '岚心城',
             'leg': {'restock': 2, 'profit': 120000, 'fatigue': 30, 'combinations': [{'name': '货'}]},
@@ -2632,7 +2720,7 @@ class TestResonanceCaravan(unittest.TestCase):
         from module.resonance.passenger import ResonancePassenger
 
         passenger = ResonancePassenger.__new__(ResonancePassenger)
-        passenger.config = SimpleNamespace(config_name='TEST', ResonanceTrade_PassengerReprint=False)
+        passenger.config = SimpleNamespace(config_name='TEST', ResonanceTrade=SimpleNamespace(PassengerReprint=False))
         passenger.passenger_mode = lambda mode: 'dest'
         passenger.passenger_leaflet_numbers = lambda: ((0, 500), (100, 192), 250)
         passenger.passenger_print = Mock()
@@ -2642,8 +2730,8 @@ class TestResonanceCaravan(unittest.TestCase):
 
         data = load_columba_data()
         caravan2 = self._wilderness_caravan()
-        caravan2.config.ResonanceTrade_Passenger = True
-        caravan2.config.ResonanceTrade_PassengerAllowEmpty = False
+        caravan2.config.ResonanceTrade.Passenger = True
+        caravan2.config.ResonanceTrade.PassengerAllowEmpty = False
         caravan2._passenger = {'day': server_day_key(), 'leg': 0}
         caravan2._check_market_gate = Mock(return_value=False)
         caravan2._passenger_empty_plan = Mock()
@@ -2674,8 +2762,8 @@ class TestResonanceCaravan(unittest.TestCase):
         c = ResonanceCaravan.__new__(ResonanceCaravan)
         c.config = SimpleNamespace(
             config_name='TEST',
-            ResonanceTrade_SellWarehouseCities='海角城',
-            cross_get=lambda k, d=None: 'none',
+            cross_get=lambda task_name, group, arg, default=None: 'none',
+            ResonanceTrade=SimpleNamespace(SellWarehouseCities='海角城'),
         )
         c.withdraw_private_warehouse = Mock(side_effect=[2, 0])
         c.sell_all = Mock(return_value=True)
@@ -2688,8 +2776,8 @@ class TestResonanceCaravan(unittest.TestCase):
         c2 = ResonanceCaravan.__new__(ResonanceCaravan)
         c2.config = SimpleNamespace(
             config_name='TEST',
-            ResonanceTrade_SellWarehouseCities='修格里城',
-            cross_get=lambda k, d=None: 'none',
+            cross_get=lambda task_name, group, arg, default=None: 'none',
+            ResonanceTrade=SimpleNamespace(SellWarehouseCities='修格里城'),
         )
         c2.withdraw_private_warehouse = Mock(return_value=1)
         c2.sell_all = Mock(return_value=False)
@@ -2712,10 +2800,10 @@ class TestResonanceCaravan(unittest.TestCase):
             t.config = SimpleNamespace(
                 config_name='TEST',
                 _serial_yielded=False,
-                cross_get=Mock(side_effect=lambda key, default=None: {
-                    'ResonancePrison.Scheduler.Enable': enabled,
-                    'ResonancePrison.Scheduler.NextRun': next_run,
-                }.get(key, default)),
+                cross_get=Mock(side_effect=lambda task_name, group, arg, default=None: {
+                    ('ResonancePrison', 'Scheduler', 'Enable'): enabled,
+                    ('ResonancePrison', 'Scheduler', 'NextRun'): next_run,
+                }.get((task_name, group, arg), default)),
                 task_delay=Mock(),
             )
             t.ui_goto_main = Mock()
@@ -2789,7 +2877,7 @@ class TestResonanceCaravan(unittest.TestCase):
         self.assertEqual(passenger_routes_for_config({'excludedCities': ['武林源']}), {'岚心城': '汇流塔', '海角城': '岚心城'})
 
         p_task = ResonanceCaravan.__new__(ResonanceCaravan)
-        p_task.config = SimpleNamespace(ResonanceTrade_RecycleAtWilderness=True)
+        p_task.config = SimpleNamespace(ResonanceTrade=SimpleNamespace(RecycleAtWilderness=True))
         p_task._passenger = {'leg': 0}
         plan_w = p_task._passenger_empty_plan('武林源', {'roles': {}, 'excludedCities': []}, data, 912)
         self.assertTrue(plan_w['is_passenger'])
@@ -2802,9 +2890,16 @@ class TestResonanceCaravan(unittest.TestCase):
         # 2) productUnlockStatus forwards cleanly through caravan and market builders and filters locked 武林源 goods
         profile = {'maxLot': 500, 'prestige': {c: 1 for c in PRESTIGE_CITIES}, 'roles': {},
                    'productUnlockStatus': {'龙井茶': False}}
-        cfg_obj = SimpleNamespace(ResonanceTrade_ExcludedCities='', ResonanceTrade_BargainPercent=0,
-                                  ResonanceTrade_RaisePercent=0, ResonanceTrade_ReturnBargain=False,
-                                  ResonanceTrade_RestockBooks=0, ResonanceTrade_RoundTrip=False)
+        cfg_obj = SimpleNamespace(
+            ResonanceTrade=SimpleNamespace(
+                ExcludedCities='',
+                BargainPercent=0,
+                RaisePercent=0,
+                ReturnBargain=False,
+                RestockBooks=0,
+                RoundTrip=False,
+            ),
+        )
         caravan_cfg = build_player_config(profile, cfg_obj, data)
         webui_cfg = _build_webui_player_config(profile, {'ExcludedCities': ''}, data)
         self.assertEqual(caravan_cfg['productUnlockStatus'], {'龙井茶': False})
@@ -2844,10 +2939,15 @@ class TestResonanceCaravan(unittest.TestCase):
         # 4) _execute_one_leg aborts departure and returns current_city when buy_plan discovers a locked good
         replan = ResonanceCaravan.__new__(ResonanceCaravan)
         replan.config = SimpleNamespace(
-            config_name='WULIN_TEST', ResonanceTrade_RecycleAtWilderness=False,
-            ResonanceTrade_InvestIslandAtCape=False, ResonanceTrade_Passenger=False,
-            ResonanceTrade_PassengerAllowEmpty=True, ResonanceTrade_RestockReserveBooks=0,
+            config_name='WULIN_TEST',
             cross_get=None,
+            ResonanceTrade=SimpleNamespace(
+                RecycleAtWilderness=False,
+                InvestIslandAtCape=False,
+                Passenger=False,
+                PassengerAllowEmpty=True,
+                RestockReserveBooks=0,
+            ),
         )
         replan._passenger = None
         replan._sell_and_record_profit = Mock(return_value=False)
@@ -2890,7 +2990,7 @@ class TestResonanceCaravan(unittest.TestCase):
         self.assertEqual((tgt_nb.hour, tgt_nb.minute, mins_nb), (5, 1, 1201))
 
         task = ResonanceCaravan.__new__(ResonanceCaravan)
-        task.config = SimpleNamespace(config_name='TEST', ResonanceTrade_UseBento=True, task_delay=Mock())
+        task.config = SimpleNamespace(config_name='TEST', task_delay=Mock(), ResonanceTrade=SimpleNamespace(UseBento=True))
         task.ui_goto_main = Mock()
         with patch('module.resonance.caravan.next_fatigue_refresh_minutes',
                    return_value=(515, datetime(2026, 12, 23, 5, 1))):
@@ -3132,8 +3232,9 @@ class TestResonanceCaravan(unittest.TestCase):
             # 7a) _execute_one_leg: partial buy returns bought=True, buys once, persists expected=0 and departs.
             exec_task = ResonanceCaravan.__new__(ResonanceCaravan)
             exec_task.config = SimpleNamespace(
-                config_name='TEST', ResonanceTrade_RecycleAtWilderness=False,
-                ResonanceTrade_RaisePercent=20, task_delay=Mock(),
+                config_name='TEST',
+                task_delay=Mock(),
+                ResonanceTrade=SimpleNamespace(RecycleAtWilderness=False, RaisePercent=20),
             )
             exec_task.sell_all = Mock(return_value=False)
             exec_task._read_current_fatigue = Mock(return_value=(0, 912))

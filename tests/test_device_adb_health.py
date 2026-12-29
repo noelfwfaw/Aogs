@@ -21,7 +21,7 @@ class DeviceAdbHealthTest(unittest.TestCase):
         conn = Connection.__new__(Connection)
         conn.serial = '127.0.0.1:16544'
         conn.config = SimpleNamespace(
-            Emulator_AdbRestart=adb_restart_cfg,
+            Emulator=SimpleNamespace(AdbRestart=adb_restart_cfg),
             DEVICE_OVER_HTTP=is_over_http,
         )
         conn.__dict__['adb_client'] = Mock()

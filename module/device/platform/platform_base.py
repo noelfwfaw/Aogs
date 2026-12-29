@@ -101,14 +101,16 @@ class PlatformBase(Connection, EmulatorManagerBase):
     def get_emulator_target(self, config=None):
         """Return the configured serial, type, name and path of one emulator target."""
         config = self.config if config is None else config
-        emulator = self._parse_emulator_info(getattr(config, 'EmulatorInfo_Emulator', ''))
+        emulator_info = getattr(config, 'EmulatorInfo', None)
+        emulator_cfg = getattr(config, 'Emulator', None)
+        emulator = self._parse_emulator_info(getattr(emulator_info, 'Emulator', ''))
         if emulator == 'auto':
             emulator = ''
         return (
-            self._parse_emulator_info(getattr(config, 'Emulator_Serial', '')),
+            self._parse_emulator_info(getattr(emulator_cfg, 'Serial', '')),
             emulator,
-            self._parse_emulator_info(getattr(config, 'EmulatorInfo_name', '')),
-            self._parse_emulator_info(getattr(config, 'EmulatorInfo_path', '')),
+            self._parse_emulator_info(getattr(emulator_info, 'Name', '')),
+            self._parse_emulator_info(getattr(emulator_info, 'Path', '')),
         )
 
     @staticmethod
@@ -159,14 +161,14 @@ class PlatformBase(Connection, EmulatorManagerBase):
 
     @cached_property
     def emulator_info(self) -> EmulatorInfo:
-        emulator = self._parse_emulator_info(self.config.EmulatorInfo_Emulator)
+        emulator = self._parse_emulator_info(self.config.EmulatorInfo.Emulator)
         if emulator == 'auto':
             emulator = ''
 
         return EmulatorInfo(
             emulator=emulator,
-            name=self._parse_emulator_info(self.config.EmulatorInfo_name),
-            path=self._parse_emulator_info(self.config.EmulatorInfo_path),
+            name=self._parse_emulator_info(self.config.EmulatorInfo.Name),
+            path=self._parse_emulator_info(self.config.EmulatorInfo.Path),
         )
 
     @cached_property
@@ -217,10 +219,10 @@ class PlatformBase(Connection, EmulatorManagerBase):
                 name=instance.name,
             )
             if new_info != old_info:
-                with self.config.multi_set():
-                    self.config.EmulatorInfo_Emulator = instance.type
-                    self.config.EmulatorInfo_name = instance.name
-                    self.config.EmulatorInfo_path = instance.path
+                with self.config.batch_set():
+                    self.config.EmulatorInfo.Emulator = instance.type
+                    self.config.EmulatorInfo.Name = instance.name
+                    self.config.EmulatorInfo.Path = instance.path
                 del_cached_property(self, 'emulator_info')
 
         return instance

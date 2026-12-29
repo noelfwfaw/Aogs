@@ -27,7 +27,7 @@ class AvalonTest(unittest.TestCase):
             self.skipTest(f'{FIXTURE.name} is missing')
         im = cv2.cvtColor(cv2.imread(str(FIXTURE)), cv2.COLOR_BGR2RGB)
         task = LostswordAvalon.__new__(LostswordAvalon)
-        task.config = SimpleNamespace(LostswordAvalon_City='埃塞尔城', task_delay=Mock())
+        task.config = SimpleNamespace(LostswordAvalon=SimpleNamespace(City='埃塞尔城'), task_delay=Mock())
         task.device = SimpleNamespace(image=im, click=Mock())
         task.appear = lambda btn, **kwargs: btn.match(task.device.image, **kwargs)
         task.wait_overlay_gone = Mock(return_value=True)
@@ -49,8 +49,7 @@ class AvalonTest(unittest.TestCase):
     def _make_run_task(self, city1='埃塞尔城', city2='爱尔亚城'):
         task = LostswordAvalon.__new__(LostswordAvalon)
         task.config = SimpleNamespace(
-            LostswordAvalon_City=city1,
-            LostswordAvalon_City2=city2,
+            LostswordAvalon=SimpleNamespace(City=city1, City2=city2),
         )
         task.ui_ensure = Mock()
         task.ui_goto_main = Mock()

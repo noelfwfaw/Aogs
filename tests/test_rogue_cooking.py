@@ -31,13 +31,15 @@ def _make_task(dish1='自動', dish2='自動', priority='1 > 2 > 3',
     task = ChaoszeroRogue.__new__(ChaoszeroRogue)
     task.config = MagicMock()
     task.config.config_name = None
-    task.config.ChaoszeroRogue_RogueWorld = '播種進化'
-    task.config.ChaoszeroRogue_RogueCookingDish1 = dish1
-    task.config.ChaoszeroRogue_RogueCookingDish2 = dish2
-    task.config.ChaoszeroRogue_RogueCookingPriority = priority
-    task.config.ChaoszeroRogue_RogueCookingSlot1 = slot1
-    task.config.ChaoszeroRogue_RogueCookingSlot2 = slot2
-    task.config.ChaoszeroRogue_RogueCookingSlot3 = slot3
+    task.config.ChaoszeroRogue = MagicMock(
+        RogueWorld='播種進化',
+        RogueCookingDish1=dish1,
+        RogueCookingDish2=dish2,
+        RogueCookingPriority=priority,
+        RogueCookingSlot1=slot1,
+        RogueCookingSlot2=slot2,
+        RogueCookingSlot3=slot3,
+    )
     task.device = MagicMock()
     task.taps = []
     task.tap_point = lambda x, y, name='': task.taps.append((name, int(x), int(y)))

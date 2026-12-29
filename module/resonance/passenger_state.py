@@ -31,7 +31,7 @@ def passenger_state(name):
 
 def passenger_due(config, enabled=None):
     if enabled is None:
-        enabled = getattr(config, 'ResonanceTrade_Passenger', False)
+        enabled = getattr(getattr(config, 'ResonanceTrade', None), 'Passenger', False)
     state = passenger_state(getattr(config, 'config_name', '') or 'default')
     return bool(state.get('formation') or state.get('target') or (
         enabled and (state.get('day') != profit_day_key() or int(state.get('leg', 0)) < 2)

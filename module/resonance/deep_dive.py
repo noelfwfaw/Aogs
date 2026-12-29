@@ -107,11 +107,12 @@ class ResonanceDeepDive(ResonanceUI):
 
     @alasio_task('ResonanceDeepDive')
     def run(self):
-        target = self.config.ResonanceDeepDive_TargetPoints
-        ignore_points = self.config.ResonanceDeepDive_IgnorePoints
-        depth = self.config.ResonanceDeepDive_Depth
-        strategy = self.config.ResonanceDeepDive_Strategy
-        formation = self.config.ResonanceDeepDive_Formation
+        dive_cfg = self.config.ResonanceDeepDive
+        target = dive_cfg.TargetPoints
+        ignore_points = dive_cfg.IgnorePoints
+        depth = dive_cfg.Depth
+        strategy = dive_cfg.Strategy
+        formation = dive_cfg.Formation
         if ((not ignore_points and (type(target) is not int or target < 1)) or depth not in DEPTHS
                 or strategy not in TACTICS or type(formation) is not int or formation not in range(1, 5)):
             self._fail('识海深潜配置无效，请检查目标积分、深度、策略和编队')

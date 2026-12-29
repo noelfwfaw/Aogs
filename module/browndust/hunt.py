@@ -319,15 +319,15 @@ class BrowndustHunt(BrowndustUI):
         Raises:
             RequestHumanTakeover: If one of the two budgets is over its cap.
         """
-        field = self.config.BrowndustHunt_HuntField
-        coin = self.config.BrowndustHunt_HuntCoin
-        slime = self.config.BrowndustHunt_HuntSlime
+        field = self.config.BrowndustHunt.HuntField
+        coin = self.config.BrowndustHunt.HuntCoin
+        slime = self.config.BrowndustHunt.HuntSlime
         caves = [
-            ('fire', self.config.BrowndustHunt_CaveFire),
-            ('water', self.config.BrowndustHunt_CaveWater),
-            ('wind', self.config.BrowndustHunt_CaveWind),
-            ('light', self.config.BrowndustHunt_CaveLight),
-            ('dark', self.config.BrowndustHunt_CaveDark),
+            ('fire', self.config.BrowndustHunt.CaveFire),
+            ('water', self.config.BrowndustHunt.CaveWater),
+            ('wind', self.config.BrowndustHunt.CaveWind),
+            ('light', self.config.BrowndustHunt.CaveLight),
+            ('dark', self.config.BrowndustHunt.CaveDark),
         ]
 
         plan = [(tab, None, times) for tab, times in

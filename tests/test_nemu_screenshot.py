@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -25,8 +26,10 @@ class TestNemuScreenshot(unittest.TestCase):
     @patch('module.device.screenshot.time.monotonic', return_value=100)
     def test_temporary_adb_and_recovery(self, now):
         device = Mock(_nemu_retry_at=0, screenshot_method_override='')
-        device.config.Emulator_ScreenshotMethod = 'nemu_ipc'
-        device.config.Emulator_ScreenshotDedithering = device.config.Error_SaveError = False
+        device.config = SimpleNamespace(
+            Emulator=SimpleNamespace(ScreenshotMethod='nemu_ipc', ScreenshotDedithering=False),
+            Error=SimpleNamespace(SaveError=False),
+        )
         device._handle_orientated_image.side_effect = lambda image: image
         ipc = Mock(side_effect=[NemuScreenshotTimeout, 'ipc', RequestHumanTakeover])
         device.screenshot_methods = {'nemu_ipc': ipc, 'ADB': device.screenshot_adb}

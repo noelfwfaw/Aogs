@@ -88,34 +88,34 @@ class Device(Screenshot, Control, AppControl):
                     if mismatch is not None:
                         found, configured = mismatch
                         logger.critical(
-                            f'Emulator serial "{self.config.Emulator_Serial}" matched {found}, '
+                            f'Emulator serial "{self.config.Emulator.Serial}" matched {found}, '
                             f'but EmulatorInfo is configured as '
                             f'(emulator="{configured.emulator}", name="{configured.name}", path="{configured.path}"). '
                             f'Reset EmulatorInfo to auto/empty if you switched emulators.'
                         )
                     else:
                         logger.critical(
-                            f'No emulator with serial "{self.config.Emulator_Serial}" found, '
+                            f'No emulator with serial "{self.config.Emulator.Serial}" found, '
                             f'please set a correct serial'
                         )
                     raise RequestHumanTakeover
 
         # Auto-fill emulator info
-        if IS_WINDOWS and self.config.EmulatorInfo_Emulator == 'auto':
+        if IS_WINDOWS and self.config.EmulatorInfo.Emulator == 'auto':
             _ = self.emulator_instance
 
         self.screenshot_interval_set()
         self.method_check()
 
         # Auto-select the fastest screenshot method
-        if not self.config.is_template_config and self.config.Emulator_ScreenshotMethod == 'auto':
+        if not self.config.is_template_config and self.config.Emulator.ScreenshotMethod == 'auto':
             self.run_simple_screenshot_benchmark()
 
         # Early init
         if start_emulator and self.config.is_actual_task:
-            if self.config.Emulator_ControlMethod == 'MaaTouch':
+            if self.config.Emulator.ControlMethod == 'MaaTouch':
                 self.early_maatouch_init()
-            if self.config.Emulator_ControlMethod == 'minitouch':
+            if self.config.Emulator.ControlMethod == 'minitouch':
                 self.early_minitouch_init()
 
     def emulator_stop_and_wait(self, deadline=None, timeout=60):
@@ -186,50 +186,50 @@ class Device(Screenshot, Control, AppControl):
         bench = ScreenshotBenchmark(device=self)
         method = bench.run_simple_screenshot_benchmark()
         # Set
-        with self.config.multi_set():
-            self.config.Emulator_ScreenshotMethod = method
+        with self.config.batch_set():
+            self.config.Emulator.ScreenshotMethod = method
             # if method == 'nemu_ipc':
-            #     self.config.Emulator_ControlMethod = 'nemu_ipc'
+            #     self.config.Emulator.ControlMethod = 'nemu_ipc'
 
     def method_check(self):
         """
         Check combinations of screenshot method and control methods
         """
         # nemu_ipc should be together
-        # if self.config.Emulator_ScreenshotMethod == 'nemu_ipc' and self.config.Emulator_ControlMethod != 'nemu_ipc':
+        # if self.config.Emulator.ScreenshotMethod == 'nemu_ipc' and self.config.Emulator.ControlMethod != 'nemu_ipc':
         #     logger.warning('When using nemu_ipc, both screenshot and control should use nemu_ipc')
-        #     self.config.Emulator_ControlMethod = 'nemu_ipc'
-        # if self.config.Emulator_ScreenshotMethod != 'nemu_ipc' and self.config.Emulator_ControlMethod == 'nemu_ipc':
+        #     self.config.Emulator.ControlMethod = 'nemu_ipc'
+        # if self.config.Emulator.ScreenshotMethod != 'nemu_ipc' and self.config.Emulator.ControlMethod == 'nemu_ipc':
         #     logger.warning('When not using nemu_ipc, both screenshot and control should not use nemu_ipc')
-        #     self.config.Emulator_ControlMethod = 'minitouch'
+        #     self.config.Emulator.ControlMethod = 'minitouch'
         # Allow Hermit on VMOS only
-        if self.config.Emulator_ControlMethod == 'Hermit' and not self.is_vmos:
+        if self.config.Emulator.ControlMethod == 'Hermit' and not self.is_vmos:
             logger.warning('ControlMethod Hermit is allowed on VMOS only')
-            self.config.Emulator_ControlMethod = 'MaaTouch'
-        if self.config.Emulator_ScreenshotMethod == 'ldopengl' \
-                and self.config.Emulator_ControlMethod == 'minitouch':
+            self.config.Emulator.ControlMethod = 'MaaTouch'
+        if self.config.Emulator.ScreenshotMethod == 'ldopengl' \
+                and self.config.Emulator.ControlMethod == 'minitouch':
             logger.warning('Use MaaTouch on ldplayer')
-            self.config.Emulator_ControlMethod = 'MaaTouch'
+            self.config.Emulator.ControlMethod = 'MaaTouch'
 
         # Fallback to auto if nemu_ipc and ldopengl are selected on non-corresponding emulators
-        if self.config.Emulator_ScreenshotMethod == 'nemu_ipc':
+        if self.config.Emulator.ScreenshotMethod == 'nemu_ipc':
             if not (self.is_emulator and self.is_mumu_family):
                 logger.warning('ScreenshotMethod nemu_ipc is available on MuMu Player 12 only, fallback to auto')
-                self.config.Emulator_ScreenshotMethod = 'auto'
-        if self.config.Emulator_ScreenshotMethod == 'ldopengl':
+                self.config.Emulator.ScreenshotMethod = 'auto'
+        if self.config.Emulator.ScreenshotMethod == 'ldopengl':
             if not (self.is_emulator and self.is_ldplayer_bluestacks_family):
                 logger.warning('ScreenshotMethod ldopengl is available on LD Player only, fallback to auto')
-                self.config.Emulator_ScreenshotMethod = 'auto'
+                self.config.Emulator.ScreenshotMethod = 'auto'
         # DroidCast is available on SDK 23 (Android 6.0) to SDK 32 (Android 12)
-        if self.config.Emulator_ScreenshotMethod in ['DroidCast', 'DroidCast_raw']:
+        if self.config.Emulator.ScreenshotMethod in ['DroidCast', 'DroidCast_raw']:
             if self.sdk_ver < 23 or self.sdk_ver > 32:
-                logger.warning(f'ScreenshotMethod {self.config.Emulator_ScreenshotMethod} is available on '
+                logger.warning(f'ScreenshotMethod {self.config.Emulator.ScreenshotMethod} is available on '
                                f'Android 6.0 to 12 only (current sdk_ver={self.sdk_ver}), fallback to auto')
-                self.config.Emulator_ScreenshotMethod = 'auto'
-        if not IS_WINDOWS and self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl']:
-            logger.warning(f'ScreenshotMethod {self.config.Emulator_ScreenshotMethod} is available on Windows only, '
+                self.config.Emulator.ScreenshotMethod = 'auto'
+        if not IS_WINDOWS and self.config.Emulator.ScreenshotMethod in ['nemu_ipc', 'ldopengl']:
+            logger.warning(f'ScreenshotMethod {self.config.Emulator.ScreenshotMethod} is available on Windows only, '
                            f'fallback to auto')
-            self.config.Emulator_ScreenshotMethod = 'auto'
+            self.config.Emulator.ScreenshotMethod = 'auto'
 
     def screenshot(self):
         """
@@ -265,9 +265,9 @@ class Device(Screenshot, Control, AppControl):
     def release_during_wait(self):
         # Scrcpy server is still sending video stream,
         # stop it during wait
-        if self.config.Emulator_ScreenshotMethod == 'scrcpy':
+        if self.config.Emulator.ScreenshotMethod == 'scrcpy':
             self._scrcpy_server_stop()
-        if self.config.Emulator_ScreenshotMethod == 'nemu_ipc':
+        if self.config.Emulator.ScreenshotMethod == 'nemu_ipc':
             self.nemu_ipc_release()
 
     def on_idle(self):
@@ -396,7 +396,7 @@ class Device(Screenshot, Control, AppControl):
         self.stuck_record_check = empty_function
 
     def app_start(self):
-        if not self.config.Error_HandleError:
+        if not self.config.Error.HandleError:
             logger.critical('No app stop/start, because HandleError disabled')
             logger.critical('Please enable Error.HandleError or manually start the game')
             raise RequestHumanTakeover
@@ -411,7 +411,7 @@ class Device(Screenshot, Control, AppControl):
         self.click_record_clear()
 
     def app_stop(self):
-        if not self.config.Error_HandleError:
+        if not self.config.Error.HandleError:
             logger.critical('No app stop/start, because HandleError disabled')
             logger.critical('Please enable Error.HandleError or manually start the game')
             raise RequestHumanTakeover

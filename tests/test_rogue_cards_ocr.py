@@ -268,11 +268,10 @@ class TestGodSparkColumnSelection(unittest.TestCase):
             t.rogue_spark_filter = Mock(return_value=rules)
             t._rogue_meditate_allows = Mock(return_value=True)
             t.config = SimpleNamespace(
-                ChaoszeroRogue_RogueGodSparkFirst=god_first,
-                ChaoszeroRogue_RogueGodSparkFilter='',
-                data={'ChaoszeroRogue': {'ChaoszeroRogue': {
-                    'RogueGodSparkFilter': god_rules,
-                }}},
+                ChaoszeroRogue=SimpleNamespace(
+                    RogueGodSparkFirst=god_first,
+                    RogueGodSparkFilter=god_rules,
+                ),
             )
             return t
 
@@ -360,8 +359,10 @@ class TestRealGodScreenshots(unittest.TestCase):
         task._rogue_meditate_allows = Mock(return_value=True)
         task.spark_targets = {}
         task.config = SimpleNamespace(
-            ChaoszeroRogue_RogueGodSparkFirst=False,
-            data={'ChaoszeroRogue': {'ChaoszeroRogue': {'RogueGodSparkFilter': god_filter}}},
+            ChaoszeroRogue=SimpleNamespace(
+                RogueGodSparkFirst=False,
+                RogueGodSparkFilter=god_filter,
+            ),
         )
         return task
 

@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -17,9 +18,9 @@ def _make_shop_task(purchases, screens):
     task = HazeworldShopBase.__new__(HazeworldShopBase)
     task.device = Mock()
     task.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
-    task.config = Mock()
-    task.config.HazeworldShop_Filter = '自定义'
-    task.config.HazeworldShop_Purchases = purchases
+    task.config = SimpleNamespace(
+        HazeworldShop=SimpleNamespace(Filter='自定义', Purchases=purchases),
+    )
     task.CONFIG_TASK = 'HazeworldShop'
     task.shop_filter_init()
 

@@ -141,7 +141,7 @@ def _scroll_list(ui, direction, distance=144):
     if not old_cards or not _batch_ready(ui):
         return None
     start, end = (835, 393), (835, 393 + distance * direction)
-    if ui.config.Emulator_ControlMethod in ('uiautomator2', 'minitouch', 'scrcpy', 'MaaTouch', 'nemu_ipc'):
+    if getattr(getattr(ui.config, 'Emulator', None), 'ControlMethod', '') in ('uiautomator2', 'minitouch', 'scrcpy', 'MaaTouch', 'nemu_ipc'):
         ui.device.drag(start, end, segments=4, shake=(0, 0), point_random=(0, 0, 0, 0),
                        shake_random=(0, 0, 0, 0), hold_duration=0.28, name='AQUARIUM_SCROLL')
     else:
@@ -300,7 +300,7 @@ def _buy_all(ui):
 
 
 def maybe_buy_aquarium(ui, city, state_dir=STATE_DIR):
-    if city != CAPE_CITY or getattr(ui.config, 'ResonanceTrade_BuyFishAtCape', False) is not True:
+    if city != CAPE_CITY or getattr(getattr(ui.config, 'ResonanceTrade', None), 'BuyFishAtCape', False) is not True:
         return
     profile = Path(filepath_config(getattr(ui.config, 'config_name', '') or 'default')).stem
     legacy = Path(state_dir) / f'resonance_aquarium_{profile}.json'

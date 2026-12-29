@@ -132,7 +132,7 @@ class BrowndustSummon(BrowndustUI):
             out: page_main
         """
         logger.hr('Daily free gacha', level=1)
-        if self.config.BrowndustSummon_Draw:
+        if self.config.BrowndustSummon.Draw:
             taken = self.summon_free_pulls()
             logger.attr('Free pulls taken', taken)
         else:

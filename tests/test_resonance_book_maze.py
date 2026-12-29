@@ -256,7 +256,7 @@ class TestResonanceBookMaze(unittest.TestCase):
         complete = _blank_with(assets.BOOK_MAZE_COMPLETE)
         hub = _blank_with(assets.BOOK_MAZE_HUB_CHECK)
         task = _new_book_maze_task()
-        task.config.ResonanceBookMaze_ArrestPrisoners = True
+        task.config.ResonanceBookMaze.ArrestPrisoners = True
         task.device.image = combat
         frames = iter([victory, modal, modal, result, combat, victory, modal, modal, result, complete, hub])
         task.device.screenshot.side_effect = lambda: setattr(task.device, 'image', next(frames))
@@ -607,7 +607,7 @@ class TestResonanceBookMaze(unittest.TestCase):
 
         # Case 1: UseClarityItem='none' -> cancel prompt -> forfeit battle -> back -> pause-leave -> task_delay(minute=104)
         t_none = _new_book_maze_task()
-        t_none.config.ResonanceBookMaze_UseClarityItem = 'none'
+        t_none.config.ResonanceBookMaze.UseClarityItem = 'none'
         t_none.device.image = hub
         seq_none = iter([enemy, prompt, prompt, forfeit, board, pause_leave, hub])
         t_none.device.screenshot.side_effect = lambda: setattr(t_none.device, 'image', next(seq_none))
@@ -628,7 +628,7 @@ class TestResonanceBookMaze(unittest.TestCase):
         # Case 2: UseClarityItem='lollipop' -> refill succeeds -> continues to completion
         complete = _blank_with(assets.BOOK_MAZE_COMPLETE)
         t_use = _new_book_maze_task()
-        t_use.config.ResonanceBookMaze_UseClarityItem = 'lollipop'
+        t_use.config.ResonanceBookMaze.UseClarityItem = 'lollipop'
         t_use.device.image = hub
         seq_use = iter([enemy, prompt, complete, hub])
         t_use.device.screenshot.side_effect = lambda: setattr(t_use.device, 'image', next(seq_use))

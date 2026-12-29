@@ -21,7 +21,7 @@ class BrowndustEventBattleTest(unittest.TestCase):
 
     def test_fallback_sweep_uses_full_daily_ap_after_challenge_defeat(self):
         eb = EventBattle.__new__(EventBattle)
-        eb.config = SimpleNamespace(BrowndustEvent_BattleMode='Both')
+        eb.config = SimpleNamespace(BrowndustEvent=SimpleNamespace(BattleMode='Both'))
         eb.ui_goto = Mock()
         eb.battle_enter = Mock(return_value=True)
         # Normal already cleared (used=0, done), Challenge defeated (used=1, defeat).

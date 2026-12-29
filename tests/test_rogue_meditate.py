@@ -16,7 +16,7 @@ from module.chaoszero.rogue.task import ChaoszeroRogue
 
 def make_task():
     task = ChaoszeroRogue.__new__(ChaoszeroRogue)
-    task.config = SimpleNamespace(ChaoszeroRogue_RogueMeditate=True)
+    task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(RogueMeditate=True))
     task.device = SimpleNamespace(image=None, swipe=Mock(), sleep=Mock(), screenshot=Mock())
     task.rogue_meditate_appear = Mock(return_value=True)
     task.wait_until_still = Mock(return_value=True)
@@ -145,7 +145,7 @@ class MeditationTest(unittest.TestCase):
     def test_disabled_meditation_keeps_pending_target(self):
         task = make_task()
         task.rogue_flash_column()
-        task.config.ChaoszeroRogue_RogueMeditate = False
+        task.config.ChaoszeroRogue.RogueMeditate = False
         self.assertFalse(task.rogue_meditate_needed())
         self.assertEqual(task.meditate_pending, ['劍之雨'])
 
@@ -243,8 +243,10 @@ class MeditationTest(unittest.TestCase):
             'RogueSlot3Member': '',
         }
         task.config = SimpleNamespace(
-            ChaoszeroRogue_RogueMeditate=True,
-            data={'ChaoszeroRogue': {'ChaoszeroRogue': node}},
+            ChaoszeroRogue=SimpleNamespace(
+                RogueMeditate=True,
+                **node,
+            ),
         )
         task.card_library.identify.return_value = ('水之根源', 0.95, 0.3)
         task.rogue_flash_column()
@@ -256,7 +258,7 @@ class MeditationTest(unittest.TestCase):
         self.assertEqual(task.meditate_pending, ['劍之雨'])
         self.assertTrue(task.rogue_meditate_needed())
 
-        node['RogueMember'] = 2
+        task.config.ChaoszeroRogue.RogueMember = 2
         self.assertFalse(task.rogue_meditate_needed())
         self.assertIsNone(task.rogue_meditate_card())
 

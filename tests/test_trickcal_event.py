@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -125,7 +126,10 @@ def _make_event():
     ev.ui_additional = MagicMock(return_value=False)
     ev.ui_page_appear = MagicMock(return_value=False)
     ev.appear = MagicMock(return_value=False)
-    ev.config = MagicMock()
+    ev.config = SimpleNamespace(
+        TrickcalEvent=SimpleNamespace(SweepStamina=False),
+        task_delay=MagicMock(),
+    )
     return ev
 
 
@@ -719,7 +723,7 @@ class TestTrickcalEvent(unittest.TestCase):
     def test_run_respects_sweep_stamina_option(self):
         for flag, expected_calls in ((False, 0), (True, 1)):
             ev = _make_event()
-            ev.config.TrickcalEvent_SweepStamina = flag
+            ev.config.TrickcalEvent.SweepStamina = flag
             order = []
             ev.event_open = MagicMock(return_value=True)
             ev.event_battle_clear = MagicMock(side_effect=lambda: order.append('clear'))

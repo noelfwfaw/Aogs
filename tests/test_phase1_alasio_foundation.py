@@ -180,7 +180,7 @@ class TestDeviceAndModuleBaseIntegration:
         dev = Screenshot.__new__(Screenshot)
         dev._screen_size_checked = False
         dev.image = portrait
-        dev.config = SimpleNamespace(Emulator_Serial='127.0.0.1:5555')
+        dev.config = SimpleNamespace(Emulator=SimpleNamespace(Serial='127.0.0.1:5555'))
         dev.get_orientation = Mock()
         dev._handle_orientated_image = Mock(return_value=landscape)
         dev._on_new_screenshot = Mock()

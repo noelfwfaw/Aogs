@@ -573,8 +573,8 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
     def _make_task(self):
         task = wt_mod.ResonanceWinterTower.__new__(wt_mod.ResonanceWinterTower)
         task.config = mock.MagicMock()
-        task.config.ResonanceWinterTower_UseClarityItem = 'none'
-        task.config.ResonanceWinterTower_RestartNewRun = False
+        task.config.ResonanceWinterTower.UseClarityItem = 'none'
+        task.config.ResonanceWinterTower.RestartNewRun = False
         task.device = mock.MagicMock()
         task.device.image = _blank_frame(20)
         return task
@@ -1034,8 +1034,8 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             task = self._make_task()
             task.config.config_name = 'unit_wt'
-            task.config.ResonanceWinterTower_DailyRuns = 1
-            task.config.ResonanceWinterTower_Difficulty = 'mengmei'
+            task.config.ResonanceWinterTower.DailyRuns = 1
+            task.config.ResonanceWinterTower.Difficulty = 'mengmei'
             with mock.patch.object(wt_mod, 'WINTER_TOWER_STATE_DIR', Path(tmpdir)), \
                  mock.patch.object(wt_mod, 'server_day_key', return_value='2026-12-24'):
                 # 1. Daily run cap & floor failure persistence
@@ -1072,8 +1072,8 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             task = self._make_task()
             task.config.config_name = 'unit_wt_loop'
-            task.config.ResonanceWinterTower_DailyRuns = 2
-            task.config.ResonanceWinterTower_Difficulty = 'mengmei'
+            task.config.ResonanceWinterTower.DailyRuns = 2
+            task.config.ResonanceWinterTower.Difficulty = 'mengmei'
             # Simulate 2 consecutive frames of WINTER_TOWER_DEATH_MODAL, then Hub exit: must count only 1 death!
             frames = [
                 ('death',),
@@ -1111,8 +1111,8 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
             # Now verify 选择难度 switches to mengmei, clicks start ONCE, clears want_restart, and aborts after 3 failed starts
             task2 = self._make_task()
             task2.config.config_name = 'unit_wt_diff'
-            task2.config.ResonanceWinterTower_DailyRuns = 2
-            task2.config.ResonanceWinterTower_Difficulty = 'mengmei'
+            task2.config.ResonanceWinterTower.DailyRuns = 2
+            task2.config.ResonanceWinterTower.Difficulty = 'mengmei'
             diff_img = _blank_frame(20)
             diff_img[97:102, 274:1005] = (180, 70, 115)
             diff_img[618:623, 274:1005] = (180, 70, 115)
@@ -1438,8 +1438,8 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             task = self._make_task()
             task.config.config_name = 'unit_prog'
-            task.config.ResonanceWinterTower_DailyRuns = 2
-            task.config.ResonanceWinterTower_Difficulty = 'mengmei'
+            task.config.ResonanceWinterTower.DailyRuns = 2
+            task.config.ResonanceWinterTower.Difficulty = 'mengmei'
             state = {
                 'current_depth': 22,
                 'deepest_depth': 22,
@@ -2212,7 +2212,7 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
                 # 1. Save verified memory for instance A (chest (3,3) done, pending fight/buy MUST NOT persist)
                 t_a = self._make_task()
                 t_a.config.config_name = 'inst_A'
-                t_a.config.ResonanceWinterTower_Difficulty = 'mengmei'
+                t_a.config.ResonanceWinterTower.Difficulty = 'mengmei'
                 fm_a = wt_mod._new_floor_mem()
                 fm_a['done'].add((3, 3))
                 fm_a['walls'].add((5, 5))
@@ -2237,7 +2237,7 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
                 # 2. Same instance + same run + matching layout restores `done={(3,3)}` (does not re-loot chest!)
                 t_a2 = self._make_task()
                 t_a2.config.config_name = 'inst_A'
-                t_a2.config.ResonanceWinterTower_Difficulty = 'mengmei'
+                t_a2.config.ResonanceWinterTower.Difficulty = 'mengmei'
                 st_a2 = {'current_depth': 11, 'deepest_depth': None, 'floors': {}}
                 self.assertTrue(t_a2._try_restore_floor_memory(st_a2, 11, g_a, hud11))
                 self.assertIn((3, 3), st_a2['floors'][11]['done'])
@@ -2248,7 +2248,7 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
                 # 3. Different instance (`inst_B`) never inherits `inst_A`'s cache
                 t_b = self._make_task()
                 t_b.config.config_name = 'inst_B'
-                t_b.config.ResonanceWinterTower_Difficulty = 'mengmei'
+                t_b.config.ResonanceWinterTower.Difficulty = 'mengmei'
                 st_b = {'current_depth': 11, 'deepest_depth': None, 'floors': {}}
                 self.assertFalse(t_b._try_restore_floor_memory(st_b, 11, g_a, hud11))
 
@@ -2259,7 +2259,7 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
                 # 5. Difficulty change or external restart (stats reset to Depth 1) invalidates cache
                 t_diff = self._make_task()
                 t_diff.config.config_name = 'inst_A'
-                t_diff.config.ResonanceWinterTower_Difficulty = 'mizui'
+                t_diff.config.ResonanceWinterTower.Difficulty = 'mizui'
                 st_diff = {'current_depth': 11, 'deepest_depth': None, 'floors': {}}
                 self.assertFalse(t_diff._try_restore_floor_memory(st_diff, 11, g_a, hud11))
                 self.assertEqual(wts.load_winter_tower_memory('inst_A', state_dir=tmp_path), {})

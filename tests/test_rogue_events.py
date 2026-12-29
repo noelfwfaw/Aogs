@@ -39,9 +39,13 @@ def record(name, options):
 def make_task():
     task = ChaoszeroRogue.__new__(ChaoszeroRogue)
     task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
-    task.config = SimpleNamespace(ChaoszeroRogue_RogueEventPick=True,
-                                  ChaoszeroRogue_RogueEventCapture=False,
-                                  ChaoszeroRogue_RogueWorld='霧之城市')
+    task.config = SimpleNamespace(
+        ChaoszeroRogue=SimpleNamespace(
+            RogueEventPick=True,
+            RogueEventCapture=False,
+            RogueWorld='霧之城市',
+        ),
+    )
     task.event_library = EventLibrary.__new__(EventLibrary)
     task.event_library.records = {
         'void': record('虛無牧者', [(1, '將手伸入深處'), (2, '將手伸入更深處'),
@@ -361,7 +365,7 @@ class EventSelectionTest(unittest.TestCase):
             for priority, texts, title, position, source in cases:
                 with self.subTest(priority=priority, texts=texts):
                     self.task = make_task()
-                    self.task.config.ChaoszeroRogue_RogueWorld = '虛像劇場'
+                    self.task.config.ChaoszeroRogue.RogueWorld = '虛像劇場'
                     self.task.event_library = library
                     self.task.event_picks = None
                     path.write_text(json.dumps({'version': 1, 'picks': {
@@ -424,7 +428,7 @@ class EventSelectionTest(unittest.TestCase):
     def test_convictor_shared_pick_works_from_map_and_followups(self):
         main, battle, ambush = SHARED_CHOICE_GROUPS[0]
         titles = ['閱讀聖書', '小睡一下', '喝下聖水']
-        self.task.config.ChaoszeroRogue_RogueWorld = '藍壺'
+        self.task.config.ChaoszeroRogue.RogueWorld = '藍壺'
         self.task.event_library = EventLibrary()
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'picks.json'
@@ -484,7 +488,7 @@ class EventSelectionTest(unittest.TestCase):
     def test_optional_failure_link_lasts_until_confirmed_route_change(self):
         root = 'uk_302_s02_02c'
         child = 'uk_302_s02_02a'
-        self.task.config.ChaoszeroRogue_RogueWorld = '雙星之影'
+        self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {root: [1], child: [3]}
         self.feed(['欺騙侵略者', '活化蘑菇', '偷偷品嚐蘑菇'])
@@ -493,7 +497,7 @@ class EventSelectionTest(unittest.TestCase):
         self.assertEqual(self.task.event_followups, {child})
 
         # A failed attempt opens the linked event; a success returns to the map.
-        packs = packs_for_world(self.task.config.ChaoszeroRogue_RogueWorld)
+        packs = packs_for_world(self.task.config.ChaoszeroRogue.RogueWorld)
         self.assertEqual(self.task.rogue_event_manual_index(['品嚐蘑菇', '吸入孢子'], packs), 2)
         self.assertEqual(self.task.event_choice['id'], child)
         self.task.node_pending = object()
@@ -570,7 +574,7 @@ class EventSelectionTest(unittest.TestCase):
         self.task.rogue_pick_index.assert_not_called()
 
     def test_known_event_without_user_rule_requests_human_once(self):
-        self.task.config.ChaoszeroRogue_RogueWorld = '藍壺'
+        self.task.config.ChaoszeroRogue.RogueWorld = '藍壺'
         self.task.event_library = EventLibrary()
         child = 'uk_300_s02_15b-1'
         self.task.event_picks = {child: {'priority': ['打開左邊的箱子']}}
@@ -584,7 +588,7 @@ class EventSelectionTest(unittest.TestCase):
 
         # Known event without user rule and without any tier 1..13 reward still requests human takeover.
         self.task = make_task()
-        self.task.config.ChaoszeroRogue_RogueWorld = '第0研究所'
+        self.task.config.ChaoszeroRogue.RogueWorld = '第0研究所'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {}
         self.feed(['偷聽對話', '離開次元'])
@@ -594,7 +598,7 @@ class EventSelectionTest(unittest.TestCase):
         self.task.rogue_dump_unknown.assert_not_called()
 
     def test_disabled_event_recognition_does_not_enable_position_fallback(self):
-        self.task.config.ChaoszeroRogue_RogueEventPick = False
+        self.task.config.ChaoszeroRogue.RogueEventPick = False
         self.feed(['取出左側箱子', '離開洞窟'])
         with self.assertRaises(TaskFailed):
             self.step()
@@ -605,15 +609,15 @@ class EventSelectionTest(unittest.TestCase):
     def test_unrecognized_event_capture_is_off_by_default_and_saves_only_when_enabled(self):
         self.assertFalse(GeneratedConfig('template').ChaoszeroRogue.RogueEventCapture)
 
-        self.task.config.ChaoszeroRogue_RogueEventCapture = True
+        self.task.config.ChaoszeroRogue.RogueEventCapture = True
         self.feed(['亂碼未知甲', '亂碼未知乙'])
         with self.assertRaises(TaskFailed):
             self.step()
         self.task.rogue_dump_unknown.assert_called_once()
 
         self.task = make_task()
-        self.task.config.ChaoszeroRogue_RogueWorld = '藍壺'
-        self.task.config.ChaoszeroRogue_RogueEventCapture = True
+        self.task.config.ChaoszeroRogue.RogueWorld = '藍壺'
+        self.task.config.ChaoszeroRogue.RogueEventCapture = True
         self.task.event_library = EventLibrary()
         self.task.event_picks = {}
         self.feed(['查看食尿鬼飼養場', '忽路'])
@@ -622,8 +626,8 @@ class EventSelectionTest(unittest.TestCase):
         self.assertEqual(self.task.event_pending_choice['source'], 'keyword_fallback')
 
         self.task = make_task()
-        self.task.config.ChaoszeroRogue_RogueWorld = '第0研究所'
-        self.task.config.ChaoszeroRogue_RogueEventCapture = True
+        self.task.config.ChaoszeroRogue.RogueWorld = '第0研究所'
+        self.task.config.ChaoszeroRogue.RogueEventCapture = True
         self.task.event_library = EventLibrary()
         self.task.event_picks = {}
         self.feed(['偷聽對話', '離開次元'])
@@ -632,8 +636,8 @@ class EventSelectionTest(unittest.TestCase):
         self.task.rogue_dump_unknown.assert_called_once()
 
         self.task = make_task()
-        self.task.config.ChaoszeroRogue_RogueEventPick = False
-        self.task.config.ChaoszeroRogue_RogueEventCapture = True
+        self.task.config.ChaoszeroRogue.RogueEventPick = False
+        self.task.config.ChaoszeroRogue.RogueEventCapture = True
         self.feed(['取出左側箱子', '離開洞窟'])
         with self.assertRaises(TaskFailed):
             self.step()
@@ -752,7 +756,7 @@ class EventSelectionTest(unittest.TestCase):
 
                 # Real confirmation on 藍壺 root event increments 0 -> 1, repeat stays 1.
                 self.task = make_task()
-                self.task.config.ChaoszeroRogue_RogueWorld = '藍壺'
+                self.task.config.ChaoszeroRogue.RogueWorld = '藍壺'
                 self.task.event_library = EventLibrary()
                 self.task.rogue_event_record_seen = ChaoszeroRogue.rogue_event_record_seen.__get__(
                     self.task, ChaoszeroRogue)
@@ -779,7 +783,7 @@ class EventSelectionTest(unittest.TestCase):
                 # Follow-up chain into another root id (02c -> 02a) attributes to the entry root (02c).
                 self.task.event_followups.clear()
                 self.task.event_root = None
-                self.task.config.ChaoszeroRogue_RogueWorld = '雙星之影'
+                self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'
                 self.task.event_picks = {'uk_302_s02_02c': [1], 'uk_302_s02_02a': [3]}
                 self.feed(['欺騙侵略者', '活化蘑菇', '偷偷品嚐蘑菇'])
                 self.assertTrue(self.step())
@@ -843,7 +847,7 @@ class EventSelectionTest(unittest.TestCase):
                 fake_toast.assert_called_once()
 
     def test_ambiguous_candidates_proceed_only_when_all_agree_on_same_card(self):
-        self.task.config.ChaoszeroRogue_RogueWorld = '雙星之影'
+        self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'
         self.task.event_library = EventLibrary()
         texts = ['取得生肉', '取得烤肉一', '調查尿體']
 
@@ -863,7 +867,7 @@ class EventSelectionTest(unittest.TestCase):
         ):
             with self.subTest(picks=picks):
                 self.task = make_task()
-                self.task.config.ChaoszeroRogue_RogueWorld = '雙星之影'
+                self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'
                 self.task.event_library = EventLibrary()
                 self.task.event_picks = picks
                 self.assertIsNone(self.task.rogue_event_manual_index(
@@ -876,7 +880,7 @@ class EventSelectionTest(unittest.TestCase):
 
         # Ambiguous sibling variants propagate followups from all agreeing candidates (08a/08b/08c).
         self.task = make_task()
-        self.task.config.ChaoszeroRogue_RogueWorld = '雙星之影'
+        self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {
             'uk_302_s02_08a': [2], 'uk_302_s02_08b': [2], 'uk_302_s02_08c': [2],
@@ -891,7 +895,7 @@ class EventSelectionTest(unittest.TestCase):
 
         # Unselected child branch (uk_900_s02_06c -> 2 skips 06c-1) must not block root uk_900_s02_01c.
         self.task = make_task()
-        self.task.config.ChaoszeroRogue_RogueWorld = '降臨的混沌'
+        self.task.config.ChaoszeroRogue.RogueWorld = '降臨的混沌'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {'uk_900_s02_01c': [1], 'uk_900_s02_06c': [2]}
         self.feed(['威應聖物', '取得聖物'])
@@ -903,7 +907,7 @@ class EventSelectionTest(unittest.TestCase):
 
         # Complementary single-condition DEFAULT option ('贖罪' on 16a) filters out 16a on 2-card 16b page.
         self.task = make_task()
-        self.task.config.ChaoszeroRogue_RogueWorld = '降臨的混沌'
+        self.task.config.ChaoszeroRogue.RogueWorld = '降臨的混沌'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {'uk_900_s02_16b': [1]}
         self.feed(['懺悔罪刑', '接受罪行'])
@@ -960,7 +964,7 @@ class EventSelectionTest(unittest.TestCase):
         self.assertEqual(ChaoszeroRogue.rogue_option_points(self.task), [(306, 677), (640, 677), (974, 677)])
 
     def test_compatible_filter_uses_encounter_match_for_noisy_non_target_ocr(self):
-        self.task.config.ChaoszeroRogue_RogueWorld = '雙星之影'
+        self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {'uk_302_s02_03a': [2], 'uk_302_s02_03a-1': [2]}
         # 剝取甲殼 OCR'd as 劍取甲殼一一子 has ratio 0.545 (between ENCOUNTER_MATCH 0.45 and OPTION_MATCH 0.55).
@@ -972,7 +976,7 @@ class EventSelectionTest(unittest.TestCase):
         self.task.rogue_event_record_seen.assert_called_with('uk_302_s02_03a', '侵略者的中樞')
 
     def test_noisy_sibling_card_does_not_steal_or_block_configured_option(self):
-        self.task.config.ChaoszeroRogue_RogueWorld = '雙星之影'
+        self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {
             'uk_302_s02_04a': {'priority': [1]},
@@ -989,7 +993,7 @@ class EventSelectionTest(unittest.TestCase):
         self.task.rogue_event_record_seen.assert_called_with('uk_302_s02_04a', '駭人的糧食')
 
     def test_custom_altar_event_matches_under_other_category(self):
-        self.task.config.ChaoszeroRogue_RogueWorld = '雙星之影'
+        self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {'uk_000_s01_05': {'priority': [2]}}
         self.feed(['順從一生', '抵抗一三', '奪取凝聚體一'])
@@ -1068,7 +1072,7 @@ class EventSelectionTest(unittest.TestCase):
                 self.assertEqual(keyword_priority_tier(text), expected)
 
     def test_user_reported_ocr_miss_uk_900_s02_05b_uses_keyword_fallback(self):
-        self.task.config.ChaoszeroRogue_RogueWorld = '降臨的混沌'
+        self.task.config.ChaoszeroRogue.RogueWorld = '降臨的混沌'
         self.task.event_library = EventLibrary()
         self.task.event_picks = {'uk_900_s02_05b': [4]}
         titles = ['口才察覺情緒', '挑戰', '全都逃走了']
@@ -1112,7 +1116,7 @@ class EventSelectionTest(unittest.TestCase):
             self.skipTest(f'{fixture.name} is missing')
         im = cv2.cvtColor(cv2.imread(str(fixture)), cv2.COLOR_BGR2RGB)
         self.task.device.image = im
-        self.task.config.ChaoszeroRogue_RogueWorld = '賽季卡厄思'
+        self.task.config.ChaoszeroRogue.RogueWorld = '賽季卡厄思'
         self.task.event_library = EventLibrary()
 
         points = ChaoszeroRogue.rogue_option_points(self.task)
@@ -1239,14 +1243,14 @@ class EventSelectionTest(unittest.TestCase):
 
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
         task.device = SimpleNamespace(image=img)
-        task.config = SimpleNamespace(ChaoszeroRogue_RogueWorld='賽季卡厄思')
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(RogueWorld='賽季卡厄思'))
         task.floor3_started = False
         pts = task.rogue_option_points()
         self.assertEqual([x for x, _ in pts], [306, 640])
         self.assertTrue(task._is_season_floor3_event(pts, ['站在席格身旁', '站在羅斯薇瑟身旁'], []))
 
     def test_season_cooking_dispatch_events_auto_pick_normal_option(self):
-        self.task.config.ChaoszeroRogue_RogueWorld = '賽季卡厄思'
+        self.task.config.ChaoszeroRogue.RogueWorld = '賽季卡厄思'
         self.task.event_library = EventLibrary()
 
         # User picks missing uk_e05_* (existing older config): auto-pick NORMAL option.
@@ -1294,7 +1298,7 @@ class EventSelectionTest(unittest.TestCase):
         self.assertEqual(self.task.event_pending_choice['source'], 'season_cooking_dispatch')
 
     def test_disaster_events_disambiguate_by_red_border_and_keep_normal_separate(self):
-        self.task.config.ChaoszeroRogue_RogueWorld = '賽季卡厄思'
+        self.task.config.ChaoszeroRogue.RogueWorld = '賽季卡厄思'
         self.task.event_library = EventLibrary()
 
         def paint_red_slot(cx):

@@ -271,19 +271,21 @@ class TestResonanceInvest(unittest.TestCase):
             caravan = ResonanceCaravan.__new__(ResonanceCaravan)
             caravan.device = Mock()
             caravan.config = SimpleNamespace(
-                ResonanceTrade_SortBy='profit',
-                ResonanceTrade_RoundTrip=False,
-                ResonanceTrade_RestockBooks=0,
-                ResonanceTrade_BargainPercent=0,
-                ResonanceTrade_RaisePercent=0,
-                ResonanceTrade_ReturnBargain=False,
-                ResonanceTrade_AutoInvest=auto_invest,
-                ResonanceTrade_UseRamming=False,
-                ResonanceTrade_UseRestArea=False,
-                ResonanceTrade_UseBento=False,
-                ResonanceTrade_UseFatigueItem='none',
-                ResonanceTrade_ExcludedCities='武林源',
-                ResonanceTrade_RefreshProfile=False,
+                ResonanceTrade=SimpleNamespace(
+                    SortBy='profit',
+                    RoundTrip=False,
+                    RestockBooks=0,
+                    BargainPercent=0,
+                    RaisePercent=0,
+                    ReturnBargain=False,
+                    AutoInvest=auto_invest,
+                    UseRamming=False,
+                    UseRestArea=False,
+                    UseBento=False,
+                    UseFatigueItem='none',
+                    ExcludedCities='武林源',
+                    RefreshProfile=False,
+                ),
                 task_delay=Mock(),
             )
             caravan.ui_ensure = Mock()

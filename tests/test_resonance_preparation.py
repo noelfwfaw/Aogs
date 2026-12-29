@@ -263,11 +263,11 @@ def _new_task(purple=True, rainbow=True, white=True, red=True, use_clarity_item=
     task = ResonancePreparation.__new__(ResonancePreparation)
     task.device = Mock()
     task.config = Mock()
-    task.config.ResonancePreparation_FightPurple = purple
-    task.config.ResonancePreparation_FightRainbow = rainbow
-    task.config.ResonancePreparation_FightWhite = white
-    task.config.ResonancePreparation_FightRed = red
-    task.config.ResonancePreparation_UseClarityItem = use_clarity_item
+    task.config.ResonancePreparation.FightPurple = purple
+    task.config.ResonancePreparation.FightRainbow = rainbow
+    task.config.ResonancePreparation.FightWhite = white
+    task.config.ResonancePreparation.FightRed = red
+    task.config.ResonancePreparation.UseClarityItem = use_clarity_item
     task.interval_timer = {}
     task.ui_ensure = Mock()
     task.ui_goto_main = Mock()

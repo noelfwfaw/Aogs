@@ -1,6 +1,7 @@
 import unittest
 from itertools import count
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 import numpy as np
@@ -143,7 +144,7 @@ class TestResonanceOperations(unittest.TestCase):
         ):
             with self.subTest(auto_initially_off=bool(clicks)):
                 task = ResonanceOperations.__new__(ResonanceOperations)
-                task.config = Mock(ResonanceOperations_ArrestPrisoners=False)
+                task.config = Mock(ResonanceOperations=SimpleNamespace(ArrestPrisoners=False))
                 task.device = Mock()
                 task.interval_timer = {}
                 frames = iter([detail, team] + combat + [fading_auto] * 4 + [dimmed_next, victory // 7, victory])
@@ -177,7 +178,7 @@ class TestResonanceOperations(unittest.TestCase):
         result = frame_with(assets.ARREST_RESULT)
         hub = frame_with(assets.OP_HUB)
         task = ResonanceOperations.__new__(ResonanceOperations)
-        task.config = Mock(ResonanceOperations_ArrestPrisoners=True)
+        task.config = Mock(ResonanceOperations=SimpleNamespace(ArrestPrisoners=True))
         task.device = Mock(image=victory)
         task.interval_timer = {}
         frames = iter([modal, modal, result, hub])
@@ -288,12 +289,12 @@ class TestResonanceOperations(unittest.TestCase):
         task1 = ResonanceOperations.__new__(ResonanceOperations)
         task1.device = Mock()
         task1.config = Mock()
-        task1.config.ResonanceOperations_SiegeRuns = 1
-        task1.config.ResonanceOperations_SiegeStage = 'Large'
-        task1.config.ResonanceOperations_SupplyRuns = 0
-        task1.config.ResonanceOperations_SupplyStage = 'Auto'
-        task1.config.ResonanceOperations_WeeklyRuns = 0
-        task1.config.ResonanceOperations_UseClarityItem = 'none'
+        task1.config.ResonanceOperations.SiegeRuns = 1
+        task1.config.ResonanceOperations.SiegeStage = 'Large'
+        task1.config.ResonanceOperations.SupplyRuns = 0
+        task1.config.ResonanceOperations.SupplyStage = 'Auto'
+        task1.config.ResonanceOperations.WeeklyRuns = 0
+        task1.config.ResonanceOperations.UseClarityItem = 'none'
         task1.interval_timer = {}
         task1.ui_ensure = Mock()
         task1.ui_goto_main = Mock()
@@ -315,7 +316,7 @@ class TestResonanceOperations(unittest.TestCase):
         task2 = ResonanceOperations.__new__(ResonanceOperations)
         task2.device = Mock()
         task2.config = Mock()
-        task2.config.ResonanceOperations_UseClarityItem = 'lollipop'
+        task2.config.ResonanceOperations.UseClarityItem = 'lollipop'
         task2.interval_timer = {}
         frames2 = iter([detail_wide, prompt, page_full, confirm, page_full, detail_wide, detail_wide, team, pause])
         task2.device.screenshot.side_effect = lambda: setattr(task2.device, 'image', next(frames2))
@@ -349,7 +350,7 @@ class TestResonanceOperations(unittest.TestCase):
         task.device = Mock()
         task.device.image = arrest_img
         task.config = Mock()
-        task.config.ResonanceOperations_ArrestPrisoners = True
+        task.config.ResonanceOperations.ArrestPrisoners = True
         task.interval_timer = {}
         frames = iter([arrest_img, detail_img])
         task.device.screenshot.side_effect = lambda: setattr(task.device, 'image', next(frames))
@@ -373,7 +374,7 @@ class TestResonanceOperations(unittest.TestCase):
         frozen = np.full((720, 1280, 3), 42, dtype=np.uint8)
         task = ResonanceOperations.__new__(ResonanceOperations)
         task.device = Mock(image=frozen)
-        task.config = Mock(ResonanceOperations_ArrestPrisoners=False)
+        task.config = Mock(ResonanceOperations=SimpleNamespace(ArrestPrisoners=False))
         task.interval_timer = {}
         task.handle_operation_defeat = Mock(return_value=False)
         task.handle_reward_popup = Mock(return_value=False)

@@ -119,7 +119,7 @@ class LostswordSummon(LostswordUI):
             out: page_main
         """
         logger.hr('Daily free summon', level=1)
-        if self.config.LostswordSummon_Draw:
+        if self.config.LostswordSummon.Draw:
             self.summon_free_pulls()
         else:
             logger.info('LostswordSummon.Draw is off, nothing to do')

@@ -287,7 +287,18 @@ class ConfigCompatMixin:
     def cross_get(self, *args, **kwargs):
         """Support both Alasio (task, group, arg, default=None) and ALGS (keys, default=None)."""
         if 'task' in kwargs or 'group' in kwargs or 'arg' in kwargs or len(args) >= 3:
-            return super().cross_get(*args, **kwargs)
+            group = args[1] if len(args) > 1 else kwargs.get('group')
+            arg = args[2] if len(args) > 2 else kwargs.get('arg')
+            default = args[3] if len(args) > 3 else kwargs.get('default', None)
+            val = super().cross_get(*args, **kwargs)
+            if group == 'Storage' and arg == 'Storage' and isinstance(val, str):
+                if not val.strip():
+                    return default
+                try:
+                    return json.loads(val)
+                except (ValueError, TypeError):
+                    return default
+            return val
         if 'keys' in kwargs:
             keys = kwargs.pop('keys')
             default = args[0] if args else kwargs.pop('default', None)
@@ -345,17 +356,17 @@ class ConfigCompatMixin:
         if success is not None and minute is None and server_update is None and target is None:
             if success:
                 try:
-                    minute = getattr(self, 'Scheduler_SuccessInterval')
+                    minute = self.Scheduler.SuccessInterval
                 except AttributeError:
                     minute = 0
             else:
                 try:
-                    minute = getattr(self, 'Scheduler_FailureInterval')
+                    minute = self.Scheduler.FailureInterval
                 except AttributeError:
                     minute = 120
         elif success is False and minute is None:
             try:
-                minute = getattr(self, 'Scheduler_FailureInterval')
+                minute = self.Scheduler.FailureInterval
             except AttributeError:
                 minute = 120
 

@@ -333,9 +333,9 @@ class Equipment:
     def __init__(self, task):
         self.task = task
         self.library = RelicLibrary()
-        node = task.config.data.get('ChaoszeroRogue', {})
-        node = node.get('ChaoszeroRogue') or node
-        self.rules = self.library.rules(str(node.get('RogueEquipFilter') or ''))
+        self.rules = self.library.rules(
+            str(getattr(getattr(task.config, 'ChaoszeroRogue', None), 'RogueEquipFilter', '') or '')
+        )
         self.priority = {item: rank for rank, item in enumerate(self.rules)}
         self.targets = {item['id']: item for item in self.library.item_index if item['id'] in self.rules}
         self.equipped_priority = {}

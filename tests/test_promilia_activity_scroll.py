@@ -62,7 +62,7 @@ class PromiliaActivityScrollTest(unittest.TestCase):
 
     def _make_main(self, frames):
         main = ModuleBase.__new__(ModuleBase)
-        main.config = SimpleNamespace(BUTTON_OFFSET=(20, 20), Emulator_ControlMethod='ADB')
+        main.config = SimpleNamespace(BUTTON_OFFSET=(20, 20), Emulator=SimpleNamespace(ControlMethod='ADB'))
         main.interval_timer = {}
         main.device = SimpleNamespace(
             image=frames[0],

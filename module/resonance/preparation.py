@@ -156,11 +156,12 @@ class ResonancePreparation(ResonanceUI):
 
     def desired_targets(self):
         """Return target tree selection mapping from user config."""
+        prep_cfg = self.config.ResonancePreparation
         return {
-            'purple': bool(self.config.ResonancePreparation_FightPurple),
-            'rainbow': bool(self.config.ResonancePreparation_FightRainbow),
-            'white': bool(self.config.ResonancePreparation_FightWhite),
-            'red': bool(self.config.ResonancePreparation_FightRed),
+            'purple': bool(prep_cfg.FightPurple),
+            'rainbow': bool(prep_cfg.FightRainbow),
+            'white': bool(prep_cfg.FightWhite),
+            'red': bool(prep_cfg.FightRed),
         }
 
     def _set_setting_panel(self, want_open):
@@ -217,7 +218,7 @@ class ResonancePreparation(ResonanceUI):
     def _handle_refill_modal(self):
         """Handle stamina/clarity refill dialogs according to `UseClarityItem`."""
         if self.appear(assets.CLARITY_PROMPT, offset=OFFSET) or self.appear(assets.CLARITY_RECOVERY_CHECK, offset=OFFSET):
-            mode = getattr(self.config, 'ResonancePreparation_UseClarityItem', 'none')
+            mode = getattr(getattr(self.config, 'ResonancePreparation', None), 'UseClarityItem', 'none')
             return 'recovered' if handle_clarity_recovery(self, mode) else 'cancelled'
         if self.appear(assets.FATIGUE_CONFIRM_MODAL, offset=OFFSET) and self.appear(assets.FATIGUE_CONFIRM_CANCEL, offset=OFFSET):
             if self.appear_then_click(assets.FATIGUE_CONFIRM_CANCEL, offset=OFFSET, interval=2):
@@ -228,7 +229,7 @@ class ResonancePreparation(ResonanceUI):
 
     def _try_survey_clarity_refill(self):
         """Open clarity recovery via top-right `+` on survey page and use configured item."""
-        mode = normalize_clarity_item_mode(getattr(self.config, 'ResonancePreparation_UseClarityItem', 'none'))
+        mode = normalize_clarity_item_mode(getattr(getattr(self.config, 'ResonancePreparation', None), 'UseClarityItem', 'none'))
         if mode == 'none':
             return False
         retry = Timer(1.5)

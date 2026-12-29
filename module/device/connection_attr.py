@@ -64,7 +64,7 @@ class ConnectionAttr(DeviceBase):
         _ = self.adb_client
 
         # Parse custom serial
-        self.serial = str(self.config.Emulator_Serial)
+        self.serial = str(self.config.Emulator.Serial)
         self.serial_check()
         self.config.DEVICE_OVER_HTTP = self.is_over_http
 
@@ -118,8 +118,8 @@ class ConnectionAttr(DeviceBase):
         # fool-proof
         new = self.revise_serial(self.serial)
         if new != self.serial:
-            logger.warning(f'Serial "{self.config.Emulator_Serial}" is revised to "{new}"')
-            self.config.Emulator_Serial = new
+            logger.warning(f'Serial "{self.config.Emulator.Serial}" is revised to "{new}"')
+            self.config.Emulator.Serial = new
             self.serial = new
         if self.is_bluestacks4_hyperv:
             self.serial = self.find_bluestacks4_hyperv(self.serial)
@@ -131,14 +131,14 @@ class ConnectionAttr(DeviceBase):
             raise RequestHumanTakeover
         if self.is_wsa:
             self.serial = '127.0.0.1:58526'
-            if self.config.Emulator_ScreenshotMethod != 'uiautomator2' \
-                    or self.config.Emulator_ControlMethod != 'uiautomator2':
-                with self.config.multi_set():
-                    self.config.Emulator_ScreenshotMethod = 'uiautomator2'
-                    self.config.Emulator_ControlMethod = 'uiautomator2'
+            if self.config.Emulator.ScreenshotMethod != 'uiautomator2' \
+                    or self.config.Emulator.ControlMethod != 'uiautomator2':
+                with self.config.batch_set():
+                    self.config.Emulator.ScreenshotMethod = 'uiautomator2'
+                    self.config.Emulator.ControlMethod = 'uiautomator2'
         if self.is_over_http:
-            if self.config.Emulator_ScreenshotMethod not in ["ADB", "uiautomator2", "aScreenCap"] \
-                    or self.config.Emulator_ControlMethod not in ["ADB", "uiautomator2", "minitouch"]:
+            if self.config.Emulator.ScreenshotMethod not in ["ADB", "uiautomator2", "aScreenCap"] \
+                    or self.config.Emulator.ControlMethod not in ["ADB", "uiautomator2", "minitouch"]:
                 logger.warning(
                     f'When connecting to a device over http: {self.serial} '
                     f'ScreenshotMethod can only use ["ADB", "uiautomator2", "aScreenCap"], '

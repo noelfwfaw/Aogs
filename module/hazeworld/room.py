@@ -5,7 +5,6 @@ from module.base.button import Button
 from module.base.decorator import cached_method_on_screenshot
 from module.base.timer import Timer
 from module.config.config import _to_aware_local_datetime
-from module.config.deep import deep_get
 from module.hazeworld.assets import BACK_ARROW, ROOM_BTN_COLLECT_ALL
 from module.hazeworld.core import CORE_TYPES, CORE_WEEKDAY_KEYS, StaminaCounter
 from module.hazeworld.hazeworld_ui import (HazeworldUI, page_expedition,
@@ -60,7 +59,7 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
         # drawn, or the first click is swallowed by the transition.
         self.wait_until_settled(ROOM_BTN_COLLECT_ALL, timeout=5)
 
-        if self.config.HazeworldRoom_CollectAll:
+        if self.config.HazeworldRoom.CollectAll:
             # The stamina has to be read after the collect: the bar is still at
             # its old value on the frame the button returns on, and the number
             # the core pull decides on is the one with the collect included.
@@ -76,7 +75,7 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
             logger.info(f'Stamina {stamina}')
 
         delay = None
-        if self.config.HazeworldRoom_Expedition:
+        if self.config.HazeworldRoom.Expedition:
             self.ui_ensure(page_expedition)
             self.ui_wait_loading()
             delay = self.room_expedition()
@@ -124,10 +123,10 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
         now = datetime.now()
         cutoff = _to_aware_local_datetime(now + timedelta(minutes=PULL_MARGIN))
         for task in ('HazeworldTask', 'HazeworldPass'):
-            if not deep_get(self.config.data, f'{task}.Scheduler.Enable', default=False):
+            if not self.config.cross_get(task, 'Scheduler', 'Enable', default=False):
                 logger.info(f'{task} is disabled, the pull skips it')
                 continue
-            next_run = deep_get(self.config.data, f'{task}.Scheduler.NextRun')
+            next_run = self.config.cross_get(task, 'Scheduler', 'NextRun')
             if next_run is not None:
                 try:
                     next_run = _to_aware_local_datetime(next_run)
@@ -187,17 +186,17 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
 
     def _armor_pending_this_week(self):
         """Return True when HazeworldArmor is enabled and not yet scheduled past this week."""
-        if not deep_get(self.config.data, 'HazeworldArmor.Scheduler.Enable', default=False):
+        if not self.config.cross_get('HazeworldArmor', 'Scheduler', 'Enable', default=False):
             return False
-        armor_cfg = deep_get(self.config.data, 'HazeworldArmor.HazeworldArmor', default=None)
-        if isinstance(armor_cfg, dict):
-            total = sum(
-                max(0, int(armor_cfg.get(key, 0) or 0))
-                for key in ('NiaiCount', 'SobekCount', 'LeviathanCount')
-            )
+        counts = [
+            self.config.cross_get('HazeworldArmor', 'HazeworldArmor', key, default=None)
+            for key in ('NiaiCount', 'SobekCount', 'LeviathanCount')
+        ]
+        if any(v is not None for v in counts):
+            total = sum(max(0, int(v or 0)) for v in counts)
             if total <= 0:
                 return False
-        next_run = deep_get(self.config.data, 'HazeworldArmor.Scheduler.NextRun')
+        next_run = self.config.cross_get('HazeworldArmor', 'Scheduler', 'NextRun')
         if next_run is not None:
             try:
                 next_run = _to_aware_local_datetime(next_run)
@@ -207,18 +206,18 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
 
     def _core_farms_today(self):
         """Return True when HazeworldCore is enabled and configured to farm today."""
-        if not deep_get(self.config.data, 'HazeworldCore.Scheduler.Enable', default=False):
+        if not self.config.cross_get('HazeworldCore', 'Scheduler', 'Enable', default=False):
             return False
-        core_cfg = deep_get(self.config.data, 'HazeworldCore.HazeworldCore', default=None)
-        if not isinstance(core_cfg, dict):
-            return True
-        server_update = deep_get(self.config.data, 'HazeworldCore.Scheduler.ServerUpdate', default='05:00')
+        server_update = self.config.cross_get('HazeworldCore', 'Scheduler', 'ServerUpdate', default='05:00')
         try:
             hour = int(str(server_update).split(':')[0])
         except (TypeError, ValueError):
             hour = 5
         day = (datetime.now() - timedelta(hours=hour)).weekday()
-        return core_cfg.get(CORE_WEEKDAY_KEYS[day]) in CORE_TYPES
+        choice = self.config.cross_get('HazeworldCore', 'HazeworldCore', CORE_WEEKDAY_KEYS[day], default=None)
+        if choice is None:
+            return True
+        return choice in CORE_TYPES
 
     def room_pull_core(self, stamina):
         """
@@ -246,14 +245,14 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
             target = 'HazeworldArmor'
         elif self._core_farms_today():
             target = 'HazeworldCore'
-        elif deep_get(self.config.data, 'HazeworldSnowstorm.Scheduler.Enable', default=False):
+        elif self.config.cross_get('HazeworldSnowstorm', 'Scheduler', 'Enable', default=False):
             target = 'HazeworldSnowstorm'
         else:
             logger.info('HazeworldArmor, HazeworldCore and HazeworldSnowstorm are disabled, the pull skips it')
             return
         now = datetime.now()
         cutoff = _to_aware_local_datetime(now + timedelta(minutes=PULL_MARGIN))
-        next_run = deep_get(self.config.data, f'{target}.Scheduler.NextRun')
+        next_run = self.config.cross_get(target, 'Scheduler', 'NextRun')
         if next_run is not None:
             try:
                 next_run = _to_aware_local_datetime(next_run)
@@ -316,13 +315,13 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
 
         delays = []
         for team in (1, 2):
-            task = getattr(self.config, f'HazeworldRoom_Team{team}Task')
+            task = getattr(self.config.HazeworldRoom, f'Team{team}Task')
             button = EXPEDITION_TASKS.get(task)
             if button is None:
                 logger.info(f'Expedition team {team} is not configured')
                 continue
 
-            length = int(getattr(self.config, f'HazeworldRoom_Team{team}Hours'))
+            length = int(getattr(self.config.HazeworldRoom, f'Team{team}Hours'))
             delay = self.expedition_dispatch(button, EXPEDITION_HOURS[length], length)
             if delay is not None:
                 delays.append(delay)

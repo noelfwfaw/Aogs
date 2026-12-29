@@ -28,7 +28,7 @@ def _new_island_task(invest_at_cape=True):
     task.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
     task.config = SimpleNamespace(
         config_name='invest_test',
-        ResonanceTrade_InvestIslandAtCape=invest_at_cape,
+        ResonanceTrade=SimpleNamespace(InvestIslandAtCape=invest_at_cape),
     )
     task.interval_timer = {}
     task.goto_island_hub = Mock()
@@ -254,10 +254,12 @@ class TestResonanceIslandInvest(unittest.TestCase):
             c = ResonanceCaravan.__new__(ResonanceCaravan)
             c.config = SimpleNamespace(
                 config_name='TEST',
-                ResonanceTrade_RecycleAtWilderness=False,
-                ResonanceTrade_InvestIslandAtCape=invest_enabled,
-                ResonanceTrade_AutoInvest=False,
-                ResonanceTrade_RestockReserveBooks=0,
+                ResonanceTrade=SimpleNamespace(
+                    RecycleAtWilderness=False,
+                    InvestIslandAtCape=invest_enabled,
+                    AutoInvest=False,
+                    RestockReserveBooks=0,
+                ),
             )
             c._cape_island_invested = False
             c._wilderness_dock_cleaned = False

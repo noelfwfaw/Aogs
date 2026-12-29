@@ -113,7 +113,7 @@ class TrickcalPvp(TrickcalUI):
 
         self._claim_hourly_reward()
 
-        slot = max(1, min(3, int(self.config.TrickcalPvp_Opponent)))
+        slot = max(1, min(3, int(self.config.TrickcalPvp.Opponent)))
         for _ in range(PVP_MAX_ROUNDS):
             self.ui_ensure(page_pvp_arena)
 

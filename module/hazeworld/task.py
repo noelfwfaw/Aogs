@@ -139,10 +139,9 @@ class HazeworldTask(HazeworldUI):
         Claim the tabs that are switched on, then go home.
 
         This is also what `HazeworldUI.handle_session_claim()` calls, so the
-        tabs are read from the raw config rather than from
-        `self.config.HazeworldTask_*`: the claim runs from the scheduler, whose
-        config binding belongs to whatever task ran last and has no
-        `HazeworldTask` attributes at all.
+        tabs are read via `cross_get()` rather than from `self.config`: the
+        claim runs from the scheduler, whose config binding belongs to whatever
+        task ran last and has no `HazeworldTask` attributes at all.
 
         Pages:
             in: page_main
@@ -151,8 +150,6 @@ class HazeworldTask(HazeworldUI):
         Returns:
             int: Times claimed.
         """
-        from module.config.deep import deep_get
-
         self.open_sidebar_page(page_task)
         # The task page fades in, and navigation returns on that half drawn
         # frame. Settle it before clicking a tab, or the click may be handled by
@@ -169,8 +166,8 @@ class HazeworldTask(HazeworldUI):
         for key, tab, retries in (('ClaimDaily', 'daily', 1),
                                   ('ClaimWeekly', 'weekly', TASK_TAB_TRIES),
                                   ('ClaimMonthly', 'monthly', TASK_TAB_TRIES)):
-            if not deep_get(self.config.data, f'HazeworldTask.HazeworldTask.{key}',
-                            default=True):
+            if not self.config.cross_get('HazeworldTask', 'HazeworldTask', key,
+                                         default=True):
                 continue
             count += self.task_claim_tab(tab, retries=retries)
 

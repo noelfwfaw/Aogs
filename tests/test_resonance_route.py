@@ -399,9 +399,13 @@ class TestResonanceRoute(unittest.TestCase):
             'sell': {'七号自由港': {'price': 2400, 'variation': 120}},
         }}
         config = SimpleNamespace(
-            config_name='TEST', ResonanceTrade_MarketFilter='good',
-            ResonanceTrade_MarketWaitMinutes=30, ResonanceTrade_RefreshProfile=False,
-            ResonanceTrade_MarketOverflowProtect=False,
+            config_name='TEST',
+            ResonanceTrade=SimpleNamespace(
+                MarketFilter='good',
+                MarketWaitMinutes=30,
+                RefreshProfile=False,
+                MarketOverflowProtect=False,
+            ),
         )
         with tempfile.TemporaryDirectory() as tmp:
             profile_path = os.path.join(tmp, 'missing-profile.json')
@@ -432,8 +436,10 @@ class TestResonanceRoute(unittest.TestCase):
         from module.resonance.market import precheck_resonance_market
         from module.resonance.trade_state import clear_trade_state, save_trade_state, trade_state_path
 
-        config = SimpleNamespace(config_name='recovery', ResonanceTrade_MarketFilter='great',
-                                 ResonanceTrade_MarketOverflowProtect=False)
+        config = SimpleNamespace(
+            config_name='recovery',
+            ResonanceTrade=SimpleNamespace(MarketFilter='great', MarketOverflowProtect=False),
+        )
         with tempfile.TemporaryDirectory() as tmp, \
                 patch('module.resonance.trade_state.TRADE_STATE_PATH', os.path.join(tmp, 'trade.json')), \
                 patch('module.config.server.server', 'hazeworld'), \
@@ -462,13 +468,14 @@ class TestResonanceRoute(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             status_path = os.path.join(tmp, 'market-status.json')
             for protect in (True, None):
-                attrs = {
-                    'config_name': 'TEST', 'ResonanceTrade_MarketFilter': 'good',
-                    'ResonanceTrade_MarketWaitMinutes': 30, 'ResonanceTrade_RefreshProfile': False,
+                trade_attrs = {
+                    'MarketFilter': 'good',
+                    'MarketWaitMinutes': 30,
+                    'RefreshProfile': False,
                 }
                 if protect is not None:
-                    attrs['ResonanceTrade_MarketOverflowProtect'] = True
-                config = SimpleNamespace(**attrs)
+                    trade_attrs['MarketOverflowProtect'] = True
+                config = SimpleNamespace(config_name='TEST', ResonanceTrade=SimpleNamespace(**trade_attrs))
                 with self.subTest(protect=protect), \
                         patch('module.resonance.market.fetch_prices') as fetch:
                     self.assertIsNone(precheck_resonance_market(config, status_path=status_path))
@@ -495,9 +502,13 @@ class TestResonanceRoute(unittest.TestCase):
             'sell': {'七号自由港': {'price': 2400, 'variation': 120}},
         }}
         config = SimpleNamespace(
-            config_name='TEST', ResonanceTrade_MarketFilter='good',
-            ResonanceTrade_MarketWaitMinutes=10, ResonanceTrade_RefreshProfile=False,
-            ResonanceTrade_MarketOverflowProtect=True,
+            config_name='TEST',
+            ResonanceTrade=SimpleNamespace(
+                MarketFilter='good',
+                MarketWaitMinutes=10,
+                RefreshProfile=False,
+                MarketOverflowProtect=True,
+            ),
         )
         with tempfile.TemporaryDirectory() as tmp:
             profile_path = os.path.join(tmp, 'missing-profile.json')
@@ -539,9 +550,13 @@ class TestResonanceRoute(unittest.TestCase):
             # 2. High MarketWaitMinutes (120) caps to (75 - 60) * 6 = 90 min before overflow
             record_live_fatigue('TEST', 75, path=status_path, now=datetime(2026, 11, 28, 12, 0, 0))
             cap_cfg = SimpleNamespace(
-                config_name='TEST', ResonanceTrade_MarketFilter='good',
-                ResonanceTrade_MarketWaitMinutes=120, ResonanceTrade_RefreshProfile=False,
-                ResonanceTrade_MarketOverflowProtect=True,
+                config_name='TEST',
+                ResonanceTrade=SimpleNamespace(
+                    MarketFilter='good',
+                    MarketWaitMinutes=120,
+                    RefreshProfile=False,
+                    MarketOverflowProtect=True,
+                ),
             )
             with patch('module.resonance.market.load_columba_data', return_value=data), \
                     patch('module.resonance.market.fetch_prices', return_value=parity), \
@@ -588,9 +603,13 @@ class TestResonanceRoute(unittest.TestCase):
             'sell': {'七号自由港': {'price': 2000, 'variation': 100}},
         }}
         config = SimpleNamespace(
-            config_name='TEST', ResonanceTrade_MarketFilter='great',
-            ResonanceTrade_MarketWaitMinutes=10, ResonanceTrade_RefreshProfile=False,
-            ResonanceTrade_MarketOverflowProtect=True,
+            config_name='TEST',
+            ResonanceTrade=SimpleNamespace(
+                MarketFilter='great',
+                MarketWaitMinutes=10,
+                RefreshProfile=False,
+                MarketOverflowProtect=True,
+            ),
         )
         with tempfile.TemporaryDirectory() as tmp:
             profile_path = os.path.join(tmp, 'missing-profile.json')
@@ -644,10 +663,15 @@ class TestResonanceRoute(unittest.TestCase):
             'sell': {'七号自由港': {'price': 2000, 'variation': 100}},
         }}
         config = SimpleNamespace(
-            config_name='TEST', ResonanceTrade_MarketFilter='great',
-            ResonanceTrade_MarketWaitMinutes=10, ResonanceTrade_RefreshProfile=False,
-            ResonanceTrade_MarketOverflowProtect=True,
-            ResonanceTrade_UseRestArea=True, ResonanceTrade_UseBento=True,
+            config_name='TEST',
+            ResonanceTrade=SimpleNamespace(
+                MarketFilter='great',
+                MarketWaitMinutes=10,
+                RefreshProfile=False,
+                MarketOverflowProtect=True,
+                UseRestArea=True,
+                UseBento=True,
+            ),
         )
         with tempfile.TemporaryDirectory() as tmp:
             profile_path = os.path.join(tmp, 'missing-profile.json')
@@ -721,7 +745,7 @@ class TestResonanceRoute(unittest.TestCase):
 
             with open(daily_path, 'w', encoding='utf-8') as f:
                 json.dump({'rest_area_date': '2026-12-03'}, f)
-            config.ResonanceTrade_UseBento = False
+            config.ResonanceTrade.UseBento = False
             with patch('module.resonance.market.load_columba_data', return_value=data), \
                     patch('module.resonance.market.fetch_prices', return_value=parity), \
                     patch('module.resonance.market.datetime') as clock:

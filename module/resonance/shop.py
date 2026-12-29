@@ -35,8 +35,9 @@ def filter_names(text):
 class ResonanceShop(ResonanceUI):
     @alasio_task('ResonanceShop')
     def run(self):
-        include = filter_names(self.config.ResonanceShop_Include)
-        exclude = filter_names(self.config.ResonanceShop_Exclude)
+        shop_cfg = self.config.ResonanceShop
+        include = filter_names(shop_cfg.Include)
+        exclude = filter_names(shop_cfg.Exclude)
         self.ui_ensure(page_resonance_shop, skip_first_screenshot=False)
         self.ui_click(assets.SHOP_HQ_TAB, assets.SHOP_HQ, offset=OFFSET, retry_wait=2, skip_first_screenshot=True)
         self.ui_click(assets.SHOP_BATCH_ON, assets.SHOP_BATCH_OFF, offset=OFFSET, retry_wait=2,

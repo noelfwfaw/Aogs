@@ -56,7 +56,7 @@ class HazeworldMail(HazeworldUI):
 
         self.ui_ensure(page_mail)
 
-        if self.config.HazeworldMail_ClaimAll:
+        if self.config.HazeworldMail.ClaimAll:
             self.mail_claim_all()
 
         self.ui_goto_main()

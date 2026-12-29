@@ -22,9 +22,10 @@ def make_task(image=None, copy_card='劍之雨', god_filter=''):
     task.card_reader = None
     task.card_library = None
     task.config = SimpleNamespace(
-        ChaoszeroRogue_RogueCopyCard=copy_card,
-        ChaoszeroRogue_RogueGodSparkFilter=god_filter,
-        data={'ChaoszeroRogue': {'ChaoszeroRogue': {'RogueGodSparkFilter': god_filter}}},
+        ChaoszeroRogue=SimpleNamespace(
+            RogueCopyCard=copy_card,
+            RogueGodSparkFilter=god_filter,
+        ),
     )
     return task
 

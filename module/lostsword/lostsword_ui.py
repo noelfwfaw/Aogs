@@ -223,14 +223,15 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
     def _delay_for_maintenance(self):
         target = datetime.now() + timedelta(minutes=30)
         target_cmp = _to_aware_local_datetime(target)
-        with self.config.multi_set():
-            for name, task in self.config.data.items():
-                if not name.startswith('Lostsword'):
+        names = [
+            name for name in self.config.SCHEDULER_PRIORITY.replace('>', ' ').split()
+            if name.startswith('Lostsword')
+        ]
+        with self.config.batch_set():
+            for name in names:
+                if not self.config.cross_get(name, 'Scheduler', 'Enable', default=False):
                     continue
-                schedule = task.get('Scheduler', {})
-                if not schedule.get('Enable'):
-                    continue
-                current = schedule.get('NextRun')
+                current = self.config.cross_get(name, 'Scheduler', 'NextRun')
                 if isinstance(current, (str, datetime)):
                     try:
                         current = _to_aware_local_datetime(current)
@@ -432,12 +433,10 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
         Returns:
             bool: If the claim ran without an exception.
         """
-        from module.config.deep import deep_get
-
-        # Read from the raw config: the scheduler calls this hook outside of any
+        # Read via cross_get: the scheduler calls this hook outside of any
         # task, so the bound config belongs to whatever ran last and neither
         # `LostswordTask` nor its arguments exist on it.
-        if not deep_get(self.config.data, 'LostswordTask.LostswordTask.Claim', default=True):
+        if not self.config.cross_get('LostswordTask', 'LostswordTask', 'Claim', default=True):
             return True
 
         from module.lostsword.battle_pass import LostswordBattlePass
@@ -447,7 +446,7 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
         # LostswordPass 时，本轮队列已自带专属槽位，收尾不再重复进入这两个面板
         # （避免刚跑完 1s 原样重跑并刷 5 条超时警告）。
         ok = True
-        if deep_get(self.config.data, 'LostswordTask.Scheduler.Enable', default=False):
+        if self.config.cross_get('LostswordTask', 'Scheduler', 'Enable', default=False):
             logger.info('LostswordTask is scheduled, session claim skips daily tasks')
         else:
             try:
@@ -456,7 +455,7 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
                 logger.warning(f'Daily task claim failed, ignored: {e}')
                 ok = False
 
-        if deep_get(self.config.data, 'LostswordPass.Scheduler.Enable', default=False):
+        if self.config.cross_get('LostswordPass', 'Scheduler', 'Enable', default=False):
             logger.info('LostswordPass is scheduled, session claim skips the battle pass')
         else:
             try:

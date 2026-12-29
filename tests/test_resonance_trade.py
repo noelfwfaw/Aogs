@@ -593,7 +593,7 @@ class TestResonanceTrade(unittest.TestCase):
                                (('0/3', '', '0/3', '0/3'), False)]:
             with self.subTest(readouts=readouts):
                 task = ResonancePassenger.__new__(ResonancePassenger)
-                task.config = SimpleNamespace(ResonanceTrade_PassengerReprint=True)
+                task.config = SimpleNamespace(ResonanceTrade=SimpleNamespace(PassengerReprint=True))
                 task.device = Mock()
                 task.loop = Mock(return_value=range(4))
                 task.passenger_mode = Mock(return_value=True)
@@ -661,10 +661,11 @@ class TestResonanceTrade(unittest.TestCase):
         task.passenger_select_destination.assert_not_called()
 
     def test_leaflet_restart_reconciles_three_digit_seat_count(self):
+        from types import SimpleNamespace
         from module.resonance.passenger import ResonancePassenger
 
         task = ResonancePassenger.__new__(ResonancePassenger)
-        task.config = Mock(ResonanceTrade_PassengerReprint=True)
+        task.config = Mock(ResonanceTrade=SimpleNamespace(PassengerReprint=True))
         task.device = Mock(image=load_image(FIXTURES / 'passenger' / 'leaflet_counters_189.png'))
         task.passenger_mode = Mock(return_value=True)
         task.passenger_print = Mock(return_value=True)
@@ -1624,7 +1625,7 @@ class TestResonanceTrade(unittest.TestCase):
 
         class _ReplayBuyDevice(DeviceBase):
             def __init__(self, frames):
-                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
                 self._frames = list(frames)
                 self.screenshot_calls = 0
                 self.click = Mock()
@@ -1846,7 +1847,7 @@ class TestResonanceTrade(unittest.TestCase):
 
         class _ReplayBuyDevice(DeviceBase):
             def __init__(self, frames):
-                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
                 self._frames = list(frames)
                 self.screenshot_calls = 0
                 self.click = Mock()

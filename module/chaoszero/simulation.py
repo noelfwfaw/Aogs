@@ -172,12 +172,13 @@ class ChaoszeroSimulation(ChaoszeroUI):
 
     def sim_stage_index(self, key):
         """Resolve configured stage option (stage name or legacy bool) into a 1-based row index (0 = skip)."""
-        value = getattr(self.config, f'ChaoszeroSimulation_{key}', SIM_NONE)
+        sim_cfg = getattr(self.config, 'ChaoszeroSimulation', None)
+        value = getattr(sim_cfg, key, SIM_NONE)
         stages = SIM_TAB_STAGES.get(key, ())
         if value is False or value is None:
             return 0
         if value is True:
-            idx = int(getattr(self.config, 'ChaoszeroSimulation_TrainingStage', 1) or 1)
+            idx = int(getattr(sim_cfg, 'TrainingStage', 1) or 1)
             return idx if 1 <= idx <= len(stages) else 0
         text = str(value).strip()
         if text in ('', SIM_NONE, 'None', 'none', '0'):
@@ -193,7 +194,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
     def sim_planned_targets(self):
         """Return at most one enabled stamina training target."""
         targets = []
-        target = str(getattr(self.config, 'ChaoszeroSimulation_TrainingTarget', '') or '').strip()
+        target = str(getattr(self.config.ChaoszeroSimulation, 'TrainingTarget', '') or '').strip()
         if target in SIM_STAGE_LOOKUP:
             _, name, tab_y, idx = SIM_STAGE_LOOKUP[target]
             targets.append((name, tab_y, idx, target))
@@ -219,7 +220,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
         # 守卫（固定两行）：体力目标选「不刷」就不启动游戏，直接把任务关掉。
         if not targets:
             logger.info('Every training target is off')
-            self.config.Scheduler_Enable = False
+            self.config.Scheduler.Enable = False
             self.config.task_stop()
         # 这一轮已经确认打开的页签；换页签时用它判断"要不要点"。
         self.sim_tab_active = None
@@ -648,7 +649,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
             bool: If the team page opened.
         """
         if stage is None:
-            stage = max(int(getattr(self.config, 'ChaoszeroSimulation_TrainingStage', 1) or 1), 1)
+            stage = max(int(getattr(self.config.ChaoszeroSimulation, 'TrainingStage', 1) or 1), 1)
         else:
             stage = max(int(stage), 1)
         y = self.sim_stage_locate(stage)
@@ -676,7 +677,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
             in: page_team
             out: page_team
         """
-        difficulty = int(self.config.ChaoszeroSimulation_TrainingDifficulty)
+        difficulty = int(self.config.ChaoszeroSimulation.TrainingDifficulty)
         if 1 <= difficulty <= 6:
             if not self.sim_set_difficulty(difficulty):
                 logger.warning('The difficulty may not be the configured one')
@@ -738,7 +739,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
         Returns:
             bool: False when even efficiency 1 is unaffordable.
         """
-        configured = int(self.config.ChaoszeroSimulation_TrainingEfficiency)
+        configured = int(self.config.ChaoszeroSimulation.TrainingEfficiency)
         per = SIM_STAMINA_PER_MEMORY if name == '記憶碎片' else SIM_STAMINA_PER_BATTLE
         stamina = self.sim_stamina_left()
         check_cap = configured if 1 <= configured <= 6 else 1
@@ -932,7 +933,7 @@ class ChaoszeroSimulation(ChaoszeroUI):
         Returns:
             int: How many battles were fought.
         """
-        times = int(self.config.ChaoszeroSimulation_TrainingTimes)
+        times = int(self.config.ChaoszeroSimulation.TrainingTimes)
         fought = 0
         limit = times if times > 0 else 99
 

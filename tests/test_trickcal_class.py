@@ -1,5 +1,6 @@
 from datetime import datetime
 import os
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -47,14 +48,18 @@ def _make_class_task():
     cls.ui_page_appear = MagicMock(return_value=False)
     cls.appear = MagicMock(return_value=False)
     cls.handle_reward_popup = MagicMock(return_value=False)
-    cls.config = MagicMock()
-    cls.config.TrickcalClass_SaturdaySubject = 'blue'
-    cls.config.TrickcalClass_SundaySubject = 'purple'
-    cls.config.TrickcalClass_GreenLesson = 0
-    cls.config.TrickcalClass_BlueLesson = 0
-    cls.config.TrickcalClass_RedLesson = 0
-    cls.config.TrickcalClass_YellowLesson = 0
-    cls.config.TrickcalClass_PurpleLesson = 0
+    cls.config = SimpleNamespace(
+        TrickcalClass=SimpleNamespace(
+            SaturdaySubject='blue',
+            SundaySubject='purple',
+            GreenLesson=0,
+            BlueLesson=0,
+            RedLesson=0,
+            YellowLesson=0,
+            PurpleLesson=0,
+        ),
+        task_delay=MagicMock(),
+    )
     return cls
 
 
@@ -132,7 +137,7 @@ class TestTrickcalClass(unittest.TestCase):
 
     def test_saturday_auto_highest_three_star_and_sweep(self):
         cls = _make_class_task()
-        cls.config.TrickcalClass_SaturdaySubject = 'red'
+        cls.config.TrickcalClass.SaturdaySubject = 'red'
 
         state = {'page': page_class, 'selected': 1, 'rem': 2, 'in_sweep': False, 'step': 0}
         cls.ui_page_appear.side_effect = lambda p: p == state['page']
@@ -199,8 +204,7 @@ class TestTrickcalClass(unittest.TestCase):
 
     def test_explicit_lesson_and_dim_sweep_no_force_battle(self):
         cls = _make_class_task()
-        cls.config.TrickcalClass_TuesdayLesson = 0  # unused, BlueLesson used
-        cls.config.TrickcalClass_BlueLesson = 7
+        cls.config.TrickcalClass.BlueLesson = 7
         cls.ui_page_appear.side_effect = lambda p: p == page_class_stage
 
         visible_seq = [
@@ -253,7 +257,7 @@ class TestTrickcalClass(unittest.TestCase):
         # 2. If initial open check mis-detects purple on Tuesday and clicking purple stays on page_class,
         #    re-check / weekday fallback switches to Tuesday's open blue card and completes sweep.
         cls = _make_class_task()
-        cls.config.TrickcalClass_BlueLesson = 0
+        cls.config.TrickcalClass.BlueLesson = 0
         state = {'page': page_class, 'rem': 1, 'in_sweep': False, 'step': 0}
         cls.ui_page_appear.side_effect = lambda p: p == state['page']
 

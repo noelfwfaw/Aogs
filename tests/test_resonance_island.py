@@ -122,17 +122,17 @@ def _new_island_task(
     # Mock() would answer truthy on its own; the switch is read through
     # cross_get, so give it an explicit return value.
     task.config.cross_get = Mock(return_value=recycle_at_wilderness)
-    task.config.ResonanceIsland_PromotionType = promo_type
-    task.config.ResonanceIsland_PromotionMethod = promo_method
-    task.config.ResonanceIsland_PlayVolleyball = play_vb
-    task.config.ResonanceIsland_VolleyballMatchesPerDay = 'auto'
-    task.config.ResonanceIsland_BuyVolleyballBall = buy_vb_ball
-    task.config.ResonanceIsland_VolleyballBallsPerDay = 1
-    task.config.ResonanceIsland_CollectOwnGarbage = collect_own
-    task.config.ResonanceIsland_CollectIncome = collect_income
-    task.config.ResonanceIsland_FriendFight = friend_fight
-    task.config.ResonanceIsland_FriendArrest = friend_arrest
-    task.config.ResonanceIsland_FriendClean = friend_clean
+    task.config.ResonanceIsland.PromotionType = promo_type
+    task.config.ResonanceIsland.PromotionMethod = promo_method
+    task.config.ResonanceIsland.PlayVolleyball = play_vb
+    task.config.ResonanceIsland.VolleyballMatchesPerDay = 'auto'
+    task.config.ResonanceIsland.BuyVolleyballBall = buy_vb_ball
+    task.config.ResonanceIsland.VolleyballBallsPerDay = 1
+    task.config.ResonanceIsland.CollectOwnGarbage = collect_own
+    task.config.ResonanceIsland.CollectIncome = collect_income
+    task.config.ResonanceIsland.FriendFight = friend_fight
+    task.config.ResonanceIsland.FriendArrest = friend_arrest
+    task.config.ResonanceIsland.FriendClean = friend_clean
     task.interval_timer = {}
     task.ui_ensure = Mock()
     task.ui_goto_main = Mock()
@@ -528,8 +528,8 @@ class TestResonanceIsland(unittest.TestCase):
 
         task = _new_island_task()
         task.device.image = _blank_with(assets.ISLAND_PROMO_CHECK)
-        task.config.cross_get.side_effect = lambda key, default: key in (
-            'ResonanceTrade.Scheduler.Enable', 'ResonanceTrade.ResonanceTrade.Passenger',
+        task.config.cross_get.side_effect = lambda task_name, group, arg, default=None: (task_name, group, arg) in (
+            ('ResonanceTrade', 'Scheduler', 'Enable'), ('ResonanceTrade', 'ResonanceTrade', 'Passenger'),
         )
         checkpoint = {'day': profit_day_key(), 'leg': 1}
         with patch('module.resonance.passenger_state.passenger_state', return_value=checkpoint), \
@@ -1194,8 +1194,8 @@ class TestResonanceIsland(unittest.TestCase):
         )
         task.clean_train_garbage_once = Mock()
         task.goto_island_hub = Mock()
-        task.config.ResonanceIsland_VolleyballBallsPerDay = 3
-        task.config.ResonanceIsland_VolleyballMatchesPerDay = 5
+        task.config.ResonanceIsland.VolleyballBallsPerDay = 3
+        task.config.ResonanceIsland.VolleyballMatchesPerDay = 5
         calls = []
 
         with patch('module.resonance.island.run_island_exchange_ball_purchase',
@@ -1210,13 +1210,10 @@ class TestResonanceIsland(unittest.TestCase):
         task.ui_goto_main.assert_not_called()
 
     def test_island_reads_recycle_switch_through_cross_get(self):
-        from module.resonance.island import RECYCLE_AT_WILDERNESS
-
         task = _new_island_task(recycle_at_wilderness=False)
         self.assertFalse(task.is_recycle_at_wilderness())
         task.config.cross_get.assert_called_once_with(
-            'ResonanceTrade.ResonanceTrade.RecycleAtWilderness', False)
-        self.assertEqual(RECYCLE_AT_WILDERNESS, 'ResonanceTrade.ResonanceTrade.RecycleAtWilderness')
+            'ResonanceTrade', 'ResonanceTrade', 'RecycleAtWilderness', False)
 
         task_on = _new_island_task(recycle_at_wilderness=True)
         self.assertTrue(task_on.is_recycle_at_wilderness())
@@ -1227,17 +1224,30 @@ class TestResonanceIsland(unittest.TestCase):
         self.assertFalse(task_plain.is_recycle_at_wilderness())
 
     def test_island_recycle_switch_on_real_config(self):
+        from alasio.db.conn import SQLITE_POOL
+        from alasio.ext import env
         from module.config.config import AlasConfig
-        from module.config.utils import read_file
         from module.resonance.island import ResonanceIsland
 
-        task = ResonanceIsland.__new__(ResonanceIsland)
-        task.config = AlasConfig('template')
-
-        # Default off: the island keeps the original paid train-car cleanup.
-        self.assertFalse(task.is_recycle_at_wilderness())
-        task.config.data = {'ResonanceTrade': {'ResonanceTrade': {'RecycleAtWilderness': True}}}
-        self.assertTrue(task.is_recycle_at_wilderness())
+        repo_root = Path(__file__).resolve().parents[1]
+        config_name = '_tmp_island_recycle_switch'
+        db_path = repo_root / 'config' / f'{config_name}.db'
+        for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+            p.unlink(missing_ok=True)
+        orig_root = env.PROJECT_ROOT
+        try:
+            env.set_project_root(str(repo_root))
+            task = ResonanceIsland.__new__(ResonanceIsland)
+            task.config = AlasConfig(config_name)
+            # Default off: the island keeps the original paid train-car cleanup.
+            self.assertFalse(task.is_recycle_at_wilderness())
+            task.config.cross_set('ResonanceTrade', 'ResonanceTrade', 'RecycleAtWilderness', True)
+            self.assertTrue(task.is_recycle_at_wilderness())
+        finally:
+            SQLITE_POOL.release_all()
+            env.set_project_root(str(orig_root))
+            for p in (db_path, db_path.with_suffix('.db-wal'), db_path.with_suffix('.db-shm')):
+                p.unlink(missing_ok=True)
 
     def test_island_generated_recycle_default(self):
         from module.config.config import Config

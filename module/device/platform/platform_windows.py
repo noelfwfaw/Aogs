@@ -451,7 +451,7 @@ class PlatformWindows(PlatformBase, EmulatorManager):
                                   if item.name == instance.name and item.serial), None)
                 if candidate is not None and candidate.serial != serial:
                     logger.info(f'Emulator serial changed: {serial} -> {candidate.serial}')
-                    serial = self.serial = self.config.Emulator_Serial = candidate.serial
+                    serial = self.serial = self.config.Emulator.Serial = candidate.serial
                     self.emulator_instance = candidate
                     del_cached_property(self, 'adb')
                     adb_connect()

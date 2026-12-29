@@ -514,7 +514,7 @@ class ResonanceBookMaze(ResonanceUI):
 
     def _run_maze_loop(self):
         """Drive one complete 书林迷津 run from entrance doors through final completion."""
-        arrest_enabled = getattr(self.config, 'ResonanceBookMaze_ArrestPrisoners', False) is True
+        arrest_enabled = getattr(getattr(self.config, 'ResonanceBookMaze', None), 'ArrestPrisoners', False) is True
         tracker = {
             'arrest': new_arrest_state() if arrest_enabled else None,
             'completed': False,
@@ -551,7 +551,7 @@ class ResonanceBookMaze(ResonanceUI):
                 self.appear(assets.CLARITY_PROMPT, offset=OFFSET)
                 or self.appear(assets.CLARITY_RECOVERY_CHECK, offset=OFFSET)
             ):
-                mode = getattr(self.config, 'ResonanceBookMaze_UseClarityItem', 'none')
+                mode = getattr(getattr(self.config, 'ResonanceBookMaze', None), 'UseClarityItem', 'none')
                 needed = tracker['last_clarity_cost'] or 20
                 if handle_clarity_recovery(self, mode, needed=needed):
                     tracker['last_state'] = None

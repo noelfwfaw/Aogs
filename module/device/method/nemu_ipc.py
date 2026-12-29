@@ -485,8 +485,8 @@ class NemuIpc(Platform):
         Initialize a nemu ipc implementation
         """
         # Try existing settings first
-        if self.config.EmulatorInfo_path:
-            folder = os.path.abspath(os.path.join(self.config.EmulatorInfo_path, '../../'))
+        if self.config.EmulatorInfo.Path:
+            folder = os.path.abspath(os.path.join(self.config.EmulatorInfo.Path, '../../'))
             index = NemuIpcImpl.serial_to_id(self.serial)
             if index is not None:
                 try:
@@ -573,11 +573,11 @@ class NemuIpc(Platform):
     def check_mumu_app_keep_alive(self):
         if IS_WINDOWS and self.is_mumu12_family:
             # Read local customer_config.json first to avoid a slow adb getprop on MuMu 12 >= 4.0.
-            if self.config.EmulatorInfo_path:
+            if self.config.EmulatorInfo.Path:
                 index = NemuIpcImpl.serial_to_id(self.serial)
                 if index is not None:
                     file = os.path.abspath(os.path.join(
-                        self.config.EmulatorInfo_path,
+                        self.config.EmulatorInfo.Path,
                         f'../../vms/MuMuPlayer-12.0-{index}/configs/customer_config.json'))
                     if self.check_mumu_app_keep_alive_400(file):
                         return True

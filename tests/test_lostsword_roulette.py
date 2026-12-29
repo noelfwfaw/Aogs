@@ -142,7 +142,7 @@ class LostswordRouletteTest(unittest.TestCase):
 
         class _ReplayDevice(DeviceBase):
             def __init__(self, frames):
-                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
                 self._frames = iter(frames)
                 self.screenshot_calls = 0
                 self.stuck_record_clear = Mock()

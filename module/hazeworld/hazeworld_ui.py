@@ -1,5 +1,4 @@
 from module.base.utils import get_color
-from module.config.deep import deep_get
 from module.exception import GameStuckError
 from module.hazeworld.assets import (CORE_RAID_POPUP, CORE_RAID_POPUP_CANCEL,
                                      E_1_1, LOADING_TEXT, REWARD_POPUP, SUPPORT_REWARD)
@@ -140,7 +139,7 @@ class HazeworldUI(Claim, Boot, UI):
 
         logger.hr('Session claims', level=2)
         ok = True
-        if deep_get(self.config.data, 'HazeworldTask.Scheduler.Enable', default=False):
+        if self.config.cross_get('HazeworldTask', 'Scheduler', 'Enable', default=False):
             logger.info('HazeworldTask is scheduled, session claim skips the mission list')
         else:
             try:
@@ -149,7 +148,7 @@ class HazeworldUI(Claim, Boot, UI):
             except Exception as e:
                 logger.warning(f'Task claim failed, ignored: {e}')
                 ok = False
-        if deep_get(self.config.data, 'HazeworldPass.Scheduler.Enable', default=False):
+        if self.config.cross_get('HazeworldPass', 'Scheduler', 'Enable', default=False):
             logger.info('HazeworldPass is scheduled, session claim skips the battle pass')
         else:
             try:

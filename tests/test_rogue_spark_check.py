@@ -23,11 +23,16 @@ class SparkCheckTest(unittest.TestCase):
         task = rogue.ChaoszeroRogue.__new__(rogue.ChaoszeroRogue)
         task.config = SimpleNamespace(
             config_name='spark-check-test',
-            data={'ChaoszeroRogue': {'ChaoszeroRogue': {'RogueSparkFilter': rules}}},
-            ChaoszeroRogue_RogueSparkCheck=enabled, ChaoszeroRogue_RogueSparkCheckCard=target,
-            ChaoszeroRogue_RogueSlot1Member=member,
-            ChaoszeroRogue_RogueCure=False,
-            ChaoszeroRogue_RogueRuns=runs, ChaoszeroRogue_RogueLoop=False, task_delay=Mock(),
+            ChaoszeroRogue=SimpleNamespace(
+                RogueSparkFilter=rules,
+                RogueSparkCheck=enabled,
+                RogueSparkCheckCard=target,
+                RogueSlot1Member=member,
+                RogueCure=False,
+                RogueRuns=runs,
+                RogueLoop=False,
+            ),
+            task_delay=Mock(),
         )
         task.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
         frame = 'lobby'
@@ -240,7 +245,7 @@ class SparkCheckTest(unittest.TestCase):
         for retry, discarded in ((True, (1, 2, 3)), (False, (1, 3))):
             with self.subTest(retry=retry):
                 task = rogue.ChaoszeroRogue.__new__(rogue.ChaoszeroRogue)
-                task.config = SimpleNamespace(ChaoszeroRogue_RogueSaveKeep=2)
+                task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(RogueSaveKeep=2))
                 task.device = Mock()
                 task.spark_boss_pending = True
                 task.spark_targets, task.spark_obtained = {'劍之雨': ['2']}, set()
@@ -294,7 +299,7 @@ class SparkCheckTest(unittest.TestCase):
                     timer.return_value.start.return_value.reached.return_value = False
                     self.assertTrue(task.rogue_spark_restart_on_core_map() if retry else task.rogue_quit())
                 self.assertEqual(saves, set() if retry else {rogue.SAVE_TRASH[1]})
-                self.assertEqual(task.config.ChaoszeroRogue_RogueSaveKeep, 2)
+                self.assertEqual(task.config.ChaoszeroRogue.RogueSaveKeep, 2)
                 self.assertEqual([call[1]['name'] for call in task.tap_point.call_args_list],
                                  ['ROGUE_DIALOG', 'ROGUE_PURPLE', 'ROGUE_PURPLE']
                                  + ['ROGUE_SAVE_TRASH', 'ROGUE_ITEM'] * len(discarded) + ['ROGUE_PURPLE'])

@@ -140,7 +140,7 @@ class Maintenance:
         names = [name for name in self.config.SCHEDULER_PRIORITY.replace('>', ' ').split()
                  if name.startswith('Chaoszero')]
         for name in names:
-            current = self.config.cross_get(keys=[name, 'Scheduler', 'NextRun'])
+            current = self.config.cross_get(name, 'Scheduler', 'NextRun')
             if isinstance(current, str):
                 try:
                     current = datetime.fromisoformat(current)

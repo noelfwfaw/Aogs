@@ -74,7 +74,7 @@ class LostswordTask(LostswordUI):
             out: page_main
         """
         logger.hr('Daily task rewards', level=1)
-        if self.config.LostswordTask_Claim:
+        if self.config.LostswordTask.Claim:
             self.task_claim()
         else:
             logger.info('LostswordTask.Claim is off, nothing to do')

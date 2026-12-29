@@ -174,7 +174,7 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
             return
 
         self.event_battle_clear()
-        if self.config.TrickcalEvent_SweepStamina and not self._out_of_stamina:
+        if self.config.TrickcalEvent.SweepStamina and not self._out_of_stamina:
             self.event_battle_sweep()
         self.event_story_clear()
         self.event_claim_tasks()

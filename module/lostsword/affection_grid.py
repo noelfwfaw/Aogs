@@ -106,7 +106,7 @@ class AffectionGrid:
         """
         names = []
         for i in range(1, 7):
-            value = getattr(self.config, f'LostswordAffection_Name{i}', '')
+            value = getattr(self.config.LostswordAffection, f'Name{i}', '')
             value = str(value).strip() if value else ''
             # The OCR drops everything that is not a Chinese character, and so
             # does this: 迪安·凯特 is read as 迪安凯特, and comparing the raw

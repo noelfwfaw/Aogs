@@ -39,20 +39,22 @@ class SimulationConfigTests(unittest.TestCase):
 
     def test_planned_targets_maps_stamina_stages_and_off(self):
         task = sim.ChaoszeroSimulation.__new__(sim.ChaoszeroSimulation)
-        task.config = SimpleNamespace(ChaoszeroSimulation_TrainingTarget='屍體與工具')
+        task.config = SimpleNamespace(ChaoszeroSimulation=SimpleNamespace(TrainingTarget='屍體與工具'))
         self.assertEqual(task.sim_planned_targets(), [
             ('記憶碎片', 439, 11, '屍體與工具'),
         ])
 
-        task.config.ChaoszeroSimulation_TrainingTarget = '潛力材料—本能'
+        task.config.ChaoszeroSimulation.TrainingTarget = '潛力材料—本能'
         self.assertEqual(task.sim_planned_targets(), [('潛力', 360, 3, '潛力材料—本能')])
 
-        task.config.ChaoszeroSimulation_TrainingTarget = '不刷'
+        task.config.ChaoszeroSimulation.TrainingTarget = '不刷'
         self.assertEqual(task.sim_planned_targets(), [])
 
     def test_apply_efficiency_checks_stamina_and_skips_memory_slider(self):
         task = sim.ChaoszeroSimulation.__new__(sim.ChaoszeroSimulation)
-        task.config = SimpleNamespace(ChaoszeroSimulation_TrainingEfficiency=6, ChaoszeroSimulation_TrainingTimes=0)
+        task.config = SimpleNamespace(
+            ChaoszeroSimulation=SimpleNamespace(TrainingEfficiency=6, TrainingTimes=0)
+        )
         task.sim_stamina_left = Mock(return_value=5)
         task.sim_set_efficiency = Mock(return_value=True)
 

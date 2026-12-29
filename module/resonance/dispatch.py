@@ -487,7 +487,7 @@ class ResonanceDispatch(ResonanceUI):
     @alasio_task('ResonanceDispatch')
     def run(self):
         """Claim completed dispatches, dispatch up to 2 configured tasks, return to main, and schedule."""
-        smart = self.config.ResonanceDispatch_SmartBalance is True
+        smart = self.config.ResonanceDispatch.SmartBalance is True
         self._dispatch_stock = load_dispatch_stock(self.config.config_name) if smart else None
         self.ui_ensure(page_resonance_dispatch, skip_first_screenshot=False)
         remaining = self.claim_completed_and_scan()
@@ -503,11 +503,11 @@ class ResonanceDispatch(ResonanceUI):
             else:
                 logger.warning('Dispatch smart balance is waiting for verified inventory')
         else:
-            for key in (self.config.ResonanceDispatch_Task1, self.config.ResonanceDispatch_Task2):
+            for key in (self.config.ResonanceDispatch.Task1, self.config.ResonanceDispatch.Task2):
                 if key in DISPATCH_CARDS and key not in tasks:
                     tasks.append(key)
 
-        duration = self.config.ResonanceDispatch_Duration
+        duration = self.config.ResonanceDispatch.Duration
         if duration not in DURATION_BOXES:
             duration = '12h'
 

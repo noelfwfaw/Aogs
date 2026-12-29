@@ -28,7 +28,8 @@ def make_task(screen, core_started=False, **settings):
     with Image.open(str(path)) as image:
         task.device = SimpleNamespace(image=np.array(image.convert('RGB')), stuck_record_add=Mock())
     task.config = GeneratedConfig('template')
-    task.config.data = {'ChaoszeroRogue': {'ChaoszeroRogue': settings}}
+    for key, value in settings.items():
+        setattr(task.config.ChaoszeroRogue, key, value)
     task.core_started = core_started
     task.card_reader = Mock()
     task.card_reader.read_name.return_value = ''

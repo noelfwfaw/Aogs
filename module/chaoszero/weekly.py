@@ -426,11 +426,11 @@ class ChaoszeroWeekly(ChaoszeroSimulation):
             out: page_main
         """
         logger.hr('卡厄思周本', level=1)
-        dungeon = str(self.config.ChaoszeroWeekly_Dungeon).strip()
+        dungeon = str(self.config.ChaoszeroWeekly.Dungeon).strip()
         if dungeon not in WEEKLY_DUNGEONS:
             logger.warning(f'Unknown weekly dungeon {dungeon!r}, fall back to {WEEKLY_DUNGEONS[0]}')
             dungeon = WEEKLY_DUNGEONS[0]
-        difficulty = int(self.config.ChaoszeroWeekly_Difficulty)
+        difficulty = int(self.config.ChaoszeroWeekly.Difficulty)
         if not 1 <= difficulty <= WEEKLY_DIFFICULTY_MAX:
             logger.warning(f'Unknown weekly difficulty {difficulty}, '
                            f'fall back to {WEEKLY_DIFFICULTY_MAX}')

@@ -228,7 +228,7 @@ def progress_rows(targets, progress, day):
 def planner_owns_siege(config):
     if config.is_task_enabled(TASK) is not True:
         return False
-    targets, error = parse_targets(config.cross_get(f'{TASK}.{TASK}.Targets', default=''))
+    targets, error = parse_targets(config.cross_get(TASK, TASK, 'Targets', default=''))
     if error or not targets:
         return False
     progress = load_progress(config.config_name)

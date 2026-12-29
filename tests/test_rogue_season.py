@@ -109,14 +109,14 @@ def make_task(frame_key='season_diff', **cfg_overrides):
     task = ChaoszeroRogue.__new__(ChaoszeroRogue)
     task.device = DummyDevice(frame(frame_key))
     defaults = dict(
-        ChaoszeroRogue_RogueWorld='賽季卡厄思',
-        ChaoszeroRogue_RogueSeasonDifficulty=8,
-        ChaoszeroRogue_RogueSeasonSavePt='170pt',
-        ChaoszeroRogue_RogueDreamMode='開啟',
-        ChaoszeroRogue_RogueDistortionAdapt=True,
+        RogueWorld='賽季卡厄思',
+        RogueSeasonDifficulty=8,
+        RogueSeasonSavePt='170pt',
+        RogueDreamMode='開啟',
+        RogueDistortionAdapt=True,
     )
     defaults.update(cfg_overrides)
-    task.config = SimpleNamespace(**defaults)
+    task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(**defaults))
     task.interval_timer = {}
     task.rogue_dump_unknown = Mock()
     task.rogue_state_save = Mock()
@@ -152,7 +152,7 @@ class SeasonEntryTest(unittest.TestCase):
             self.assertIs(task.rogue_dream_state(), True, key)
             self.assertIs(task.rogue_distortion_state(), dist_val, key)
 
-        task = make_task('team_off', ChaoszeroRogue_RogueDistortionAdapt=True)
+        task = make_task('team_off', RogueDistortionAdapt=True)
         task.device.on_click = (
             lambda btn: setattr(task.device, 'image', frame('team_on').copy())
             if btn.name == 'ROGUE_DISTORTION' else None
@@ -161,12 +161,12 @@ class SeasonEntryTest(unittest.TestCase):
         self.assertEqual(len(task.device.clicks), 1)
         self.assertEqual(task.device.clicks[0][0], 'ROGUE_DISTORTION')
 
-        task_on = make_task('team_on', ChaoszeroRogue_RogueDistortionAdapt=True)
+        task_on = make_task('team_on', RogueDistortionAdapt=True)
         self.assertTrue(task_on.rogue_distortion_set(True))
         self.assertEqual(len(task_on.device.clicks), 0)
 
     def test_reroll_requires_confirmed_save_cap(self):
-        task_off = make_task('season_diff', ChaoszeroRogue_RogueSeasonSavePt='關閉')
+        task_off = make_task('season_diff', RogueSeasonSavePt='關閉')
         self.assertEqual(task_off.rogue_season_parse_target_pt(), 0)
         self.assertTrue(task_off.rogue_season_reroll_pt(0))
         self.assertEqual(len(task_off.device.clicks), 0)
@@ -174,7 +174,7 @@ class SeasonEntryTest(unittest.TestCase):
         # Single-frame 180pt spike followed by 130pt must NOT return True early
         spike_seq = iter([180, 130, 170, 170])
         spike_clicks = {'n': 0}
-        task_spike = make_task('season_diff', ChaoszeroRogue_RogueSeasonSavePt='170pt')
+        task_spike = make_task('season_diff', RogueSeasonSavePt='170pt')
         task_spike.rogue_season_read_save_pt = lambda: next(spike_seq, 170)
 
         def on_spike_click(btn):
@@ -187,7 +187,7 @@ class SeasonEntryTest(unittest.TestCase):
         self.assertEqual(spike_clicks['n'], 1)
 
         state = {'pt': 130, 'clicks': 0}
-        task_reroll = make_task('season_diff', ChaoszeroRogue_RogueSeasonSavePt='170pt')
+        task_reroll = make_task('season_diff', RogueSeasonSavePt='170pt')
         task_reroll.rogue_season_read_save_pt = lambda: state['pt']
 
         def fake_reroll_click(btn):
@@ -200,7 +200,7 @@ class SeasonEntryTest(unittest.TestCase):
         self.assertTrue(task_reroll.rogue_season_reroll_pt(170))
         self.assertEqual(state['clicks'], 2)
 
-        task_stuck = make_task('season_diff', ChaoszeroRogue_RogueSeasonSavePt='170pt')
+        task_stuck = make_task('season_diff', RogueSeasonSavePt='170pt')
         task_stuck.rogue_season_read_save_pt = lambda: 130
         with self.assertRaises(RequestHumanTakeover):
             task_stuck.rogue_season_reroll_pt(170)
@@ -248,11 +248,11 @@ class SeasonEntryTest(unittest.TestCase):
         # reading 140pt bounces back to season-diff, rerolls, then passes at 170pt.
         task = make_task(
             'season_diff',
-            ChaoszeroRogue_RogueWorld='賽季卡厄思',
-            ChaoszeroRogue_RogueSeasonDifficulty=8,
-            ChaoszeroRogue_RogueSeasonSavePt='160pt',
-            ChaoszeroRogue_RogueDreamMode='開啟',
-            ChaoszeroRogue_RogueDistortionAdapt=False,
+            RogueWorld='賽季卡厄思',
+            RogueSeasonDifficulty=8,
+            RogueSeasonSavePt='160pt',
+            RogueDreamMode='開啟',
+            RogueDistortionAdapt=False,
         )
         task.device.image = paint_glow_at(frame('season_diff'), SEASON_TIER_Y[8])
         task.wait_until_still = Mock(return_value=True)
@@ -280,10 +280,10 @@ class SeasonEntryTest(unittest.TestCase):
         # Dream Mode OFF (+0pt): target 160pt accepts team_pt == 160pt directly
         task_off = make_task(
             'season_diff',
-            ChaoszeroRogue_RogueWorld='賽季卡厄思',
-            ChaoszeroRogue_RogueSeasonSavePt='160pt',
-            ChaoszeroRogue_RogueDreamMode='關閉',
-            ChaoszeroRogue_RogueDistortionAdapt=False,
+            RogueWorld='賽季卡厄思',
+            RogueSeasonSavePt='160pt',
+            RogueDreamMode='關閉',
+            RogueDistortionAdapt=False,
         )
         task_off.device.image = paint_glow_at(frame('season_diff'), SEASON_TIER_Y[8])
         task_off.wait_until_still = Mock(return_value=True)
@@ -332,11 +332,11 @@ class SeasonEntryOcrTest(unittest.TestCase):
         self.assertIn('uk_404_s01', rogue_events.packs_for_world('天上防護牆'))
         task = make_task(
             'lobby',
-            ChaoszeroRogue_RogueWorld='賽季卡厄思',
-            ChaoszeroRogue_RogueSeasonDifficulty=8,
-            ChaoszeroRogue_RogueSeasonSavePt='170pt',
-            ChaoszeroRogue_RogueDreamMode='開啟',
-            ChaoszeroRogue_RogueDistortionAdapt=False,
+            RogueWorld='賽季卡厄思',
+            RogueSeasonDifficulty=8,
+            RogueSeasonSavePt='170pt',
+            RogueDreamMode='開啟',
+            RogueDistortionAdapt=False,
         )
         task.wait_until_still = Mock(return_value=True)
         task.rogue_season_read_team_save_pt = Mock(return_value=180)
@@ -391,7 +391,7 @@ class SeasonEntryOcrTest(unittest.TestCase):
         self.assertFalse(dlg_task.rogue_season_diff_appear())
 
         # Normal `再次觀測` modal with `下次登入前不再顯示` ticks the checkbox before confirming
-        hide_task = make_task('s6_diff', ChaoszeroRogue_RogueSeasonSavePt='170pt')
+        hide_task = make_task('s6_diff', RogueSeasonSavePt='170pt')
         reroll_state = {'pt': 130}
         hide_task.rogue_season_read_save_pt = lambda: reroll_state['pt']
 
@@ -510,7 +510,7 @@ class SeasonRunReplayTest(unittest.TestCase):
         cy = lambda btn: (btn[1] + btn[3]) // 2
 
         # Reroll col 1 when target is missing and col 1 still has charges
-        t_reroll_1 = make_task('mem_choose_1', ChaoszeroRogue_RogueSeasonMemoryCard='記憶：壓抑')
+        t_reroll_1 = make_task('mem_choose_1', RogueSeasonMemoryCard='記憶：壓抑')
         t_reroll_1.card_reader = None
         t_reroll_1.core_started = True
         self.assertTrue(t_reroll_1.handle_rogue_memory_choose(press))
@@ -518,7 +518,7 @@ class SeasonRunReplayTest(unittest.TestCase):
         self.assertEqual(cx(t_reroll_1.device.clicks[-1][1]), 320)
 
         # Skip col 1 (0/4) and reroll col 2 on mem_choose_2
-        t_reroll_2 = make_task('mem_choose_2', ChaoszeroRogue_RogueSeasonMemoryCard='記憶：壓抑')
+        t_reroll_2 = make_task('mem_choose_2', RogueSeasonMemoryCard='記憶：壓抑')
         t_reroll_2.card_reader = None
         t_reroll_2.core_started = True
         self.assertTrue(t_reroll_2.handle_rogue_memory_choose(press))
@@ -526,7 +526,7 @@ class SeasonRunReplayTest(unittest.TestCase):
         self.assertEqual(cx(t_reroll_2.device.clicks[-1][1]), 640)
 
         # Select matching card (col 2), then confirm when primary button is orange
-        t_match = make_task('mem_choose_4_sel', ChaoszeroRogue_RogueSeasonMemoryCard='記憶：壓抑')
+        t_match = make_task('mem_choose_4_sel', RogueSeasonMemoryCard='記憶：壓抑')
         t_match.card_reader = None
         t_match.core_started = True
         self.assertTrue(t_match.handle_rogue_memory_choose(press))
@@ -539,7 +539,7 @@ class SeasonRunReplayTest(unittest.TestCase):
         self.assertEqual(cx(t_match.device.clicks[-1][1]), 1137)
 
         # Fallback when target not found and all columns are 0/4
-        t_fallback = make_task('mem_choose_4_sel', ChaoszeroRogue_RogueSeasonMemoryCard='記憶：萬花筒')
+        t_fallback = make_task('mem_choose_4_sel', RogueSeasonMemoryCard='記憶：萬花筒')
         t_fallback.card_reader = None
         t_fallback.core_started = True
         self.assertTrue(t_fallback.handle_rogue_memory_choose(press))
@@ -558,8 +558,8 @@ class SeasonRunReplayTest(unittest.TestCase):
         # Matched memory card -> pick RogueSeasonMemoryMember slot 2, then confirm once orange
         t_ok = make_task(
             'mem_assign_member',
-            ChaoszeroRogue_RogueSeasonMemoryMember=2,
-            ChaoszeroRogue_RogueSeasonMemoryFallbackMember=3,
+            RogueSeasonMemoryMember=2,
+            RogueSeasonMemoryFallbackMember=3,
         )
         t_ok.memory_card_matched = True
         t_ok.rogue_card_page_record = Mock()
@@ -573,8 +573,8 @@ class SeasonRunReplayTest(unittest.TestCase):
         # Unmatched memory card -> pick RogueSeasonMemoryFallbackMember slot 3, then confirm
         t_fb = make_task(
             'mem_assign_member',
-            ChaoszeroRogue_RogueSeasonMemoryMember=2,
-            ChaoszeroRogue_RogueSeasonMemoryFallbackMember=3,
+            RogueSeasonMemoryMember=2,
+            RogueSeasonMemoryFallbackMember=3,
         )
         t_fb.memory_card_matched = False
         t_fb.rogue_card_page_record = Mock()
@@ -786,7 +786,7 @@ class SeasonRunReplayTest(unittest.TestCase):
     def test_memory_reroll_clears_click_record_only_when_screen_changes(self):
         press = Mock()
         press.reached.return_value = True
-        task = make_task('mem_choose_1', ChaoszeroRogue_RogueSeasonMemoryCard='記憶：壓抑')
+        task = make_task('mem_choose_1', RogueSeasonMemoryCard='記憶：壓抑')
         task.core_started = True
         task.rogue_memory_identify_card = Mock(return_value='記憶：王國')
         task.rogue_memory_can_reroll = Mock(side_effect=[True, False, False])
@@ -831,10 +831,10 @@ class SeasonRunReplayTest(unittest.TestCase):
 
         task = make_task(
             's6_hub',
-            ChaoszeroRogue_RogueSeasonDifficulty='災害',
-            ChaoszeroRogue_RogueSeasonSavePt='170pt',
-            ChaoszeroRogue_RogueDreamMode='開啟',
-            ChaoszeroRogue_RogueDistortionAdapt=True,
+            RogueSeasonDifficulty='災害',
+            RogueSeasonSavePt='170pt',
+            RogueDreamMode='開啟',
+            RogueDistortionAdapt=True,
         )
         task.rogue_dream_set = Mock(side_effect=AssertionError('Disaster mode locks Dream Mode'))
         task.rogue_distortion_set = Mock(side_effect=AssertionError('Disaster mode has no Distortion Adaptation'))
@@ -857,7 +857,7 @@ class SeasonRunReplayTest(unittest.TestCase):
         self.assertTrue(task.rogue_team_appear())
 
         # Switching back to Normal mode (tier 8) when screen starts on Disaster tab clicks 一般 tab first.
-        task_norm = make_task('s6_diff', ChaoszeroRogue_RogueSeasonDifficulty=8)
+        task_norm = make_task('s6_diff', RogueSeasonDifficulty=8)
         task_norm.device.image = diff_disaster.copy()
         task_norm.wait_until_still = Mock(return_value=True)
 

@@ -371,7 +371,7 @@ class ResonanceWinterTower(ResonanceUI):
         return str(winter_tower_state_path(cfg_name.strip() or 'default', state_dir=WINTER_TOWER_STATE_DIR))
 
     def _daily_run_limit(self):
-        raw = getattr(self.config, 'ResonanceWinterTower_DailyRuns', 1)
+        raw = getattr(getattr(self.config, 'ResonanceWinterTower', None), 'DailyRuns', 1)
         try:
             return max(0, int(raw))
         except (TypeError, ValueError):
@@ -410,7 +410,7 @@ class ResonanceWinterTower(ResonanceUI):
                 if val is not None:
                     cached_hud[key] = val
         cctx = state.get('combat') if isinstance(state, dict) else None
-        raw_diff = getattr(self.config, 'ResonanceWinterTower_Difficulty', 'mengmei')
+        raw_diff = getattr(getattr(self.config, 'ResonanceWinterTower', None), 'Difficulty', 'mengmei')
         difficulty = raw_diff if isinstance(raw_diff, str) and raw_diff in DIFFICULTY_LABELS else 'mengmei'
         hp_ratio = cached_hud.get('hp_ratio', state.get('last_hp_ratio') if isinstance(state, dict) else None)
         hp_pct = int(round(hp_ratio * 100)) if isinstance(hp_ratio, (int, float)) else None
@@ -475,7 +475,7 @@ class ResonanceWinterTower(ResonanceUI):
         return cfg_name.strip() or 'default' if isinstance(cfg_name, str) else None
 
     def _difficulty_name(self):
-        raw_diff = getattr(self.config, 'ResonanceWinterTower_Difficulty', 'mengmei')
+        raw_diff = getattr(getattr(self.config, 'ResonanceWinterTower', None), 'Difficulty', 'mengmei')
         return raw_diff if isinstance(raw_diff, str) and raw_diff in DIFFICULTY_LABELS else 'mengmei'
 
     def _clear_run_memory(self):
@@ -739,7 +739,7 @@ class ResonanceWinterTower(ResonanceUI):
             or self.appear(assets.CLARITY_RECOVERY_CHECK, offset=OFFSET)
         ):
             return None
-        mode = getattr(self.config, 'ResonanceWinterTower_UseClarityItem', 'none')
+        mode = getattr(getattr(self.config, 'ResonanceWinterTower', None), 'UseClarityItem', 'none')
         if handle_clarity_recovery(self, mode, needed=CLARITY_COST_NEW_RUN):
             self.device.stuck_record_clear()
             return True
@@ -3064,7 +3064,7 @@ class ResonanceWinterTower(ResonanceUI):
             if has_ending_screen(img):
                 self._clear_floor_failure()
                 self._clear_run_memory()
-                if (state.get('want_restart') or getattr(self.config, 'ResonanceWinterTower_RestartNewRun', False)) and self._can_start_new_run():
+                if (state.get('want_restart') or getattr(getattr(self.config, 'ResonanceWinterTower', None), 'RestartNewRun', False)) and self._can_start_new_run():
                     logger.info('冬之塔结局画面: 自动点击重新开始开启下一局')
                     _reset_run_state(state)
                     state['want_restart'] = True
@@ -3465,7 +3465,7 @@ class ResonanceWinterTower(ResonanceUI):
                         state['restarting_pending'] = False
                         self.device.click(_box_button(DIFFICULTY_CANCEL_BOX, 'WT_DIFFICULTY_CANCEL'))  # alas-lint: allow - guarded by detect_generic_pink_modal
                         return 'done'
-                    target_diff = getattr(self.config, 'ResonanceWinterTower_Difficulty', 'mengmei')
+                    target_diff = getattr(getattr(self.config, 'ResonanceWinterTower', None), 'Difficulty', 'mengmei')
                     diff_info = inspect_difficulty_modal(img, target=target_diff)
                     if diff_info['need_select'] and state.get('difficulty_select_tries', 0) < 2:
                         logger.info('冬之塔选择难度: 切换至 %s (当前 %s)', diff_info['target'], diff_info['selected'])
@@ -3527,7 +3527,7 @@ class ResonanceWinterTower(ResonanceUI):
                     else:
                         confirm = _point_button(*modal['right_btn_xy'], name='WT_VICTORY_OK')
                     self.device.click(confirm)  # alas-lint: allow - guarded by detect_generic_pink_modal
-                    if getattr(self.config, 'ResonanceWinterTower_RestartNewRun', False) and self._can_start_new_run():
+                    if getattr(getattr(self.config, 'ResonanceWinterTower', None), 'RestartNewRun', False) and self._can_start_new_run():
                         logger.info('冬之塔通关完成，今日局数未达上限，准备自动重开下一局')
                         _reset_run_state(state)
                         state['want_restart'] = True

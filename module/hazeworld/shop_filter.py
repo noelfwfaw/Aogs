@@ -29,7 +29,7 @@ class ShopFilter:
 
     def shop_config(self, key):
         """One setting of this shop's own task, e.g. `Filter`."""
-        return getattr(self.config, f'{self.CONFIG_TASK}_{key}', None)
+        return getattr(getattr(self.config, self.CONFIG_TASK), key, None)
 
     def shop_filter_init(self):
         """
@@ -53,7 +53,7 @@ class ShopFilter:
         normalized = self.shop_normalize_filter(raw)
         if normalized != raw:
             logger.info('Shop filter rewritten in the one-rule-per-line form')
-            setattr(self.config, f'{self.CONFIG_TASK}_Purchases', normalized)
+            setattr(getattr(self.config, self.CONFIG_TASK), 'Purchases', normalized)
             raw = normalized
 
         self.shop_include = []

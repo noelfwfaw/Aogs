@@ -1729,7 +1729,7 @@ class ResonancePrison(ResonanceProfile):
         if not raw_needs and not tracked_raw and not prestock_enabled:
             return False
         started = False
-        backup_staff = (bool(getattr(self.config, 'ResonancePrison_RawBackupStaff', True))
+        backup_staff = (bool(getattr(getattr(self.config, 'ResonancePrison', None), 'RawBackupStaff', True))
                         if hasattr(self, 'config') else False)
         def room_power_need(category):
             material = choose_needed_raw_material(category, raw_needs, stock, getattr(self, '_raw_warehouse', None))
@@ -2055,7 +2055,7 @@ class ResonancePrison(ResonanceProfile):
         if actual_power is not None and power_cost % workers[0] == 0:
             actual_power[material] = power_cost // workers[0]
         if balance < cost:
-            deposit_mode = (getattr(self.config, 'ResonancePrison_RawDeposit', 'none')
+            deposit_mode = (getattr(getattr(self.config, 'ResonancePrison', None), 'RawDeposit', 'none')
                             if hasattr(self, 'config') else 'none')
             if deposit_mode in ('needed', 'max') and self.deposit_raw_coins(
                     cost - balance, mode=deposit_mode, before_balance=balance):
@@ -3259,7 +3259,7 @@ class ResonancePrison(ResonanceProfile):
         else:
             name = 'PRISON_PICKER_SCROLL'
             start, end = (640, 480), (640, 230)
-        control = getattr(getattr(self, 'config', None), 'Emulator_ControlMethod', '')
+        control = getattr(getattr(getattr(self, 'config', None), 'Emulator', None), 'ControlMethod', '')
         if control in ('minitouch', 'uiautomator2', 'scrcpy', 'MaaTouch', 'nemu_ipc'):
             self.device.drag(start, end, segments=4, shake=(0, 0), point_random=(0, 0, 0, 0),
                              shake_random=(0, 0, 0, 0), hold_duration=0.25, name=name)
@@ -3654,10 +3654,10 @@ class ResonancePrison(ResonanceProfile):
         return None
 
     def _workshop_staff_options(self):
-        config = getattr(self, 'config', None)
+        prison_cfg = getattr(getattr(self, 'config', None), 'ResonancePrison', None)
         return (
-            getattr(config, 'ResonancePrison_LeaderRole', 'auto'),
-            bool(getattr(config, 'ResonancePrison_RearrangeWorkshop', True)),
+            getattr(prison_cfg, 'LeaderRole', 'auto'),
+            bool(getattr(prison_cfg, 'RearrangeWorkshop', True)),
         )
 
     def _fill_workshop_seats(self, grid, kept, locked, target, role, leader_pref, opened):
@@ -4222,7 +4222,7 @@ class ResonancePrison(ResonanceProfile):
                 idle.discard(int(index))
             logger.info('没有可用的空闲囚犯，%d号生产车间跳过排产', index + 1)
             return False
-        duration_setting = (getattr(self.config, 'ResonancePrison_BatchDuration', 'auto')
+        duration_setting = (getattr(getattr(self.config, 'ResonancePrison', None), 'BatchDuration', 'auto')
                             if hasattr(self, 'config') else 'short')
         target_tier = choose_batch_duration_tier(duration_setting, graduate=getattr(self, '_graduate_mode', False))
         tier_chain = ('long', 'medium', 'short')[('long', 'medium', 'short').index(target_tier):]
@@ -4643,7 +4643,7 @@ class ResonancePrison(ResonanceProfile):
 
     def _drag_transfer_list(self, start, end, name):
         # Minitouch swipes ignore duration. Hold the drag endpoint to suppress inertia.
-        if getattr(self.config, 'Emulator_ControlMethod', '') in ('ADB', 'Hermit'):
+        if getattr(getattr(self.config, 'Emulator', None), 'ControlMethod', '') in ('ADB', 'Hermit'):
             self.device.swipe(start, end, duration=0.7, name=name)
         else:
             self.device.drag(start, end, segments=4, shake=(0, 0), point_random=(0, 0, 0, 0),
@@ -5268,8 +5268,9 @@ class ResonancePrison(ResonanceProfile):
                              early=False):
         check_prisoners = (city and city != PRISON_CITY and residents and residents[0] < residents[1]
                            and not self.prisoner_transfer_on_cooldown(city))
-        need_release = check_prisoners and getattr(self.config, 'ResonancePrison_PrisonerFilter', 'none') == 'blue'
-        need_prisoner_tx = check_prisoners and getattr(self.config, 'ResonancePrison_TransportPrisoners', True)
+        prison_cfg = getattr(self.config, 'ResonancePrison', None)
+        need_release = check_prisoners and getattr(prison_cfg, 'PrisonerFilter', 'none') == 'blue'
+        need_prisoner_tx = check_prisoners and getattr(prison_cfg, 'TransportPrisoners', True)
         if not (need_release or need_prisoner_tx or need_sell_tx):
             return residents, False
         if not self.open_transfer_center():
@@ -5498,8 +5499,9 @@ class ResonancePrison(ResonanceProfile):
         self._prison_state_dirty = prune_stale_entries(self._prison_state)
         self._known_stock.update(recent_raw_stock(self._prison_state))
         self._raw_warehouse = (self._prison_state.get('summary') or {}).get('raw_warehouse')
+        prison_cfg = getattr(self.config, 'ResonancePrison', None)
         self._allow_move = bool(
-            getattr(self.config, 'ResonancePrison_TransferStorage', True)
+            getattr(prison_cfg, 'TransferStorage', True)
         )
         self._workshop_missing = False
         self._picker_no_good_traits = False
@@ -5523,13 +5525,13 @@ class ResonancePrison(ResonanceProfile):
                     for snapshot in self._prison_state.get('staff_arranged', {}).values()):
                 self._invalidate_staff_arrangement()
             logger.info('整顿中心等级 %s，入住 %s', level, residents)
-            graduate = level == 60 and getattr(self.config, 'ResonancePrison_Graduate', False)
+            graduate = level == 60 and getattr(prison_cfg, 'Graduate', False)
             self._graduate_mode = graduate
             order_filter = () if graduate else parse_order_filter(
-                getattr(self.config, 'ResonancePrison_OrderFilter', '')
+                getattr(prison_cfg, 'OrderFilter', '')
             )
             order_only = (not graduate) and bool(
-                getattr(self.config, 'ResonancePrison_OrderOnlyProduction', False)
+                getattr(prison_cfg, 'OrderOnlyProduction', False)
             )
             self._order_only_production = order_only
             self.collect_ready_raw()
@@ -5538,9 +5540,9 @@ class ResonancePrison(ResonanceProfile):
                 if not self.collect_workshop_products(index):
                     break
 
-            sell_setting = getattr(self.config, 'ResonancePrison_TransportSell', 'none')
+            sell_setting = getattr(prison_cfg, 'TransportSell', 'none')
             overflow_enabled = (not graduate and not has_committed_freight
-                                and getattr(self.config, 'ResonancePrison_TransportOverflowSell', False))
+                                and getattr(prison_cfg, 'TransportOverflowSell', False))
             early_overflow = overflow_enabled and self._product_overflowed
             if early_overflow:
                 residents, overflow_cleared = self._run_transfer_center(
@@ -5554,15 +5556,15 @@ class ResonancePrison(ResonanceProfile):
                         if not self.collect_workshop_products(index):
                             break
 
-            if level is not None and level >= 20 and getattr(self.config, 'ResonancePrison_WeeklyOrder', True):
+            if level is not None and level >= 20 and getattr(prison_cfg, 'WeeklyOrder', True):
                 if order_filter:
                     self._reserved = self.handle_weekly_orders(
                         graduate, spend=True, allowed_recipes=order_filter,
                     )
                 else:
                     self._reserved = self.handle_weekly_orders(graduate, spend=True)
-            daily_order = bool(getattr(self.config, 'ResonancePrison_DailyOrder', True))
-            delete_bad = bool(getattr(self.config, 'ResonancePrison_DeleteBadDailyOrder', True))
+            daily_order = bool(getattr(prison_cfg, 'DailyOrder', True))
+            delete_bad = bool(getattr(prison_cfg, 'DeleteBadDailyOrder', True))
             if graduate or not daily_order:
                 wanted = []
             elif order_filter:
@@ -5571,7 +5573,7 @@ class ResonancePrison(ResonanceProfile):
                 )
             else:
                 wanted = self.deliver_daily_orders(self._reserved, delete_bad=delete_bad)
-            if city == PRISON_CITY and residents and getattr(self.config, 'ResonancePrison_Admit', False):
+            if city == PRISON_CITY and residents and getattr(prison_cfg, 'Admit', False):
                 residents = self._maintain_local_residents(residents)
             elif residents and residents[0] == 0:
                 logger.info('整顿中心暂无工人，可在云岫桥基地办理入住')
@@ -5590,8 +5592,8 @@ class ResonancePrison(ResonanceProfile):
                         level, graduate,
                         list(dict.fromkeys(list(self._reserved) + wanted + list(self._weekly_deficits))),
                     ))
-                auto_staff = bool(getattr(self.config, 'ResonancePrison_AutoStaff', True))
-                start_raw_cfg = bool(getattr(self.config, 'ResonancePrison_StartRaw', True))
+                auto_staff = bool(getattr(prison_cfg, 'AutoStaff', True))
+                start_raw_cfg = bool(getattr(prison_cfg, 'StartRaw', True))
                 demands = dict(self._weekly_deficits)
                 for item, amt in self._daily_deficits.items():
                     demands[item] = demands.get(item, 0) + amt
@@ -5611,7 +5613,7 @@ class ResonancePrison(ResonanceProfile):
                     started_tiers.extend(ws_tiers)
                 self._refresh_material_needs(demands, wanted, graduate)
             spend = bool(can_produce and not has_committed_freight
-                         and getattr(self.config, 'ResonancePrison_Procure', True))
+                         and getattr(prison_cfg, 'Procure', True))
             if spend or self._get_prison_state().get('procurement_pending'):
                 if self.procure_materials(self._reserved, spend=spend) or self._claimed_procurement:
                     supplied = True

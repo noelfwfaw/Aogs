@@ -135,13 +135,13 @@ class ResonanceLocalShop(ResonanceProfile):
         done = set()
         if state.get('week') == week and isinstance(recorded, list):
             done = {city for city in CITIES if city in recorded}
-        rescan = self.config.ResonanceLocalShop_Rescan
+        rescan = self.config.ResonanceLocalShop.Rescan
         if rescan:
             done.clear()
         state.update(week=week, cities=sorted(done))
         if rescan:
             save_local_shop_state(self.config.config_name, state)
-            self.config.ResonanceLocalShop_Rescan = False
+            self.config.ResonanceLocalShop.Rescan = False
         pending = set(CITIES) - done
         cargo = state.get('cargo')
         if not pending and not cargo:

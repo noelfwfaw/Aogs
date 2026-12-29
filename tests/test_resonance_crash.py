@@ -56,7 +56,8 @@ class ResonanceCrashTest(unittest.TestCase):
         from alasio.device.base import DeviceBase
 
         cfg = SimpleNamespace(
-            Emulator_ControlMethod='ADB', Emulator_Serial='offline', Error_HandleError=True,
+            Emulator=SimpleNamespace(ControlMethod='ADB', Serial='offline'),
+            Error=SimpleNamespace(HandleError=True),
             is_actual_task=False, task_delay=Mock(), task_call=Mock(),
         )
         device = Device.__new__(Device)

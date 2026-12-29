@@ -80,7 +80,7 @@ class CrosscoreChip(CrosscoreUI):
         logger.hr('交错芯片分解', level=1)
         self.ui_ensure(page_main)
 
-        rarity = str(self.config.CrosscoreChip_Rarity)
+        rarity = str(self.config.CrosscoreChip.Rarity)
         max_star = RARITY_MAP.get(rarity)
         if max_star is None:
             logger.warning(f'Unknown chip rarity <{rarity}>, fall back to 3星')

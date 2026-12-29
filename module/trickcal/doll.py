@@ -151,7 +151,7 @@ class TrickcalDoll(TrickcalUI):
     def run(self):
         """Enter the selected race in 娃娃怪破坏者 and sweep remaining tickets."""
         logger.hr('Trickcal Doll', level=1)
-        race = self.config.TrickcalDoll_Race
+        race = self.config.TrickcalDoll.Race
         if race not in DOLL_RACE_AREAS:
             logger.warning(f'Unknown Doll Buster race {race!r}, skip')
             self.config.task_delay(server_update=True)

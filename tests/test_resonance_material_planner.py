@@ -37,7 +37,7 @@ class MaterialPlannerTest(unittest.TestCase):
 
         task = material_planner.ResonanceMaterialPlanner.__new__(material_planner.ResonanceMaterialPlanner)
         task.config = Mock(config_name='test')
-        task.config.cross_get.side_effect = lambda key, default: items if key.endswith('UseClarityItem') else targets
+        task.config.cross_get.side_effect = lambda task_name, group, arg, default=None: items if arg == 'UseClarityItem' else targets
         task.ui_ensure = Mock()
         task.select_category = Mock()
         task.ui_goto_main = Mock()
@@ -292,9 +292,9 @@ class MaterialPlannerTest(unittest.TestCase):
         task = self.make_task(targets='GoldPart=2')
         config = task.config
         config.is_task_enabled.return_value = True
-        config.ResonanceOperations_SiegeRuns, config.ResonanceOperations_SiegeStage = 3, 'Order'
-        config.ResonanceOperations_SupplyRuns, config.ResonanceOperations_SupplyStage = 2, 'Auto'
-        config.ResonanceOperations_WeeklyRuns = 1
+        config.ResonanceOperations.SiegeRuns, config.ResonanceOperations.SiegeStage = 3, 'Order'
+        config.ResonanceOperations.SupplyRuns, config.ResonanceOperations.SupplyStage = 2, 'Auto'
+        config.ResonanceOperations.WeeklyRuns = 1
         task.run_category = Mock()
         ResonanceOperations.run(task)
         self.assertEqual(task.run_category.call_args_list, [call('supply', 2, 'Auto'), call('weekly', 1, 'Blind_Box')])

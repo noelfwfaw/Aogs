@@ -26,7 +26,7 @@ ITEM_NAME = Ocr(PROMPT, lang='cnocr', threshold=100, name='Exchange item')
 class ResonanceExchange(ResonanceUI):
     @alasio_task('ResonanceExchange')
     def run(self):
-        wanted = filter_names(self.config.ResonanceExchange_Include)
+        wanted = filter_names(self.config.ResonanceExchange.Include)
         if wanted:
             if self.ui_get_current_page(skip_first_screenshot=False) is not page_resonance_exchange:
                 self.ui_ensure(page_resonance_shop)

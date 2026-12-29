@@ -38,8 +38,10 @@ def _new_task():
     task.device.adb_shell = Mock()
     task.interval_timer = {}
     task.config = SimpleNamespace(
-        ChaoszeroWeekly_Dungeon='嚎叫浪子',
-        ChaoszeroWeekly_Difficulty=10,
+        ChaoszeroWeekly=SimpleNamespace(
+            Dungeon='嚎叫浪子',
+            Difficulty=10,
+        ),
         task_delay=Mock(),
     )
     return task

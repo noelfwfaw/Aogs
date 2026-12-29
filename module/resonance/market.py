@@ -777,10 +777,10 @@ def resonance_market_wait_required(config):
     This also controls idle handling while waiting for a future run. A profile
     rescan needs the game running, and an unrestricted market has no wait.
     """
-    market_filter = getattr(config, 'ResonanceTrade_MarketFilter', 'all')
+    market_filter = getattr(getattr(config, 'ResonanceTrade', None), 'MarketFilter', 'all')
     if MARKET_FILTER_THRESHOLDS.get(market_filter) is None:
         return False
-    if getattr(config, 'ResonanceTrade_RefreshProfile', False) is True:
+    if getattr(getattr(config, 'ResonanceTrade', None), 'RefreshProfile', False) is True:
         return False
     return True
 
@@ -900,7 +900,7 @@ def precheck_resonance_market(config, profile_path=None, status_path=None,
             and origin.strip() and destination.strip() and origin != destination):
         logger.info('检测到尚待完成的跑商行程 %s -> %s，先恢复行程和卸货', origin, destination)
         return None
-    overflow_protect = bool(getattr(config, 'ResonanceTrade_MarketOverflowProtect', True))
+    overflow_protect = bool(getattr(getattr(config, 'ResonanceTrade', None), 'MarketOverflowProtect', True))
     # Read once: the overflow gate below and the soda decision further down both
     # need it, and it is a plain JSON read.
     est_fatigue = estimate_offline_fatigue(config.config_name, path=status_path)
@@ -915,7 +915,7 @@ def precheck_resonance_market(config, profile_path=None, status_path=None,
                 est_fatigue, safe_gate,
             )
             return None
-    wait_minutes = max(5, int(getattr(config, 'ResonanceTrade_MarketWaitMinutes', 30) or 30))
+    wait_minutes = max(5, int(getattr(getattr(config, 'ResonanceTrade', None), 'MarketWaitMinutes', 30) or 30))
     if overflow_protect and est_fatigue is not None:
         max_safe_wait = max(5, (est_fatigue - MARKET_OVERFLOW_FATIGUE) * FATIGUE_RECOVERY_MINUTES_PER_POINT)
         wait_minutes = min(wait_minutes, max_safe_wait)
@@ -938,7 +938,7 @@ def precheck_resonance_market(config, profile_path=None, status_path=None,
         'ManualCityA': '', 'ManualCityB': '',
     }
     trade_cfg = {
-        key: getattr(config, 'ResonanceTrade_' + key, default)
+        key: getattr(getattr(config, 'ResonanceTrade', None), key, default)
         for key, default in defaults.items()
     }
     try:
@@ -962,8 +962,8 @@ def precheck_resonance_market(config, profile_path=None, status_path=None,
         # Missing HTTP/cache data is an indeterminate market, not a scheduler failure.
         return next_check
 
-    use_rest_area = bool(getattr(config, 'ResonanceTrade_UseRestArea', True))
-    use_bento = bool(getattr(config, 'ResonanceTrade_UseBento', False))
+    use_rest_area = bool(getattr(getattr(config, 'ResonanceTrade', None), 'UseRestArea', True))
+    use_bento = bool(getattr(getattr(config, 'ResonanceTrade', None), 'UseBento', False))
     h_path = resolve_market_history_path(status_path=status_path, history_path=history_path)
     samples = record_market_history(config.config_name, route_mode, mq, path=h_path,
                                     market_filter=trade_cfg['MarketFilter'])

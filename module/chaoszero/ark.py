@@ -577,7 +577,7 @@ class ChaoszeroArk(ChaoszeroUI):
         if not self.ui_stamp_ready():
             return False
 
-        side = self.config.ChaoszeroArk_PolicySide
+        side = self.config.ChaoszeroArk.PolicySide
         if side not in ('left', 'right'):
             side = self.policy_pick()
         target = POLICY_PAPER_RIGHT if side == 'right' else POLICY_PAPER_LEFT
@@ -642,9 +642,8 @@ class ChaoszeroArk(ChaoszeroUI):
         logger.hr('政策室 全批' if times <= 0 else f'政策室 x{times}', level=2)
 
         # A cafe retry must not consume another batch of limited approvals.
-        day = get_server_last_update(self.config.Scheduler_ServerUpdate).date().isoformat()
-        key = 'ChaoszeroArk.Storage.Storage'
-        progress = self.config.cross_get(key, {}) or {}
+        day = get_server_last_update(self.config.Scheduler.ServerUpdate).date().isoformat()
+        progress = self.config.cross_get('ChaoszeroArk', 'Storage', 'Storage', default={}) or {}
         limit = times if times > 0 else POLICY_MAX_PER_RUN
         done = 0
         if times > 0 and progress.get('day') == day:
@@ -665,7 +664,8 @@ class ChaoszeroArk(ChaoszeroUI):
             done += 1
             timeout = 20
             if times > 0:
-                self.config.cross_set(key, dict(progress, day=day, approved=done))
+                self.config.cross_set('ChaoszeroArk', 'Storage', 'Storage',
+                                      dict(progress, day=day, approved=done))
 
         logger.info(f'{done} proposal(s) approved')
         return done > 0
@@ -1348,10 +1348,10 @@ class ChaoszeroArk(ChaoszeroUI):
         logger.hr('方舟都市', level=1)
 
         # 守卫（固定两行）：三个动作全关就不启动游戏，直接把任务关掉。
-        if not (self.config.ChaoszeroArk_PolicyEnable or self.config.ChaoszeroArk_CafeOrder
-                or self.config.ChaoszeroArk_ShopPurchase):
+        if not (self.config.ChaoszeroArk.PolicyEnable or self.config.ChaoszeroArk.CafeOrder
+                or self.config.ChaoszeroArk.ShopPurchase):
             logger.info('Policy approval, cafe order and shop purchase are all off')
-            self.config.Scheduler_Enable = False
+            self.config.Scheduler.Enable = False
             self.config.task_stop()
 
         # 上一个任务可能把游戏停在模擬或政策室里（这些页面之间没有 link，
@@ -1364,8 +1364,8 @@ class ChaoszeroArk(ChaoszeroUI):
             self._retry_ark('Cannot open 方舟都市')
 
         policy_failed = False
-        if self.config.ChaoszeroArk_PolicyEnable:
-            times = int(self.config.ChaoszeroArk_PolicyTimes)
+        if self.config.ChaoszeroArk.PolicyEnable:
+            times = int(self.config.ChaoszeroArk.PolicyTimes)
             # 批不批得成都要回方舟都市：下一步的咖啡廳跟政策室没关系。
             policy_failed = not self.policy_run(times)
             if policy_failed:
@@ -1376,7 +1376,7 @@ class ChaoszeroArk(ChaoszeroUI):
             logger.info('Policy approval is off')
 
         cafe_failed = False
-        if self.config.ChaoszeroArk_CafeOrder:
+        if self.config.ChaoszeroArk.CafeOrder:
             # 入口判角标 → 有次数才点 → 点完再判一次（退出检测）→ 回方舟都市。
             cafe_failed = not self.cafe_run()
             if cafe_failed and not self.ark_appear():
@@ -1384,7 +1384,7 @@ class ChaoszeroArk(ChaoszeroUI):
         else:
             logger.info('Cafe order is off')
 
-        if self.config.ChaoszeroArk_ShopPurchase:
+        if self.config.ChaoszeroArk.ShopPurchase:
             # 咖啡廳出来先回方舟都市，商店的入口在那条横排上。
             if self.ark_back_to_city() and self.shop_open():
                 self.shop_run()

@@ -102,7 +102,7 @@ class DiagnosticRetentionTest(unittest.TestCase):
             png = BytesIO()
             Image.fromarray(frame).save(png, format='PNG')
             budget = 32 + 2 * png.tell()
-            task = SimpleNamespace(config=SimpleNamespace(Error_SaveError=True),
+            task = SimpleNamespace(config=SimpleNamespace(Error=SimpleNamespace(SaveError=True)),
                                    device=SimpleNamespace(screenshot_deque=screenshots))
             with patch('alas.logger', Mock(log_file=str(log))), \
                     patch('alas.ERROR_BUNDLE_BYTES', budget), patch('alas.ERROR_LOG_BYTES', 32):

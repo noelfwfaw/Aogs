@@ -207,13 +207,13 @@ class HazeworldSnowstorm(HazeworldUI):
         """Compute sweep count clamped by remaining stamina; None if < 1 run."""
         if current is None or cost is None or cost <= 0:
             logger.warning('Cannot read Snowstorm stamina or cost, sweep anyway')
-            return int(self.config.HazeworldSnowstorm_SweepCount)
+            return int(self.config.HazeworldSnowstorm.SweepCount)
         runs = current // cost
         if runs <= 0:
             logger.info(f'风雪薄明体力不足，跳过扫荡：{current} / {cost}')
             return None
         logger.info(f'风雪薄明体力 {current}，单次消耗 {cost}，最多可扫荡 {runs} 次')
-        count = int(self.config.HazeworldSnowstorm_SweepCount)
+        count = int(self.config.HazeworldSnowstorm.SweepCount)
         if count <= 0:
             return 0
         if count > runs:
@@ -241,7 +241,7 @@ class HazeworldSnowstorm(HazeworldUI):
         self.ui_wait_loading()
         fallback = self.snow_read_page_stamina()
 
-        diff = getattr(self.config, 'HazeworldSnowstorm_Difficulty', 'Hell')
+        diff = getattr(self.config.HazeworldSnowstorm, 'Difficulty', 'Hell')
         button = SNOW_DIFFICULTIES.get(diff, SNOW_DIFF_HELL)
         logger.hr(f'废墟上的方阵 · {diff}', level=2)
 

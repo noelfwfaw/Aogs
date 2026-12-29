@@ -428,7 +428,7 @@ class PilotCacheAndLoopTest(unittest.TestCase):
                 dev_r = _ReplayDevice([frame, frame, frame])
                 runner = Starsavior2.__new__(Starsavior2)
                 runner.device = dev_r
-                runner.config = SimpleNamespace(Starsavior2_Nickname='Test')
+                runner.config = SimpleNamespace(Starsavior2=SimpleNamespace(Nickname='Test'))
                 runner.load_plan = Mock()
                 runner.reroll_count = 0
                 runner.targets = ()

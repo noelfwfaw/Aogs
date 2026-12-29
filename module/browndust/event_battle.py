@@ -372,7 +372,7 @@ class EventBattle:
         Returns:
             list: [(Button, str)]，可能为空。
         """
-        mode = self.config.BrowndustEvent_BattleMode
+        mode = self.config.BrowndustEvent.BattleMode
         if mode == 'Challenge':
             return [(EVENT_TAB_CHALLENGE, '挑战战斗')]
         if mode == 'Both':

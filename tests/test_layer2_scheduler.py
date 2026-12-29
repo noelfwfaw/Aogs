@@ -162,7 +162,7 @@ class TestSwitchGameAndLifecycle:
                 sched.game = 'lostsword'
                 sched.game_in_foreground = False
                 sched.device = Mock(package='com.wemadeconnect.aos.lostdgl')
-                sched.config = Mock(Error_HandleError=True, _serial_yielded=False)
+                sched.config = Mock(Error=SimpleNamespace(HandleError=True), _serial_yielded=False)
                 sched._save_error_log = Mock()
                 sched.notify_warning = Mock()
                 ui = Mock()
@@ -192,7 +192,7 @@ class TestSwitchGameAndLifecycle:
             sched.game = 'lostsword'
             sched.game_in_foreground = False
             sched.device = Mock(package='com.wemadeconnect.aos.lostdgl')
-            sched.config = Mock(Error_HandleError=True, _serial_yielded=False)
+            sched.config = Mock(Error=SimpleNamespace(HandleError=True), _serial_yielded=False)
             ui = Mock()
             ui.app_start.side_effect = [GameStuckError('first glitch'), None]
             sched.game_ui = Mock(return_value=ui)
@@ -219,7 +219,7 @@ class TestSwitchGameAndLifecycle:
             sched.game_in_foreground = True
             sched.device = Mock(package='com.wemadeconnect.aos.lostdgl')
             sched.device.app_is_running.return_value = False
-            sched.config = Mock(Error_HandleError=True, _serial_yielded=False)
+            sched.config = Mock(Error=SimpleNamespace(HandleError=True), _serial_yielded=False)
             ui = Mock()
             ui.app_start.side_effect = TaskStop('maintenance')
             sched.game_ui = Mock(return_value=ui)
@@ -241,7 +241,7 @@ class TestIdleStopDevice:
     def test_short_wait_skips_emulator_stop(self):
         sched = AogsScheduler('template')
         sched.config = SimpleNamespace(
-            Emulator_Serial='127.0.0.1:16384',
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
             Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_device'),
         )
         future = getnow() + timedelta(seconds=EMULATOR_CLOSE_MIN_WAIT - 60)
@@ -252,7 +252,7 @@ class TestIdleStopDevice:
     def test_long_wait_probes_without_starting_offline_emulator(self):
         sched = AogsScheduler('template')
         sched.config = SimpleNamespace(
-            Emulator_Serial='127.0.0.1:16384',
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
             Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_device'),
         )
         future = getnow() + timedelta(seconds=EMULATOR_CLOSE_MIN_WAIT + 120)
@@ -264,7 +264,7 @@ class TestIdleStopDevice:
         # 1) CloseEmulatorWhenEmpty=True overrides stop_game -> stop_device
         sched = AogsScheduler('template')
         sched.config = SimpleNamespace(
-            Emulator_Serial='127.0.0.1:16384',
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
             Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
             IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
             release=Mock(),
@@ -290,7 +290,7 @@ class TestIdleStopDevice:
         # 2) Short wait skips shutdown
         sched_short = AogsScheduler('template')
         sched_short.config = SimpleNamespace(
-            Emulator_Serial='127.0.0.1:16384',
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
             Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
             IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
         )
@@ -301,7 +301,7 @@ class TestIdleStopDevice:
         # 3) Unconfirmed target (Serial='auto') skips probe & shutdown
         sched_auto = AogsScheduler('template')
         sched_auto.config = SimpleNamespace(
-            Emulator_Serial='auto',
+            Emulator=SimpleNamespace(Serial='auto'),
             Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
             IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
         )
@@ -312,7 +312,7 @@ class TestIdleStopDevice:
         # 4) CloseEmulatorWhenEmpty=False preserves stop_game only
         sched_game = AogsScheduler('template')
         sched_game.config = SimpleNamespace(
-            Emulator_Serial='127.0.0.1:16384',
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
             Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
             IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=False),
             release=Mock(),
@@ -345,7 +345,7 @@ class TestIdleStopDevice:
             sched_ser = AogsScheduler('a')
             sched_ser._emulator_queue = q
             sched_ser.config = SimpleNamespace(
-                Emulator_Serial='127.0.0.1:16384',
+                Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
                 Optimization=SimpleNamespace(WhenTaskQueueEmpty='stay_there'),
                 IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=False),
                 release=Mock(),
@@ -480,7 +480,7 @@ class TestDeviceCreationAndIdleLifecycle:
         events = []
         sched = Scheduler('template')
         sched.config = SimpleNamespace(
-            Emulator_Serial='127.0.0.1:16384',
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
             Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_device'),
             release=Mock(),
         )
@@ -525,7 +525,7 @@ class TestDeviceCreationAndIdleLifecycle:
             sched = Scheduler('a')
             sched._emulator_queue = q
             sched.config = SimpleNamespace(
-                Emulator_Serial='127.0.0.1:16384',
+                Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
                 Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_device'),
                 release=Mock(),
             )
@@ -587,7 +587,7 @@ class TestDeviceCreationAndIdleLifecycle:
                 sched_b = Scheduler('b')
                 sched_b._emulator_queue = q
                 sched_b.config = SimpleNamespace(
-                    Emulator_Serial=target_b['serial'],
+                    Emulator=SimpleNamespace(Serial=target_b['serial']),
                     EmulatorInfo=SimpleNamespace(
                         Emulator=target_b['emulator'],
                         Name=target_b['name'],
@@ -640,7 +640,7 @@ class TestDeviceCreationAndIdleLifecycle:
             sched_a = Scheduler('a')
             sched_a._emulator_queue = q
             sched_a.config = SimpleNamespace(
-                Emulator_Serial='127.0.0.1:5555',
+                Emulator=SimpleNamespace(Serial='127.0.0.1:5555'),
                 EmulatorInfo=SimpleNamespace(Emulator='LDPlayer9', Name='LD-0', Path='E:/LD/dnplayer.exe'),
                 Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
                 release=Mock(),
@@ -680,7 +680,7 @@ class TestDeviceCreationAndIdleLifecycle:
             sched = Scheduler('a')
             sched._emulator_queue = q
             sched.config = SimpleNamespace(
-                Error_HandleError=True,
+                Error=SimpleNamespace(HandleError=True),
                 _serial_yielded=False,
             )
 
@@ -747,7 +747,7 @@ class TestDeviceCreationAndIdleLifecycle:
                 sched_b = Scheduler('b')
                 sched_b._emulator_queue = q
                 sched_b.config = SimpleNamespace(
-                    Emulator_Serial=target_b['serial'],
+                    Emulator=SimpleNamespace(Serial=target_b['serial']),
                     EmulatorInfo=SimpleNamespace(
                         Emulator=target_b['emulator'],
                         Name=target_b['name'],
@@ -791,7 +791,7 @@ class TestDeviceCreationAndIdleLifecycle:
             sched_b = Scheduler('b')
             sched_b._emulator_queue = q
             sched_b.config = SimpleNamespace(
-                Emulator_Serial=targets['b']['serial'],
+                Emulator=SimpleNamespace(Serial=targets['b']['serial']),
                 EmulatorInfo=SimpleNamespace(Emulator='MuMuPlayer12', Name='MuMu-0', Path='E:/MuMu/MuMuNxMain.exe'),
                 Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
                 IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
@@ -838,7 +838,7 @@ class TestDeviceCreationAndIdleLifecycle:
             sched_b = Scheduler('b')
             sched_b._emulator_queue = q
             sched_b.config = SimpleNamespace(
-                Emulator_Serial='127.0.0.1:16416',
+                Emulator=SimpleNamespace(Serial='127.0.0.1:16416'),
                 EmulatorInfo=SimpleNamespace(Emulator='MuMuPlayer12', Name='MuMu-1', Path='E:/MuMu/MuMuNxMain.exe'),
                 Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
                 IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
@@ -879,9 +879,9 @@ class TestDeviceCreationAndIdleLifecycle:
             sched_a = Scheduler('a')
             sched_a._emulator_queue = q
             sched_a.config = SimpleNamespace(
-                Emulator_Serial=shared['serial'],
+                Emulator=SimpleNamespace(Serial=shared['serial']),
                 EmulatorInfo=SimpleNamespace(Emulator=shared['emulator'], Name=shared['name'], Path=shared['path']),
-                Error_HandleError=True,
+                Error=SimpleNamespace(HandleError=True),
                 _serial_yielded=False,
             )
             sched_a.__dict__['device'] = Mock(serial=shared['serial'])
@@ -890,7 +890,7 @@ class TestDeviceCreationAndIdleLifecycle:
             sched_b = Scheduler('b')
             sched_b._emulator_queue = q
             sched_b.config = SimpleNamespace(
-                Emulator_Serial=shared['serial'],
+                Emulator=SimpleNamespace(Serial=shared['serial']),
                 EmulatorInfo=SimpleNamespace(Emulator=shared['emulator'], Name=shared['name'], Path=shared['path']),
                 Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
                 IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
@@ -966,7 +966,7 @@ class TestRecoveryPriorityAndActions:
 
     def test_restart_device_entry_restarts_reconnects_and_checks_pong(self):
         sched = Scheduler('template')
-        sched.config = Mock(Error_HandleError=True)
+        sched.config = Mock(Error=SimpleNamespace(HandleError=True))
         dev = Mock()
         dev.is_emulator = True
         dev.emulator_instance_matches_config.return_value = True
@@ -1023,7 +1023,7 @@ class TestRecoveryPriorityAndActions:
             sched = Scheduler('template')
             sched.config = Mock(
                 Game=SimpleNamespace(PackageName='com.wemadeconnect.aos.lostdgl'),
-                Error_HandleError=True,
+                Error=SimpleNamespace(HandleError=True),
                 is_template_config=True,
                 pending_task=(),
             )

@@ -15,7 +15,7 @@ from module.hazeworld.hazeworld_ui import HazeworldUI, page_core
 from module.logger import logger
 from module.ocr.ocr import Digit, DigitCounter
 
-# Config value of HazeworldCore_<weekday> -> sidebar button. Keep in sync with
+# Config value of HazeworldCore.<weekday> -> sidebar button. Keep in sync with
 # the option list of the day keys in argument.yaml.
 CORE_TYPES = {
     'Life': CORE_TYPE_LIFE,
@@ -180,10 +180,10 @@ class HazeworldCore(HazeworldUI):
         """
         # The game day rolls over at the server update hour, so a run at 04:00
         # still belongs to the day before.
-        hour = int(str(self.config.Scheduler_ServerUpdate).split(':')[0])
+        hour = int(str(self.config.Scheduler.ServerUpdate).split(':')[0])
         day = (datetime.now() - timedelta(hours=hour)).weekday()
         key = CORE_WEEKDAY_KEYS[day]
-        value = getattr(self.config, f'HazeworldCore_{key}')
+        value = getattr(self.config.HazeworldCore, key)
 
         if value not in CORE_TYPES:
             logger.info(f'Core type of {key} is {value}, nothing to farm')
@@ -302,7 +302,7 @@ class HazeworldCore(HazeworldUI):
             # An unreadable number must not cost a day of farming. The sweep
             # itself is checked afterwards, so a wrong guess cannot hang.
             logger.warning('Cannot read the stamina, sweep anyway')
-            return int(self.config.HazeworldCore_SweepCount)
+            return int(self.config.HazeworldCore.SweepCount)
 
         runs = current // cost
         if runs <= 0:
@@ -310,7 +310,7 @@ class HazeworldCore(HazeworldUI):
             return None
         logger.info(f'Stamina {current} left, {cost} a run, {runs} run(s) at most')
 
-        count = int(self.config.HazeworldCore_SweepCount)
+        count = int(self.config.HazeworldCore.SweepCount)
         if count <= 0:
             return 0
         if count > runs:

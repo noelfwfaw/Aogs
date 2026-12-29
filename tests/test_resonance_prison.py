@@ -111,7 +111,7 @@ class TestResonancePrison(unittest.TestCase):
         from module.resonance import assets, prison
 
         task = prison.ResonancePrison.__new__(prison.ResonancePrison)
-        task.config = SimpleNamespace(ResonancePrison_LeaderRole='none')
+        task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(LeaderRole='none'))
         task.device = SimpleNamespace(image=load_image(self.fixtures / 'prison_center.png'), click=Mock())
         task._staff_level, task._staff_residents = 27, (120, 132)
         task._known_stock, task._recipe_ratios, task._material_needs = {}, {}, {}
@@ -172,9 +172,9 @@ class TestResonancePrison(unittest.TestCase):
             schedule('牛仔布')
             self.assertEqual(task.staff_empty_workshop.call_count, 7)
             task.staff_empty_workshop.assert_called_with(workshop_role='织')
-            task.config.ResonancePrison_LeaderRole = 'auto'
+            task.config.ResonancePrison.LeaderRole = 'auto'
             schedule('牛仔布')
-            task.config.ResonancePrison_RearrangeWorkshop = False
+            task.config.ResonancePrison.RearrangeWorkshop = False
             schedule('牛仔布')
             task._staff_level = 28
             schedule('牛仔布')
@@ -298,7 +298,7 @@ class TestResonancePrison(unittest.TestCase):
         task.start_batch(['牛仔裤'], staff=True)
         self.assertEqual(task._get_prison_state()['staff_arranged']['0']['residents'], [121, 132])
 
-        task.config.ResonancePrison_PrisonerFilter = 'blue'
+        task.config.ResonancePrison.PrisonerFilter = 'blue'
         task.open_transfer_center = Mock(return_value=True)
         task.release_common_prisoners = Mock(return_value=2)
         task.read_transfer_routes = Mock(return_value=({}, False))
@@ -548,9 +548,8 @@ class TestResonancePrison(unittest.TestCase):
                     patch('module.resonance.prison.prisoner_maintenance_day', return_value='2026-12-11'):
                 task = ResonancePrison.__new__(ResonancePrison)
                 task.config = SimpleNamespace(
-                    ResonancePrison_PrisonerFilter='blue',
-                    ResonancePrison_TransportPrisoners=transport_enabled,
                     task_delay=Mock(),
+                    ResonancePrison=SimpleNamespace(PrisonerFilter='blue', TransportPrisoners=transport_enabled),
                 )
                 task.device = SimpleNamespace(image=disabled, click=Mock(), swipe=Mock(), drag=Mock())
                 task._state_name = 'prison-test'
@@ -655,7 +654,7 @@ class TestResonancePrison(unittest.TestCase):
                     ('scroll', protected), ('scroll', protected),
                     ('PRISON_RELEASE_LIST', transfer),
                 ])
-                task.config.Emulator_ControlMethod = method
+                task.config.Emulator = SimpleNamespace(ControlMethod=method)
                 self.assertEqual(task.release_common_prisoners(), 0)
                 self.assertEqual(list(steps), [])
                 if method == 'minitouch':
@@ -821,9 +820,14 @@ class TestResonancePrison(unittest.TestCase):
                 with self.subTest(option=option, freight=freight, count=count):
                     task = ResonancePrison.__new__(ResonancePrison)
                     task.config = SimpleNamespace(
-                        ResonancePrison_PrisonerFilter=option, ResonancePrison_WeeklyOrder=False,
-                        ResonancePrison_DailyOrder=False, ResonancePrison_StartRaw=False,
-                        ResonancePrison_Procure=False, task_delay=Mock(),
+                        task_delay=Mock(),
+                        ResonancePrison=SimpleNamespace(
+                            PrisonerFilter=option,
+                            WeeklyOrder=False,
+                            DailyOrder=False,
+                            StartRaw=False,
+                            Procure=False,
+                        ),
                     )
                     task.device = Mock()
                     for name in ('_clear_prison_overlay', 'collect_ready_raw', 'collect_workshop_products',
@@ -866,7 +870,7 @@ class TestResonancePrison(unittest.TestCase):
         from module.resonance.prison_state import load_prison_state, prisoner_maintenance_day
 
         task = ResonancePrison.__new__(ResonancePrison)
-        task.config = SimpleNamespace(ResonancePrison_PrisonerFilter='blue')
+        task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(PrisonerFilter='blue'))
         task.device = SimpleNamespace()
         task._state_name = 'prison-test'
         task._get_prison_state()['prisoner_maintenance'] = {
@@ -939,9 +943,15 @@ class TestResonancePrison(unittest.TestCase):
         task = ResonancePrison.__new__(ResonancePrison)
         task.device = Mock()
         task.config = SimpleNamespace(
-            config_name='prison-test', task_delay=Mock(), ResonancePrison_Admit=True,
-            ResonancePrison_WeeklyOrder=False, ResonancePrison_DailyOrder=False,
-            ResonancePrison_Procure=False, ResonancePrison_StartRaw=False,
+            config_name='prison-test',
+            task_delay=Mock(),
+            ResonancePrison=SimpleNamespace(
+                Admit=True,
+                WeeklyOrder=False,
+                DailyOrder=False,
+                Procure=False,
+                StartRaw=False,
+            ),
         )
         task.get_current_city = Mock(return_value=PRISON_CITY)
         task.goto_prison = Mock(return_value=True)
@@ -1416,7 +1426,7 @@ class TestResonancePrison(unittest.TestCase):
                 ([(1, 8)], True, False), ([(0, 8)], False, False), ([(2, 4)], True, False)):
             with self.subTest(counters=counters, short_verified=short_verified):
                 task = prison.ResonancePrison.__new__(prison.ResonancePrison)
-                task.config = SimpleNamespace(ResonancePrison_BatchDuration='short')
+                task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(BatchDuration='short'))
                 task.device = Mock(image=None)
                 task._material_needs = {}
                 task._abundant_materials = set()
@@ -1899,7 +1909,7 @@ class TestResonancePrison(unittest.TestCase):
         task.appear = Mock(return_value=True)
         task.loop = Mock(return_value=[before, after])
         with TemporaryDirectory() as folder:
-            task.config = SimpleNamespace(SCREEN_SHOT_SAVE_FOLDER=folder, Emulator_ControlMethod='MaaTouch')
+            task.config = SimpleNamespace(SCREEN_SHOT_SAVE_FOLDER=folder, Emulator=SimpleNamespace(ControlMethod='MaaTouch'))
             self.assertIsNone(task._scroll_picker())
             paths = list((Path(folder) / 'prison_picker_scroll').glob('*.png'))
             self.assertEqual(len(paths), 1)
@@ -1936,22 +1946,24 @@ class TestResonancePrison(unittest.TestCase):
         task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
         task.config = SimpleNamespace(
             config_name='ut',
-            ResonancePrison_WeeklyOrder=False,
-            ResonancePrison_DailyOrder=False,
-            ResonancePrison_Procure=False,
-            ResonancePrison_TransferStorage=False,
-            ResonancePrison_AutoStaff=False,
-            ResonancePrison_StartRaw=False,
-            ResonancePrison_RawBackupStaff=False,
-            ResonancePrison_DeleteBadDailyOrder=False,
-            ResonancePrison_RearrangeWorkshop=False,
-            ResonancePrison_LeaderRole='none',
-            ResonancePrison_BatchDuration='short',
-            ResonancePrison_TransportPrisoners=False,
-            ResonancePrison_TransportSell='none',
-            ResonancePrison_Admit=False,
-            ResonancePrison_Graduate=False,
             task_delay=lambda **kw: None,
+            ResonancePrison=SimpleNamespace(
+                WeeklyOrder=False,
+                DailyOrder=False,
+                Procure=False,
+                TransferStorage=False,
+                AutoStaff=False,
+                StartRaw=False,
+                RawBackupStaff=False,
+                DeleteBadDailyOrder=False,
+                RearrangeWorkshop=False,
+                LeaderRole='none',
+                BatchDuration='short',
+                TransportPrisoners=False,
+                TransportSell='none',
+                Admit=False,
+                Graduate=False,
+            ),
         )
         task._clear_prison_overlay = lambda: None
         task.get_current_city = lambda: '铁盟哨站'
@@ -2116,7 +2128,7 @@ class TestResonancePrison(unittest.TestCase):
 
         # Daily order deletion skips leveling orders and deletes unmet non-leveling order once
         task2 = ResonancePrison.__new__(ResonancePrison)
-        task2.config = SimpleNamespace(ResonancePrison_Graduate=False)
+        task2.config = SimpleNamespace(ResonancePrison=SimpleNamespace(Graduate=False))
         task2.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
         task2.appear = lambda btn, offset=0: True
         task2.ui_ensure = lambda *a, **kw: None
@@ -2197,22 +2209,24 @@ class TestResonancePrison(unittest.TestCase):
         task = ResonancePrison.__new__(ResonancePrison)
         task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
         task.config = SimpleNamespace(
-            ResonancePrison_WeeklyOrder=False,
-            ResonancePrison_DailyOrder=False,
-            ResonancePrison_DeleteBadDailyOrder=False,
-            ResonancePrison_Procure=False,
-            ResonancePrison_TransferStorage=False,
-            ResonancePrison_AutoStaff=False,
-            ResonancePrison_RearrangeWorkshop=False,
-            ResonancePrison_LeaderRole='auto',
-            ResonancePrison_BatchDuration='auto',
-            ResonancePrison_StartRaw=False,
-            ResonancePrison_RawBackupStaff=False,
-            ResonancePrison_TransportPrisoners=True,
-            ResonancePrison_TransportSell='auto',
-            ResonancePrison_Admit=False,
-            ResonancePrison_Graduate=True,
             task_delay=lambda **kw: None,
+            ResonancePrison=SimpleNamespace(
+                WeeklyOrder=False,
+                DailyOrder=False,
+                DeleteBadDailyOrder=False,
+                Procure=False,
+                TransferStorage=False,
+                AutoStaff=False,
+                RearrangeWorkshop=False,
+                LeaderRole='auto',
+                BatchDuration='auto',
+                StartRaw=False,
+                RawBackupStaff=False,
+                TransportPrisoners=True,
+                TransportSell='auto',
+                Admit=False,
+                Graduate=True,
+            ),
         )
         task._clear_prison_overlay = lambda: None
         task.get_current_city = lambda: '铁盟哨站'
@@ -2311,7 +2325,7 @@ class TestResonancePrison(unittest.TestCase):
 
         def _make_task(mode='needed'):
             task = ResonancePrison.__new__(ResonancePrison)
-            task.config = SimpleNamespace(ResonancePrison_RawDeposit=mode)
+            task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RawDeposit=mode))
             task.device = SimpleNamespace(
                 image=np.zeros((720, 1280, 3), dtype=np.uint8),
                 stuck_record_add=lambda _: None,
@@ -2710,7 +2724,7 @@ class TestResonancePrison(unittest.TestCase):
 
         # 3. staff_and_arrange_workshop skips rewind when assignments empty & caches no_good_traits
         task_e = ResonancePrison.__new__(ResonancePrison)
-        task_e.config = SimpleNamespace(ResonancePrison_RearrangeWorkshop=True, ResonancePrison_LeaderRole='none')
+        task_e.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RearrangeWorkshop=True, LeaderRole='none'))
         task_e._picker_no_good_traits = False
         task_e.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda btn: None)
         task_e.ui_ensure = lambda *a, **kw: True
@@ -2844,7 +2858,7 @@ class TestResonancePrison(unittest.TestCase):
         self.assertTrue(all((r, c) not in locked for r, c, _ in planned))
 
         task_l = ResonancePrison.__new__(ResonancePrison)
-        task_l.config = SimpleNamespace(ResonancePrison_RearrangeWorkshop=True, ResonancePrison_LeaderRole='none')
+        task_l.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RearrangeWorkshop=True, LeaderRole='none'))
         task_l._picker_no_good_traits = False
         task_l.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda btn: None)
         task_l.ui_ensure = lambda *a, **kw: True
@@ -3166,23 +3180,25 @@ class TestResonancePrison(unittest.TestCase):
         task_r = ResonancePrison.__new__(ResonancePrison)
         task_r.config = SimpleNamespace(
             config_name='test_cfg',
-            ResonancePrison_WeeklyOrder=False,
-            ResonancePrison_DailyOrder=False,
-            ResonancePrison_DeleteBadDailyOrder=False,
-            ResonancePrison_Procure=False,
-            ResonancePrison_TransferStorage=False,
-            ResonancePrison_AutoStaff=False,
-            ResonancePrison_RearrangeWorkshop=False,
-            ResonancePrison_LeaderRole='none',
-            ResonancePrison_BatchDuration='auto',
-            ResonancePrison_StartRaw=False,
-            ResonancePrison_RawBackupStaff=False,
-            ResonancePrison_TransportPrisoners=False,
-            ResonancePrison_TransportSell='none',
-            ResonancePrison_TransportOverflowSell=True,
-            ResonancePrison_Admit=False,
-            ResonancePrison_Graduate=False,
             task_delay=lambda **kw: delays.append(kw),
+            ResonancePrison=SimpleNamespace(
+                WeeklyOrder=False,
+                DailyOrder=False,
+                DeleteBadDailyOrder=False,
+                Procure=False,
+                TransferStorage=False,
+                AutoStaff=False,
+                RearrangeWorkshop=False,
+                LeaderRole='none',
+                BatchDuration='auto',
+                StartRaw=False,
+                RawBackupStaff=False,
+                TransportPrisoners=False,
+                TransportSell='none',
+                TransportOverflowSell=True,
+                Admit=False,
+                Graduate=False,
+            ),
         )
         task_r._clear_prison_overlay = lambda: None
         task_r.device = SimpleNamespace(image=None)
@@ -3234,23 +3250,25 @@ class TestResonancePrison(unittest.TestCase):
         task_r = ResonancePrison.__new__(ResonancePrison)
         task_r.config = SimpleNamespace(
             config_name='test_cfg',
-            ResonancePrison_WeeklyOrder=False,
-            ResonancePrison_DailyOrder=False,
-            ResonancePrison_DeleteBadDailyOrder=False,
-            ResonancePrison_Procure=False,
-            ResonancePrison_TransferStorage=False,
-            ResonancePrison_AutoStaff=False,
-            ResonancePrison_RearrangeWorkshop=False,
-            ResonancePrison_LeaderRole='none',
-            ResonancePrison_BatchDuration='auto',
-            ResonancePrison_StartRaw=False,
-            ResonancePrison_RawBackupStaff=False,
-            ResonancePrison_TransportPrisoners=True,
-            ResonancePrison_TransportSell='none',
-            ResonancePrison_TransportOverflowSell=True,
-            ResonancePrison_Admit=False,
-            ResonancePrison_Graduate=False,
             task_delay=lambda **kw: None,
+            ResonancePrison=SimpleNamespace(
+                WeeklyOrder=False,
+                DailyOrder=False,
+                DeleteBadDailyOrder=False,
+                Procure=False,
+                TransferStorage=False,
+                AutoStaff=False,
+                RearrangeWorkshop=False,
+                LeaderRole='none',
+                BatchDuration='auto',
+                StartRaw=False,
+                RawBackupStaff=False,
+                TransportPrisoners=True,
+                TransportSell='none',
+                TransportOverflowSell=True,
+                Admit=False,
+                Graduate=False,
+            ),
         )
         task_r._clear_prison_overlay = lambda: None
         task_r.device = SimpleNamespace(image=None)
@@ -3368,7 +3386,7 @@ class TestResonancePrison(unittest.TestCase):
 
         # 5. Exhaustion cache skips scanning/picking in subsequent workshops and raw rooms
         task_m = ResonancePrison.__new__(ResonancePrison)
-        task_m.config = SimpleNamespace(ResonancePrison_RearrangeWorkshop=True, ResonancePrison_LeaderRole='auto')
+        task_m.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RearrangeWorkshop=True, LeaderRole='auto'))
         task_m._picker_no_good_traits = False
         task_m._picker_exhausted_mfg = False
         task_m.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda btn: None)
@@ -3902,7 +3920,7 @@ class TestResonancePrison(unittest.TestCase):
         task.device.drag.side_effect = lambda *a, **kw: setattr(task.device, 'image', next(frames))
         task.device.click.side_effect = lambda btn: setattr(task.device, 'image', before)
         with TemporaryDirectory() as tmp:
-            task.config = SimpleNamespace(SCREEN_SHOT_SAVE_FOLDER=tmp, Emulator_ControlMethod='minitouch')
+            task.config = SimpleNamespace(SCREEN_SHOT_SAVE_FOLDER=tmp, Emulator=SimpleNamespace(ControlMethod='minitouch'))
             self.assertEqual(task._scroll_transfer_prisoners(1), 0)
             self.assertEqual(task.device.click.call_args[0][0].button, (595, 366, 611, 382))
             self.assertEqual([c[0][0][0] for c in task.device.drag.call_args_list], [230, 715])
@@ -3926,7 +3944,7 @@ class TestResonancePrison(unittest.TestCase):
         task.wait_until_still = Mock(return_value=True)
         task.device.drag.side_effect = lambda *args, **kwargs: setattr(task.device, 'image', after)
         with TemporaryDirectory() as temp:
-            task.config = SimpleNamespace(SCREEN_SHOT_SAVE_FOLDER=temp, Emulator_ControlMethod='minitouch')
+            task.config = SimpleNamespace(SCREEN_SHOT_SAVE_FOLDER=temp, Emulator=SimpleNamespace(ControlMethod='minitouch'))
             self.assertIsNone(task._scroll_transfer_prisoners(-1))
             snapshot, = (Path(temp) / 'prison_transfer_scroll').glob('*.png')
             saved = load_image(snapshot)
@@ -4218,7 +4236,7 @@ class TestResonancePrison(unittest.TestCase):
         selected = []
         clicks = []
         task = ResonancePrison.__new__(ResonancePrison)
-        task.config = SimpleNamespace(Emulator_ControlMethod='minitouch')
+        task.config = SimpleNamespace(Emulator=SimpleNamespace(ControlMethod='minitouch'))
         task.interval_timer = {}
 
         def render():
@@ -4630,13 +4648,21 @@ class TestResonancePrison(unittest.TestCase):
                 run1 = ResonancePrison.__new__(ResonancePrison)
                 run1.config = SimpleNamespace(
                     config_name='ut',
-                    ResonancePrison_WeeklyOrder=False, ResonancePrison_DailyOrder=True,
-                    ResonancePrison_DeleteBadDailyOrder=False, ResonancePrison_Procure=True,
-                    ResonancePrison_StartRaw=False, ResonancePrison_AutoStaff=False,
-                    ResonancePrison_TransportPrisoners=False, ResonancePrison_TransportSell='none',
-                    ResonancePrison_TransportOverflowSell=False, ResonancePrison_Admit=False,
-                    ResonancePrison_TransferStorage=False, ResonancePrison_Graduate=False,
                     task_delay=lambda **kw: None,
+                    ResonancePrison=SimpleNamespace(
+                        WeeklyOrder=False,
+                        DailyOrder=True,
+                        DeleteBadDailyOrder=False,
+                        Procure=True,
+                        StartRaw=False,
+                        AutoStaff=False,
+                        TransportPrisoners=False,
+                        TransportSell='none',
+                        TransportOverflowSell=False,
+                        Admit=False,
+                        TransferStorage=False,
+                        Graduate=False,
+                    ),
                 )
                 run1.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
                 run1._clear_prison_overlay = lambda: None
@@ -4670,13 +4696,21 @@ class TestResonancePrison(unittest.TestCase):
                 run2 = ResonancePrison.__new__(ResonancePrison)
                 run2.config = SimpleNamespace(
                     config_name='ut',
-                    ResonancePrison_WeeklyOrder=False, ResonancePrison_DailyOrder=True,
-                    ResonancePrison_DeleteBadDailyOrder=False, ResonancePrison_Procure=False,
-                    ResonancePrison_StartRaw=False, ResonancePrison_AutoStaff=False,
-                    ResonancePrison_TransportPrisoners=False, ResonancePrison_TransportSell='none',
-                    ResonancePrison_TransportOverflowSell=False, ResonancePrison_Admit=False,
-                    ResonancePrison_TransferStorage=False, ResonancePrison_Graduate=False,
                     task_delay=lambda **kw: run2_delays.append(kw),
+                    ResonancePrison=SimpleNamespace(
+                        WeeklyOrder=False,
+                        DailyOrder=True,
+                        DeleteBadDailyOrder=False,
+                        Procure=False,
+                        StartRaw=False,
+                        AutoStaff=False,
+                        TransportPrisoners=False,
+                        TransportSell='none',
+                        TransportOverflowSell=False,
+                        Admit=False,
+                        TransferStorage=False,
+                        Graduate=False,
+                    ),
                 )
                 run2.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
                 run2._clear_prison_overlay = lambda: None
@@ -4773,7 +4807,7 @@ class TestResonancePrison(unittest.TestCase):
 
         # 2. start_raw_batch allows multi-hour total yield > free raw storage, but blocks when warehouse is full
         t_raw = ResonancePrison.__new__(ResonancePrison)
-        t_raw.config = SimpleNamespace(ResonancePrison_RawDeposit='none')
+        t_raw.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RawDeposit='none'))
         t_raw.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda btn: None)
         t_raw.appear = lambda btn, **kw: btn is assets.PRISON_RAW
         t_raw.loop = lambda **kw: range(4)
@@ -4917,18 +4951,20 @@ class TestResonancePrison(unittest.TestCase):
                 task_wh.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
                 task_wh.config = SimpleNamespace(
                     config_name='cross_wh',
-                    ResonancePrison_WeeklyOrder=False,
-                    ResonancePrison_DailyOrder=False,
-                    ResonancePrison_Procure=False,
-                    ResonancePrison_TransferStorage=False,
-                    ResonancePrison_AutoStaff=False,
-                    ResonancePrison_StartRaw=False,
-                    ResonancePrison_TransportPrisoners=False,
-                    ResonancePrison_TransportSell='none',
-                    ResonancePrison_TransportOverflowSell=False,
-                    ResonancePrison_Admit=False,
-                    ResonancePrison_Graduate=False,
                     task_delay=lambda **kw: None,
+                    ResonancePrison=SimpleNamespace(
+                        WeeklyOrder=False,
+                        DailyOrder=False,
+                        Procure=False,
+                        TransferStorage=False,
+                        AutoStaff=False,
+                        StartRaw=False,
+                        TransportPrisoners=False,
+                        TransportSell='none',
+                        TransportOverflowSell=False,
+                        Admit=False,
+                        Graduate=False,
+                    ),
                 )
                 task_wh._clear_prison_overlay = lambda: None
                 task_wh.get_current_city = lambda: '修格里城'
@@ -5034,20 +5070,22 @@ class TestResonancePrison(unittest.TestCase):
         t_early = ResonancePrison.__new__(ResonancePrison)
         t_early.config = SimpleNamespace(
             config_name='early_ovf',
-            ResonancePrison_WeeklyOrder=True,
-            ResonancePrison_DailyOrder=True,
-            ResonancePrison_DeleteBadDailyOrder=False,
-            ResonancePrison_Procure=False,
-            ResonancePrison_TransferStorage=False,
-            ResonancePrison_AutoStaff=False,
-            ResonancePrison_StartRaw=False,
-            ResonancePrison_TransportPrisoners=True,
-            ResonancePrison_PrisonerFilter='blue',
-            ResonancePrison_TransportSell='none',
-            ResonancePrison_TransportOverflowSell=True,
-            ResonancePrison_Admit=False,
-            ResonancePrison_Graduate=False,
             task_delay=lambda **kw: None,
+            ResonancePrison=SimpleNamespace(
+                WeeklyOrder=True,
+                DailyOrder=True,
+                DeleteBadDailyOrder=False,
+                Procure=False,
+                TransferStorage=False,
+                AutoStaff=False,
+                StartRaw=False,
+                TransportPrisoners=True,
+                PrisonerFilter='blue',
+                TransportSell='none',
+                TransportOverflowSell=True,
+                Admit=False,
+                Graduate=False,
+            ),
         )
         t_early._clear_prison_overlay = lambda: None
         t_early.device = SimpleNamespace(image=None)
@@ -5436,14 +5474,23 @@ class TestResonancePrison(unittest.TestCase):
                 r_only = ResonancePrison.__new__(ResonancePrison)
                 r_only.config = SimpleNamespace(
                     config_name='ut_only',
-                    ResonancePrison_WeeklyOrder=False, ResonancePrison_DailyOrder=True,
-                    ResonancePrison_DeleteBadDailyOrder=True, ResonancePrison_OrderFilter='纯棉布料',
-                    ResonancePrison_OrderOnlyProduction=True, ResonancePrison_Procure=False,
-                    ResonancePrison_StartRaw=False, ResonancePrison_AutoStaff=False,
-                    ResonancePrison_Admit=False, ResonancePrison_Graduate=False,
-                    ResonancePrison_TransferStorage=False, ResonancePrison_TransportPrisoners=False,
-                    ResonancePrison_TransportSell='none', ResonancePrison_TransportOverflowSell=False,
                     task_delay=lambda **kw: delays_a.append(kw),
+                    ResonancePrison=SimpleNamespace(
+                        WeeklyOrder=False,
+                        DailyOrder=True,
+                        DeleteBadDailyOrder=True,
+                        OrderFilter='纯棉布料',
+                        OrderOnlyProduction=True,
+                        Procure=False,
+                        StartRaw=False,
+                        AutoStaff=False,
+                        Admit=False,
+                        Graduate=False,
+                        TransferStorage=False,
+                        TransportPrisoners=False,
+                        TransportSell='none',
+                        TransportOverflowSell=False,
+                    ),
                 )
                 r_only.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8),
                                                 screenshot=lambda: None)
@@ -5471,14 +5518,23 @@ class TestResonancePrison(unittest.TestCase):
                 r_pwr = ResonancePrison.__new__(ResonancePrison)
                 r_pwr.config = SimpleNamespace(
                     config_name='ut_pwr',
-                    ResonancePrison_WeeklyOrder=False, ResonancePrison_DailyOrder=True,
-                    ResonancePrison_DeleteBadDailyOrder=True, ResonancePrison_OrderFilter='',
-                    ResonancePrison_OrderOnlyProduction=False, ResonancePrison_Procure=False,
-                    ResonancePrison_StartRaw=False, ResonancePrison_AutoStaff=False,
-                    ResonancePrison_Admit=False, ResonancePrison_Graduate=False,
-                    ResonancePrison_TransferStorage=False, ResonancePrison_TransportPrisoners=False,
-                    ResonancePrison_TransportSell='none', ResonancePrison_TransportOverflowSell=False,
                     task_delay=lambda **kw: delays_p.append(kw),
+                    ResonancePrison=SimpleNamespace(
+                        WeeklyOrder=False,
+                        DailyOrder=True,
+                        DeleteBadDailyOrder=True,
+                        OrderFilter='',
+                        OrderOnlyProduction=False,
+                        Procure=False,
+                        StartRaw=False,
+                        AutoStaff=False,
+                        Admit=False,
+                        Graduate=False,
+                        TransferStorage=False,
+                        TransportPrisoners=False,
+                        TransportSell='none',
+                        TransportOverflowSell=False,
+                    ),
                 )
                 r_pwr.device = r_only.device
                 r_pwr._clear_prison_overlay = lambda: None
@@ -5968,7 +6024,7 @@ class TestResonancePrison(unittest.TestCase):
         t_keep._material_needs = {'棉花': 180}
         t_keep._planned_raw = 0
         t_keep._power_blocked = False
-        t_keep.config = SimpleNamespace(ResonancePrison_RawBackupStaff=False)
+        t_keep.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RawBackupStaff=False))
         t_keep.device = SimpleNamespace(image=run_img, click=lambda *a: None)
         t_keep.appear = lambda btn, **kw: btn is assets.PRISON_RAW
         t_keep.appear_then_click = lambda *a, **kw: False
@@ -5987,7 +6043,7 @@ class TestResonancePrison(unittest.TestCase):
         t_halt._material_needs = {}
         t_halt._planned_raw = 0
         t_halt._power_blocked = False
-        t_halt.config = SimpleNamespace(ResonancePrison_RawBackupStaff=False)
+        t_halt.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RawBackupStaff=False))
         t_halt.device = SimpleNamespace(image=run_img, click=lambda *a: None)
         t_halt.appear = lambda btn, **kw: btn is assets.PRISON_RAW
         t_halt.appear_then_click = lambda *a, **kw: False
@@ -6090,7 +6146,7 @@ class TestResonancePrison(unittest.TestCase):
             t_trim._current_remaining_demands = {recipe_name: target_need}
             t_trim._power_blocked = False
             t_trim._graduate_mode = False
-            t_trim.config = SimpleNamespace(ResonancePrison_BatchDuration='short')
+            t_trim.config = SimpleNamespace(ResonancePrison=SimpleNamespace(BatchDuration='short'))
             t_trim.device = SimpleNamespace(
                 image=np.zeros((720, 1280, 3), dtype=np.uint8),
                 click=lambda btn: None, screenshot=lambda: None, stuck_record_add=lambda *_: None,
@@ -6186,7 +6242,7 @@ class TestResonancePrison(unittest.TestCase):
         t_sew._planned_raw = 0
         t_sew._power_blocked = False
         t_sew._claimed_raw_during_maintain = False
-        t_sew.config = SimpleNamespace(ResonancePrison_RawBackupStaff=False)
+        t_sew.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RawBackupStaff=False))
         t_sew.device = SimpleNamespace(image=sew_img, click=lambda *a: None)
         t_sew.raw_room = lambda cat: cat == 'sewing'
         t_sew.appear = lambda btn, **kw: (
@@ -6465,20 +6521,22 @@ class TestResonancePrison(unittest.TestCase):
         t_run = ResonancePrison.__new__(ResonancePrison)
         t_run.config = SimpleNamespace(
             config_name='',
-            ResonancePrison_Graduate=False,
-            ResonancePrison_OrderFilter='',
-            ResonancePrison_OrderOnlyProduction=False,
-            ResonancePrison_WeeklyOrder=False,
-            ResonancePrison_DailyOrder=False,
-            ResonancePrison_Admit=False,
-            ResonancePrison_TransportPrisoners=False,
-            ResonancePrison_TransportSell='none',
-            ResonancePrison_TransportOverflowSell=True,
-            ResonancePrison_AutoStaff=False,
-            ResonancePrison_StartRaw=False,
-            ResonancePrison_Procure=False,
-            ResonancePrison_TransferStorage=True,
             task_delay=lambda **kw: None,
+            ResonancePrison=SimpleNamespace(
+                Graduate=False,
+                OrderFilter='',
+                OrderOnlyProduction=False,
+                WeeklyOrder=False,
+                DailyOrder=False,
+                Admit=False,
+                TransportPrisoners=False,
+                TransportSell='none',
+                TransportOverflowSell=True,
+                AutoStaff=False,
+                StartRaw=False,
+                Procure=False,
+                TransferStorage=True,
+            ),
         )
         t_run.device = SimpleNamespace(image=blank)
         t_run._get_prison_state = lambda: t_run._prison_state
@@ -6802,22 +6860,24 @@ class TestResonancePrison(unittest.TestCase):
         t_f.device = SimpleNamespace(image=blank, screenshot=lambda: None)
         t_f.config = SimpleNamespace(
             config_name='prison-test',
-            ResonancePrison_WeeklyOrder=True,
-            ResonancePrison_DailyOrder=True,
-            ResonancePrison_DeleteBadDailyOrder=False,
-            ResonancePrison_Procure=True,
-            ResonancePrison_TransferStorage=True,
-            ResonancePrison_AutoStaff=False,
-            ResonancePrison_StartRaw=True,
-            ResonancePrison_TransportPrisoners=True,
-            ResonancePrison_PrisonerFilter='blue',
-            ResonancePrison_TransportSell='auto',
-            ResonancePrison_TransportOverflowSell=True,
-            ResonancePrison_Admit=False,
-            ResonancePrison_Graduate=False,
-            ResonancePrison_OrderOnlyProduction=False,
-            ResonancePrison_OrderFilter='',
             task_delay=lambda **kw: delays.append(kw),
+            ResonancePrison=SimpleNamespace(
+                WeeklyOrder=True,
+                DailyOrder=True,
+                DeleteBadDailyOrder=False,
+                Procure=True,
+                TransferStorage=True,
+                AutoStaff=False,
+                StartRaw=True,
+                TransportPrisoners=True,
+                PrisonerFilter='blue',
+                TransportSell='auto',
+                TransportOverflowSell=True,
+                Admit=False,
+                Graduate=False,
+                OrderOnlyProduction=False,
+                OrderFilter='',
+            ),
         )
         t_f.get_current_city = lambda: '荒原站'
         t_f.goto_prison = lambda: True
@@ -7072,7 +7132,7 @@ class TestResonancePrison(unittest.TestCase):
         t._material_needs = {'棉花枕头': 60}
         t._raw_warehouse = (300, 1000)
         t._power_blocked = False
-        t.config = SimpleNamespace(ResonancePrison_RawBackupStaff=False)
+        t.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RawBackupStaff=False))
         t._get_prison_state = lambda: t._prison_state
         t._save_prison_state = lambda: None
         t.device = SimpleNamespace(image=blank, screenshot=lambda: None)
@@ -7241,7 +7301,7 @@ class TestResonancePrison(unittest.TestCase):
             self.assertEqual(_read_raw_workers(blank), (1, 11))
 
         task = ResonancePrison.__new__(ResonancePrison)
-        task.config = SimpleNamespace(ResonancePrison_RawDeposit='none')
+        task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RawDeposit='none'))
         task.device = SimpleNamespace(image=blank, click=lambda btn: None)
         task.appear = lambda btn, **kw: btn is assets.PRISON_RAW
         task.loop = lambda **kw: range(4)
@@ -7299,7 +7359,7 @@ class TestResonancePrison(unittest.TestCase):
         task._planned_raw = 0
         task._power_blocked = False
         task._claimed_raw_during_maintain = False
-        task.config = SimpleNamespace(ResonancePrison_RawBackupStaff=False)
+        task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RawBackupStaff=False))
         task.device = SimpleNamespace(image=running, click=lambda *a: None)
         task.raw_room = lambda cat: cat == 'sewing'
         task.appear = lambda btn, **kw: btn is assets.PRISON_RAW
@@ -7600,14 +7660,23 @@ class TestResonancePrison(unittest.TestCase):
                 r = prison.ResonancePrison.__new__(prison.ResonancePrison)
                 r.config = SimpleNamespace(
                     config_name='ut_no_thrash',
-                    ResonancePrison_WeeklyOrder=False, ResonancePrison_DailyOrder=True,
-                    ResonancePrison_DeleteBadDailyOrder=True, ResonancePrison_OrderFilter='',
-                    ResonancePrison_OrderOnlyProduction=False, ResonancePrison_Procure=False,
-                    ResonancePrison_StartRaw=False, ResonancePrison_AutoStaff=False,
-                    ResonancePrison_Admit=False, ResonancePrison_Graduate=False,
-                    ResonancePrison_TransferStorage=False, ResonancePrison_TransportPrisoners=False,
-                    ResonancePrison_TransportSell='none', ResonancePrison_TransportOverflowSell=False,
                     task_delay=lambda **kw: delays.append(kw),
+                    ResonancePrison=SimpleNamespace(
+                        WeeklyOrder=False,
+                        DailyOrder=True,
+                        DeleteBadDailyOrder=True,
+                        OrderFilter='',
+                        OrderOnlyProduction=False,
+                        Procure=False,
+                        StartRaw=False,
+                        AutoStaff=False,
+                        Admit=False,
+                        Graduate=False,
+                        TransferStorage=False,
+                        TransportPrisoners=False,
+                        TransportSell='none',
+                        TransportOverflowSell=False,
+                    ),
                 )
                 r.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), screenshot=lambda: None)
                 r._clear_prison_overlay = lambda: None
@@ -7871,7 +7940,7 @@ class TestResonancePrison(unittest.TestCase):
         # B3: when select_recipe returns None on narrowed active_preferred, fallback_recipes is tried.
         t_fb = prison.ResonancePrison.__new__(prison.ResonancePrison)
         t_fb.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
-        t_fb.config = SimpleNamespace(ResonancePrison_BatchDuration='short')
+        t_fb.config = SimpleNamespace(ResonancePrison=SimpleNamespace(BatchDuration='short'))
         t_fb._graduate_mode = False
         t_fb._recipe_targets = None
         t_fb._known_stock = {}

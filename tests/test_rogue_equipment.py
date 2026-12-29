@@ -32,7 +32,7 @@ def frame(state):
 def make_task(state='event', rules=''):
     task = ChaoszeroRogue.__new__(ChaoszeroRogue)
     task.device = SimpleNamespace(image=frame(state), stuck_record_add=Mock())
-    task.config = SimpleNamespace(data={'ChaoszeroRogue': {'ChaoszeroRogue': {'RogueEquipFilter': rules}}})
+    task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(RogueEquipFilter=rules))
     task.tap_point = Mock()
     task.rogue_dump_unknown = Mock()
     task.route_step = 4

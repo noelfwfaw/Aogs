@@ -47,28 +47,35 @@ def _make_armor_task(
     task.device.image = np.zeros((720, 1280, 3), dtype=np.uint8)
     task.device.stuck_record_clear = Mock()
     soon = dt.datetime.now() + dt.timedelta(minutes=15)
-    task.config = SimpleNamespace(
-        HazeworldArmor_NiaiCount=niai_count,
-        HazeworldArmor_NiaiDifficulty=niai_diff,
-        HazeworldArmor_SobekCount=sobek_count,
-        HazeworldArmor_SobekDifficulty=sobek_diff,
-        HazeworldArmor_LeviathanCount=levi_count,
-        HazeworldArmor_LeviathanDifficulty=levi_diff,
-        Scheduler_ServerUpdate='05:00',
-        data={
-            'HazeworldCore': {
-                'Scheduler': {
-                    'Enable': core_enable,
-                    'NextRun': core_next if core_next is not None else soon,
-                },
-            },
-            'HazeworldSnowstorm': {
-                'Scheduler': {
-                    'Enable': snow_enable,
-                    'NextRun': snow_next if snow_next is not None else soon,
-                },
+    tasks = {
+        'HazeworldCore': {
+            'Scheduler': {
+                'Enable': core_enable,
+                'NextRun': core_next if core_next is not None else soon,
             },
         },
+        'HazeworldSnowstorm': {
+            'Scheduler': {
+                'Enable': snow_enable,
+                'NextRun': snow_next if snow_next is not None else soon,
+            },
+        },
+    }
+
+    def cross_get(task_name, group, arg, default=None):
+        return tasks.get(task_name, {}).get(group, {}).get(arg, default)
+
+    task.config = SimpleNamespace(
+        HazeworldArmor=SimpleNamespace(
+            NiaiCount=niai_count,
+            NiaiDifficulty=niai_diff,
+            SobekCount=sobek_count,
+            SobekDifficulty=sobek_diff,
+            LeviathanCount=levi_count,
+            LeviathanDifficulty=levi_diff,
+        ),
+        Scheduler=SimpleNamespace(ServerUpdate='05:00'),
+        cross_get=cross_get,
         task_delay=Mock(),
     )
     task.interval_timer = {}

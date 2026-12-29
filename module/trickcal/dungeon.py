@@ -111,12 +111,12 @@ class TrickcalDungeon(TrickcalUI):
         logger.hr('Trickcal Dungeon', level=1)
         self.ui_ensure(page_main)
 
-        if self.config.TrickcalDungeon_CloneFactory:
-            self.run_clone_factory(int(self.config.TrickcalDungeon_CloneFactoryStage))
+        if self.config.TrickcalDungeon.CloneFactory:
+            self.run_clone_factory(int(self.config.TrickcalDungeon.CloneFactoryStage))
 
-        target = self.config.TrickcalDungeon_Dungeon
+        target = self.config.TrickcalDungeon.Dungeon
         if target != 'none':
-            self.run_selected_dungeon(target, int(self.config.TrickcalDungeon_DungeonStage))
+            self.run_selected_dungeon(target, int(self.config.TrickcalDungeon.DungeonStage))
 
         self.ui_goto_main()
         self.config.task_delay(server_update=True)

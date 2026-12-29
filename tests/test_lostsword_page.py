@@ -48,7 +48,8 @@ class LostswordPageTest(unittest.TestCase):
         self.task.device.has_cached_image = True
         self.task.device.screenshot = lambda: None
         self.task.config = SimpleNamespace(
-            Emulator_ControlMethod=None, Emulator_ScreenshotMethod='test')
+            Emulator=SimpleNamespace(ControlMethod=None, ScreenshotMethod='test'),
+        )
         self.assertIs(self.task.ui_get_current_page(), page_maze_start)
 
     def test_other_start_pages_are_not_maze_start(self):

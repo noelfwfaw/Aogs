@@ -38,7 +38,7 @@ class RogueCopyTest(unittest.TestCase):
         pts3 = task.rogue_copy_card_points()
         self.assertEqual(len(pts3), 3)
         self.assertEqual([p[2] for p in pts3], [176, 496, 818])
-        task.config.ChaoszeroRogue_RogueCopyCard = '劍之雨'
+        task.config.ChaoszeroRogue.RogueCopyCard = '劍之雨'
         picked = task.rogue_copy_card_pick()
         self.assertIsNotNone(picked)
         self.assertEqual((picked[0], picked[1], picked[2]), (961, 382, '劍之雨'))
@@ -59,7 +59,7 @@ class RogueCopyTest(unittest.TestCase):
         task.device = SimpleNamespace(image=img8)
         pts8 = task.rogue_copy_card_points()
         self.assertEqual(len(pts8), 8)
-        task.config.ChaoszeroRogue_RogueCopyCard = '決心墜飾'
+        task.config.ChaoszeroRogue.RogueCopyCard = '決心墜飾'
         picked8 = task.rogue_copy_card_pick()
         self.assertIsNotNone(picked8)
         self.assertEqual(picked8[2], '決心墜飾')
@@ -94,14 +94,14 @@ class RogueCopyTest(unittest.TestCase):
             return task.rogue_copy_card_pick()
 
         self.assertEqual(pick('劍之雨', '喘氣'), (470, 380, '劍之雨', 1.0))
-        task.config.ChaoszeroRogue_RogueCopyCard = ' 喘氣 '
+        task.config.ChaoszeroRogue.RogueCopyCard = ' 喘氣 '
         self.assertEqual(pick('劍之雨', '喘氣'), (790, 380, '喘氣', 1.0))
         self.assertIsNone(pick('劍之雨', '探險'))
 
     def test_copy_source_can_override_the_flash_slot(self):
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
         task.config = GeneratedConfig('template')
-        task.config.ChaoszeroRogue_RogueMember = 2
+        task.config.ChaoszeroRogue.RogueMember = 2
         task.image_crop = Mock(return_value=np.array([0, 255]))
         self.assertEqual(task.rogue_member_index(), 2)
         self.assertEqual(task.rogue_member_index(3), 3)
@@ -124,10 +124,9 @@ class RogueCopyTest(unittest.TestCase):
 
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
         task.config = GeneratedConfig('template')
-        task.config.data = {}
-        task.config.ChaoszeroRogue_RogueCopyCard = '劍之雨'
-        task.config.ChaoszeroRogue_RogueGodSparkFilter = ''
-        task.config.ChaoszeroRogue_RogueEquipFilter = ''
+        task.config.ChaoszeroRogue.RogueCopyCard = '劍之雨'
+        task.config.ChaoszeroRogue.RogueGodSparkFilter = ''
+        task.config.ChaoszeroRogue.RogueEquipFilter = ''
         task.card_library = None
         task.card_reader = None
         task.device = SimpleNamespace(
@@ -238,7 +237,7 @@ class RogueCopyTest(unittest.TestCase):
         im = cv2.cvtColor(cv2.imread(str(copy_img)), cv2.COLOR_BGR2RGB)
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
         task.config = GeneratedConfig('template')
-        task.config.ChaoszeroRogue_RogueCopyCard = '劍之雨'
+        task.config.ChaoszeroRogue.RogueCopyCard = '劍之雨'
         task.card_reader = None
         task.device = SimpleNamespace(image=im)
         task.appear = lambda btn, offset=(20, 20), similarity=0.85: btn.match(
@@ -269,7 +268,7 @@ class RogueCopyTest(unittest.TestCase):
         # 1. Two copies of target card in deck -> selects both distinct slots before confirming 複製.
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
         task.config = GeneratedConfig('template')
-        task.config.ChaoszeroRogue_RogueCopyCard = '劍之共鳴'
+        task.config.ChaoszeroRogue.RogueCopyCard = '劍之共鳴'
         task.device = SimpleNamespace(image=None)
         task.rogue_copy_grid_appear = Mock(return_value=True)
         task.rogue_copy_card_required = Mock(return_value=2)

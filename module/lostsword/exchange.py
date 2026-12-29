@@ -125,10 +125,10 @@ class LostswordExchange:
         total = 0
         for key in ('consumable', 'raid', 'guild', 'arena'):
             label, area, cfg_key = EXCHANGE_SUBTABS[key]
-            raw = getattr(self.config, f'LostswordShop_{cfg_key}', '')
+            raw = getattr(self.config.LostswordShop, cfg_key, '')
             total += self.exchange_run_subtab(key, label, area, raw)
 
-        event_raw = getattr(self.config, 'LostswordShop_EventFilter', '')
+        event_raw = getattr(self.config.LostswordShop, 'EventFilter', '')
         total += self.exchange_run_event(event_raw)
         logger.attr('Exchange bought', total)
         return total

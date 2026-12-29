@@ -150,7 +150,7 @@ class AppStartRetryTest(unittest.TestCase):
         # AppControl falls back to app_start_adb when mumu_app_launch returns False.
         ctrl = AppControl.__new__(AppControl)
         ctrl.package = 'com.example.game'
-        ctrl.config = SimpleNamespace(Emulator_ControlMethod='minitouch', Emulator_Serial='127.0.0.1:16448')
+        ctrl.config = SimpleNamespace(Emulator=SimpleNamespace(ControlMethod='minitouch', Serial='127.0.0.1:16448'))
         ctrl.mumu_app_launch = Mock(return_value=True)
         ctrl.app_start_adb = Mock()
         ctrl.app_start()

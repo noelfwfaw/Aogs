@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -63,11 +64,15 @@ def _make_dungeon():
     dg.ui_page_appear = MagicMock(return_value=False)
     dg.appear = MagicMock(return_value=False)
     dg.handle_reward_popup = MagicMock(return_value=False)
-    dg.config = MagicMock()
-    dg.config.TrickcalDungeon_CloneFactory = True
-    dg.config.TrickcalDungeon_CloneFactoryStage = 5
-    dg.config.TrickcalDungeon_Dungeon = 'gold'
-    dg.config.TrickcalDungeon_DungeonStage = 3
+    dg.config = SimpleNamespace(
+        TrickcalDungeon=SimpleNamespace(
+            CloneFactory=True,
+            CloneFactoryStage=5,
+            Dungeon='gold',
+            DungeonStage=3,
+        ),
+        task_delay=MagicMock(),
+    )
     return dg
 
 
@@ -146,10 +151,10 @@ class TestTrickcalDungeon(unittest.TestCase):
             (True, 'none'),
         ):
             dg = _make_dungeon()
-            dg.config.TrickcalDungeon_CloneFactory = clone_on
-            dg.config.TrickcalDungeon_CloneFactoryStage = 5
-            dg.config.TrickcalDungeon_Dungeon = dungeon_key
-            dg.config.TrickcalDungeon_DungeonStage = 7
+            dg.config.TrickcalDungeon.CloneFactory = clone_on
+            dg.config.TrickcalDungeon.CloneFactoryStage = 5
+            dg.config.TrickcalDungeon.Dungeon = dungeon_key
+            dg.config.TrickcalDungeon.DungeonStage = 7
 
             order = []
             dg.run_clone_factory = MagicMock(side_effect=lambda s: order.append(('clone', s)))

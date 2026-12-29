@@ -927,7 +927,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
 
     def rogue_memory_target_card(self):
         """Return the normalized canonical name configured in `RogueSeasonMemoryCard`."""
-        raw = str(getattr(self.config, 'ChaoszeroRogue_RogueSeasonMemoryCard', '') or '').strip()
+        rogue_cfg = getattr(self.config, 'ChaoszeroRogue', None)
+        raw = str(getattr(rogue_cfg, 'RogueSeasonMemoryCard', '') or '').strip()
         for name, t_keys, _ in SEASON_MEMORY_RULES:
             if raw == name or any(key in raw for key in t_keys):
                 return name
@@ -937,10 +938,11 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         """Return target combatant slot (`1..3`) for memory card assignment."""
         if matched is None:
             matched = getattr(self, 'memory_card_matched', True)
-        attr = ('ChaoszeroRogue_RogueSeasonMemoryMember'
-                if matched else 'ChaoszeroRogue_RogueSeasonMemoryFallbackMember')
+        attr = ('RogueSeasonMemoryMember'
+                if matched else 'RogueSeasonMemoryFallbackMember')
+        rogue_cfg = getattr(self.config, 'ChaoszeroRogue', None)
         try:
-            slot = int(getattr(self.config, attr, 1))
+            slot = int(getattr(rogue_cfg, attr, 1))
         except (TypeError, ValueError):
             return 1
         return slot if 1 <= slot <= 3 else 1
@@ -1020,7 +1022,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             logger.info('Confirm mandatory memory card assignment at (%s, %s)' % primary)
             self.tap_point(*primary, name='ROGUE_MEMORY_ASSIGN_OK')
             return True
-        if primary and getattr(self.config, 'ChaoszeroRogue_RogueWorld', '') not in SEASON_WORLDS:
+        if primary and getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueWorld', '') not in SEASON_WORLDS:
             return True
         slot = self.rogue_memory_member_slot()
         order = [slot] + [i for i in (1, 2, 3) if i != slot]
@@ -1271,7 +1273,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
     def rogue_herald_index(self):
         """Returns: int: 传令兵那一页要选第几张（配置，默认 1 = 最左）。"""
         try:
-            index = int(self.config.ChaoszeroRogue_RogueHerald)
+            index = int(self.config.ChaoszeroRogue.RogueHerald)
         except (AttributeError, TypeError, ValueError):
             return 1
         return index if 1 <= index <= 3 else 1
@@ -1471,7 +1473,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             bool: If the configured number of waypoints has been reached.
         """
         try:
-            stop = int(self.config.ChaoszeroRogue_RogueStopBeacon)
+            stop = int(self.config.ChaoszeroRogue.RogueStopBeacon)
         except (AttributeError, TypeError, ValueError):
             return False
         return 1 <= stop <= self.waypoints
@@ -1655,19 +1657,9 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         Returns:
             dict: {card name: [keyword, ...]}
         """
-        # ❗`textarea` 类型的参数**没有** `ChaoszeroRogue_RogueSparkFilter` 属性
-        # （`getattr` 永远拿到 `config_generated.py` 里的默认值 `None`），
-        # 必须从 `config.data` 的嵌套 dict 里取：`data['ChaoszeroRogue']['ChaoszeroRogue']`
-        # （`args.json` 里参数段本身也叫 `ChaoszeroRogue`）。
-        # 2026-11-16 实测：配置文件里有 1435 字符，`getattr` 读到 None、规则 0 条。
-        text = ''
-        try:
-            node = self.config.data.get('ChaoszeroRogue', {}) or {}
-            node = node.get('ChaoszeroRogue') or node
-            text = str(node.get('RogueSparkFilter') or '')
-        except Exception as error:
-            logger.warning('Failed to read RogueSparkFilter from config.data: %s' % error)
-            text = str(getattr(self.config, 'ChaoszeroRogue_RogueSparkFilter', '') or '')
+        # All textarea filter fields live directly on the typed ChaoszeroRogue group.
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        text = str(getattr(rogue_cfg, 'RogueSparkFilter', '') or '')
         table = {}
         for line in text.splitlines():
             line = line.strip()
@@ -1681,15 +1673,10 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
 
     def rogue_god_spark_filter(self):
         """Parse `RogueGodSparkFilter`: `{card_name: [preferred_god_spark, ...]}`."""
-        cfg = getattr(self, 'config', None)
-        if cfg is None:
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if rogue_cfg is None:
             return {}
-        try:
-            node = cfg.data.get('ChaoszeroRogue', {}) or {}
-            node = node.get('ChaoszeroRogue') or node
-            text = str(node.get('RogueGodSparkFilter') or '')
-        except Exception:
-            text = str(getattr(cfg, 'ChaoszeroRogue_RogueGodSparkFilter', '') or '')
+        text = str(getattr(rogue_cfg, 'RogueGodSparkFilter', '') or '')
         return rogue_cards.parse_god_spark_filter(text)
 
     def rogue_flash_column(self, scale=1.0, god=False):
@@ -1829,7 +1816,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         except Exception as error:
             logger.warning('Failed to dump the flash columns: %s' % error)
 
-        god_first = bool(god and getattr(getattr(self, 'config', None), 'ChaoszeroRogue_RogueGodSparkFirst', False))
+        god_first = bool(god and getattr(getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None), 'RogueGodSparkFirst', False))
         pick_kwargs = {}
         if god_scores is not None:
             pick_kwargs['god_scores'] = god_scores
@@ -2045,7 +2032,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         """
         if getattr(self, 'core_started', False):
             return rogue_route.ROUTE_EVENT
-        value = getattr(self.config, 'ChaoszeroRogue_RogueRoute', None)
+        value = getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueRoute', None)
         if value in rogue_route.ROUTE_STYLES:
             return value
         return rogue_route.ROUTE_BALANCE
@@ -2065,12 +2052,12 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         # ❗第二面（核心）**强制避开精英**，不看配置（用户 2026-11-15：
         # 「第 2 面固定事件优先，避开精英怪，这个是底层逻辑」）。
         credits = getattr(self, 'credits', None)
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
         return {
             'avoid_elite': (True if getattr(self, 'core_started', False)
-                            else bool(getattr(self.config,
-                                              'ChaoszeroRogue_RogueAvoidElite', True))),
-            'meditate': bool(getattr(self, 'config', None) and getattr(
-                self.config, 'ChaoszeroRogue_RogueMeditate', True)),
+                            else bool(getattr(rogue_cfg, 'RogueAvoidElite', True))),
+            'meditate': bool(rogue_cfg is not None and getattr(
+                rogue_cfg, 'RogueMeditate', True)),
             'junk': bool(self.rogue_shop_remove_needed()),
             'need_spark': bool(getattr(self, 'meditate_pending', None)),
             'credits': int(credits) if credits is not None else 0,
@@ -2461,30 +2448,21 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
     def rogue_keep_slot_index(self):
         """Return 1-based kept save slot (`1..3`) or `0` if none."""
         keep = 0
-        cfg = getattr(self, 'config', None)
-        if cfg is not None:
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if rogue_cfg is not None:
             try:
-                node = cfg.data.get('ChaoszeroRogue', {})
-                node = node.get('ChaoszeroRogue') or node
-                keep = int(node.get('RogueSaveKeep', getattr(cfg, 'ChaoszeroRogue_RogueSaveKeep', 0)) or 0)
-            except Exception:
-                try:
-                    keep = int(getattr(cfg, 'ChaoszeroRogue_RogueSaveKeep', 0) or 0)
-                except (TypeError, ValueError):
-                    keep = 0
+                keep = int(getattr(rogue_cfg, 'RogueSaveKeep', 0) or 0)
+            except (TypeError, ValueError):
+                keep = 0
         return keep if 1 <= keep <= len(SAVE_TRASH) else 0
 
     def rogue_keep_slot_rules(self):
         """Return delete rules belonging to the `RogueSaveKeep` slot character."""
         keep = self.rogue_keep_slot_index()
-        if not keep or not hasattr(self, 'config'):
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if not keep or rogue_cfg is None:
             return []
-        try:
-            node = self.config.data.get('ChaoszeroRogue', {})
-            node = node.get('ChaoszeroRogue') or node
-            cid = str(node.get('RogueSlot%sMember' % keep) or '').strip()
-        except Exception:
-            cid = str(getattr(self.config, 'ChaoszeroRogue_RogueSlot%sMember' % keep, '') or '').strip()
+        cid = str(getattr(rogue_cfg, 'RogueSlot%sMember' % keep, '') or '').strip()
         cid = rogue_cards.resolve_character_id(cid)
         if not cid:
             return []
@@ -2603,24 +2581,15 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
 
     def rogue_member_spark_cards(self):
         """Return allowed spark-card names for `RogueMember`, or `None` if slots are unconfigured."""
-        if not hasattr(self, 'config'):
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if rogue_cfg is None:
             return None
-        try:
-            node = self.config.data.get('ChaoszeroRogue', {})
-            node = node.get('ChaoszeroRogue') or node
-            slot_cids = [
-                str(node.get('RogueSlot1Member') or '').strip(),
-                str(node.get('RogueSlot2Member') or '').strip(),
-                str(node.get('RogueSlot3Member') or '').strip(),
-            ]
-            member = node.get('RogueMember', getattr(self.config, 'ChaoszeroRogue_RogueMember', 1))
-        except Exception:
-            slot_cids = [
-                str(getattr(self.config, 'ChaoszeroRogue_RogueSlot1Member', '') or '').strip(),
-                str(getattr(self.config, 'ChaoszeroRogue_RogueSlot2Member', '') or '').strip(),
-                str(getattr(self.config, 'ChaoszeroRogue_RogueSlot3Member', '') or '').strip(),
-            ]
-            member = getattr(self.config, 'ChaoszeroRogue_RogueMember', 1)
+        slot_cids = [
+            str(getattr(rogue_cfg, 'RogueSlot1Member', '') or '').strip(),
+            str(getattr(rogue_cfg, 'RogueSlot2Member', '') or '').strip(),
+            str(getattr(rogue_cfg, 'RogueSlot3Member', '') or '').strip(),
+        ]
+        member = getattr(rogue_cfg, 'RogueMember', 1)
         if not any(slot_cids):
             return None
         try:
@@ -2827,7 +2796,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         """
         if not MED_READY:
             return False
-        if not getattr(self.config, 'ChaoszeroRogue_RogueMeditate', True):
+        if not getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueMeditate', True):
             return False
         return bool(self._next_meditate_target()) and self.meditate_step != self.route_step
 
@@ -3014,13 +2983,13 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 or self.route_plan is not None or self.route_reads > 0
             ):
                 self.rogue_reset_for_core_map('Core fate chooser')
-            settings = self.config.data.get('ChaoszeroRogue', {}).get('ChaoszeroRogue', {})
+            rogue_cfg = getattr(self.config, 'ChaoszeroRogue', None)
             field = 'RogueFateCoreFilter' if phase == 'core' else 'RogueFateMainFilter'
-            priorities = settings.get(field, getattr(self.config, 'ChaoszeroRogue_' + field))
+            priorities = getattr(rogue_cfg, field, '')
             self.fate_index, matched = rogue_fate.pick(titles, priorities)
             logger.info('Fate [%s] %s: pick %s (%s)' % (
                 phase, titles, self.fate_index, 'priority' if matched else 'random'))
-            if settings.get('RogueFateCapture', self.config.ChaoszeroRogue_RogueFateCapture):
+            if getattr(rogue_cfg, 'RogueFateCapture', False):
                 self.rogue_fate_record(titles, phase)
 
         press.reset()
@@ -3376,8 +3345,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         image = self.device.image
         tiers = [self.rogue_card_flash_tier(image, top, left, width, height)
                  for _, _, top, left, width, height in points]
-        cfg = getattr(self, 'config', None)
-        copy_card = str(getattr(cfg, 'ChaoszeroRogue_RogueCopyCard', '') or GOD_CARD_NAME).strip()
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or GOD_CARD_NAME).strip()
         god_rules = self.rogue_god_spark_filter()
 
         if not god_rules:
@@ -3461,8 +3430,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             return [points[index - 1]]
         # Multi-card spark (e.g. Disaster 3-card spark): prioritize copy target & spark-filtered cards,
         # then fill remaining slots in row-major order (Slot 1 is the top row).
-        cfg = getattr(self, 'config', None)
-        copy_card = str(getattr(cfg, 'ChaoszeroRogue_RogueCopyCard', '') or '').strip()
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or '').strip()
         spark_rules = self.rogue_spark_filter() if hasattr(self, 'rogue_spark_filter') else {}
         image = getattr(getattr(self, 'device', None), 'image', None)
         if not (copy_card or spark_rules) or image is None or getattr(image, 'ndim', 0) != 3:
@@ -3556,7 +3525,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         distinct slots; if only 1 copy exists, return that 1 slot so we confirm
         partial copy (popup handled by `# 0.05`) without polluting the deck.
         """
-        target = self.config.ChaoszeroRogue_RogueCopyCard.strip()
+        target = self.config.ChaoszeroRogue.RogueCopyCard.strip()
         points = self.rogue_copy_card_points()
         if not points:
             return []
@@ -3677,14 +3646,14 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.copy_miss += 1
         if self.copy_miss < COPY_CARD_MISS:
             logger.info('%s, %s not found yet (%s/%s), retry'
-                        % (label, self.config.ChaoszeroRogue_RogueCopyCard,
+                        % (label, self.config.ChaoszeroRogue.RogueCopyCard,
                            self.copy_miss, COPY_CARD_MISS))
             return
         points = points or self.rogue_copy_card_points()
         if points:
             x, y = points[0][0], points[0][1]
             logger.info('%s, %s still not found after %s tries, fall back to the first card at (%s, %s)'
-                        % (label, self.config.ChaoszeroRogue_RogueCopyCard,
+                        % (label, self.config.ChaoszeroRogue.RogueCopyCard,
                            self.copy_miss, x, y))
             self.copy_grid_picked = is_grid
             self.copy_grid_pending = []
@@ -4250,7 +4219,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         Returns:
             int: 1-based index of the portrait to try first.
         """
-        index = self.config.ChaoszeroRogue_RogueMember if preferred is None else preferred
+        index = self.config.ChaoszeroRogue.RogueMember if preferred is None else preferred
         try:
             index = int(index)
         except (TypeError, ValueError):
@@ -5075,11 +5044,12 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.floor3_started = self.rogue_state_load('floor3_started', False)
         # Only track complete runs started by this invocation.
         self.spark_targets = {}
-        if fresh_run and getattr(self.config, 'ChaoszeroRogue_RogueSparkCheck', False):
-            card = getattr(self.config, 'ChaoszeroRogue_RogueSparkCheckCard', '')
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if fresh_run and getattr(rogue_cfg, 'RogueSparkCheck', False):
+            card = getattr(rogue_cfg, 'RogueSparkCheckCard', '')
             if card and any(
                 card in rogue_cards.character_spark_cards(
-                    getattr(self.config, 'ChaoszeroRogue_RogueSlot%sMember' % slot, ''))
+                    getattr(rogue_cfg, 'RogueSlot%sMember' % slot, ''))
                 for slot in (1, 2, 3)
             ):
                 rules = self.rogue_spark_filter().get(card)
@@ -5172,7 +5142,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             #       但**脚本中途重启**时可能正停在这里，而 `cure_run` 已经不在栈上了 ——
             #       那就会掉进未知页、20 秒后撤退（2026-11-16 03:09 实测）。
             #       这里也认一次，纯白字模板 1.000，其它页远低于阈值。
-            if self.config.ChaoszeroRogue_RogueCure and self.appear(
+            if self.config.ChaoszeroRogue.RogueCure and self.appear(
                     ROGUE_CURE_APPROVE, offset=(12, 12), similarity=0.85):
                 if press.reached():
                     press.reset()
@@ -5185,7 +5155,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             #       幹員。`（点左上返回箭头退出去）。缺这个分支的话，这一页会掉进未知页，
             #       等 20 秒后被判"nothing to press"撤退（2026-11-16 03:11 实测：
             #       批准之后其实已经治好了，但脚本没认出来，最后 `GameStuckError` 重启）。
-            if self.config.ChaoszeroRogue_RogueCure and self.rogue_cure_appear():
+            if self.config.ChaoszeroRogue.RogueCure and self.rogue_cure_appear():
                 if press.reached():
                     press.reset()
                     if self.rogue_cure_none():
@@ -5198,7 +5168,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
 
             # 0.01 崩溃页（`觸發精神異常` / 全崩时的 `夢境模式` 变体）：游戏自己弹，
             #      点绿色 `治療中心` 进去把崩溃角色治掉，治完再回到这里继续。
-            if self.config.ChaoszeroRogue_RogueCure and self.rogue_crash_appear():
+            if self.config.ChaoszeroRogue.RogueCure and self.rogue_crash_appear():
                 if press.reached():
                     press.reset()
                     self.rogue_crash_handle()
@@ -5781,7 +5751,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                             self.tap_point(MEMBER_OK_POINT[0], MEMBER_OK_POINT[1],
                                            name='ROGUE_COPY_OK')
                             continue
-                        first = self.rogue_member_index(self.config.ChaoszeroRogue_RogueCopyMember or None,
+                        first = self.rogue_member_index(self.config.ChaoszeroRogue.RogueCopyMember or None,
                                                         dim_check=False)
                         self.copy_order = [first] + [i for i in (1, 2, 3) if i != first]
                         self.copy_stage = 1
@@ -6262,31 +6232,18 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
 
     def rogue_delete_rules(self):
         """Return ordered `[(card_name, count), ...]` configured for removal."""
-        if not hasattr(self, 'config'):
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if rogue_cfg is None:
             return [(name, 99) for name in REMOVE_TARGETS]
-        try:
-            node = self.config.data.get('ChaoszeroRogue', {})
-            node = node.get('ChaoszeroRogue') or node
-            text = str(node.get('RogueDeleteFilter') or '')
-            slot_cids = [
-                str(node.get('RogueSlot1Member') or ''),
-                str(node.get('RogueSlot2Member') or ''),
-                str(node.get('RogueSlot3Member') or ''),
-            ]
-            preferred = node.get('RogueRemoveMember')
-            if preferred not in (1, 2, 3):
-                preferred = node.get('RogueSaveKeep', 1)
-        except Exception as error:
-            logger.warning('Failed to read RogueDeleteFilter from config.data: %s' % error)
-            text = str(getattr(self.config, 'ChaoszeroRogue_RogueDeleteFilter', '') or '')
-            slot_cids = [
-                str(getattr(self.config, 'ChaoszeroRogue_RogueSlot1Member', '') or ''),
-                str(getattr(self.config, 'ChaoszeroRogue_RogueSlot2Member', '') or ''),
-                str(getattr(self.config, 'ChaoszeroRogue_RogueSlot3Member', '') or ''),
-            ]
-            preferred = getattr(self.config, 'ChaoszeroRogue_RogueRemoveMember', None)
-            if preferred not in (1, 2, 3):
-                preferred = getattr(self.config, 'ChaoszeroRogue_RogueSaveKeep', 1)
+        text = str(getattr(rogue_cfg, 'RogueDeleteFilter', '') or '')
+        slot_cids = [
+            str(getattr(rogue_cfg, 'RogueSlot1Member', '') or ''),
+            str(getattr(rogue_cfg, 'RogueSlot2Member', '') or ''),
+            str(getattr(rogue_cfg, 'RogueSlot3Member', '') or ''),
+        ]
+        preferred = getattr(rogue_cfg, 'RogueRemoveMember', None)
+        if preferred not in (1, 2, 3):
+            preferred = getattr(rogue_cfg, 'RogueSaveKeep', 1)
         rules = rogue_cards.parse_delete_filter(text)
         return rogue_cards.prioritize_delete_rules(rules, slot_cids, preferred)
 
@@ -6297,7 +6254,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
     def rogue_pick_index(self):
         """Returns: int: 配置里"选第几张卡"。"""
         try:
-            index = int(self.config.ChaoszeroRogue_RoguePick)
+            index = int(self.config.ChaoszeroRogue.RoguePick)
         except (AttributeError, TypeError, ValueError):
             return 1
         return index if 1 <= index <= 3 else 1
@@ -6324,7 +6281,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         logger.hr('Rogue', level=1)
 
         runs = 0
-        limit = self.config.ChaoszeroRogue_RogueRuns
+        limit = self.config.ChaoszeroRogue.RogueRuns
         limit = int(limit) if limit else 0
         # 只有本次 run() 亲自走过入口链、选过世界，后续轮才沿用游戏记住的地图
         # （用户 2026-11-19）；接管局内进度不算，下一轮仍要按配置重选。
@@ -6391,7 +6348,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             # 上面有绿色 `治療中心` 和紫色 `下一步`（2026-11-15 用户实机图）。
             # 不要像原来那样盲点 `下一步`，否则崩溃角色一直治不了、下一局进不去。
             # 治完继续刷就行，对产出没有影响（用户确认）。
-            if self.config.ChaoszeroRogue_RogueCure and self.rogue_crash_appear():
+            if self.config.ChaoszeroRogue.RogueCure and self.rogue_crash_appear():
                 self.rogue_crash_handle()
             if not limit or runs < limit:
                 from module.scheduler.emulator_queue import should_yield_emulator
@@ -6403,7 +6360,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             continue
 
         logger.info('Rogue task finished after %s run(s)' % runs)
-        if self.config.ChaoszeroRogue_RogueLoop:
+        if self.config.ChaoszeroRogue.RogueLoop:
             self.config.task_delay(minute=1)
         else:
             self.config.task_delay(minute=30)

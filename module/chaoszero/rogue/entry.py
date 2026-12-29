@@ -418,7 +418,7 @@ class RogueEntry:
 
     def rogue_season_is_disaster(self):
         """Whether Season Chaos is configured for Disaster Mode (災害)."""
-        raw = str(getattr(self.config, 'ChaoszeroRogue_RogueSeasonDifficulty', '') or '').strip()
+        raw = str(getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueSeasonDifficulty', '') or '').strip()
         return raw in SEASON_DISASTER_VALUES
 
     def rogue_season_tab_state(self):
@@ -516,7 +516,7 @@ class RogueEntry:
 
     def rogue_season_parse_target_pt(self):
         """Return configured Season Chaos save data cap target in pt, or 0 if disabled."""
-        raw = str(getattr(self.config, 'ChaoszeroRogue_RogueSeasonSavePt', '') or '').strip()
+        raw = str(getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueSeasonSavePt', '') or '').strip()
         if not raw or raw in ('關閉', '关闭', '0', 'off', 'false', 'Disabled'):
             return 0
         match = re.search(r'(\d+)', raw)
@@ -656,13 +656,14 @@ class RogueEntry:
         if is_season and self.rogue_disaster_team_appear():
             logger.info('Disaster mode team page: Dream Mode locked on and no Distortion Adaptation')
             return
-        mode = self.config.ChaoszeroRogue_RogueDreamMode
+        rogue_cfg = self.config.ChaoszeroRogue
+        mode = rogue_cfg.RogueDreamMode
         if mode == '開啟':
             self.rogue_dream_set(True)
         elif mode == '關閉':
             self.rogue_dream_set(False)
         if is_season and self.rogue_season_team_appear():
-            want = bool(getattr(self.config, 'ChaoszeroRogue_RogueDistortionAdapt', True))
+            want = bool(getattr(rogue_cfg, 'RogueDistortionAdapt', True))
             self.rogue_distortion_set(want)
 
     def _rogue_detect_entry_page(self):
@@ -699,7 +700,7 @@ class RogueEntry:
                     state['diff_checked'] = True
             else:
                 if not state['diff_checked']:
-                    diff = getattr(self.config, 'ChaoszeroRogue_RogueSeasonDifficulty', 9)
+                    diff = getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueSeasonDifficulty', 9)
                     self.rogue_season_difficulty_set(diff)
                     state['diff_checked'] = True
                 if not state['pt_checked']:
@@ -736,7 +737,7 @@ class RogueEntry:
             in:  lobby / 卡厄思 / 銀河系災害 / 賽季資訊 / 配置隊伍
             out: 配置隊伍
         """
-        world = self.config.ChaoszeroRogue_RogueWorld
+        world = self.config.ChaoszeroRogue.RogueWorld
         is_season = world in SEASON_WORLDS
         is_disaster = is_season and self.rogue_season_is_disaster()
         logger.hr('Walk to %s team' % (

@@ -25,14 +25,16 @@ finally:
 def _make_hunt(field=0, coin=0, slime=0, fire=0, water=0, wind=0, light=0, dark=0):
     hunt = BrowndustHunt.__new__(BrowndustHunt)
     hunt.config = SimpleNamespace(
-        BrowndustHunt_HuntField=field,
-        BrowndustHunt_HuntCoin=coin,
-        BrowndustHunt_HuntSlime=slime,
-        BrowndustHunt_CaveFire=fire,
-        BrowndustHunt_CaveWater=water,
-        BrowndustHunt_CaveWind=wind,
-        BrowndustHunt_CaveLight=light,
-        BrowndustHunt_CaveDark=dark,
+        BrowndustHunt=SimpleNamespace(
+            HuntField=field,
+            HuntCoin=coin,
+            HuntSlime=slime,
+            CaveFire=fire,
+            CaveWater=water,
+            CaveWind=wind,
+            CaveLight=light,
+            CaveDark=dark,
+        ),
     )
     hunt.device = Mock()
     return hunt
@@ -83,11 +85,11 @@ class BrowndustHuntTest(unittest.TestCase):
     def test_template_config_cave_defaults_total_20(self):
         cfg = Config('template')
         values = [
-            cfg.BrowndustHunt_CaveFire,
-            cfg.BrowndustHunt_CaveWater,
-            cfg.BrowndustHunt_CaveWind,
-            cfg.BrowndustHunt_CaveLight,
-            cfg.BrowndustHunt_CaveDark,
+            cfg.BrowndustHunt.CaveFire,
+            cfg.BrowndustHunt.CaveWater,
+            cfg.BrowndustHunt.CaveWind,
+            cfg.BrowndustHunt.CaveLight,
+            cfg.BrowndustHunt.CaveDark,
         ]
         self.assertEqual(values, [4, 4, 4, 4, 4])
         self.assertEqual(sum(values), 20)

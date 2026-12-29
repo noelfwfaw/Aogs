@@ -206,11 +206,11 @@ class CrosscoreEvent(CrosscoreUI):
         logger.hr('交错活动（年终狂想曲）', level=1)
         self.ui_ensure(page_main)
 
-        mode = str(self.config.CrosscoreEvent_Mode)
+        mode = str(self.config.CrosscoreEvent.Mode)
         if mode not in MODE_ORDER:
             logger.warning(f'Unknown event mode <{mode}>, fall back to 困难模式')
             mode = '困难模式'
-        stage = STAGE_INDEX.get(str(self.config.CrosscoreEvent_Stage), 3)
+        stage = STAGE_INDEX.get(str(self.config.CrosscoreEvent.Stage), 3)
         logger.info(f'Event target: {mode} 第{stage}关')
         self._event_mode = mode
 

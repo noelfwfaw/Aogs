@@ -43,7 +43,7 @@ class TestResonanceLocalShop(unittest.TestCase):
 
     def make_task(self):
         task = local_shop.ResonanceLocalShop.__new__(local_shop.ResonanceLocalShop)
-        task.config = Mock(config_name='local-shop-test', ResonanceLocalShop_Rescan=False)
+        task.config = Mock(config_name='local-shop-test', ResonanceLocalShop=Mock(Rescan=False))
         task.device = Mock()
         task.device.image = None
         task.get_current_city = Mock(return_value='贡露城')
@@ -73,11 +73,11 @@ class TestResonanceLocalShop(unittest.TestCase):
                 patch.object(local_shop, '_write_json_dict') as save:
             task.run()
             task.get_current_city.assert_not_called()
-            task.config.ResonanceLocalShop_Rescan = True
+            task.config.ResonanceLocalShop.Rescan = True
             task.run()
             save.assert_called_once()
         self.assertEqual(save.call_args[0][0]['cities'], [])
-        self.assertFalse(task.config.ResonanceLocalShop_Rescan)
+        self.assertFalse(task.config.ResonanceLocalShop.Rescan)
         task.open_local_shop.assert_called_once()
 
     def test_fatigue_over_cap_delays_the_next_unfinished_city(self):
