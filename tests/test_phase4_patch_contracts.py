@@ -69,6 +69,10 @@ _EXPECTED_AOGS_ROUTES: list[tuple[str, frozenset[str]]] = [
     ('/api/aogs/tool/status', frozenset({'GET', 'HEAD'})),
     ('/api/aogs/tool/start', frozenset({'POST'})),
     ('/api/aogs/tool/stop', frozenset({'POST'})),
+    ('/api/aogs/remote-access', frozenset({'GET', 'HEAD'})),
+    ('/api/aogs/remote-access/config', frozenset({'POST'})),
+    ('/api/aogs/remote-access/start', frozenset({'POST'})),
+    ('/api/aogs/remote-access/stop', frozenset({'POST'})),
 ]
 
 _EXPECTED_PATCH_FILES = (
@@ -79,6 +83,7 @@ _EXPECTED_PATCH_FILES = (
     'api_serial_queue.py',
     'api_queue_and_games.py',
     'api_tools.py',
+    'api_remote_access.py',
     'overlay.py',
 )
 
@@ -210,7 +215,7 @@ def test_patch_installation_and_idempotency_contract():
 
 
 def test_route_table_and_precedence_contract():
-    """Suite 3: all 18 /api/aogs/* routes and /aogs_ui/{filename} mount with exact methods and order."""
+    """Suite 3: all 22 /api/aogs/* routes and /aogs_ui/{filename} mount with exact methods and order."""
     from alasio.backend.app import app as app_mod
     from deploy import alasio_patches
 
@@ -242,7 +247,7 @@ def test_route_table_and_precedence_contract():
         for i, r in enumerate(routes)
         if isinstance(r, Route) and r.path.startswith('/api/aogs/')
     ]
-    assert len(aogs_routes) == 18
+    assert len(aogs_routes) == 22
     for idx, path, _methods in aogs_routes:
         assert idx < api_catchall_idx, f'{path} registered at {idx} >= /api/{{path:path}} ({api_catchall_idx})'
 

@@ -125,8 +125,22 @@ def _install_worker_serial_hooks() -> bool:
                 await trio.to_thread.run_sync(emulator_queue.reset_runtime_on_startup)
             except Exception as e:
                 logger.warning(f'[AlasioPatch] Serial queue startup reset failed: {e}')
-            async with orig_lifespan(app):
-                yield
+            try:
+                from module.webui.remote_access import RemoteAccess
+
+                await trio.to_thread.run_sync(RemoteAccess.on_backend_startup)
+            except Exception as e:
+                logger.warning(f'[AlasioPatch] RemoteAccess startup failed: {e}')
+            try:
+                async with orig_lifespan(app):
+                    yield
+            finally:
+                try:
+                    from module.webui.remote_access import RemoteAccess
+
+                    await trio.to_thread.run_sync(RemoteAccess.on_backend_shutdown)
+                except Exception as e:
+                    logger.warning(f'[AlasioPatch] RemoteAccess shutdown failed: {e}')
 
         _lifespan_with_serial_reset._aogs_serial_patched = True
         app_mod.lifespan = _lifespan_with_serial_reset

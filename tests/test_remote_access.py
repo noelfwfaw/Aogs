@@ -1,0 +1,395 @@
+"""Offline unit, API, and frontend overlay tests for ALAS-style RemoteAccess."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+import trio
+from starlette.requests import Request
+
+from alasio.deploy.config.model import DeployModel, YamlConfigWithPassword
+from module.webui.remote_access import (
+    STATE_NO_SSH,
+    STATE_OFFLINE,
+    STATE_RUNNING,
+    RemoteAccess,
+    _build_ssh_argv,
+    normalize_local_host,
+    parse_bind_string,
+    parse_ssh_server,
+)
+
+
+class _FakeStream:
+    """Line-oriented blocking fake pipe stream supporting close() wakeups."""
+
+    def __init__(self, initial_lines: list[str] | None = None, block_until_closed: bool = False):
+        self._lines = list(initial_lines or [])
+        self._cond = threading.Condition()
+        self._closed = False
+        self._block_until_closed = block_until_closed
+
+    def push(self, line: str) -> None:
+        with self._cond:
+            self._lines.append(line)
+            self._cond.notify_all()
+
+    def close(self) -> None:
+        with self._cond:
+            self._closed = True
+            self._cond.notify_all()
+
+    def __iter__(self):
+        while True:
+            with self._cond:
+                while not self._lines and not self._closed:
+                    if not self._block_until_closed:
+                        return
+                    self._cond.wait(timeout=0.05)
+                if self._lines:
+                    line = self._lines.pop(0)
+                else:
+                    return
+            yield line
+
+
+class _FakeProc:
+    def __init__(
+        self,
+        argv: list[str],
+        stdout_lines: list[str] | None = None,
+        stderr_lines: list[str] | None = None,
+        keep_alive: bool = False,
+        exit_code: int = 0,
+    ):
+        self.argv = list(argv)
+        self.stdout = _FakeStream(stdout_lines, block_until_closed=keep_alive)
+        self.stderr = _FakeStream(stderr_lines, block_until_closed=keep_alive)
+        self._keep_alive = keep_alive
+        self._exit_code = exit_code
+        self._done = threading.Event()
+        self.returncode: int | None = None
+        self.terminated = False
+        self.killed = False
+        if not keep_alive:
+            self.returncode = exit_code
+            self._done.set()
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.terminated = True
+        self.returncode = 0
+        self.stdout.close()
+        self.stderr.close()
+        self._done.set()
+
+    def kill(self):
+        self.killed = True
+        self.terminate()
+
+    def wait(self, timeout=None):
+        self._done.wait(timeout=timeout)
+        if self.returncode is None:
+            raise subprocess.TimeoutExpired(self.argv, timeout or 0)
+        return self.returncode
+
+
+def _make_cfg(tmp_path: Path, password: str | None = 'StrongPass123!', ssh_server: str | None = 'ssh.example.com:2222'):
+    cfg = YamlConfigWithPassword(tmp_path / 'deploy.yaml', model=DeployModel)
+    if password is not None:
+        cfg.set(('Backend', 'Password'), password)
+    if ssh_server is not None:
+        cfg.set(('RemoteAccess', 'SSHServer'), ssh_server)
+    cfg.write()
+    return cfg
+
+
+def _wait_until(predicate, timeout: float = 2.5) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.02)
+    return predicate()
+
+
+@pytest.fixture(autouse=True)
+def _reset_remote_access():
+    RemoteAccess.reset_for_tests()
+    yield
+    RemoteAccess.reset_for_tests()
+
+
+def test_address_and_bind_helpers():
+    assert parse_ssh_server('app.example.com:22') == ('app.example.com', 22)
+    assert parse_ssh_server('[::1]:2222') == ('::1', 2222)
+    with pytest.raises(ValueError):
+        parse_ssh_server('')
+    with pytest.raises(ValueError):
+        parse_ssh_server('no-port')
+    with pytest.raises(ValueError):
+        parse_ssh_server('host:99999')
+    with pytest.raises(ValueError):
+        parse_ssh_server('host name:22')
+
+    assert normalize_local_host('0.0.0.0') == '127.0.0.1'
+    assert normalize_local_host('') == '127.0.0.1'
+    assert normalize_local_host('::') == '[::1]'
+    assert normalize_local_host('fe80::1') == '[fe80::1]'
+    assert normalize_local_host('127.0.0.1') == '127.0.0.1'
+
+    assert parse_bind_string('0.0.0.0:22277') == ('0.0.0.0', 22277)
+    assert parse_bind_string('[::]:22277') == ('::', 22277)
+    assert parse_bind_string('invalid') is None
+
+
+def test_windows_safe_argv_and_runtime_binding(tmp_path):
+    cfg = _make_cfg(tmp_path)
+    win_ssh = r'C:\Program Files\OpenSSH\ssh.exe'
+    argv = _build_ssh_argv(win_ssh, '127.0.0.1', 22277, 'ssh.example.com', 2222, 'user123')
+    assert argv[0] == win_ssh
+    assert '-R' in argv and '/:127.0.0.1:22277' in argv
+    assert 'user123@ssh.example.com' in argv
+    assert argv[-3:] == ['--', '--output', 'json']
+
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess.set_runtime_binding('0.0.0.0', 22277, ssl_enabled=True)
+    status = RemoteAccess.get_status()
+    assert status['local_host'] == '127.0.0.1'
+    assert status['local_port'] == 22277
+    assert status['ssl_enabled'] is True
+
+
+def test_auto_generates_ssh_user_and_handles_success_handshake(tmp_path):
+    cfg = _make_cfg(tmp_path)
+    spawned: list[_FakeProc] = []
+
+    def _fake_popen(argv, **_kwargs):
+        proc = _FakeProc(
+            argv,
+            stdout_lines=[
+                'banner line ignored\n',
+                json.dumps({
+                    'status': 'success',
+                    'address': 'https://demo123.example.cloud',
+                    'change_username': 'serverRenamedUser99',
+                }) + '\n',
+            ],
+            keep_alive=True,
+        )
+        spawned.append(proc)
+        return proc
+
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess._popen_factory = _fake_popen
+    RemoteAccess.capture_runtime_password_state()
+
+    ok, _msg = RemoteAccess.start()
+    assert ok is True
+    assert _wait_until(lambda: RemoteAccess.get_state() == STATE_RUNNING)
+    assert RemoteAccess.get_entry_point() == 'https://demo123.example.cloud'
+    assert cfg.data.RemoteAccess.SSHUser == 'serverRenamedUser99'
+    assert len(spawned) == 1
+    assert len(spawned[0].argv) >= 8
+
+    ok_stop, _ = RemoteAccess.stop()
+    assert ok_stop is True
+    assert RemoteAccess.get_state() == STATE_OFFLINE
+    assert RemoteAccess.get_entry_point() == ''
+    assert spawned[0].terminated is True
+
+
+def test_server_rejection_and_timeout_and_missing_ssh(tmp_path):
+    cfg = _make_cfg(tmp_path)
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess._keepalive_interval = 60.0
+    RemoteAccess.capture_runtime_password_state()
+
+    # 1) Server rejection JSON
+    def _reject_popen(argv, **_kwargs):
+        return _FakeProc(
+            argv,
+            stdout_lines=[json.dumps({'status': 'fail', 'message': 'server full'}) + '\n'],
+            keep_alive=False,
+        )
+
+    RemoteAccess._popen_factory = _reject_popen
+    assert RemoteAccess.start()[0] is True
+    assert _wait_until(lambda: 'server full' in RemoteAccess.get_status()['last_error'])
+    RemoteAccess.stop()
+
+    # 2) Setup timeout kills hanging process
+    hang_procs: list[_FakeProc] = []
+
+    def _hang_popen(argv, **_kwargs):
+        proc = _FakeProc(argv, stdout_lines=[], keep_alive=True)
+        hang_procs.append(proc)
+        return proc
+
+    RemoteAccess._popen_factory = _hang_popen
+    RemoteAccess._setup_timeout = 0.2
+    assert RemoteAccess.start()[0] is True
+    assert _wait_until(lambda: bool(hang_procs) and hang_procs[0].terminated, timeout=2.0)
+    assert '超时' in RemoteAccess.get_status()['last_error']
+    RemoteAccess.stop()
+
+    # 3) FileNotFoundError -> STATE_NO_SSH (3)
+    def _missing_popen(_argv, **_kwargs):
+        raise FileNotFoundError('ssh not found')
+
+    RemoteAccess._popen_factory = _missing_popen
+    assert RemoteAccess.start()[0] is True
+    assert _wait_until(lambda: RemoteAccess.get_state() == STATE_NO_SSH)
+    assert RemoteAccess.get_status()['status'] == 'no_ssh'
+
+
+def test_password_gate_and_config_never_leaks_plaintext(tmp_path):
+    secret = 'SuperSecretPass987!'
+    cfg = _make_cfg(tmp_path, password=None)
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess.capture_runtime_password_state()
+
+    # Missing password blocks start
+    ok, msg = RemoteAccess.start()
+    assert ok is False and '8' in msg
+
+    # Weak password rejected by update_config
+    ok, msg = RemoteAccess.update_config({'password': 'short'})
+    assert ok is False and '8' in msg
+
+    # Bad SSH server rejected
+    ok, _msg = RemoteAccess.update_config({'ssh_server': 'bad_server'})
+    assert ok is False
+
+    # Saving a strong password sets restart_required and still blocks start until restart
+    ok, msg = RemoteAccess.update_config({
+        'enable_remote_access': True,
+        'ssh_server': 'tunnel.example.com:22',
+        'ssh_executable': r'C:\Windows\System32\OpenSSH\ssh.exe',
+        'password': secret,
+    })
+    assert ok is True and '重启' in msg
+
+    status = RemoteAccess.get_status()
+    assert status['password']['config_strong'] is True
+    assert status['password']['runtime_strong'] is False
+    assert status['password']['restart_required'] is True
+    assert status['can_start'] is False
+    assert secret not in json.dumps(status, ensure_ascii=False)
+    assert RemoteAccess.start()[0] is False
+
+
+def test_keepalive_reconnects_after_unexpected_exit(tmp_path):
+    cfg = _make_cfg(tmp_path)
+    calls = 0
+
+    def _flaky_popen(argv, **_kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return _FakeProc(argv, stdout_lines=[], stderr_lines=['connection reset\n'], keep_alive=False, exit_code=255)
+        return _FakeProc(
+            argv,
+            stdout_lines=[json.dumps({'status': 'success', 'address': 'https://reconnected.example'}) + '\n'],
+            keep_alive=True,
+        )
+
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess._popen_factory = _flaky_popen
+    RemoteAccess._keepalive_interval = 0.08
+    RemoteAccess.capture_runtime_password_state()
+
+    assert RemoteAccess.start()[0] is True
+    assert _wait_until(lambda: calls >= 2 and RemoteAccess.get_state() == STATE_RUNNING, timeout=2.5)
+    assert RemoteAccess.get_entry_point() == 'https://reconnected.example'
+    RemoteAccess.stop()
+
+
+def test_api_endpoints_roundtrip(tmp_path):
+    from deploy.patches import api_remote_access
+
+    secret = 'ApiStrongPwd123!'
+    cfg = _make_cfg(tmp_path, password=secret)
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess._popen_factory = lambda argv, **_kwargs: _FakeProc(
+        argv,
+        stdout_lines=[json.dumps({'status': 'success', 'address': 'https://api-test.example'}) + '\n'],
+        keep_alive=True,
+    )
+    RemoteAccess.capture_runtime_password_state()
+
+    def _make_req(method: str, path: str, body: dict[str, Any] | None = None) -> Request:
+        raw = json.dumps(body).encode('utf-8') if body is not None else b''
+
+        async def _receive():
+            return {'type': 'http.request', 'body': raw, 'more_body': False}
+
+        scope = {
+            'type': 'http',
+            'method': method,
+            'path': path,
+            'headers': [(b'content-type', b'application/json')] if body is not None else [],
+        }
+        return Request(scope, receive=_receive)
+
+    async def _run():
+        resp_get = await api_remote_access._aogs_remote_access_status_endpoint(_make_req('GET', '/api/aogs/remote-access'))
+        assert resp_get.status_code == 200
+        data_get = json.loads(resp_get.body)
+        assert data_get['ok'] is True
+        assert secret not in resp_get.body.decode('utf-8')
+
+        resp_bad = await api_remote_access._aogs_remote_access_config_endpoint(
+            _make_req('POST', '/api/aogs/remote-access/config', {'ssh_server': 'oops'})
+        )
+        assert resp_bad.status_code == 400
+
+        resp_cfg = await api_remote_access._aogs_remote_access_config_endpoint(
+            _make_req('POST', '/api/aogs/remote-access/config', {'enable_remote_access': True, 'ssh_user': 'customUser'})
+        )
+        assert resp_cfg.status_code == 200
+        assert json.loads(resp_cfg.body)['config']['ssh_user'] == 'customUser'
+
+        resp_start = await api_remote_access._aogs_remote_access_start_endpoint(
+            _make_req('POST', '/api/aogs/remote-access/start')
+        )
+        assert resp_start.status_code == 200
+        assert _wait_until(lambda: RemoteAccess.get_state() == STATE_RUNNING)
+
+        resp_stop = await api_remote_access._aogs_remote_access_stop_endpoint(
+            _make_req('POST', '/api/aogs/remote-access/stop')
+        )
+        assert resp_stop.status_code == 200
+        assert json.loads(resp_stop.body)['state'] == STATE_OFFLINE
+
+    trio.run(_run)
+
+
+def test_frontend_overlay_remote_controls():
+    repo_root = Path(__file__).resolve().parents[1]
+    js_path = repo_root / 'deploy' / 'frontend_overlay' / 'queue_ui.js'
+    css_path = repo_root / 'deploy' / 'frontend_overlay' / 'queue_ui.css'
+
+    check = subprocess.run(['node', '--check', str(js_path)], capture_output=True, text=True, check=False)
+    assert check.returncode == 0, check.stderr
+
+    js_src = js_path.read_text(encoding='utf-8')
+    css_src = css_path.read_text(encoding='utf-8')
+    for marker in (
+        '/api/aogs/remote-access',
+        'renderHeaderRemoteButton',
+        'renderRemotePanel',
+        'aogs-header-remote-btn',
+        'modalTabRemote',
+    ):
+        assert marker in js_src, f'missing marker {marker} in queue_ui.js'
+    assert '.aogs-header-remote-btn' in css_src
+    assert '.aogs-remote-card' in css_src

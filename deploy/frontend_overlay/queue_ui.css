@@ -1685,3 +1685,238 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
   font-size: 10.5px;
   padding: 1.5px 7px;
 }
+
+/* Remote Access header button & modal tab */
+.aogs-header-remote-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  margin-right: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.aogs-header-remote-btn:hover {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+
+.aogs-header-remote-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #94a3b8;
+}
+
+.aogs-header-remote-btn[data-mode="running"],
+.aogs-remote-state-pill[data-mode="running"] {
+  border-color: color-mix(in srgb, #16a34a 45%, var(--border));
+}
+
+.aogs-header-remote-btn[data-mode="running"] .aogs-header-remote-dot,
+.aogs-remote-state-pill[data-mode="running"] .aogs-header-remote-dot {
+  background: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.22);
+}
+
+.aogs-header-remote-btn[data-mode="connecting"] .aogs-header-remote-dot,
+.aogs-remote-state-pill[data-mode="connecting"] .aogs-header-remote-dot {
+  background: #d97706;
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.22);
+}
+
+.aogs-header-remote-btn[data-mode="error"],
+.aogs-remote-state-pill[data-mode="error"] {
+  border-color: color-mix(in srgb, #dc2626 50%, var(--border));
+}
+
+.aogs-header-remote-btn[data-mode="error"] .aogs-header-remote-dot,
+.aogs-remote-state-pill[data-mode="error"] .aogs-header-remote-dot {
+  background: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.25);
+}
+
+.aogs-remote-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aogs-remote-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.aogs-remote-status-left,
+.aogs-remote-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aogs-remote-state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aogs-remote-url-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #16a34a 32%, var(--border));
+  background: color-mix(in srgb, #16a34a 8%, var(--card));
+}
+
+.aogs-remote-url-link {
+  color: var(--primary);
+  text-decoration: underline;
+  word-break: break-all;
+  font-size: 12.5px;
+}
+
+.aogs-remote-alert {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  border: 1px solid var(--border);
+}
+
+.aogs-remote-alert-warn {
+  background: color-mix(in srgb, #d97706 12%, var(--card));
+  border-color: color-mix(in srgb, #d97706 40%, var(--border));
+  color: #b45309;
+}
+
+.dark .aogs-remote-alert-warn {
+  color: #fcd34d;
+}
+
+.aogs-remote-alert-error {
+  background: color-mix(in srgb, #dc2626 12%, var(--card));
+  border-color: color-mix(in srgb, #dc2626 40%, var(--border));
+  color: #b91c1c;
+}
+
+.dark .aogs-remote-alert-error {
+  color: #fca5a5;
+}
+
+.aogs-remote-alert-info {
+  background: color-mix(in srgb, #2563eb 10%, var(--card));
+  border-color: color-mix(in srgb, #2563eb 35%, var(--border));
+  color: var(--foreground);
+}
+
+.aogs-remote-guide {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.aogs-remote-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.aogs-remote-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aogs-remote-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.aogs-remote-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.aogs-remote-pwd-pill {
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.aogs-remote-pwd-pill[data-mode="ok"] {
+  background: color-mix(in srgb, #16a34a 18%, transparent);
+  color: #15803d;
+}
+
+.dark .aogs-remote-pwd-pill[data-mode="ok"] {
+  color: #86efac;
+}
+
+.aogs-remote-pwd-pill[data-mode="warn"] {
+  background: color-mix(in srgb, #d97706 18%, transparent);
+  color: #b45309;
+}
+
+.dark .aogs-remote-pwd-pill[data-mode="warn"] {
+  color: #fcd34d;
+}
+
+.aogs-remote-pwd-pill[data-mode="err"] {
+  background: color-mix(in srgb, #dc2626 18%, transparent);
+  color: #b91c1c;
+}
+
+.dark .aogs-remote-pwd-pill[data-mode="err"] {
+  color: #fca5a5;
+}
+
+.aogs-remote-save-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.aogs-remote-msg-ok {
+  font-size: 12px;
+  color: #15803d;
+}
+
+.dark .aogs-remote-msg-ok {
+  color: #86efac;
+}
+
+.aogs-remote-msg-error {
+  font-size: 12px;
+  color: #b91c1c;
+}
+
+.dark .aogs-remote-msg-error {
+  color: #fca5a5;
+}

@@ -6,7 +6,7 @@ import gzip
 import hashlib
 from pathlib import Path
 
-from deploy.patches import api_queue_and_games, api_serial_queue, api_tools
+from deploy.patches import api_queue_and_games, api_remote_access, api_serial_queue, api_tools
 from deploy.patches import state as patch_state
 
 _OVERLAY_DIR = Path(__file__).resolve().parent.parent / 'frontend_overlay'
@@ -99,6 +99,7 @@ def _install_frontend_overlay_patches() -> bool:
                 *api_serial_queue.get_routes(),
                 *api_queue_and_games.get_game_routes(),
                 *api_tools.get_routes(),
+                *api_remote_access.get_routes(),
             ]
             overlay_route = Route('/aogs_ui/{filename}', _aogs_overlay_asset, methods=['GET', 'HEAD'])
 

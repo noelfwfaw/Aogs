@@ -64,6 +64,41 @@
       modalTabSchedule: '任务排期',
       modalTabSerial: '串行队列',
       modalTabTools: '状态与工具',
+      modalTabRemote: '远程操控',
+      remoteHeaderLabel: '远程操控',
+      remoteStateOffline: '未运行',
+      remoteStateRunning: '已连接',
+      remoteStateConnecting: '连接中…',
+      remoteStateNoSsh: '未安装 SSH',
+      remoteStartBtn: '启动远程连接',
+      remoteStopBtn: '停止远程连接',
+      remoteCopyUrlBtn: '复制地址',
+      remoteOpenUrlBtn: '打开 ↗',
+      remoteSaveBtn: '保存配置',
+      remoteSaved: '远程操控配置已保存',
+      remoteSavedRestart: '配置已保存，新密码需重启后端后生效',
+      remoteLocalTarget: '本地转发目标',
+      remoteEntryUrl: '公网访问地址',
+      remoteConfigTitle: '远程连接配置（写入 deploy.yaml）',
+      remoteEnableLabel: '启动 Aogs 时自动开启远程操控（EnableRemoteAccess）',
+      remoteServerLabel: 'SSH 服务器地址（SSHServer）',
+      remoteServerPlaceholder: '例如 host:22',
+      remoteUserLabel: 'SSH 用户名（SSHUser）',
+      remoteUserPlaceholder: '留空自动生成 24 位随机 ID',
+      remoteExeLabel: 'SSH 程序路径（SSHExecutable）',
+      remoteExePlaceholder: '默认 ssh',
+      remotePwdLabel: 'WebUI 访问密码（Backend.Password）',
+      remotePwdPlaceholder: '至少 8 位，留空保持不变',
+      remotePwdHint: '修改密码后需重启 Aogs 后端才会生效。',
+      remotePwdOk: '强密码已生效',
+      remotePwdMissing: '未设置密码',
+      remotePwdWeak: '密码不足 8 位',
+      remotePwdRestart: '已保存，待重启生效',
+      remoteGuidePrefix: '配置教程：',
+      remoteSslNotice: '当前已启用 HTTPS（SSL），请确认你的反向代理/隧道服务支持 HTTPS 转发。',
+      remoteSshMissingTip: '未检测到 ssh 程序，请安装 OpenSSH 或填写 ssh.exe 完整路径。',
+      remoteStartedMsg: '正在建立远程连接…',
+      remoteStoppedMsg: '远程连接已停止',
       serialHaltedBanner: '串行队列已暂停 · 点击恢复',
       serialHaltedTitle: '串行调度已暂停',
       serialResumeBtn: '恢复调度',
@@ -213,6 +248,41 @@
       modalTabSchedule: 'Schedule',
       modalTabSerial: 'Serial Queue',
       modalTabTools: 'Status & Tools',
+      modalTabRemote: 'Remote Control',
+      remoteHeaderLabel: 'Remote',
+      remoteStateOffline: 'Offline',
+      remoteStateRunning: 'Connected',
+      remoteStateConnecting: 'Connecting…',
+      remoteStateNoSsh: 'SSH Missing',
+      remoteStartBtn: 'Start Tunnel',
+      remoteStopBtn: 'Stop Tunnel',
+      remoteCopyUrlBtn: 'Copy URL',
+      remoteOpenUrlBtn: 'Open ↗',
+      remoteSaveBtn: 'Save Config',
+      remoteSaved: 'Remote access config saved',
+      remoteSavedRestart: 'Saved; restart backend for new password to take effect',
+      remoteLocalTarget: 'Local target',
+      remoteEntryUrl: 'Public entry URL',
+      remoteConfigTitle: 'Remote Access Settings (deploy.yaml)',
+      remoteEnableLabel: 'Auto-start remote access with Aogs (EnableRemoteAccess)',
+      remoteServerLabel: 'SSH Server (SSHServer)',
+      remoteServerPlaceholder: 'e.g. host:22',
+      remoteUserLabel: 'SSH Username (SSHUser)',
+      remoteUserPlaceholder: 'Leave empty to auto-generate 24-char ID',
+      remoteExeLabel: 'SSH Executable (SSHExecutable)',
+      remoteExePlaceholder: 'Default: ssh',
+      remotePwdLabel: 'WebUI Password (Backend.Password)',
+      remotePwdPlaceholder: 'Min 8 chars, leave empty to keep',
+      remotePwdHint: 'Restart the Aogs backend after changing the password.',
+      remotePwdOk: 'Strong password active',
+      remotePwdMissing: 'Password not set',
+      remotePwdWeak: 'Password < 8 chars',
+      remotePwdRestart: 'Saved, restart required',
+      remoteGuidePrefix: 'Setup guide: ',
+      remoteSslNotice: 'HTTPS (SSL) is enabled; ensure your tunnel server supports HTTPS forwarding.',
+      remoteSshMissingTip: 'ssh executable not found. Install OpenSSH or set the full path to ssh.exe.',
+      remoteStartedMsg: 'Connecting SSH tunnel…',
+      remoteStoppedMsg: 'Remote tunnel stopped',
       serialHaltedBanner: 'Serial queue halted · Click to resume',
       serialHaltedTitle: 'Serial queue is halted',
       serialResumeBtn: 'Resume Queue',
@@ -368,6 +438,14 @@
   let lastToolFetchAt = 0;
   let lastResonanceFetchAt = 0;
   let pendingScrollTool = '';
+  let remoteData = null;
+  let remoteLoading = false;
+  let remoteBusy = false;
+  let remoteStatusMsg = '';
+  let remoteErrorMsg = '';
+  let remoteDraft = null;
+  let remoteDraftDirty = false;
+  let remoteLastPollAt = 0;
   let pollTimer = null;
   let serialBgPollTimer = null;
   let scrollingUntil = 0;
@@ -798,6 +876,324 @@
     }
   }
 
+  function getRemoteStateText(state, labels) {
+    if (state === 1) return labels.remoteStateRunning;
+    if (state === 2) return labels.remoteStateConnecting;
+    if (state === 3) return labels.remoteStateNoSsh;
+    return labels.remoteStateOffline;
+  }
+
+  function renderHeaderRemoteButton() {
+    const actionsInner = document.querySelector('[data-slot="header-actions"] > div');
+    if (!actionsInner) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+
+    let btn = actionsInner.querySelector('.aogs-header-remote-btn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'aogs-header-remote-btn';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openModal('remote');
+      });
+      const serialBtn = actionsInner.querySelector('.aogs-header-serial-btn');
+      if (serialBtn && serialBtn.nextSibling) {
+        actionsInner.insertBefore(btn, serialBtn.nextSibling);
+      } else if (serialBtn) {
+        actionsInner.appendChild(btn);
+      } else {
+        actionsInner.insertBefore(btn, actionsInner.firstChild);
+      }
+    }
+
+    const state = remoteData ? Number(remoteData.state || 0) : 0;
+    const mode = state === 1 ? 'running' : (state === 2 ? 'connecting' : (state === 3 ? 'error' : 'idle'));
+    btn.dataset.mode = mode;
+    const stateText = getRemoteStateText(state, labels);
+    btn.title = remoteData && remoteData.entry_point
+      ? `${labels.remoteHeaderLabel} · ${stateText} (${remoteData.entry_point})`
+      : `${labels.remoteHeaderLabel} · ${stateText}`;
+
+    const labelText = labels.remoteHeaderLabel;
+    const sig = `${mode}|${labelText}`;
+    if (btn.dataset.sig === sig) return;
+    btn.dataset.sig = sig;
+    btn.innerHTML = '';
+    btn.appendChild(el('span', 'aogs-header-remote-dot'));
+    btn.appendChild(el('span', 'aogs-header-remote-text', labelText));
+  }
+
+  function syncRemoteDraftFromData(data, force) {
+    if (!data || (!force && remoteDraftDirty && remoteDraft)) return;
+    const cfg = data.config || {};
+    remoteDraft = {
+      enable_remote_access: !!cfg.enable_remote_access,
+      ssh_server: String(cfg.ssh_server || ''),
+      ssh_user: String(cfg.ssh_user || ''),
+      ssh_executable: String(cfg.ssh_executable || 'ssh'),
+      password: '',
+    };
+    remoteDraftDirty = false;
+  }
+
+  async function loadRemoteStatus(silent) {
+    if (remoteLoading) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    remoteLoading = true;
+    remoteLastPollAt = Date.now();
+    if (!silent) {
+      remoteErrorMsg = '';
+      if (modalOpen && activeModalTab === 'remote') renderModalContent();
+    }
+    try {
+      const res = await fetch('/api/aogs/remote-access', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      remoteData = data;
+      syncRemoteDraftFromData(data, false);
+      renderHeaderRemoteButton();
+      if (modalOpen && activeModalTab === 'remote') renderModalContent();
+    } catch (err) {
+      if (!silent) {
+        remoteErrorMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+      }
+    } finally {
+      remoteLoading = false;
+      if (modalOpen && activeModalTab === 'remote' && !silent) renderModalContent();
+    }
+  }
+
+  async function postRemoteAction(url, bodyObj, successMsg, isConfigSave) {
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    remoteBusy = true;
+    remoteStatusMsg = '';
+    remoteErrorMsg = '';
+    if (modalOpen && activeModalTab === 'remote') renderModalContent();
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyObj || {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data && typeof data.state === 'number') {
+        remoteData = data;
+        renderHeaderRemoteButton();
+      }
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (isConfigSave) {
+        remoteDraftDirty = false;
+        syncRemoteDraftFromData(data, true);
+      }
+      remoteStatusMsg = data.message || successMsg || '';
+    } catch (err) {
+      remoteErrorMsg = `${labels.saveFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      remoteBusy = false;
+      if (modalOpen && activeModalTab === 'remote') renderModalContent();
+    }
+  }
+
+  function renderRemotePanel(body, labels) {
+    const wrap = el('div', 'aogs-q-panel');
+    if (remoteLoading && !remoteData) {
+      wrap.appendChild(el('div', 'aogs-q-modal-empty', labels.loading));
+      body.appendChild(wrap);
+      return;
+    }
+
+    const data = remoteData || {};
+    const state = Number(data.state || 0);
+    const pwd = data.password || {};
+    const mode = state === 1 ? 'running' : (state === 2 ? 'connecting' : (state === 3 ? 'error' : 'idle'));
+    if (!remoteDraft) syncRemoteDraftFromData(data, true);
+    const draft = remoteDraft || { enable_remote_access: false, ssh_server: '', ssh_user: '', ssh_executable: 'ssh', password: '' };
+
+    const statusCard = el('div', 'aogs-q-card aogs-remote-card');
+    const statusRow = el('div', 'aogs-remote-status-row');
+    const left = el('div', 'aogs-remote-status-left');
+    const pill = el('span', 'aogs-remote-state-pill');
+    pill.dataset.mode = mode;
+    pill.appendChild(el('span', 'aogs-header-remote-dot'));
+    pill.appendChild(el('span', '', getRemoteStateText(state, labels)));
+    left.appendChild(pill);
+    if (data.local_host && data.local_port) {
+      left.appendChild(el('span', 'aogs-q-muted', `${labels.remoteLocalTarget}: ${data.local_host}:${data.local_port}`));
+    }
+    statusRow.appendChild(left);
+
+    const actions = el('div', 'aogs-remote-actions');
+    const refreshBtn = el('button', 'aogs-q-btn', labels.refreshBtn);
+    refreshBtn.type = 'button';
+    refreshBtn.disabled = remoteBusy || remoteLoading;
+    refreshBtn.addEventListener('click', () => loadRemoteStatus(false));
+    actions.appendChild(refreshBtn);
+
+    if (state === 1 || state === 2 || data.desired_running) {
+      const stopBtn = el('button', 'aogs-q-btn aogs-q-btn-danger', labels.remoteStopBtn);
+      stopBtn.type = 'button';
+      stopBtn.disabled = remoteBusy;
+      stopBtn.addEventListener('click', () => postRemoteAction('/api/aogs/remote-access/stop', {}, labels.remoteStoppedMsg, false));
+      actions.appendChild(stopBtn);
+    } else {
+      const startBtn = el('button', 'aogs-q-primary-btn', labels.remoteStartBtn);
+      startBtn.type = 'button';
+      startBtn.disabled = remoteBusy || data.can_start === false;
+      if (data.start_block_reason) startBtn.title = data.start_block_reason;
+      startBtn.addEventListener('click', () => postRemoteAction('/api/aogs/remote-access/start', {}, labels.remoteStartedMsg, false));
+      actions.appendChild(startBtn);
+    }
+    statusRow.appendChild(actions);
+    statusCard.appendChild(statusRow);
+
+    if (data.entry_point) {
+      const urlBox = el('div', 'aogs-remote-url-box');
+      urlBox.appendChild(el('span', 'aogs-q-muted', `${labels.remoteEntryUrl}:`));
+      const link = el('a', 'aogs-remote-url-link', data.entry_point);
+      link.href = data.entry_point;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      urlBox.appendChild(link);
+      const copyBtn = el('button', 'aogs-q-btn', labels.remoteCopyUrlBtn);
+      copyBtn.type = 'button';
+      copyBtn.addEventListener('click', () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(data.entry_point).then(() => {
+            copyBtn.textContent = labels.toolsCopied;
+            setTimeout(() => { copyBtn.textContent = labels.remoteCopyUrlBtn; }, 1200);
+          }).catch(() => {});
+        }
+      });
+      urlBox.appendChild(copyBtn);
+      const openBtn = el('a', 'aogs-q-btn', labels.remoteOpenUrlBtn);
+      openBtn.href = data.entry_point;
+      openBtn.target = '_blank';
+      openBtn.rel = 'noopener noreferrer';
+      urlBox.appendChild(openBtn);
+      statusCard.appendChild(urlBox);
+    }
+
+    if (state === 3) {
+      statusCard.appendChild(el('div', 'aogs-remote-alert aogs-remote-alert-error', labels.remoteSshMissingTip));
+    }
+    if (!pwd.runtime_strong) {
+      const msg = data.start_block_reason || (pwd.restart_required && pwd.config_strong ? labels.remotePwdRestart : (!pwd.runtime_set ? labels.remotePwdMissing : labels.remotePwdWeak));
+      statusCard.appendChild(el('div', 'aogs-remote-alert aogs-remote-alert-warn', msg));
+    }
+    if (data.ssl_enabled) {
+      statusCard.appendChild(el('div', 'aogs-remote-alert aogs-remote-alert-info', labels.remoteSslNotice));
+    }
+    if (data.last_error) {
+      statusCard.appendChild(el('div', 'aogs-remote-alert aogs-remote-alert-error', data.last_error));
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const guideUrl = lang.startsWith('zh') ? (data.guide_url_zh || 'http://app.azurlane.cloud') : (data.guide_url_en || 'http://app.azurlane.cloud/en.html');
+    const guideRow = el('div', 'aogs-remote-guide');
+    guideRow.appendChild(document.createTextNode(labels.remoteGuidePrefix));
+    const guideLink = el('a', 'aogs-remote-url-link', guideUrl);
+    guideLink.href = guideUrl;
+    guideLink.target = '_blank';
+    guideLink.rel = 'noopener noreferrer';
+    guideRow.appendChild(guideLink);
+    statusCard.appendChild(guideRow);
+    wrap.appendChild(statusCard);
+
+    const cfgCard = el('div', 'aogs-q-card aogs-remote-card');
+    cfgCard.appendChild(el('div', 'aogs-q-card-subhead', labels.remoteConfigTitle));
+
+    const enableRow = el('label', 'aogs-q-check-row');
+    const enableCb = document.createElement('input');
+    enableCb.type = 'checkbox';
+    enableCb.checked = !!draft.enable_remote_access;
+    enableCb.addEventListener('change', () => {
+      draft.enable_remote_access = enableCb.checked;
+      remoteDraftDirty = true;
+    });
+    enableRow.appendChild(enableCb);
+    enableRow.appendChild(el('span', '', labels.remoteEnableLabel));
+    cfgCard.appendChild(enableRow);
+
+    const form = el('div', 'aogs-remote-form');
+    const makeField = (labelText, value, placeholder, onInput, extraNode, inputType) => {
+      const f = el('label', 'aogs-remote-field');
+      const head = el('div', 'aogs-remote-field-head');
+      head.appendChild(el('span', 'aogs-sq-setting-label', labelText));
+      if (extraNode) head.appendChild(extraNode);
+      f.appendChild(head);
+      const inp = document.createElement('input');
+      inp.type = inputType || 'text';
+      inp.className = 'aogs-q-search aogs-remote-input';
+      inp.value = value;
+      inp.placeholder = placeholder;
+      inp.addEventListener('input', () => {
+        onInput(inp.value);
+        remoteDraftDirty = true;
+      });
+      f.appendChild(inp);
+      return f;
+    };
+
+    let pwdPillText = labels.remotePwdMissing;
+    let pwdPillMode = 'warn';
+    if (pwd.restart_required && pwd.config_strong) {
+      pwdPillText = labels.remotePwdRestart;
+      pwdPillMode = 'warn';
+    } else if (pwd.runtime_strong) {
+      pwdPillText = labels.remotePwdOk;
+      pwdPillMode = 'ok';
+    } else if (pwd.runtime_set) {
+      pwdPillText = labels.remotePwdWeak;
+      pwdPillMode = 'err';
+    }
+    const pwdPill = el('span', 'aogs-remote-pwd-pill', pwdPillText);
+    pwdPill.dataset.mode = pwdPillMode;
+
+    form.appendChild(makeField(labels.remoteServerLabel, draft.ssh_server, labels.remoteServerPlaceholder, (v) => { draft.ssh_server = v; }));
+    form.appendChild(makeField(labels.remoteUserLabel, draft.ssh_user, labels.remoteUserPlaceholder, (v) => { draft.ssh_user = v; }));
+    form.appendChild(makeField(labels.remoteExeLabel, draft.ssh_executable, labels.remoteExePlaceholder, (v) => { draft.ssh_executable = v; }));
+    form.appendChild(makeField(labels.remotePwdLabel, draft.password, labels.remotePwdPlaceholder, (v) => { draft.password = v; }, pwdPill, 'password'));
+    cfgCard.appendChild(form);
+    cfgCard.appendChild(el('div', 'aogs-q-muted', labels.remotePwdHint));
+
+    const saveRow = el('div', 'aogs-remote-save-row');
+    const saveBtn = el('button', 'aogs-q-primary-btn', labels.remoteSaveBtn);
+    saveBtn.type = 'button';
+    saveBtn.disabled = remoteBusy;
+    saveBtn.addEventListener('click', () => {
+      const payload = {
+        enable_remote_access: !!draft.enable_remote_access,
+        ssh_server: draft.ssh_server,
+        ssh_user: draft.ssh_user,
+        ssh_executable: draft.ssh_executable,
+      };
+      if (draft.password) payload.password = draft.password;
+      postRemoteAction(
+        '/api/aogs/remote-access/config',
+        payload,
+        draft.password ? labels.remoteSavedRestart : labels.remoteSaved,
+        true,
+      );
+    });
+    saveRow.appendChild(saveBtn);
+    if (remoteErrorMsg) {
+      saveRow.appendChild(el('span', 'aogs-remote-msg-error', remoteErrorMsg));
+    } else if (remoteStatusMsg) {
+      saveRow.appendChild(el('span', 'aogs-remote-msg-ok', remoteStatusMsg));
+    }
+    cfgCard.appendChild(saveRow);
+    wrap.appendChild(cfgCard);
+    body.appendChild(wrap);
+  }
+
   function renderSidebar() {
     const scheduler = document.querySelector('[data-slot="scheduler"]');
     if (!scheduler || !latestData) return;
@@ -879,6 +1275,7 @@
   function switchModalTab(tab) {
     activeModalTab = tab;
     if (tab === 'serial') loadSerialQueue();
+    if (tab === 'remote') loadRemoteStatus(false);
     if (tab === 'tools') {
       loadToolStatus(false);
     }
@@ -2404,7 +2801,7 @@
     if (headerTitle) {
       headerTitle.textContent = onConfigPage
         ? `${data.config} · ${labels.modalTitle}`
-        : labels.modalTabSerial;
+        : (activeModalTab === 'remote' ? labels.modalTabRemote : labels.modalTabSerial);
     }
 
     const badge = modalBackdrop.querySelector('.aogs-q-state-badge');
@@ -2436,8 +2833,12 @@
           { key: 'schedule', label: labels.modalTabSchedule },
           { key: 'serial', label: labels.modalTabSerial },
           { key: 'tools', label: labels.modalTabTools },
+          { key: 'remote', label: labels.modalTabRemote },
         ]
-        : [{ key: 'serial', label: labels.modalTabSerial }];
+        : [
+          { key: 'serial', label: labels.modalTabSerial },
+          { key: 'remote', label: labels.modalTabRemote },
+        ];
       for (const m of modes) {
         const mbtn = el('button', activeModalTab === m.key ? 'aogs-q-mode-tab active' : 'aogs-q-mode-tab', m.label);
         mbtn.type = 'button';
@@ -2454,6 +2855,11 @@
     const prevScrollTop = body.scrollTop;
     body.innerHTML = '';
 
+    if (activeModalTab === 'remote') {
+      renderRemotePanel(body, labels);
+      body.scrollTop = prevScrollTop;
+      return;
+    }
     if (activeModalTab === 'serial' || !onConfigPage) {
       renderSerialPanel(body, labels);
       body.scrollTop = prevScrollTop;
@@ -2613,7 +3019,7 @@
   function openModal(initialTab) {
     const onConfigPage = !!parseConfigName();
     const targetTab = initialTab || (onConfigPage ? 'schedule' : 'serial');
-    if (targetTab !== 'serial' && !latestData) {
+    if (targetTab !== 'serial' && targetTab !== 'remote' && !latestData) {
       fetchQueue(true).then(() => {
         if (latestData) openModal(targetTab);
       });
@@ -2624,7 +3030,7 @@
       return;
     }
     modalOpen = true;
-    activeModalTab = onConfigPage ? targetTab : 'serial';
+    activeModalTab = onConfigPage ? targetTab : (targetTab === 'remote' ? 'remote' : 'serial');
     activeTab = 'all';
     activeGame = 'all';
     searchQuery = '';
@@ -2632,6 +3038,9 @@
     serialStatusMsg = '';
     serialDraftDirty = false;
     toolsStatusMsg = '';
+    remoteStatusMsg = '';
+    remoteErrorMsg = '';
+    remoteDraftDirty = false;
 
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
@@ -2691,6 +3100,7 @@
     document.body.appendChild(backdrop);
     modalBackdrop = backdrop;
     if (activeModalTab === 'serial') loadSerialQueue(false);
+    if (activeModalTab === 'remote') loadRemoteStatus(false);
     if (activeModalTab === 'tools') {
       loadToolStatus(false);
     }
@@ -2814,6 +3224,13 @@
         loadSerialQueue(true);
         return;
       }
+      if (modalOpen && activeModalTab === 'remote') {
+        loadRemoteStatus(true);
+        return;
+      }
+      if (Date.now() - remoteLastPollAt >= 30000) {
+        loadRemoteStatus(true);
+      }
       if (parseConfigName() && (document.querySelector('[data-slot="scheduler"]') || modalOpen)) {
         fetchQueue(false);
       }
@@ -2844,7 +3261,11 @@
     if (!cfg && !serialData && !serialLoading) {
       loadSerialQueue(true);
     }
+    if (!remoteData && !remoteLoading && Date.now() - remoteLastPollAt >= 30000) {
+      loadRemoteStatus(true);
+    }
     renderHeaderSerialButton();
+    renderHeaderRemoteButton();
     enhanceOverviewProgress();
     renderInlineToolBars();
     renderCrosscoreToolCard();
@@ -2878,7 +3299,7 @@
       target &&
       target.closest &&
       target.closest(
-        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-prison-inline-panel, .aogs-overview-resonance',
+        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-header-remote-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-prison-inline-panel, .aogs-overview-resonance',
       )
     );
   }
@@ -2904,6 +3325,8 @@
       resonanceStatusSignature,
       computeHeaderSerialCounts,
       renderHeaderSerialButton,
+      renderHeaderRemoteButton,
+      loadRemoteStatus,
       renderInlinePrisonPanels,
       renderOverviewResonanceStatus,
       applySerialPayload,

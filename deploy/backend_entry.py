@@ -21,6 +21,16 @@ def aogs_backend_entry(args):
 
             install_git_updater_bridge()
             install_alasio_patches()
+            try:
+                from module.webui.remote_access import RemoteAccess, parse_bind_string
+
+                binds = list(getattr(config, 'bind', None) or ())
+                parsed = parse_bind_string(binds[0]) if binds else None
+                ssl_enabled = bool(getattr(config, 'keyfile', None) and getattr(config, 'certfile', None))
+                if parsed is not None:
+                    RemoteAccess.set_runtime_binding(parsed[0], parsed[1], ssl_enabled=ssl_enabled)
+            except Exception:
+                pass
             return config
 
         _create_config_with_git_bridge._aogs_git_bridge_wrapped = True
