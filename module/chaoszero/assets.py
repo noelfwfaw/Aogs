@@ -106,6 +106,10 @@ TWILIGHT_MODE_ENTRY = Button(area={'chaoszero': (830, 502, 990, 542)}, color={'c
 TWILIGHT_REWARD_TITLE = Button(area={'chaoszero': (345, 92, 510, 128)}, color={'chaoszero': (202, 203, 202)}, button={'chaoszero': (345, 92, 510, 128)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_REWARD_TITLE.png'})
 TWILIGHT_SAVE_TITLE = Button(area={'chaoszero': (100, 16, 265, 52)}, color={'chaoszero': (193, 194, 198)}, button={'chaoszero': (100, 16, 265, 52)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_SAVE_TITLE.png'})
 TWILIGHT_STAGE_CONFIG = Button(area={'chaoszero': (1055, 642, 1245, 686)}, color={'chaoszero': (110, 92, 121)}, button={'chaoszero': (1055, 642, 1245, 686)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_STAGE_CONFIG.png'})
+TWILIGHT_SUPPORT_CONFIRM_1 = Button(area={'chaoszero': (905, 638, 1085, 676)}, color={'chaoszero': (91, 107, 141)}, button={'chaoszero': (905, 638, 1085, 676)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_SUPPORT_CONFIRM_1.png'})
+TWILIGHT_SUPPORT_CONFIRM_2 = Button(area={'chaoszero': (225, 638, 405, 676)}, color={'chaoszero': (89, 106, 140)}, button={'chaoszero': (225, 638, 405, 676)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_SUPPORT_CONFIRM_2.png'})
+TWILIGHT_SUPPORT_EMPTY_1 = Button(area={'chaoszero': (52, 138, 102, 188)}, color={'chaoszero': (222, 223, 226)}, button={'chaoszero': (52, 138, 102, 188)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_SUPPORT_EMPTY_1.png'})
+TWILIGHT_SUPPORT_EMPTY_2 = Button(area={'chaoszero': (1188, 138, 1238, 188)}, color={'chaoszero': (203, 211, 218)}, button={'chaoszero': (1188, 138, 1238, 188)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_SUPPORT_EMPTY_2.png'})
 TWILIGHT_VICTORY = Button(area={'chaoszero': (555, 145, 725, 195)}, color={'chaoszero': (63, 72, 111)}, button={'chaoszero': (555, 145, 725, 195)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_VICTORY.png'})
 
 from module.chaoszero.asset_overrides import (

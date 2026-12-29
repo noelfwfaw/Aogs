@@ -105,26 +105,49 @@ class ChaoszeroTwilightReadTests(unittest.TestCase):
         for btn in (assets.CHECKIN_CLOSE, assets.TWILIGHT_REWARD_TITLE,
                     assets.TWILIGHT_MAP_TITLE, assets.DIALOG_CONFIRM,
                     assets.TWILIGHT_VICTORY, assets.ROGUE_CLICK_CLOSE,
-                    assets.ROGUE_DEFEAT_TIP, assets.RESULT_CONFIRM):
+                    assets.ROGUE_DEFEAT_TIP, assets.RESULT_CONFIRM,
+                    assets.TWILIGHT_SUPPORT_EMPTY_1, assets.TWILIGHT_SUPPORT_EMPTY_2,
+                    assets.TWILIGHT_SUPPORT_CONFIRM_1, assets.TWILIGHT_SUPPORT_CONFIRM_2):
             self.addCleanup(btn.clear_offset)
 
     def test_countdown_ocr_and_reset_target(self):
         from module.chaoszero.twilight import TWILIGHT_COUNTDOWN_AREA
 
         task = _new_task()
-        task.device.image = _frame_with('countdown_6d1h.png', TWILIGHT_COUNTDOWN_AREA)
+        # Pad 6d1h (141x28) onto the real light-grey background for the tightened OCR box.
+        canvas = np.full((720, 1280, 3), (238, 240, 244), dtype=np.uint8)
+        patch_6d1h = load_image(os.path.join(FIXTURE_DIR, 'countdown_6d1h.png'))
+        canvas[174:202, 55:196] = patch_6d1h
+        task.device.image = canvas
         self.assertEqual(task.twilight_read_countdown(),
                          datetime.timedelta(days=6, hours=1))
 
+        task.device.image = _frame_with('countdown_12d12h.png', TWILIGHT_COUNTDOWN_AREA)
+        self.assertEqual(task.twilight_read_countdown(),
+                         datetime.timedelta(days=12, hours=12))
+
+        task.device.image = _frame_with('countdown_12d11h.png', TWILIGHT_COUNTDOWN_AREA)
+        self.assertEqual(task.twilight_read_countdown(),
+                         datetime.timedelta(days=12, hours=11))
+
         now = datetime.datetime(2026, 12, 22, 0, 2, 14)
         self.assertEqual(task.twilight_reset_target(now=now),
-                         now + datetime.timedelta(days=6, hours=2, minutes=5))
+                         now + datetime.timedelta(days=12, hours=12, minutes=5))
 
         task.twilight_read_countdown = Mock(return_value=None)
         self.assertEqual(task.twilight_reset_target(now=now),
                          datetime.datetime(2026, 12, 28, 5, 0))
         self.assertEqual(task.twilight_reset_target(now=datetime.datetime(2026, 12, 21, 6, 0)),
                          datetime.datetime(2026, 12, 28, 5, 0))
+
+    def test_support_empty_template_distinguishes_filled_slot(self):
+        from module.chaoszero import assets
+
+        empty_frame = _blank_with_buttons(assets.TWILIGHT_SUPPORT_EMPTY_1)
+        self.assertTrue(assets.TWILIGHT_SUPPORT_EMPTY_1.match(empty_frame, offset=(20, 20)))
+
+        filled_frame = _frame_with('support_slot1_filled.png', (30, 120, 120, 210))
+        self.assertFalse(assets.TWILIGHT_SUPPORT_EMPTY_1.match(filled_frame, offset=(20, 20)))
 
     def test_real_map_crop_node_states_and_red_dot(self):
         task = _new_task()
@@ -311,6 +334,9 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
                     assets.DIALOG_HIGHER_ENTER, assets.RESULT_CONFIRM,
                     assets.TWILIGHT_VICTORY, assets.ROGUE_DEFEAT_TIP,
                     assets.TWILIGHT_REWARD_TITLE, assets.TWILIGHT_MAP_TITLE,
+                    assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_STAGE_CONFIG,
+                    assets.TWILIGHT_SUPPORT_EMPTY_1, assets.TWILIGHT_SUPPORT_EMPTY_2,
+                    assets.TWILIGHT_SUPPORT_CONFIRM_1, assets.TWILIGHT_SUPPORT_CONFIRM_2,
                     assets.REWARD_HINT, assets.ROGUE_CLICK_CLOSE,
                     assets.SIM_PAGE, assets.SIM_TITLE, assets.MAIN_MENU_STORY):
             self.addCleanup(btn.clear_offset)
@@ -623,6 +649,125 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
         task.twilight_fight_once.assert_not_called()
         task.twilight_claim_rewards.assert_called_once_with()
         task.config.task_delay.assert_called_once_with(target=reset_at)
+
+    def test_open_stage_waits_for_detail_button_to_settle(self):
+        from module.chaoszero import assets
+        from module.chaoszero.twilight import TWILIGHT_NODES
+
+        task = _new_task()
+        task.ui_additional = Mock(return_value=False)
+        task.wait_until_still = Mock(return_value=True)
+        task.device.image = _blank_with_buttons(assets.TWILIGHT_STAGE_CONFIG)
+
+        self.assertTrue(task.twilight_open_stage(TWILIGHT_NODES[1]))
+        task.wait_until_still.assert_called_once_with(assets.TWILIGHT_STAGE_CONFIG.area, timeout=3)
+
+    def test_ensure_support_effects_noop_when_already_filled(self):
+        from module.chaoszero import assets
+
+        task = _new_task()
+        task.twilight_select_support_effect = Mock()
+        task.device.image = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_ENTER)
+
+        self.assertTrue(task.twilight_ensure_support_effects())
+        task.twilight_select_support_effect.assert_not_called()
+
+    def test_ensure_support_effects_selects_team1_and_team2(self):
+        from module.chaoszero import assets
+        from module.chaoszero import twilight as twilight_mod
+
+        task = _new_task()
+        task.ui_additional = Mock(return_value=False)
+        task.wait_until_still = Mock(return_value=True)
+        task.tap_point = Mock()
+
+        both_empty = _blank_with_buttons(
+            assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_ENTER,
+            assets.TWILIGHT_SUPPORT_EMPTY_1, assets.TWILIGHT_SUPPORT_EMPTY_2,
+        )
+        t1_drawer = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_SUPPORT_CONFIRM_1)
+        t1_selected = t1_drawer.copy()
+        t1_selected[241:291, 762:811] = (100, 140, 235)
+        t1_done = _blank_with_buttons(
+            assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_ENTER, assets.TWILIGHT_SUPPORT_EMPTY_2,
+        )
+        t2_drawer = _blank_with_buttons(assets.TWILIGHT_ENTER, assets.TWILIGHT_SUPPORT_CONFIRM_2)
+        t2_selected = t2_drawer.copy()
+        t2_selected[241:291, 74:123] = (100, 140, 235)
+        all_done = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_ENTER)
+
+        task.device.image = both_empty
+        frames = iter([t1_drawer, t1_drawer, t1_selected, t1_done, t2_drawer, t2_drawer, t2_selected, all_done])
+        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
+
+        orig_timer = twilight_mod.Timer
+        with patch.object(twilight_mod, 'Timer', side_effect=lambda lim, count=0: orig_timer(0 if lim == 2 else lim, count=count)):
+            self.assertTrue(task.twilight_ensure_support_effects())
+
+        clicked = [c[0][0] for c in task.device.click.call_args_list]
+        self.assertEqual(clicked, [
+            assets.TWILIGHT_SUPPORT_EMPTY_1,
+            assets.TWILIGHT_SUPPORT_CONFIRM_1,
+            assets.TWILIGHT_SUPPORT_EMPTY_2,
+            assets.TWILIGHT_SUPPORT_CONFIRM_2,
+        ])
+        self.assertEqual(task.tap_point.call_args_list[0][0], (980, 266))
+        self.assertEqual(task.tap_point.call_args_list[1][0], (296, 266))
+
+    def test_select_support_effect_falls_back_to_card2(self):
+        from module.chaoszero import assets
+        from module.chaoszero import twilight as twilight_mod
+
+        task = _new_task()
+        task.ui_additional = Mock(return_value=False)
+        task.wait_until_still = Mock(return_value=True)
+        task.tap_point = Mock()
+
+        t1_drawer = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_SUPPORT_CONFIRM_1)
+        card2_selected = t1_drawer.copy()
+        card2_selected[377:427, 762:811] = (100, 140, 235)
+        done = _blank_with_buttons(assets.TWILIGHT_SAVE_TITLE, assets.TWILIGHT_ENTER)
+
+        task.device.image = t1_drawer
+        frames = iter([t1_drawer, t1_drawer, t1_drawer, card2_selected, done])
+        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
+
+        orig_timer = twilight_mod.Timer
+        with patch.object(twilight_mod, 'Timer', side_effect=lambda lim, count=0: orig_timer(0 if lim == 2 else lim, count=count)):
+            self.assertTrue(task.twilight_select_support_effect(*twilight_mod.TWILIGHT_SUPPORT_SLOTS[0]))
+
+        tapped_pts = [c[0] for c in task.tap_point.call_args_list]
+        self.assertEqual(tapped_pts, [(980, 266), (980, 266), (980, 402)])
+        task.device.click.assert_called_once_with(assets.TWILIGHT_SUPPORT_CONFIRM_1)
+
+    def test_return_and_quit_close_open_team2_support_drawer(self):
+        from module.chaoszero import assets
+        from module.chaoszero import twilight as twilight_mod
+
+        task = _new_task()
+        task.ui_additional = Mock(return_value=False)
+        task.wait_until_still = Mock(return_value=True)
+        task.ui_quit_to_main = Mock(return_value=True)
+        task.tap_point = Mock()
+
+        drawer = _blank_with_buttons(assets.TWILIGHT_ENTER, assets.TWILIGHT_SUPPORT_CONFIRM_2)
+        map_frame = _blank_with_buttons(assets.TWILIGHT_MAP_TITLE)
+        task.device.image = drawer
+        frames = iter([map_frame])
+        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
+        self.assertTrue(task.twilight_return_to_map())
+        task.tap_point.assert_called_once_with(960, 96, name='CHAOSZERO_TWILIGHT_SUPPORT_CLOSE_T2')
+
+        task.tap_point.reset_mock()
+        lobby = _blank_with_buttons(assets.MAIN_MENU_STORY)
+        task.device.image = drawer
+        frames = iter([lobby])
+        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
+        orig_timer = twilight_mod.Timer
+        with patch.object(twilight_mod, 'Timer', side_effect=lambda lim, count=0: orig_timer(0 if lim == 2 else lim, count=count)):
+            self.assertTrue(task.twilight_quit())
+        task.tap_point.assert_called_once_with(960, 96, name='CHAOSZERO_TWILIGHT_SUPPORT_CLOSE_T2')
+        task.ui_quit_to_main.assert_not_called()
 
     def test_run_not_started_retries_in_15_minutes(self):
         from module.chaoszero.twilight import TWILIGHT_NODES

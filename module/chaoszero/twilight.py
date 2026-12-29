@@ -15,7 +15,7 @@
 排期：打完 8 关或首次战败即停止，领完已解锁奖励后按地图左上「剩餘X天Y小時」
 倒计时排到下次刷新后（+1h5m 缓冲）；倒计时读不到则兜底下周一 05:00。
 寻路失败或开战失败（not_started）不排到下期，改 15 分钟后重试。
-不配队、不改存档配置、不选支援效果。
+不配队、不改存档配置；支援效果为空时自动选择首个可用效果。
 """
 from alasio.base.scheduler.task_entry import alasio_task
 
@@ -29,7 +29,9 @@ from module.chaoszero.assets import (
     BATTLE_AUTO, DIALOG_CONFIRM, DIALOG_ENTER, DIALOG_HIGHER_ENTER, RESULT_CONFIRM,
     ROGUE_CLICK_CLOSE, ROGUE_DEFEAT_TIP, SIM_PAGE, SIM_TITLE, TWILIGHT_ENTER,
     TWILIGHT_MAP_TITLE, TWILIGHT_MODE_ENTRY, TWILIGHT_REWARD_TITLE,
-    TWILIGHT_SAVE_TITLE, TWILIGHT_STAGE_CONFIG, TWILIGHT_VICTORY,
+    TWILIGHT_SAVE_TITLE, TWILIGHT_STAGE_CONFIG, TWILIGHT_SUPPORT_CONFIRM_1,
+    TWILIGHT_SUPPORT_CONFIRM_2, TWILIGHT_SUPPORT_EMPTY_1, TWILIGHT_SUPPORT_EMPTY_2,
+    TWILIGHT_VICTORY,
 )
 from module.chaoszero.chaoszero_ui import (
     CHAOSZERO_BACK, CLICK_CLOSE_POINT, TWILIGHT_REWARD_CLOSE_POINT, page_main,
@@ -45,7 +47,7 @@ from module.logger import logger
 SIM_CARD_BASIN = (475, 360)
 
 # 倒计时区：地图与详情页左上角均稳定读出「剩餘6天1小時」。
-TWILIGHT_COUNTDOWN_AREA = (55, 174, 196, 202)
+TWILIGHT_COUNTDOWN_AREA = (55, 176, 215, 200)
 TWILIGHT_MODE_COUNTDOWN_AREA = (925, 550, 1052, 574)
 TWILIGHT_RESET_MARGIN = datetime.timedelta(hours=1, minutes=5)
 TWILIGHT_RESET_FALLBACK_HOUR = 5
@@ -75,6 +77,15 @@ TWILIGHT_REWARD_CLAIM_X = 1086
 TWILIGHT_REWARD_LIST_STRIP = (420, 155, 500, 620)
 TWILIGHT_REWARD_MAX_SCROLLS = 4
 TWILIGHT_REWARD_MAX_CLAIMS = 12
+
+# 存檔資料配置页 1队/2队支援效果抽屉：
+# (队号, 空槽位按钮, 抽屉确认按钮, 选项卡片点击x, 卡片图标x范围, 抽屉外空白关闭点)
+TWILIGHT_SUPPORT_CARD_YS = (266, 402, 538)
+TWILIGHT_SUPPORT_ICON_BLUE_MIN = 300
+TWILIGHT_SUPPORT_SLOTS = (
+    (1, TWILIGHT_SUPPORT_EMPTY_1, TWILIGHT_SUPPORT_CONFIRM_1, 980, (762, 811), (320, 96)),
+    (2, TWILIGHT_SUPPORT_EMPTY_2, TWILIGHT_SUPPORT_CONFIRM_2, 296, (74, 123), (960, 96)),
+)
 
 # 战斗与结算。
 TWILIGHT_FIGHT_TIMEOUT = 900
@@ -274,6 +285,7 @@ class ChaoszeroTwilight(ChaoszeroSimulation):
         press = Timer(2)
         for _ in self.loop(timeout=timeout):
             if self.appear(TWILIGHT_STAGE_CONFIG, offset=(20, 20)):
+                self.wait_until_still(TWILIGHT_STAGE_CONFIG.area, timeout=3)
                 logger.info(f'Stage {stage} detail page is open')
                 return True
             if self.ui_additional():
@@ -286,14 +298,102 @@ class ChaoszeroTwilight(ChaoszeroSimulation):
         logger.warning(f'Can not open stage {stage} detail page')
         return False
 
+    def _support_card_selected(self, icon_x1, icon_x2, cy):
+        """Whether the support-effect card at `cy` shows the blue selected icon."""
+        patch = self.image_crop((icon_x1, cy - 25, icon_x2, cy + 25)).astype(int)
+        r, b = patch[:, :, 0], patch[:, :, 2]
+        return int(((b - r > 30) & (b > 140)).sum()) >= TWILIGHT_SUPPORT_ICON_BLUE_MIN
+
+    def _close_support_drawer_if_open(self, press):
+        """Dismiss an open 1隊/2隊支援效果 drawer by tapping outside its panel."""
+        for team, _, confirm_btn, _, _, close_point in TWILIGHT_SUPPORT_SLOTS:
+            if self.appear(confirm_btn, offset=(20, 20)):
+                if press.reached():
+                    press.reset()
+                    self.device.click_record_clear()
+                    logger.info(f'Close Team {team} support effect drawer')
+                    self.tap_point(*close_point, name=f'CHAOSZERO_TWILIGHT_SUPPORT_CLOSE_T{team}')
+                return True
+        return False
+
+    def twilight_select_support_effect(
+        self, team, empty_btn, confirm_btn, card_x, icon_xs, close_point, timeout=15
+    ):
+        """Open one team's support-effect drawer, pick the first selectable card, and confirm."""
+        press = Timer(2)
+        for _ in self.loop(timeout=timeout):
+            if self.appear(confirm_btn, offset=(20, 20)):
+                self.wait_until_still(confirm_btn.area, timeout=2)
+                break
+            if self.ui_additional():
+                continue
+            if self.appear(empty_btn, offset=(20, 20)) and press.reached():
+                press.reset()
+                self.device.click_record_clear()
+                self.device.click(empty_btn)
+        else:
+            logger.warning(f'Can not open Team {team} support effect drawer')
+            return False
+
+        press = Timer(2)
+        card_idx = 0
+        card_taps = 0
+        for _ in self.loop(skip_first=False, timeout=timeout):
+            if self.appear(TWILIGHT_SAVE_TITLE, offset=(20, 20)) \
+                    and self.appear(TWILIGHT_ENTER, offset=(20, 20)):
+                if self.appear(empty_btn, offset=(20, 20)):
+                    logger.warning(f'Team {team} support effect remained empty after closing drawer')
+                    return False
+                logger.info(f'Selected support effect for Team {team}')
+                return True
+            if self.ui_additional():
+                continue
+            if self.appear(confirm_btn, offset=(20, 20)):
+                if any(self._support_card_selected(icon_xs[0], icon_xs[1], cy)
+                       for cy in TWILIGHT_SUPPORT_CARD_YS):
+                    if press.reached():
+                        press.reset()
+                        self.device.click_record_clear()
+                        self.device.click(confirm_btn)
+                    continue
+                if press.reached():
+                    press.reset()
+                    if card_taps >= 2:
+                        card_idx = (card_idx + 1) % len(TWILIGHT_SUPPORT_CARD_YS)
+                        card_taps = 0
+                    cy = TWILIGHT_SUPPORT_CARD_YS[card_idx]
+                    card_taps += 1
+                    self.device.click_record_clear()
+                    self.tap_point(card_x, cy,
+                                   name=f'CHAOSZERO_TWILIGHT_SUPPORT_T{team}_C{card_idx + 1}')
+                continue
+
+        if self.appear(confirm_btn, offset=(20, 20)):
+            self.device.click_record_clear()
+            self.tap_point(*close_point, name=f'CHAOSZERO_TWILIGHT_SUPPORT_CLOSE_T{team}')
+        logger.warning(f'Timed out selecting support effect for Team {team}')
+        return False
+
+    def twilight_ensure_support_effects(self):
+        """Ensure every visible empty support-effect slot on 存檔資料配置 is filled."""
+        for team, empty_btn, confirm_btn, card_x, icon_xs, close_point in TWILIGHT_SUPPORT_SLOTS:
+            if self.appear(empty_btn, offset=(20, 20)):
+                logger.info(f'Team {team} support effect is empty, auto-selecting one')
+                if not self.twilight_select_support_effect(
+                    team, empty_btn, confirm_btn, card_x, icon_xs, close_point
+                ):
+                    return False
+        return True
+
     def twilight_enter_save_config(self, timeout=15):
-        """From 第N流域 detail page, open 存檔資料配置."""
+        """From 第N流域 detail page, open 存檔資料配置 and fill empty support effects."""
         press = Timer(2)
         for _ in self.loop(timeout=timeout):
             if self.appear(TWILIGHT_SAVE_TITLE, offset=(20, 20)):
                 self.wait_until_appear(TWILIGHT_ENTER, offset=(20, 20), timeout=5, settle=2)
+                self.wait_until_still(TWILIGHT_ENTER.area, timeout=2)
                 logger.info('存檔資料配置 is open')
-                return True
+                return self.twilight_ensure_support_effects()
             if self.ui_additional():
                 continue
             if self.appear(TWILIGHT_STAGE_CONFIG, offset=(20, 20)) and press.reached():
@@ -323,6 +423,8 @@ class ChaoszeroTwilight(ChaoszeroSimulation):
                     self.device.click(ROGUE_DEFEAT_TIP)
                 continue
             if self.ui_additional():
+                continue
+            if self._close_support_drawer_if_open(press):
                 continue
             if (self.appear(TWILIGHT_SAVE_TITLE, offset=(20, 20))
                     or self.appear(TWILIGHT_STAGE_CONFIG, offset=(20, 20))):
@@ -369,6 +471,9 @@ class ChaoszeroTwilight(ChaoszeroSimulation):
                     press.reset()
                     self.device.click_record_clear()
                     self.device.click(ROGUE_DEFEAT_TIP)
+                continue
+            if self._close_support_drawer_if_open(press):
+                lost.reset()
                 continue
             if (self.appear(TWILIGHT_MAP_TITLE, offset=(20, 20))
                     or self.appear(TWILIGHT_STAGE_CONFIG, offset=(20, 20))
