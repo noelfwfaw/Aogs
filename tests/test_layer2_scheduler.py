@@ -1302,3 +1302,83 @@ class TestSessionClaimHooks:
             assert sched.game_in_foreground is False
         finally:
             server.set_server(original)
+
+
+class TestStandaloneToolRunner:
+    def test_tool_scheduler_starsavior2_boots_bypasses_serial_and_skips_task_call(self):
+        from module.tools.starsavior2 import Scheduler as Starsavior2Scheduler
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+                target_reader_fn=lambda name: {'serial': '127.0.0.1:16384'},
+            )
+            q.save_config({'enabled': True, 'max_emulators': 1, 'members': ['tool_a', 'other']})
+            q.halt('other', kind='shutdown', reason='blocked')
+
+            sched = Starsavior2Scheduler('tool_a')
+            sched._emulator_queue = q
+            sched.config = Mock()
+            sched.switch_game = Mock(return_value=True)
+            sched.Starsavior2 = Mock(side_effect=GameStuckError('reroll stuck'))
+            sched._save_error_log = Mock()
+            fake_backend = Mock(inited=False, scheduler_stopping=Mock())
+            fake_backend.scheduler_stopping.is_set.return_value = False
+
+            assert sched._is_serial_enabled() is False
+            with patch('module.tools.runner.BackendBridge', return_value=fake_backend):
+                sched.run()
+
+            sched.switch_game.assert_called_once_with('starsavior', boot=True)
+            sched.Starsavior2.assert_called_once()
+            sched.config.task_call.assert_not_called()
+            sched.config.task_delay.assert_not_called()
+            # Device lease must be released cleanly on exit
+            with q._lock():
+                assert q._load_runtime_locked()['device_leases'] == {}
+            assert q.is_halted() is True
+
+    def test_tool_scheduler_crosscore_story_in_place_and_stop_event(self):
+        import threading
+        from module.tools.crosscore_story import Scheduler as CrosscoreStoryScheduler
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            q = EmulatorQueue(
+                config_path=os.path.join(tmpdir, 'q.json'),
+                runtime_path=os.path.join(tmpdir, 'rt.json'),
+                pid_alive_fn=lambda pid: True,
+                now_fn=lambda: 1000.0,
+                target_reader_fn=lambda name: {'serial': '127.0.0.1:16384'},
+            )
+            stop_ev = threading.Event()
+            fake_backend = Mock(inited=True, scheduler_stopping=stop_ev)
+
+            sched = CrosscoreStoryScheduler('tool_cc')
+            sched._emulator_queue = q
+            sched.config = Mock()
+            sched.switch_game = Mock(return_value=False)
+
+            def _run_and_stop():
+                assert sched.config.stop_event is stop_ev
+                assert 'tool_cc' in q._load_runtime_locked()['device_leases']
+                raise KeyboardInterrupt
+
+            sched.CrosscoreStory = Mock(side_effect=_run_and_stop)
+            with patch('module.tools.runner.BackendBridge', return_value=fake_backend):
+                sched.run()
+
+            sched.switch_game.assert_called_once_with('crosscore', boot=False)
+            fake_backend.send_worker_state.assert_not_called()
+            with q._lock():
+                assert q._load_runtime_locked()['device_leases'] == {}
+
+    def test_run_tool_cli_arg_parser(self):
+        from dev_tools.run_tool import parse_cli_args
+
+        assert parse_cli_args(['Starsavior2', '--config', '苍雾']) == ('Starsavior2', '苍雾', False, False, [])
+        assert parse_cli_args(['--config', '苍雾', 'CrosscoreStory']) == ('CrosscoreStory', '苍雾', False, False, [])
+        assert parse_cli_args(['Starsavior2', '--reset', '--config=demo']) == ('Starsavior2', 'demo', True, False, [])
+        assert parse_cli_args(['Starsavior2', '--step', 'settle', 'login']) == ('Starsavior2', 'aogs', False, True, ['settle', 'login'])

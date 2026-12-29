@@ -132,8 +132,20 @@
       toolsRogueClose: '收起选择器',
       toolsRoguePopout: '新标签打开 ↗',
       dispatchLabels: { drill: '战斗演习', enhance: '强化材料', collect: '思维搜集', materialize: '思维具现' },
-      toolsCliTitle: '独立工具（CLI 启动）',
-      toolsCliDesc: '独立工具不参与自动排期。Starsavior2 可在 WebUI 修改参数；两个工具均需通过命令行启动：',
+      toolsCliTitle: '独立工具（手动按需启动）',
+      toolsCliDesc: '独立工具不进自动排期，使用当前实例配置直接启动 / 停止；也可复制下方命令在终端运行：',
+      toolsStandaloneBadge: '独立工具',
+      toolsStartBtn: '启动',
+      toolsStopBtn: '停止',
+      toolsViewLogBtn: '查看日志',
+      toolsSettingsBtn: '前往设置',
+      toolsRunningPill: '运行中',
+      toolsIdlePill: '未运行',
+      toolsSchedulerBusy: '主调度运行中，请先停止调度',
+      toolsStarting: '正在启动…',
+      toolsStopping: '正在停止…',
+      toolsStartedMsg: (name) => `已启动 ${name}`,
+      toolsStoppedMsg: (name) => `已停止 ${name}`,
       toolsCopyBtn: '复制命令',
       toolsCopied: '已复制',
     },
@@ -236,8 +248,20 @@
       toolsRogueClose: 'Hide Selector',
       toolsRoguePopout: 'Open in New Tab ↗',
       dispatchLabels: { drill: 'Drill', enhance: 'Enhance', collect: 'Collect', materialize: 'Materialize' },
-      toolsCliTitle: 'Standalone Tools (CLI)',
-      toolsCliDesc: 'Standalone tools are excluded from auto-scheduling. Starsavior2 settings are editable in WebUI; launch both via CLI:',
+      toolsCliTitle: 'Standalone Tools (On Demand)',
+      toolsCliDesc: 'Excluded from auto-scheduling. Start or stop directly using the current instance config, or copy the CLI command:',
+      toolsStandaloneBadge: 'Standalone',
+      toolsStartBtn: 'Start',
+      toolsStopBtn: 'Stop',
+      toolsViewLogBtn: 'View Logs',
+      toolsSettingsBtn: 'Settings',
+      toolsRunningPill: 'Running',
+      toolsIdlePill: 'Idle',
+      toolsSchedulerBusy: 'Scheduler active — stop it first',
+      toolsStarting: 'Starting…',
+      toolsStopping: 'Stopping…',
+      toolsStartedMsg: (name) => `Started ${name}`,
+      toolsStoppedMsg: (name) => `Stopped ${name}`,
       toolsCopyBtn: 'Copy',
       toolsCopied: 'Copied',
     },
@@ -267,6 +291,11 @@
   let toolsData = null;
   let toolsStatusMsg = '';
   let toolsLoading = false;
+  let toolStatusData = null;
+  let toolStatusLoading = false;
+  let toolActionPending = false;
+  let toolActionMsg = '';
+  let lastToolFetchAt = 0;
   let pollTimer = null;
   let serialBgPollTimer = null;
   let scrollingUntil = 0;
@@ -382,7 +411,7 @@
     const p = (data.pending || []).map((x) => `${x.key}:${x.name}:${x.next_run}`).join('|');
     const w = (data.waiting || []).map((x) => `${x.key}:${x.name}:${x.next_run}`).join('|');
     const sq = data.serial_queue ? `${data.serial_queue.enabled ? 1 : 0}:${data.serial_queue.halted ? 1 : 0}:${data.serial_queue.halt_instance || ''}` : '';
-    return `${data.config}|${data.lang}|${data.worker_state}|${r}|${p}|${w}|${sq}`;
+    return `${data.config}|${data.lang}|${data.worker_state}|${data.active_tool || ''}|${r}|${p}|${w}|${sq}`;
   }
 
   function jumpToTask(item) {
@@ -697,7 +726,10 @@
   function switchModalTab(tab) {
     activeModalTab = tab;
     if (tab === 'serial') loadSerialQueue();
-    if (tab === 'tools') loadResonanceStatus();
+    if (tab === 'tools') {
+      loadResonanceStatus();
+      loadToolStatus(false);
+    }
     renderModalContent();
   }
 
@@ -1144,6 +1176,201 @@
     body.appendChild(wrap);
   }
 
+  const INLINE_TOOL_CARDS = [
+    { cardKey: 'card-Starsavior2-Starsavior2', toolKey: 'Starsavior2' },
+    { cardKey: 'card-CrosscoreMain-CrosscoreMain', toolKey: 'CrosscoreStory' },
+  ];
+
+  function openConfigOverview() {
+    closeModal();
+    const sched = document.querySelector('[data-slot="scheduler"]');
+    if (sched) sched.click();
+  }
+
+  function getToolEntry(toolKey, cfg, lang) {
+    const labels = getLabels(lang);
+    const list = toolStatusData && Array.isArray(toolStatusData.tools) ? toolStatusData.tools : [];
+    const found = list.find((item) => item.key === toolKey);
+    if (found) return found;
+    const pyCmd = (toolStatusData && toolStatusData.python_cmd) || (toolsData && toolsData.python_cmd) || '.\\.venv\\Scripts\\python.exe';
+    const cfgArg = cfg && /\s/.test(cfg) ? `"${cfg}"` : (cfg || 'aogs');
+    return {
+      key: toolKey,
+      name: toolKey === 'Starsavior2'
+        ? (lang === 'en-US' ? 'Star Savior · Reroll' : '星之救援者 · 刷初始')
+        : (lang === 'en-US' ? 'Cross Core · Skip Story' : '交错战线 · 跳过剧情'),
+      desc: '',
+      running: !!(latestData && latestData.active_tool === toolKey),
+      nav: toolKey === 'Starsavior2' ? 'starsavior' : 'crosscore',
+      card: toolKey === 'Starsavior2' ? 'card-Starsavior2-Starsavior2' : 'card-CrosscoreMain-CrosscoreMain',
+      cli: `${pyCmd} -m dev_tools.run_tool ${toolKey} --config ${cfgArg}`,
+      placeholder: labels.toolsIdlePill,
+    };
+  }
+
+  async function loadToolStatus(silent) {
+    const cfg = parseConfigName();
+    if (!cfg || toolStatusLoading) return;
+    const now = Date.now();
+    if (silent && now - lastToolFetchAt < 1000) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    toolStatusLoading = true;
+    lastToolFetchAt = now;
+    try {
+      const res = await fetch(
+        `/api/aogs/tool/status?config=${encodeURIComponent(cfg)}&lang=${encodeURIComponent(lang)}`,
+        { credentials: 'same-origin', cache: 'no-store' },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) return;
+      if (data.config !== parseConfigName()) return;
+      toolStatusData = data;
+      renderInlineToolBars();
+      if (modalOpen && activeModalTab === 'tools') renderModalContent();
+    } catch {
+      // Keep UI usable when backend is temporarily unreachable.
+    } finally {
+      toolStatusLoading = false;
+    }
+  }
+
+  async function startStandaloneTool(toolKey) {
+    const cfg = parseConfigName();
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    if (!cfg || !toolKey || toolActionPending) return;
+    toolActionPending = true;
+    toolActionMsg = labels.toolsStarting;
+    renderInlineToolBars();
+    if (modalOpen && activeModalTab === 'tools') renderModalContent();
+    try {
+      const res = await fetch('/api/aogs/tool/start', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: cfg, tool: toolKey, lang }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      toolStatusData = data;
+      const entry = getToolEntry(toolKey, cfg, lang);
+      toolActionMsg = labels.toolsStartedMsg(entry.name || toolKey);
+      fetchQueue(true);
+    } catch (err) {
+      toolActionMsg = `${labels.saveFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      toolActionPending = false;
+      renderInlineToolBars();
+      if (modalOpen && activeModalTab === 'tools') renderModalContent();
+    }
+  }
+
+  async function stopStandaloneTool(toolKey) {
+    const cfg = parseConfigName();
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    if (!cfg || toolActionPending) return;
+    toolActionPending = true;
+    toolActionMsg = labels.toolsStopping;
+    renderInlineToolBars();
+    if (modalOpen && activeModalTab === 'tools') renderModalContent();
+    try {
+      const res = await fetch('/api/aogs/tool/stop', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: cfg, tool: toolKey || '', lang }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      toolStatusData = data;
+      const entry = getToolEntry(toolKey, cfg, lang);
+      toolActionMsg = labels.toolsStoppedMsg(entry.name || toolKey);
+      fetchQueue(true);
+    } catch (err) {
+      toolActionMsg = `${labels.saveFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      toolActionPending = false;
+      renderInlineToolBars();
+      if (modalOpen && activeModalTab === 'tools') renderModalContent();
+    }
+  }
+
+  function renderInlineToolBars() {
+    const cfg = parseConfigName();
+    if (!cfg) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    let anyVisible = false;
+
+    for (const spec of INLINE_TOOL_CARDS) {
+      const host = document.querySelector(`[data-group-key="${spec.cardKey}"]`);
+      if (!host) continue;
+      anyVisible = true;
+      const entry = getToolEntry(spec.toolKey, cfg, lang);
+      const isRunning = !!entry.running;
+      const activeOther = !!(toolStatusData && toolStatusData.active_tool && toolStatusData.active_tool !== spec.toolKey);
+      const schedulerBusy = !!(toolStatusData && toolStatusData.scheduler_busy);
+
+      let bar = host.querySelector(`:scope > .aogs-tool-inline-bar[data-tool="${spec.toolKey}"]`);
+      if (!bar) {
+        bar = el('div', 'aogs-tool-inline-bar');
+        bar.dataset.tool = spec.toolKey;
+        host.insertBefore(bar, host.firstChild);
+      }
+
+      const sig = `${cfg}|${lang}|${isRunning ? 1 : 0}|${schedulerBusy ? 1 : 0}|${activeOther ? 1 : 0}|${toolActionPending ? 1 : 0}|${toolActionMsg}`;
+      if (bar.dataset.sig === sig) continue;
+      bar.dataset.sig = sig;
+      bar.innerHTML = '';
+
+      const head = el('div', 'aogs-tool-inline-head');
+      head.appendChild(el('span', 'aogs-tool-badge', labels.toolsStandaloneBadge));
+      head.appendChild(el('span', 'aogs-tool-inline-title', entry.name));
+      const pill = el(
+        'span',
+        'aogs-q-pill ' + (isRunning ? 'aogs-q-pill-run' : 'aogs-q-pill-waiting'),
+        isRunning ? labels.toolsRunningPill : labels.toolsIdlePill,
+      );
+      head.appendChild(pill);
+      bar.appendChild(head);
+
+      const actions = el('div', 'aogs-tool-inline-actions');
+      const actionBtn = el(
+        'button',
+        isRunning ? 'aogs-q-action-btn aogs-sq-btn-danger' : 'aogs-q-primary-btn',
+        isRunning ? labels.toolsStopBtn : labels.toolsStartBtn,
+      );
+      actionBtn.type = 'button';
+      actionBtn.disabled = toolActionPending || (!isRunning && (schedulerBusy || activeOther));
+      actionBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isRunning) stopStandaloneTool(spec.toolKey);
+        else startStandaloneTool(spec.toolKey);
+      });
+      actions.appendChild(actionBtn);
+
+      const logBtn = el('button', 'aogs-q-action-btn', labels.toolsViewLogBtn);
+      logBtn.type = 'button';
+      logBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openConfigOverview();
+      });
+      actions.appendChild(logBtn);
+
+      if (toolActionMsg) {
+        actions.appendChild(el('span', 'aogs-q-status-note', toolActionMsg));
+      } else if (!isRunning && schedulerBusy) {
+        actions.appendChild(el('span', 'aogs-q-muted', labels.toolsSchedulerBusy));
+      }
+      bar.appendChild(actions);
+    }
+
+    if (anyVisible && (!toolStatusData || toolStatusData.config !== cfg)) {
+      loadToolStatus(true);
+    }
+  }
+
   function renderToolsPanel(body, labels) {
     const wrap = el('div', 'aogs-q-panel');
     const topActions = el('div', 'aogs-q-panel-actions');
@@ -1262,26 +1489,81 @@
     const cliCard = el('div', 'aogs-q-card');
     cliCard.appendChild(el('div', 'aogs-q-card-subhead', labels.toolsCliTitle));
     cliCard.appendChild(el('div', 'aogs-q-muted', labels.toolsCliDesc));
-    const pyCmd = (toolsData && toolsData.python_cmd) || '.\\.venv\\Scripts\\python.exe';
-    const cmds = [
-      { name: 'Starsavior2', cmd: `${pyCmd} -m dev_tools.run_tool Starsavior2` },
-      { name: 'CrosscoreStory', cmd: `${pyCmd} -m dev_tools.run_tool CrosscoreStory` },
-    ];
-    for (const item of cmds) {
+    const curCfg = parseConfigName();
+    const curLang = (latestData && latestData.lang) || detectLang();
+    const schedulerBusy = !!(toolStatusData && toolStatusData.scheduler_busy);
+    const activeTool = (toolStatusData && toolStatusData.active_tool) || '';
+    if (toolActionMsg) {
+      cliCard.appendChild(el('div', 'aogs-q-status-note', toolActionMsg));
+    } else if (schedulerBusy) {
+      cliCard.appendChild(el('div', 'aogs-q-muted', labels.toolsSchedulerBusy));
+    }
+
+    const toolList = ['Starsavior2', 'CrosscoreStory'].map((key) => getToolEntry(key, curCfg, curLang));
+    for (const item of toolList) {
+      const toolRow = el('div', 'aogs-tool-card-row');
+      const head = el('div', 'aogs-tool-inline-head');
+      head.appendChild(el('span', 'aogs-tool-inline-title', item.name));
+      head.appendChild(el(
+        'span',
+        'aogs-q-pill ' + (item.running ? 'aogs-q-pill-run' : 'aogs-q-pill-waiting'),
+        item.running ? labels.toolsRunningPill : labels.toolsIdlePill,
+      ));
+      toolRow.appendChild(head);
+      if (item.desc) {
+        toolRow.appendChild(el('div', 'aogs-q-muted', item.desc));
+      }
+
+      const actions = el('div', 'aogs-tool-inline-actions');
+      const runBtn = el(
+        'button',
+        item.running ? 'aogs-q-action-btn aogs-sq-btn-danger' : 'aogs-q-primary-btn',
+        item.running ? labels.toolsStopBtn : labels.toolsStartBtn,
+      );
+      runBtn.type = 'button';
+      const otherRunning = !!(activeTool && activeTool !== item.key);
+      runBtn.disabled = !curCfg || toolActionPending || (!item.running && (schedulerBusy || otherRunning));
+      runBtn.addEventListener('click', () => {
+        if (item.running) stopStandaloneTool(item.key);
+        else startStandaloneTool(item.key);
+      });
+      actions.appendChild(runBtn);
+
+      const logBtn = el('button', 'aogs-q-action-btn', labels.toolsViewLogBtn);
+      logBtn.type = 'button';
+      logBtn.addEventListener('click', () => openConfigOverview());
+      actions.appendChild(logBtn);
+
+      if (item.key === 'Starsavior2') {
+        const cfgBtn = el('button', 'aogs-q-action-btn', labels.toolsSettingsBtn);
+        cfgBtn.type = 'button';
+        cfgBtn.addEventListener('click', () => {
+          jumpToTask({
+            nav: item.nav || 'starsavior',
+            game_name: curLang === 'en-US' ? 'Star Savior' : '星之救援者',
+            card_title: curLang === 'en-US' ? 'Reroll settings' : '刷初始设置',
+            name: item.name,
+          });
+        });
+        actions.appendChild(cfgBtn);
+      }
+      toolRow.appendChild(actions);
+
       const row = el('div', 'aogs-q-cli-row');
-      row.appendChild(el('code', 'aogs-q-cli-cmd', item.cmd));
+      row.appendChild(el('code', 'aogs-q-cli-cmd', item.cli));
       const copyBtn = el('button', 'aogs-q-mini-btn', labels.toolsCopyBtn);
       copyBtn.type = 'button';
       copyBtn.addEventListener('click', () => {
         if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(item.cmd).then(() => {
+          navigator.clipboard.writeText(item.cli).then(() => {
             copyBtn.textContent = labels.toolsCopied;
             setTimeout(() => { copyBtn.textContent = labels.toolsCopyBtn; }, 1500);
           }).catch(() => { });
         }
       });
       row.appendChild(copyBtn);
-      cliCard.appendChild(row);
+      toolRow.appendChild(row);
+      cliCard.appendChild(toolRow);
     }
     wrap.appendChild(cliCard);
     body.appendChild(wrap);
@@ -1593,7 +1875,10 @@
     document.body.appendChild(backdrop);
     modalBackdrop = backdrop;
     if (activeModalTab === 'serial') loadSerialQueue(false);
-    if (activeModalTab === 'tools') loadResonanceStatus();
+    if (activeModalTab === 'tools') {
+      loadResonanceStatus();
+      loadToolStatus(false);
+    }
     renderModalContent();
     schedulePoll();
   }
@@ -1631,6 +1916,10 @@
     latestSig = '';
     toolsData = null;
     toolsStatusMsg = '';
+    toolStatusData = null;
+    toolActionPending = false;
+    toolActionMsg = '';
+    lastToolFetchAt = 0;
     runGameStatus = '';
     runGamePending = false;
     rogueIframeOpen = false;
@@ -1707,6 +1996,9 @@
       if (parseConfigName() && (document.querySelector('[data-slot="scheduler"]') || modalOpen)) {
         fetchQueue(false);
       }
+      if (parseConfigName() && ((modalOpen && activeModalTab === 'tools') || document.querySelector('.aogs-tool-inline-bar'))) {
+        loadToolStatus(true);
+      }
     }, interval);
 
     if (!serialBgPollTimer) {
@@ -1727,6 +2019,7 @@
     }
     renderHeaderSerialButton();
     enhanceOverviewProgress();
+    renderInlineToolBars();
   }
 
   document.addEventListener('keydown', (e) => {
@@ -1744,7 +2037,7 @@
   function isOwnOverlayNode(node) {
     if (!node) return false;
     const target = node.nodeType === 1 ? node : node.parentElement;
-    return !!(target && target.closest && target.closest('.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn'));
+    return !!(target && target.closest && target.closest('.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-tool-inline-bar'));
   }
 
   function scheduleDomTick() {

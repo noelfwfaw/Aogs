@@ -1052,6 +1052,9 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
             '/api/aogs/rogue-events/picks',
             '/api/aogs/resonance-status',
             '/api/aogs/game/run-now',
+            '/api/aogs/tool/status',
+            '/api/aogs/tool/start',
+            '/api/aogs/tool/stop',
         ]
         for api_path in expected_api_paths:
             assert api_path in route_paths, f'Missing route: {api_path}'
@@ -1376,6 +1379,7 @@ def test_alasio_worker_serial_hooks(tmp_path):
             self.config = config
             self.state = state
             self.pending_restart = pending_restart
+            self.process = None
 
     class _DummyManager:
         def __init__(self):
@@ -1846,3 +1850,221 @@ def test_serial_queue_stop_all_safety_and_empty_member_semantics(tmp_path):
             alasio_patches._PENDING_MANUAL_STOP_HOLDERS.update(saved_pending)
         MOD_LOADER.dict_mod.clear()
         MOD_LOADER.dict_mod.update(saved_mods)
+
+
+def test_standalone_tool_api_and_worker_isolation(tmp_path):
+    """Verify /api/aogs/tool/* endpoints and WorkerManager isolation from serial queue."""
+    import contextlib
+    import json
+    import threading
+    from types import SimpleNamespace
+    import trio
+    from alasio.backend.app import app as app_mod
+    from alasio.backend.topic._worker import WorkerSource
+    from alasio.backend.topic.scan import ConfigScanSource
+    from alasio.backend.worker.manager import WorkerManager
+    from alasio.config.entry.loader import MOD_LOADER
+    from deploy import alasio_patches
+    from module.scheduler.emulator_queue import EmulatorQueue
+
+    class _DummyState:
+        def __init__(self, config, state='running', pending_restart=False):
+            self.config = config
+            self.state = state
+            self.pending_restart = pending_restart
+            self.process = None
+
+    class _DummyManager:
+        def __init__(self):
+            self._lock = threading.Lock()
+            self.state = {}
+            self.started_args = []
+            self.killed = []
+
+        def on_worker_info(self, config, msg):
+            pass
+
+        def worker_kill(self, config, restart_resume=False):
+            return WorkerManager.worker_kill(self, config, restart_resume=restart_resume)
+
+    scan_src = ConfigScanSource()
+    worker_src = WorkerSource()
+    saved_scan = scan_src.data
+    saved_worker = worker_src.data
+    saved_mods = dict(MOD_LOADER.dict_mod)
+    saved_methods = {
+        name: getattr(WorkerManager, name)
+        for name in (
+            'worker_start',
+            'worker_scheduler_stop',
+            'worker_scheduler_continue',
+            'worker_kill',
+            'worker_force_kill',
+            '_handle_disconnect',
+        )
+    }
+
+    tmp_q = EmulatorQueue(
+        config_path=str(tmp_path / 'eq_tool.json'),
+        runtime_path=str(tmp_path / 'eq_tool_rt.json'),
+        pid_alive_fn=lambda _pid: True,
+        target_reader_fn=lambda name: {'serial': '127.0.0.1:16384'},
+        stop_emulator_fn=lambda _name: True,
+    )
+    tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'members': ['苍雾'], 'close_emulator_on_manual_stop': False})
+
+    mgr = _DummyManager()
+
+    def _fake_start(self, mod, config, project_root='', mod_root='', path_main=''):
+        self.started_args.append((mod, config, path_main))
+        self.state[config] = _DummyState(config, state='running')
+        worker_src.data[config] = 'running'
+        return True, 'ok'
+
+    def _fake_kill(self, config, restart_resume=False):
+        self.killed.append(config)
+        self.state[config].state = 'idle'
+        worker_src.data[config] = 'idle'
+        return True, 'ok'
+
+    def _fake_disconnect(self, state):
+        state.state = 'error'
+
+    try:
+        alasio_patches._install_frontend_overlay_patches()
+        WorkerManager.worker_start = _fake_start
+        WorkerManager.worker_scheduler_stop = lambda self, config, restart_resume=False: (True, 'ok')
+        WorkerManager.worker_scheduler_continue = lambda self, config: (True, 'ok')
+        WorkerManager.worker_kill = _fake_kill
+        WorkerManager.worker_force_kill = _fake_kill
+        WorkerManager._handle_disconnect = _fake_disconnect
+        alasio_patches._install_worker_serial_hooks()
+
+        scan_src.data = {'苍雾': SimpleNamespace(mod='aogs', name='苍雾')}
+        worker_src.data = {}
+        MOD_LOADER.dict_mod['aogs'] = SimpleNamespace(
+            name='aogs',
+            root=str(tmp_path),
+            entry=SimpleNamespace(root=str(tmp_path), path_assets='assets'),
+            resolve_gui_lang=lambda lang: lang,
+            get_queue_i18n=lambda mod, lang: {},
+        )
+        asgi_app = app_mod.create_app()
+
+        async def _dispatch(method, path, payload=None, query_string=b'config=%E8%8B%8D%E9%9B%BE&lang=zh-CN'):
+            body_bytes = json.dumps(payload).encode('utf-8') if payload is not None else b''
+            sent = False
+            status_code = 500
+            resp_body = bytearray()
+
+            async def receive():
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {'type': 'http.request', 'body': body_bytes, 'more_body': False}
+                return {'type': 'http.disconnect'}
+
+            async def send(msg):
+                nonlocal status_code
+                if msg['type'] == 'http.response.start':
+                    status_code = msg['status']
+                elif msg['type'] == 'http.response.body':
+                    resp_body.extend(msg.get('body', b''))
+
+            headers = [(b'content-type', b'application/json')] if payload is not None else []
+            scope = {
+                'type': 'http',
+                'asgi': {'version': '3.0'},
+                'http_version': '1.1',
+                'method': method,
+                'scheme': 'http',
+                'path': path,
+                'raw_path': path.encode('utf-8'),
+                'query_string': query_string,
+                'headers': headers,
+                'client': ('127.0.0.1', 12345),
+                'server': ('127.0.0.1', 22277),
+            }
+            await asgi_app.router(scope, receive, send)
+            return status_code, json.loads(bytes(resp_body).decode('utf-8'))
+
+        async def _run():
+            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
+                    mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', mgr):
+                # 1) Status returns both tools with --config in CLI fallback
+                status, data = await _dispatch('GET', '/api/aogs/tool/status')
+                assert status == 200
+                keys = [t['key'] for t in data['tools']]
+                assert keys == ['Starsavior2', 'CrosscoreStory']
+                assert all('--config 苍雾' in t['cli'] for t in data['tools'])
+                assert data['active_tool'] == ''
+                assert data['scheduler_busy'] is False
+
+                # 2) Reject unknown tool & unknown config
+                status, _ = await _dispatch('POST', '/api/aogs/tool/start', {'config': '苍雾', 'tool': 'Nope'})
+                assert status == 400
+                status, _ = await _dispatch('POST', '/api/aogs/tool/start', {'config': 'missing', 'tool': 'Starsavior2'})
+                assert status == 404
+
+                # 3) Reject start & stop when main scheduler is busy
+                worker_src.data['苍雾'] = 'running'
+                status, _ = await _dispatch('POST', '/api/aogs/tool/start', {'config': '苍雾', 'tool': 'Starsavior2'})
+                assert status == 409
+                status, _ = await _dispatch('POST', '/api/aogs/tool/stop', {'config': '苍雾', 'tool': 'Starsavior2'})
+                assert status == 409
+                assert mgr.killed == []
+                worker_src.data['苍雾'] = 'idle'
+
+                # 4) Start Starsavior2 via custom path_main
+                status, data = await _dispatch('POST', '/api/aogs/tool/start', {'config': '苍雾', 'tool': 'Starsavior2'})
+                assert status == 200
+                assert data['active_tool'] == 'Starsavior2'
+                assert mgr.started_args == [('aogs', '苍雾', 'module/tools/starsavior2.py')]
+                assert any(t['key'] == 'Starsavior2' and t['running'] for t in data['tools'])
+
+                # 5) Stop tool does NOT halt serial queue
+                tmp_q.try_acquire('other_holder', 'TaskX', pid=101)
+                status, data = await _dispatch('POST', '/api/aogs/tool/stop', {'config': '苍雾', 'tool': 'Starsavior2'})
+                assert status == 200
+                assert data['stopped'] is True
+                assert mgr.killed == ['苍雾']
+                assert tmp_q.is_halted() is False
+
+                # 6) Idempotent stop when already idle
+                status, data = await _dispatch('POST', '/api/aogs/tool/stop', {'config': '苍雾', 'tool': 'Starsavior2'})
+                assert status == 200
+                assert data['already_stopped'] is True
+
+                # 7) Disconnect after tool run clears _ACTIVE_TOOL_RUNS, releases device_lease, no serial failure
+                alasio_patches._ACTIVE_TOOL_RUNS['苍雾'] = 'CrosscoreStory'
+                tmp_q.acquire_device_lease('苍雾', {'serial': '127.0.0.1:16384'}, task='CrosscoreStory', pid=101)
+                mgr.state['苍雾'] = _DummyState('苍雾', state='running')
+                WorkerManager._handle_disconnect(mgr, mgr.state['苍雾'])
+                assert '苍雾' not in alasio_patches._ACTIVE_TOOL_RUNS
+                assert '苍雾' not in tmp_q.get_status()['failures']
+                with tmp_q._lock():
+                    assert '苍雾' not in tmp_q._load_runtime_locked()['device_leases']
+
+        trio.run(_run)
+
+        js_src = (Path(__file__).resolve().parents[1] / 'deploy' / 'frontend_overlay' / 'queue_ui.js').read_text(
+            encoding='utf-8'
+        )
+        for marker in (
+            'card-Starsavior2-Starsavior2',
+            'card-CrosscoreMain-CrosscoreMain',
+            '/api/aogs/tool/status',
+            '/api/aogs/tool/start',
+            '/api/aogs/tool/stop',
+            'aogs-tool-inline-bar',
+        ):
+            assert marker in js_src, f'Missing marker in queue_ui.js: {marker}'
+    finally:
+        with alasio_patches._SERIAL_HOOK_LOCK:
+            alasio_patches._ACTIVE_TOOL_RUNS.clear()
+        scan_src.data = saved_scan
+        worker_src.data = saved_worker
+        MOD_LOADER.dict_mod.clear()
+        MOD_LOADER.dict_mod.update(saved_mods)
+        for name, fn in saved_methods.items():
+            setattr(WorkerManager, name, fn)
