@@ -320,9 +320,8 @@ class ChaoszeroUI(Maintenance, UI):
             # replaces the whole screen, so there is no lobby behind it, and
             # this branch ends the task without sending a single tap.
             if self.handle_maintenance():
-                continue
-
-            if self.handle_download_confirm():
+                pass
+            elif self.handle_download_confirm():
                 pass
             elif self.handle_policy_result():
                 pass

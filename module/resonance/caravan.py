@@ -1487,6 +1487,8 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                 reasons.append('unknown_lot')
             if getattr(self, '_last_buy_over_lots', None):
                 reasons.append('over_available_lot')
+            if getattr(self, '_last_buy_over_plan_lots', None):
+                reasons.append('over_plan_lot')
             leg_meta.update(
                 partial_buy=True,
                 planned_expected_profit=planned_profit,

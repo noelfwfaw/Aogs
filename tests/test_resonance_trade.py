@@ -2076,29 +2076,36 @@ class TestResonanceTrade(unittest.TestCase):
 
         full_plan = {'restock': 0, 'combinations': [{'name': '明前龙井', 'buy_lot': 10, 'available_lot': 10}]}
         tail_plan = {'restock': 0, 'combinations': [{'name': '明前龙井', 'buy_lot': 5, 'available_lot': 10}]}
+        inconsistent_plan = {'restock': 0, 'combinations': [{'name': '明前龙井', 'buy_lot': 10, 'available_lot': 5}]}
         cases = [
             ('exact_full', full_plan, [buy_staged] * 4, ['0+0/500', '0+10/500'],
-             False, {}, set(), {}, False, {'明前龙井': 10}),
+             False, {}, set(), {}, {}, False, {'明前龙井': 10}),
             ('short_single', full_plan, [buy_staged] * 4, ['0+0/500', '0+1/500'],
-             True, {'明前龙井': (1, 10)}, set(), {}, False, {'明前龙井': 1}),
+             True, {'明前龙井': (1, 10)}, set(), {}, {}, False, {'明前龙井': 1}),
             ('tail_exact', tail_plan, [buy_staged] * 4, ['0+0/500', '0+5/500'],
-             False, {}, set(), {}, False, {'明前龙井': 5}),
+             False, {}, set(), {}, {}, False, {'明前龙井': 5}),
             ('tail_short', tail_plan, [buy_staged] * 4, ['0+0/500', '0+3/500'],
-             True, {'明前龙井': (3, 5)}, set(), {}, False, {'明前龙井': 3}),
+             True, {'明前龙井': (3, 5)}, set(), {}, {}, False, {'明前龙井': 3}),
+            ('tail_over_plan_fills_cargo', tail_plan, [buy_staged] * 4, ['0+0/8', '0+8/8'],
+             True, {}, set(), {}, {'明前龙井': (8, 5)}, False, {'明前龙井': 8}),
+            ('tail_over_plan_at_avail', tail_plan, [buy_staged] * 4, ['0+0/500', '0+10/500'],
+             True, {}, set(), {}, {'明前龙井': (10, 5)}, False, {'明前龙井': 10}),
             ('tail_over_avail', tail_plan, [buy_staged] * 4, ['0+0/500', '0+12/500'],
-             True, {}, set(), {'明前龙井': (12, 10)}, False, {'明前龙井': 12}),
+             True, {}, set(), {'明前龙井': (12, 10)}, {}, False, {'明前龙井': 12}),
+            ('over_avail_before_short', inconsistent_plan, [buy_staged] * 4, ['0+0/500', '0+8/500'],
+             True, {}, set(), {'明前龙井': (8, 5)}, {}, False, {'明前龙井': 8}),
             ('short_cargo_full', full_plan, [buy_staged] * 4, ['495+0/500', '495+5/500'],
-             True, {'明前龙井': (5, 10)}, set(), {}, True, {'明前龙井': 5}),
+             True, {'明前龙井': (5, 10)}, set(), {}, {}, True, {'明前龙井': 5}),
             ('unknown_qty_cancel_only', full_plan, [buy_base, buy_staged], [''] * 4,
-             True, {}, {'明前龙井'}, {}, False, {}),
+             True, {}, {'明前龙井'}, {}, {}, False, {}),
             ('over_avail', full_plan, [buy_staged] * 4, ['0+0/500', '0+15/500'],
-             True, {}, set(), {'明前龙井': (15, 10)}, False, {'明前龙井': 15}),
+             True, {}, set(), {'明前龙井': (15, 10)}, {}, False, {'明前龙井': 15}),
             ('legacy_list', ['明前龙井'], [buy_staged] * 4, ['0+0/500', '0+1/500'],
-             False, {}, set(), {}, False, {'明前龙井': 1}),
+             False, {}, set(), {}, {}, False, {'明前龙井': 1}),
         ]
 
         for (label, plan_or_items, frames, cargo_seq,
-             exp_partial, exp_short, exp_unknown, exp_over, exp_full_early, exp_lots) in cases:
+             exp_partial, exp_short, exp_unknown, exp_over, exp_over_plan, exp_full_early, exp_lots) in cases:
             with self.subTest(case=label):
                 res, task, dev = run_case(plan_or_items, frames, cargo_seq)
                 self.assertTrue(res)
@@ -2109,5 +2116,6 @@ class TestResonanceTrade(unittest.TestCase):
                 self.assertEqual(task._last_buy_short_lots, exp_short)
                 self.assertEqual(task._last_buy_unknown_lots, exp_unknown)
                 self.assertEqual(task._last_buy_over_lots, exp_over)
+                self.assertEqual(task._last_buy_over_plan_lots, exp_over_plan)
                 self.assertEqual(task._last_buy_cargo_full_early, exp_full_early)
                 task._confirm_and_dismiss_report.assert_called_once()

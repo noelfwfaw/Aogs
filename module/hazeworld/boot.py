@@ -1,4 +1,5 @@
 import cv2
+from module.base import timer as timer_mod
 from module.base.timer import Timer
 from module.base.utils import crop
 from module.exception import GameStuckError
@@ -120,7 +121,11 @@ class Boot:
         self.INIT_LOADING_WAIT.clear()
         timeout = Timer(240, count=3).start()
         back = Timer(2)
+        init_seen = False
         in_init_loading = False
+        init_miss_streak = 0
+        init_elapsed = 0.0
+        prev_ts = timer_mod.time()
 
         for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
 
@@ -129,6 +134,10 @@ class Boot:
             # silence is expected; `timeout` below ends a stuck boot (hard rule:
             # a game-driven process clears the watchdog).
             self.device.stuck_record_clear()
+            now = timer_mod.time()
+            dt = max(0.0, now - prev_ts)
+            prev_ts = now
+            handled_post_init = False
 
             if self.ui_page_appear(page_main):
                 self.INIT_LOADING_WAIT.clear()
@@ -138,51 +147,74 @@ class Boot:
             # Before the title screen check: both dialogs stay readable through
             # the screens behind them.
             elif self.handle_exit_confirm():
-                pass
+                handled_post_init = True
             elif self.handle_reward():
-                pass
+                handled_post_init = True
             elif self.handle_sign_in():
-                pass
+                handled_post_init = True
             elif self.handle_download_notice():
-                pass
+                handled_post_init = True
 
             # Announcement is a modal over the title screen, back dismisses it.
             # Only pressed on the positive condition, never on the main page.
             elif self.appear(LOGIN_ANNOUNCE, offset=(20, 20)):
+                handled_post_init = True
                 if back.reached_and_reset():
                     logger.info('Announcement popup, dismiss it')
                     self.device.adb_shell(['input', 'keyevent', '4'])
 
             elif self.appear_then_click(LOGIN_TOUCH_START, offset=(20, 20), interval=3):
+                handled_post_init = True
                 logger.info('Title screen, touch to start')
 
             # The client may pass through its resource-initialisation screen
             # here; it sits for minutes and presses nothing. Checked before the
             # download OCR below, which it would never match.
-            elif self.handle_init_loading():
+            elif self.boot_init_loading():
+                init_miss_streak = 0
                 in_init_loading = True
+                self.INIT_LOADING_WAIT.start()
+                if init_seen:
+                    init_elapsed += dt
+                else:
+                    init_seen = True
+                # Pause the normal boot timer only for this init frame; never
+                # reset it when leaving init loading.
+                if timeout.started():
+                    timeout._start += dt
+                if init_elapsed > self.INIT_LOADING_WAIT.limit:
+                    self.INIT_LOADING_WAIT.clear()
+                    logger.warning('Resource initialisation timeout')
+                    raise GameStuckError('Game stuck on resource initialisation screen')
                 continue
 
             # Last, because it costs an OCR call: none of the checks above can
             # match while a download is running (measured), so reaching this
             # point on a download screen means everything else was a miss.
             elif self.handle_downloading():
-                # The download took minutes; without this the loop would leave
-                # on the next timeout check, right after a successful download.
+                # The download has its own ceiling and restarts the client when
+                # done, so restart the boot phase budgets cleanly.
+                self.INIT_LOADING_WAIT.clear()
+                init_seen = False
                 in_init_loading = False
+                init_miss_streak = 0
+                init_elapsed = 0.0
                 timeout.reset()
+                prev_ts = timer_mod.time()
                 continue
 
             else:
-                if in_init_loading and self.boot_init_loading():
-                    self.INIT_LOADING_WAIT.clear()
-                    logger.warning('Resource initialisation timeout')
-                    raise GameStuckError('Game stuck on resource initialisation screen')
+                if in_init_loading:
+                    init_miss_streak += 1
+                    if init_miss_streak >= 2:
+                        in_init_loading = False
+                        init_miss_streak = 0
+                        self.INIT_LOADING_WAIT.clear()
 
-            if in_init_loading and not self.boot_init_loading():
-                self.INIT_LOADING_WAIT.clear()
+            if handled_post_init and in_init_loading:
                 in_init_loading = False
-                timeout.reset()
+                init_miss_streak = 0
+                self.INIT_LOADING_WAIT.clear()
 
             if timeout.reached():
                 self.INIT_LOADING_WAIT.clear()

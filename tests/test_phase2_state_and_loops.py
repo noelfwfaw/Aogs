@@ -634,6 +634,102 @@ class TestHazeworldBootTimeouts:
         finally:
             server.set_server(prev)
 
+    def test_alternating_init_loading_and_login_announce_times_out(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                # Repeating 5x BOOT_INIT_LOADING + 1x LOGIN_ANNOUNCE at 40s/frame.
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 30)
+                Boot, boot = self._make_boot(
+                    dev,
+                    appear=lambda btn, offset=None: dev.screenshot_calls % 6 == 0,
+                    boot_init_loading=lambda: dev.screenshot_calls % 6 != 0,
+                )
+                with pytest.raises(GameStuckError, match='resource initialisation'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert dev.screenshot_calls == 20
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_alternating_init_loading_and_blank_times_out(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                # Repeating 5x BOOT_INIT_LOADING + 1x blank at 40s/frame.
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 30)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_init_loading=lambda: dev.screenshot_calls % 6 != 0,
+                )
+                with pytest.raises(GameStuckError, match='resource initialisation'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                assert dev.screenshot_calls == 20
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_init_loading_tolerates_single_blank_misread(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                # 3x init + 1x blank + 3x init + title -> page_main at 40s/frame.
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 15)
+                init_wait_on_blank = []
+
+                def _init_check():
+                    if dev.screenshot_calls == 4:
+                        return False
+                    return dev.screenshot_calls <= 7
+
+                def _download_check():
+                    if dev.screenshot_calls == 4:
+                        init_wait_on_blank.append(Boot.INIT_LOADING_WAIT.started())
+                    return None
+
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_init_loading=_init_check,
+                    boot_download_status=_download_check,
+                    appear_then_click=lambda btn, offset=None, interval=None: dev.screenshot_calls == 8,
+                    ui_page_appear=lambda _page: dev.screenshot_calls >= 9,
+                )
+                assert boot.handle_app_boot(skip_first_screenshot=True) is True
+                assert dev.screenshot_calls == 9
+                assert init_wait_on_blank == [True]
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_init_loading_repeated_multi_frame_misses_time_out(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            for mode in ('announce', 'blank'):
+                with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                    # Repeating 3x init + 3x (announce or blank) at 40s/frame.
+                    dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 30)
+                    is_init = lambda: (dev.screenshot_calls - 1) % 6 < 3
+                    appear = (lambda btn, offset=None: (dev.screenshot_calls - 1) % 6 >= 3) if mode == 'announce' else False
+                    Boot, boot = self._make_boot(
+                        dev,
+                        appear=appear,
+                        boot_init_loading=is_init,
+                    )
+                    with pytest.raises(GameStuckError, match='did not reach page_main'):
+                        boot.handle_app_boot(skip_first_screenshot=True)
+                    assert dev.screenshot_calls == 16
+                    assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
 
 # ---------------------------------------------------------------------------
 # 6. Structural AST audit across all 9 game packages

@@ -31,6 +31,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from alasio.base.cache import cached_on_screenshot
 from alasio.device.base import DeviceBase
 from module.base.utils import load_image
 from module.config import server
@@ -180,20 +181,24 @@ def _make_device(mode: str, image=None, frames=(), on_screenshot=None):
 
 
 class _CallAccountant:
-    """Tracks requests, same-frame repeats, cache eligibility, bypasses, hits, and latency."""
+    """Tracks requests, frames, same-frame repeats, cache eligibility, bypasses, hits, and latency."""
 
-    def __init__(self, device):
+    def __init__(self, device, target_cached: bool = True):
         self.device = device
+        self.target_cached = bool(target_cached)
         self.requests = 0
         self.same_frame_repeats = 0
         self.eligible = 0
         self.bypasses = 0
         self.actual_ocr_calls = 0
         self.eligible_evals = 0
-        self.call_durations_ms = []
-        self._seen_frames = set()
+        self.call_durations_ms: list[float] = []
+        self._frame_durations: dict[int, float] = {}
+        self._seen_frames: set = set()
+        self._call_depth = 0
         self._in_eligible_depth = 0
         self._current_call_evaluated = False
+        self._frame_seq_stack: list = []
 
     def begin_call(self, args=(), kwargs=None):
         kwargs = kwargs or {}
@@ -203,7 +208,7 @@ class _CallAccountant:
             self.same_frame_repeats += 1
         else:
             self._seen_frames.add(seq)
-        is_eligible = (not args and not kwargs and isinstance(self.device, DeviceBase))
+        is_eligible = bool(self.target_cached and not args and not kwargs and isinstance(self.device, DeviceBase))
         if is_eligible:
             self.eligible += 1
             if self._in_eligible_depth == 0:
@@ -211,10 +216,19 @@ class _CallAccountant:
             self._in_eligible_depth += 1
         else:
             self.bypasses += 1
+        self._call_depth += 1
+        self._frame_seq_stack.append(seq)
         return is_eligible, time.perf_counter()
 
-    def end_call(self, is_eligible: bool, t0: float) -> None:
-        self.call_durations_ms.append((time.perf_counter() - t0) * 1000.0)
+    def end_call(self, is_eligible: bool, t0: float, frame_seq=None) -> None:
+        duration_ms = (time.perf_counter() - t0) * 1000.0
+        self.call_durations_ms.append(duration_ms)
+        captured_seq = self._frame_seq_stack.pop() if self._frame_seq_stack else None
+        seq = captured_seq if frame_seq is None else frame_seq
+        if self._call_depth == 1 and seq is not None:
+            self._frame_durations[seq] = self._frame_durations.get(seq, 0.0) + duration_ms
+        if self._call_depth > 0:
+            self._call_depth -= 1
         if is_eligible:
             self._in_eligible_depth -= 1
 
@@ -227,6 +241,14 @@ class _CallAccountant:
         self.actual_ocr_calls += 1
 
     @property
+    def frame_recognition_durations_ms(self) -> list[float]:
+        return list(self._frame_durations.values())
+
+    @property
+    def frames_observed(self) -> int:
+        return len(self._frame_durations)
+
+    @property
     def cache_hits(self) -> int:
         return max(0, self.eligible - self.eligible_evals)
 
@@ -236,7 +258,9 @@ class _CallAccountant:
 
     def summary(self) -> dict:
         return {
+            'target_cached': self.target_cached,
             'requests': self.requests,
+            'frames_observed': self.frames_observed,
             'same_frame_repeats': self.same_frame_repeats,
             'eligible': self.eligible,
             'bypasses': self.bypasses,
@@ -412,7 +436,8 @@ def run_resonance_cargo_once(mode: str, frames: dict[str, np.ndarray] | None = N
 
         task._confirm_and_dismiss_report = fake_confirm
 
-        acc = _CallAccountant(dev)
+        target_cached = isinstance(ResonanceTrade.__dict__.get('_cargo_in_frame'), cached_on_screenshot)
+        acc = _CallAccountant(dev, target_cached=target_cached)
         observed_cargo = []
         orig_read_cargo = task.read_cargo
         orig_compute_cargo = task._compute_cargo
@@ -473,6 +498,7 @@ def run_resonance_cargo_once(mode: str, frames: dict[str, np.ndarray] | None = N
         metrics = {
             **acc.summary(),
             'call_durations_ms': acc.call_durations_ms,
+            'frame_recognition_durations_ms': acc.frame_recognition_durations_ms,
             'task_wall_ms': wall_ms,
             'task_cpu_ms': cpu_ms,
         }
@@ -486,6 +512,7 @@ def run_hazeworld_shop_once(mode: str, frames: dict[str, np.ndarray] | None = No
     """Run real `HazeworldShopBase.shop_sweep()` across 2 filter ranks on a 1-page shelf."""
     import module.hazeworld.shop_grid as shop_grid_mod
     from module.hazeworld.shop_base import HazeworldShopBase
+    from module.hazeworld.shop_grid import ShopGrid
 
     prev_server = server.server
     server.set_server('hazeworld')
@@ -533,7 +560,8 @@ def run_hazeworld_shop_once(mode: str, frames: dict[str, np.ndarray] | None = No
 
         task.shop_buy_card = fake_buy_btn
 
-        acc = _CallAccountant(dev)
+        target_cached = hasattr(ShopGrid.shop_cards, '_screenshot_cache_prop')
+        acc = _CallAccountant(dev, target_cached=target_cached)
         observed_cards = []
         orig_shop_cards = task.shop_cards
         orig_strip_runs = task.shop_strip_runs
@@ -585,6 +613,7 @@ def run_hazeworld_shop_once(mode: str, frames: dict[str, np.ndarray] | None = No
         metrics = {
             **acc.summary(),
             'call_durations_ms': acc.call_durations_ms,
+            'frame_recognition_durations_ms': acc.frame_recognition_durations_ms,
             'task_wall_ms': wall_ms,
             'task_cpu_ms': cpu_ms,
         }
@@ -639,7 +668,8 @@ def run_chaoszero_twilight_once(mode: str, frames: dict[str, np.ndarray] | None 
 
         task.appear = masked_appear
 
-        acc = _CallAccountant(dev)
+        target_cached = hasattr(ChaoszeroTwilight._read_result_title, '_screenshot_cache_prop')
+        acc = _CallAccountant(dev, target_cached=target_cached)
         observed_titles = []
         orig_read_title = task._read_result_title
         orig_cz_ocr = ChaoszeroOcr.ocr
@@ -687,6 +717,7 @@ def run_chaoszero_twilight_once(mode: str, frames: dict[str, np.ndarray] | None 
         metrics = {
             **acc.summary(),
             'call_durations_ms': acc.call_durations_ms,
+            'frame_recognition_durations_ms': acc.frame_recognition_durations_ms,
             'task_wall_ms': wall_ms,
             'task_cpu_ms': cpu_ms,
         }
@@ -705,27 +736,48 @@ RUNNERS = {
 def _aggregate_metrics(scenario: str, phase: str, mode: str,
                        samples: list[dict], parity_ok: bool) -> dict:
     all_calls = [d for s in samples for d in s['call_durations_ms']]
-    p50 = float(np.percentile(all_calls, 50)) if all_calls else 0.0
-    p95 = float(np.percentile(all_calls, 95)) if all_calls else 0.0
+    call_p50 = float(np.percentile(all_calls, 50)) if all_calls else 0.0
+    call_p95 = float(np.percentile(all_calls, 95)) if all_calls else 0.0
+    all_frames = [d for s in samples for d in s['frame_recognition_durations_ms']]
+    frame_p50 = float(np.percentile(all_frames, 50)) if all_frames else 0.0
+    frame_p95 = float(np.percentile(all_frames, 95)) if all_frames else 0.0
     first = samples[0]
-    eligible = first['eligible']
-    cache_hits = first['cache_hits']
+    device_supports_cache = (mode == 'cached')
+    target_cached = bool(first['target_cached'])
+    cache_active = device_supports_cache and target_cached
+    requests_total = sum(s['requests'] for s in samples)
+    same_frame_repeats_total = sum(s['same_frame_repeats'] for s in samples)
+    eligible_total = sum(s['eligible'] for s in samples)
+    bypasses_total = sum(s['bypasses'] for s in samples)
+    actual_ocr_calls_total = sum(s['actual_ocr_calls'] for s in samples)
+    cache_hits_total = sum(s['cache_hits'] for s in samples)
     return {
         'scenario': scenario,
         'phase': phase,
         'mode': mode,
         'runs': len(samples),
-        'requests': first['requests'],
-        'same_frame_repeats': first['same_frame_repeats'],
-        'eligible': eligible,
-        'bypasses': first['bypasses'],
-        'actual_ocr_calls': first['actual_ocr_calls'],
-        'cache_hits': cache_hits,
-        'hit_rate': (cache_hits / eligible) if eligible else 0.0,
-        'per_frame_median_ms': round(p50, 3),
-        'per_frame_p95_ms': round(p95, 3),
-        'task_wall_ms': round(float(np.mean([s['task_wall_ms'] for s in samples])), 3),
-        'task_cpu_ms': round(float(np.mean([s['task_cpu_ms'] for s in samples])), 3),
+        'device_supports_cache': device_supports_cache,
+        'target_cached': target_cached,
+        'cache_active': cache_active,
+        'requests_per_run': first['requests'],
+        'requests_total': requests_total,
+        'frames_per_run': first['frames_observed'],
+        'frame_count_total': len(all_frames),
+        'same_frame_repeats_per_run': first['same_frame_repeats'],
+        'same_frame_repeats_total': same_frame_repeats_total,
+        'eligible_total': eligible_total,
+        'bypasses_total': bypasses_total,
+        'actual_ocr_calls_per_run': first['actual_ocr_calls'],
+        'actual_ocr_calls_total': actual_ocr_calls_total,
+        'cache_hits_total': cache_hits_total,
+        'hit_rate': (cache_hits_total / eligible_total) if eligible_total else 0.0,
+        'call_count_total': len(all_calls),
+        'call_median_ms': round(call_p50, 3),
+        'call_p95_ms': round(call_p95, 3),
+        'frame_recognition_median_ms': round(frame_p50, 3),
+        'frame_recognition_p95_ms': round(frame_p95, 3),
+        'task_wall_ms_mean': round(float(np.mean([s['task_wall_ms'] for s in samples])), 3),
+        'task_cpu_ms_mean': round(float(np.mean([s['task_cpu_ms'] for s in samples])), 3),
         'parity_ok': parity_ok,
     }
 
@@ -801,19 +853,31 @@ def run_cold_benchmark(scenario: str) -> list[dict]:
 
 def _format_table(rows: list[dict]) -> str:
     headers = (
-        'scenario', 'phase', 'mode', 'runs', 'req', 'repeat', 'elig', 'byp',
-        'ocr', 'hits', 'hit%', 'p50_ms', 'p95_ms', 'wall_ms', 'cpu_ms', 'parity',
+        'scenario', 'phase', 'mode', 'cache_active', 'runs',
+        'frm/r', 'req/r', 'rep/r', 'ocr/r',
+        'elig_tot', 'byp_tot', 'hits_tot', 'hit%',
+        'frm_p50', 'frm_p95', 'call_p50', 'call_p95',
+        'wall_ms', 'cpu_ms', 'parity',
     )
     fmt_rows = []
     for r in rows:
+        if r['cache_active']:
+            cache_label = 'True'
+        elif not r['device_supports_cache'] and not r['target_cached']:
+            cache_label = 'False(ctrl,nodec)'
+        elif not r['device_supports_cache']:
+            cache_label = 'False(ctrl)'
+        else:
+            cache_label = 'False(nodec)'
         fmt_rows.append((
-            r['scenario'], r['phase'], r['mode'], str(r['runs']),
-            str(r['requests']), str(r['same_frame_repeats']),
-            str(r['eligible']), str(r['bypasses']),
-            str(r['actual_ocr_calls']), str(r['cache_hits']),
-            f"{r['hit_rate'] * 100:.1f}%",
-            f"{r['per_frame_median_ms']:.2f}", f"{r['per_frame_p95_ms']:.2f}",
-            f"{r['task_wall_ms']:.2f}", f"{r['task_cpu_ms']:.2f}",
+            r['scenario'], r['phase'], r['mode'], cache_label, str(r['runs']),
+            str(r['frames_per_run']), str(r['requests_per_run']),
+            str(r['same_frame_repeats_per_run']), str(r['actual_ocr_calls_per_run']),
+            str(r['eligible_total']), str(r['bypasses_total']),
+            str(r['cache_hits_total']), f"{r['hit_rate'] * 100:.1f}%",
+            f"{r['frame_recognition_median_ms']:.2f}", f"{r['frame_recognition_p95_ms']:.2f}",
+            f"{r['call_median_ms']:.3f}", f"{r['call_p95_ms']:.3f}",
+            f"{r['task_wall_ms_mean']:.2f}", f"{r['task_cpu_ms_mean']:.2f}",
             'OK' if r['parity_ok'] else 'FAIL',
         ))
     widths = [
@@ -826,6 +890,14 @@ def _format_table(rows: list[dict]) -> str:
     ]
     for row in fmt_rows:
         lines.append('  '.join(row[i].ljust(widths[i]) for i in range(len(headers))))
+    lines.append('')
+    lines.append(
+        'Legend: frm_p50/p95 = accumulated target recognition ms per frame '
+        '(excluding screenshot/wait/click); call_p50/p95 = individual call ms; '
+        '*/r = per-run counts; *_tot = summed totals across runs; '
+        'cache_active=False means either control device (ctrl) or un-decorated target (nodec); '
+        'wall_ms/cpu_ms = mean task time per run.'
+    )
     return '\n'.join(lines)
 
 

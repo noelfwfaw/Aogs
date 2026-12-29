@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from module.config import server
-from module.exception import GameStuckError
+from module.exception import GameStuckError, TaskEnd
 from tests.helpers import PatchTime, ReplayScreenshotDevice
 
 ANCHOR = 1_700_000_000.0
@@ -102,6 +102,141 @@ class TestChaoszeroBootTimeouts:
 
                 assert ui.handle_app_boot(skip_first_screenshot=False) is True
                 assert ui.handle_announce.call_count == 2
+
+    def _make_banner_frame(self):
+        from module.chaoszero.maintenance import (
+            CHAOSZERO_MAINT_BANNER,
+            CHAOSZERO_MAINT_BUTTON,
+        )
+
+        img = np.zeros((720, 1280, 3), dtype=np.uint8)
+        x1, y1, x2, y2 = CHAOSZERO_MAINT_BANNER
+        img[y1:y2, x1:x2] = (245, 245, 245)
+        bx1, by1, bx2, by2 = CHAOSZERO_MAINT_BUTTON
+        img[by1:by2, bx1:bx2] = (235, 100, 40)
+        return img
+
+    def _make_real_maint_ui(self, dev):
+        from module.chaoszero.chaoszero_ui import ChaoszeroUI
+
+        ui = ChaoszeroUI.__new__(ChaoszeroUI)
+        ui.device = dev
+        ui.config = SimpleNamespace(
+            task=None,
+            SCHEDULER_PRIORITY='ChaoszeroArk > ChaoszeroRogue',
+            cross_get=Mock(return_value='2000-01-01 05:00:00'),
+            task_delay=Mock(),
+            task_stop=Mock(side_effect=TaskEnd('maintenance')),
+        )
+        ui.interval_timer = {}
+        ui.tap_point = Mock()
+        ui.handle_download_confirm = Mock(return_value=False)
+        ui.handle_policy_result = Mock(return_value=False)
+        ui.handle_announce = Mock(return_value=False)
+        ui.handle_checkin_popup = Mock(return_value=False)
+        ui.handle_click_close = Mock(return_value=False)
+        ui.handle_connect_failed = Mock(return_value=False)
+        ui.handle_pass_page = Mock(return_value=False)
+        ui.rogue_team_appear = Mock(return_value=False)
+        ui.appear = Mock(return_value=False)
+        ui.appear_then_click = Mock(return_value=False)
+        ui.ui_page_appear = Mock(return_value=False)
+        return ui
+
+    def test_persistent_network_confirm_step_2s_hits_cooldown_and_times_out(self):
+        with _with_server('chaoszero'):
+            frame = self._make_banner_frame()
+            with PatchTime(ANCHOR) as pt, \
+                 patch('module.base.timer.time', side_effect=lambda: time.time()), \
+                 patch('module.chaoszero.maintenance.MAINTENANCE_BUTTON.ocr', return_value='OK'), \
+                 patch('module.chaoszero.maintenance.MAINTENANCE_TIMER.ocr', return_value='M'):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=2,
+                    frames=(frame,) * 160,
+                )
+                ui = self._make_real_maint_ui(dev)
+                with patch.object(ui, '_save_boot_popup'):
+                    with pytest.raises(GameStuckError, match='did not reach page_main'):
+                        ui.handle_app_boot(skip_first_screenshot=False)
+
+                assert dev.screenshot_calls < 160
+                assert 0 < ui.tap_point.call_count < dev.screenshot_calls
+                ui.tap_point.assert_called_with(639, 499, name='CHAOSZERO_BOOT_CONFIRM')
+                ui.handle_download_confirm.assert_not_called()
+                ui.handle_announce.assert_not_called()
+                ui.config.task_delay.assert_not_called()
+                ui.config.task_stop.assert_not_called()
+
+    def test_persistent_network_confirm_step_40s_times_out(self):
+        with _with_server('chaoszero'):
+            frame = self._make_banner_frame()
+            with PatchTime(ANCHOR) as pt, \
+                 patch('module.base.timer.time', side_effect=lambda: time.time()), \
+                 patch('module.chaoszero.maintenance.MAINTENANCE_BUTTON.ocr', return_value='OK'), \
+                 patch('module.chaoszero.maintenance.MAINTENANCE_TIMER.ocr', return_value='M'):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=40,
+                    frames=(frame,) * 12,
+                )
+                ui = self._make_real_maint_ui(dev)
+                with patch.object(ui, '_save_boot_popup'):
+                    with pytest.raises(GameStuckError, match='did not reach page_main'):
+                        ui.handle_app_boot(skip_first_screenshot=False)
+
+                assert dev.screenshot_calls <= 12
+                assert ui.tap_point.call_count > 0
+                ui.handle_download_confirm.assert_not_called()
+                ui.config.task_delay.assert_not_called()
+                ui.config.task_stop.assert_not_called()
+
+    def test_network_confirm_dismissed_reaches_page_main(self):
+        with _with_server('chaoszero'):
+            from module.chaoszero.page import page_main
+
+            banner = self._make_banner_frame()
+            main_frame = _blank_frame()
+            with PatchTime(ANCHOR) as pt, \
+                 patch('module.base.timer.time', side_effect=lambda: time.time()), \
+                 patch('module.chaoszero.maintenance.MAINTENANCE_BUTTON.ocr', return_value='OK'), \
+                 patch('module.chaoszero.maintenance.MAINTENANCE_TIMER.ocr', return_value='M'):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=2,
+                    frames=(banner, main_frame),
+                )
+                ui = self._make_real_maint_ui(dev)
+                ui.ui_page_appear = Mock(side_effect=lambda page, **kw: page is page_main)
+                with patch.object(ui, '_save_boot_popup'):
+                    assert ui.handle_app_boot(skip_first_screenshot=False) is True
+
+                assert dev.screenshot_calls == 2
+                ui.tap_point.assert_called_once_with(639, 499, name='CHAOSZERO_BOOT_CONFIRM')
+                ui.config.task_delay.assert_not_called()
+                ui.config.task_stop.assert_not_called()
+
+    @pytest.mark.parametrize('timer_text', ['03:50:32', ''])
+    def test_true_maintenance_stops_immediately_on_frame_1(self, timer_text):
+        with _with_server('chaoszero'):
+            frame = self._make_banner_frame()
+            with PatchTime(ANCHOR) as pt, \
+                 patch('module.base.timer.time', side_effect=lambda: time.time()), \
+                 patch('module.chaoszero.maintenance.MAINTENANCE_BUTTON.ocr', return_value='公告'), \
+                 patch('module.chaoszero.maintenance.MAINTENANCE_TIMER.ocr', return_value=timer_text):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=2,
+                    frames=(frame,) * 5,
+                )
+                ui = self._make_real_maint_ui(dev)
+                with patch.object(ui, '_save_boot_popup'):
+                    with pytest.raises(TaskEnd):
+                        ui.handle_app_boot(skip_first_screenshot=False)
+
+                assert dev.screenshot_calls == 1
+                assert ui.config.task_delay.call_count == 2
+                ui.tap_point.assert_not_called()
 
 
 class TestCrosscoreBootTimeouts:
