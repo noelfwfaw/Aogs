@@ -8,6 +8,8 @@ from functools import wraps
 import cv2
 import numpy as np
 
+from alasio.backend.worker.bridge import BackendBridge
+from alasio.base.scheduler.scheduler import SchedulerStop
 from module.base.decorator import cached_property, del_cached_property, has_cached_property
 from module.base.timer import Timer
 from module.base.utils import ensure_time
@@ -21,8 +23,54 @@ from module.exception import RequestHumanTakeover
 from module.logger import logger
 
 
-class NemuScreenshotTimeout(RequestHumanTakeover):
+class NemuScreenshotRecoverableError(RequestHumanTakeover):
+    """Recoverable MuMu IPC screenshot failure where ADB fallback may succeed."""
+
+    def __init__(
+        self,
+        message: str = '',
+        *,
+        stage: str = 'capture',
+        error_code=None,
+        consecutive_failures: int = 1,
+        cause: Exception = None,
+    ):
+        self.stage = stage or 'capture'
+        self.error_code = error_code
+        self.consecutive_failures = consecutive_failures
+        self.cause = cause
+        if not message:
+            parts = [f'stage={self.stage}']
+            if error_code is not None:
+                parts.append(f'error_code={error_code}')
+            parts.append(f'consecutive_failures={consecutive_failures}')
+            message = f'Nemu IPC screenshot failed ({", ".join(parts)})'
+        super().__init__(message)
+
+
+class NemuScreenshotTimeout(NemuScreenshotRecoverableError):
     """Capture timed out after retries, but ADB may still be available."""
+
+    def __init__(
+        self,
+        message: str = '',
+        *,
+        stage: str = 'capture',
+        error_code='timeout',
+        consecutive_failures: int = 1,
+        cause: Exception = None,
+    ):
+        super().__init__(
+            message,
+            stage=stage,
+            error_code=error_code,
+            consecutive_failures=consecutive_failures,
+            cause=cause,
+        )
+
+
+class NemuScreenshotConnectionError(NemuScreenshotRecoverableError):
+    """Recoverable MuMu IPC connect/resolution/capture failure after retries."""
 
 
 class NemuIpcIncompatible(Exception):
@@ -30,7 +78,23 @@ class NemuIpcIncompatible(Exception):
 
 
 class NemuIpcError(Exception):
-    pass
+    def __init__(self, *args, stage: str = '', error_code=None, recoverable: bool = True):
+        super().__init__(*args)
+        self.stage = stage
+        self.error_code = error_code
+        self.recoverable = recoverable
+
+
+def _is_nemu_stop_requested() -> bool:
+    try:
+        bridge = BackendBridge()
+        if bridge.scheduler_stopping.is_set():
+            return True
+        if bridge.inited and not bridge.running:
+            return True
+    except Exception:
+        pass
+    return False
 
 
 class CaptureStd:
@@ -150,14 +214,15 @@ class CaptureNemuIpc(CaptureStd):
         # contact_id incorrect
         # b'nemu_capture_display cannot find rpc connection\r\n'
         if b'cannot find rpc connection' in self.stderr:
-            raise NemuIpcError(self.stderr)
+            raise NemuIpcError(self.stderr, error_code='cannot_find_rpc_connection')
         # Emulator died
         # b'nemu_capture_display rpc error: 1722\r\n'
         # MuMuVMMSVC.exe died
         # b'nemu_capture_display rpc error: 1726\r\n'
         # No idea how to handle yet
         if b'error: 1722' in self.stderr or b'error: 1726' in self.stderr:
-            raise NemuIpcError('Emulator instance is probably dead')
+            error_code = 1722 if b'error: 1722' in self.stderr else 1726
+            raise NemuIpcError('Emulator instance is probably dead', error_code=error_code)
 
 
 def retry(func):
@@ -167,45 +232,102 @@ def retry(func):
         Args:
             self (NemuIpcImpl):
         """
+        is_screenshot_path = func.__name__ in ('screenshot', 'connect_with_retry')
         init = None
-        for _ in range(RETRY_TRIES):
+        last_recoverable = None
+        for attempt in range(RETRY_TRIES):
+            if attempt and _is_nemu_stop_requested():
+                logger.info(f'Stop requested during {func.__name__}() retry {attempt}, aborting')
+                raise SchedulerStop
             # Extend timeout on retries
             if func.__name__ == 'screenshot':
-                timeout = retry_sleep(_)
+                timeout = retry_sleep(attempt)
                 if timeout > 0:
                     kwargs['timeout'] = timeout
+            running_init = False
             try:
-                if _:
-                    time.sleep(retry_sleep(_))
-                if callable(init):
-                    init()
-                return func(self, *args, **kwargs)
+                if attempt:
+                    time.sleep(retry_sleep(attempt))
+                    if _is_nemu_stop_requested():
+                        logger.info(f'Stop requested before {func.__name__}() retry {attempt}, aborting')
+                        raise SchedulerStop
+                init_fn = init
+                init = None
+                if callable(init_fn):
+                    running_init = True
+                    init_fn()
+                    running_init = False
+                result = func(self, *args, **kwargs)
+                if func.__name__ == 'screenshot':
+                    self._consecutive_screenshot_failures = 0
+                return result
+            except SchedulerStop:
+                raise
             # Can't handle
             except RequestHumanTakeover:
+                last_recoverable = None
                 break
             # Can't handle
             except NemuIpcIncompatible as e:
                 logger.error(e)
+                last_recoverable = None
                 break
             # Function call timeout
-            except JobTimeout:
-                logger.warning(f'Func {func.__name__}() call timeout, retrying: {_}')
-                if func.__name__ == 'screenshot' and _ == RETRY_TRIES - 1:
-                    raise NemuScreenshotTimeout
+            except JobTimeout as e:
+                logger.warning(f'Func {func.__name__}() call timeout, retrying: {attempt}')
+                stage = 'connect' if (running_init or func.__name__ == 'connect_with_retry') else 'capture'
+                last_recoverable = ('timeout', stage, 'timeout', e)
+                if is_screenshot_path and attempt == RETRY_TRIES - 1:
+                    prev = self.__dict__.get('_consecutive_screenshot_failures', 0)
+                    consecutive = (prev if isinstance(prev, int) else 0) + 1
+                    self._consecutive_screenshot_failures = consecutive
+                    raise NemuScreenshotTimeout(
+                        stage=stage,
+                        error_code='timeout',
+                        consecutive_failures=consecutive,
+                        cause=e,
+                    )
                 # Preserve the fast retry for transient stalls. Reopen a stale capture handle once.
-                init = self.reconnect if func.__name__ == 'screenshot' and _ == 1 else None
+                init = self.reconnect if func.__name__ == 'screenshot' and attempt == 1 else None
             # NemuIpcError
             except NemuIpcError as e:
                 logger.error(e)
-
-                def init():
-                    self.reconnect()
-            # Unknown, probably a trucked image
+                if not getattr(e, 'recoverable', True):
+                    last_recoverable = None
+                    break
+                default_stage = 'connect' if (running_init or func.__name__ == 'connect_with_retry') else 'capture'
+                stage = getattr(e, 'stage', '') or default_stage
+                error_code = getattr(e, 'error_code', None)
+                last_recoverable = ('connection', stage, error_code, e)
+                init = self.reconnect
+            # Unknown, probably a truncated image
             except Exception as e:
                 logger.exception(e)
+                last_recoverable = None
+                init = None
 
-                def init():
-                    pass
+        if is_screenshot_path and last_recoverable is not None:
+            kind, stage, error_code, cause = last_recoverable
+            prev = self.__dict__.get('_consecutive_screenshot_failures', 0)
+            consecutive = (prev if isinstance(prev, int) else 0) + 1
+            self._consecutive_screenshot_failures = consecutive
+            logger.critical(
+                f'Retry {func.__name__}() failed '
+                f'(stage={stage}, error_code={error_code}, consecutive={consecutive})'
+            )
+            if kind == 'timeout':
+                raise NemuScreenshotTimeout(
+                    stage=stage,
+                    error_code=error_code,
+                    consecutive_failures=consecutive,
+                    cause=cause,
+                )
+            raise NemuScreenshotConnectionError(
+                stage=stage,
+                error_code=error_code,
+                consecutive_failures=consecutive,
+                cause=cause,
+            )
 
         logger.critical(f'Retry {func.__name__}() failed')
         raise RequestHumanTakeover
@@ -261,21 +383,31 @@ class NemuIpcImpl:
         self.connect_id: int = 0
         self.width = 0
         self.height = 0
+        self._consecutive_screenshot_failures = 0
 
     def connect(self, on_thread=True):
         if self.connect_id > 0:
             return
 
-        if on_thread:
-            connect_id = self.run_func(
-                self.lib.nemu_connect,
-                self.nemu_folder, self.instance_id
-            )
-        else:
-            connect_id = self.lib.nemu_connect(self.nemu_folder, self.instance_id)
+        try:
+            if on_thread:
+                connect_id = self.run_func(
+                    self.lib.nemu_connect,
+                    self.nemu_folder, self.instance_id
+                )
+            else:
+                connect_id = self.lib.nemu_connect(self.nemu_folder, self.instance_id)
+        except NemuIpcError as e:
+            if not e.stage:
+                e.stage = 'connect'
+            if e.error_code is None:
+                e.error_code = 0
+            raise
         if connect_id == 0:
             raise NemuIpcError(
-                'Connection failed, please check if nemu_folder is correct and emulator is running'
+                'Connection failed, please check if nemu_folder is correct and emulator is running',
+                stage='connect',
+                error_code=0,
             )
 
         self.connect_id = connect_id
@@ -289,16 +421,20 @@ class NemuIpcImpl:
         if self.connect_id == 0:
             return
 
+        connect_id = self.connect_id
+        self.connect_id = 0
         self.run_func(
             self.lib.nemu_disconnect,
-            self.connect_id
+            connect_id
         )
 
-        # logger.info(f'NemuIpc disconnected: {self.connect_id}')
-        self.connect_id = 0
+        # logger.info(f'NemuIpc disconnected: {connect_id}')
 
     def reconnect(self):
-        self.disconnect()
+        try:
+            self.disconnect()
+        except (NemuIpcError, JobTimeout) as e:
+            logger.warning(f'NemuIpc disconnect failed during reconnect: {e}')
         self.connect()
 
     def __enter__(self):
@@ -351,19 +487,28 @@ class NemuIpcImpl:
         Get emulator resolution, `self.width` and `self.height` will be set
         """
         if self.connect_id == 0:
-            self.connect()
+            self.connect(on_thread=on_thread)
 
         width_ptr = ctypes.pointer(ctypes.c_int(0))
         height_ptr = ctypes.pointer(ctypes.c_int(0))
         nullptr = ctypes.POINTER(ctypes.c_int)()
 
-        ret = self.run_func(
-            self.lib.nemu_capture_display,
-            self.connect_id, self.display_id, 0, width_ptr, height_ptr, nullptr,
-            on_thread=on_thread
-        )
+        try:
+            ret = self.run_func(
+                self.lib.nemu_capture_display,
+                self.connect_id, self.display_id, 0, width_ptr, height_ptr, nullptr,
+                on_thread=on_thread
+            )
+        except NemuIpcError as e:
+            if not e.stage:
+                e.stage = 'resolution'
+            raise
         if ret > 0:
-            raise NemuIpcError('nemu_capture_display failed during get_resolution()')
+            raise NemuIpcError(
+                'nemu_capture_display failed during get_resolution()',
+                stage='resolution',
+                error_code=ret,
+            )
         self.width = width_ptr.contents.value
         self.height = height_ptr.contents.value
 
@@ -371,6 +516,12 @@ class NemuIpcImpl:
         if self.connect_id == 0:
             self.connect(on_thread=False)
         self.get_resolution(on_thread=False)
+        if self.width <= 0 or self.height <= 0:
+            raise NemuIpcError(
+                f'Invalid resolution from get_resolution(): {self.width}x{self.height}',
+                stage='resolution',
+                error_code='invalid_resolution',
+            )
 
         width_ptr = ctypes.pointer(ctypes.c_int(self.width))
         height_ptr = ctypes.pointer(ctypes.c_int(self.height))
@@ -381,7 +532,11 @@ class NemuIpcImpl:
             self.connect_id, self.display_id, length, width_ptr, height_ptr, pixels_pointer,
         )
         if ret > 0:
-            raise NemuIpcError('nemu_capture_display failed during screenshot()')
+            raise NemuIpcError(
+                'nemu_capture_display failed during screenshot()',
+                stage='capture',
+                error_code=ret,
+            )
 
         # Return pixels_pointer instead of image to avoid passing image through jobs
         return pixels_pointer
@@ -516,6 +671,10 @@ class NemuIpc(Platform):
             )
             impl.connect_with_retry()
             return impl
+        except SchedulerStop:
+            raise
+        except NemuScreenshotRecoverableError:
+            raise
         except (NemuIpcIncompatible, NemuIpcError, JobTimeout) as e:
             logger.error(e)
             logger.error('Unable to initialize NemuIpc')

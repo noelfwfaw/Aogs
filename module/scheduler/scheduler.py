@@ -92,6 +92,8 @@ class AogsScheduler(AlasioScheduler):
         from module.device.device import Device
         dev = Device(config=self.config)
         if self._can_write_device_lease():
+            dev._emulator_queue = self._serial_queue()
+            dev._lease_expected = True
             try:
                 self._serial_queue().update_device_lease_target(
                     self.config_name,
@@ -982,6 +984,11 @@ class AogsScheduler(AlasioScheduler):
             self.notify(f'{e or "任务主动中止"}', task=self.task_label(task))
             return False
         except EmulatorNotRunningError as e:
+            if BackendBridge().scheduler_stopping.is_set() or (
+                self.stop_event is not None and self.stop_event.is_set()
+            ):
+                logger.info('SchedulerStop: stop requested during EmulatorNotRunningError')
+                raise SchedulerStop
             logger.warning(e)
             self.notify_warning(f'EmulatorNotRunningError: {e or "模拟器不在运行"}', task=self.task_label(task))
             if task != 'RestartDevice':
