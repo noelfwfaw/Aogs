@@ -277,6 +277,7 @@
 
   let activeConfig = '';
   let latestData = null;
+  let latestDataAt = 0;
   let latestSig = '';
   let inFlight = false;
   let lastFetchAt = 0;
@@ -291,6 +292,7 @@
   let rogueIframeOpen = false;
   let pendingForceRefresh = false;
   let serialData = null;
+  let serialDataAt = 0;
   let serialStatusMsg = '';
   let serialDraft = null;
   let serialDraftDirty = false;
@@ -420,7 +422,9 @@
     const r = data.running ? `${data.running.key}:${data.running.name}` : '';
     const p = (data.pending || []).map((x) => `${x.key}:${x.name}:${x.next_run}`).join('|');
     const w = (data.waiting || []).map((x) => `${x.key}:${x.name}:${x.next_run}`).join('|');
-    const sq = data.serial_queue ? `${data.serial_queue.enabled ? 1 : 0}:${data.serial_queue.halted ? 1 : 0}:${data.serial_queue.halt_instance || ''}` : '';
+    const sq = data.serial_queue
+      ? `${data.serial_queue.enabled ? 1 : 0}:${data.serial_queue.halted ? 1 : 0}:${data.serial_queue.halt_instance || ''}:${data.serial_queue.holder_count || 0}:${data.serial_queue.waiter_count || 0}:${data.serial_queue.running_count || 0}`
+      : '';
     return `${data.config}|${data.lang}|${data.worker_state}|${data.active_tool || ''}|${r}|${p}|${w}|${sq}`;
   }
 
@@ -617,12 +621,27 @@
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
 
-    const st = (serialData && serialData.status) || {};
-    const sqSummary = (latestData && latestData.serial_queue) || {};
+    const useSerial = !!(serialData && serialData.status && serialDataAt >= latestDataAt);
+    const st = useSerial ? serialData.status : {};
     const cfg = st.config || {};
-    const enabled = st.config ? !!cfg.enabled : !!sqSummary.enabled;
-    const halted = st.halted !== undefined ? !!st.halted : !!sqSummary.halted;
-    const holderCount = st.holders && typeof st.holders === 'object' ? Object.keys(st.holders).length : 0;
+    const sqSummary = (latestData && latestData.serial_queue) || {};
+
+    const enabled = useSerial ? !!cfg.enabled : !!sqSummary.enabled;
+    const halted = useSerial ? !!st.halted : !!sqSummary.halted;
+    const haltReason = useSerial
+      ? (st.halt_reason || '')
+      : (sqSummary.halt_reason || '');
+    const holderCount = useSerial
+      ? (st.holders && typeof st.holders === 'object' ? Object.keys(st.holders).length : 0)
+      : Number(sqSummary.holder_count || 0);
+    const waiterCount = useSerial
+      ? (st.waiters && typeof st.waiters === 'object' ? Object.keys(st.waiters).length : 0)
+      : Number(sqSummary.waiter_count || 0);
+    const runningCount = useSerial
+      ? (Array.isArray(serialData.rows) ? serialData.rows.filter((r) => r && r.alive).length : 0)
+      : Number(sqSummary.running_count || 0);
+
+    const activeCount = Math.max(holderCount, runningCount);
 
     let btn = actionsInner.querySelector('.aogs-header-serial-btn');
     if (!btn) {
@@ -636,22 +655,32 @@
       actionsInner.insertBefore(btn, actionsInner.firstChild);
     }
 
-    const mode = halted ? 'halted' : (enabled ? 'enabled' : 'idle');
+    const mode = halted ? 'halted' : (enabled ? 'enabled' : (activeCount > 0 ? 'running' : 'idle'));
+    const badgeText = !halted
+      ? (waiterCount > 0 ? `${activeCount}+${waiterCount}` : (activeCount > 0 ? `${activeCount}` : ''))
+      : '';
     btn.dataset.mode = mode;
-    btn.title = halted && (st.halt_reason || sqSummary.halt_reason)
-      ? (st.halt_reason || sqSummary.halt_reason)
-      : labels.modalTabSerial;
+    if (halted) {
+      btn.title = haltReason || labels.serialHeaderHalted;
+    } else if (activeCount > 0 || waiterCount > 0) {
+      const parts = [labels.modalTabSerial];
+      if (activeCount > 0) parts.push(`${labels.runFull} ${activeCount}`);
+      if (waiterCount > 0) parts.push(`${labels.serialStateWaiting} ${waiterCount}`);
+      btn.title = parts.join(' · ');
+    } else {
+      btn.title = labels.modalTabSerial;
+    }
 
     const labelText = halted ? labels.serialHeaderHalted : labels.serialHeaderIdle;
-    const sig = `${mode}|${labelText}|${enabled ? holderCount : 0}`;
+    const sig = `${mode}|${labelText}|${badgeText}`;
     if (btn.dataset.sig === sig) return;
     btn.dataset.sig = sig;
 
     btn.innerHTML = '';
     btn.appendChild(el('span', 'aogs-header-serial-dot'));
     btn.appendChild(el('span', 'aogs-header-serial-text', labelText));
-    if (enabled && holderCount > 0 && !halted) {
-      btn.appendChild(el('span', 'aogs-header-serial-badge', String(holderCount)));
+    if (badgeText) {
+      btn.appendChild(el('span', 'aogs-header-serial-badge', badgeText));
     }
   }
 
@@ -791,6 +820,7 @@
   function applySerialPayload(data, options) {
     const opts = options || {};
     serialData = data;
+    serialDataAt = Date.now();
     syncSerialDraftFromData(data, !!opts.forceDraft);
     renderHeaderSerialButton();
     if (modalOpen && activeModalTab === 'serial') renderModalContent();
@@ -2261,6 +2291,7 @@
 
   function resetPerConfigState() {
     latestData = null;
+    latestDataAt = 0;
     latestSig = '';
     toolsData = null;
     toolsStatusMsg = '';
@@ -2308,6 +2339,7 @@
       const sig = payloadSignature(data);
       const changed = sig !== latestSig;
       latestData = data;
+      latestDataAt = Date.now();
       latestSig = sig;
       if (changed || !document.querySelector('[data-slot="scheduler"].aogs-q-enhanced')) {
         renderSidebar();
@@ -2369,6 +2401,9 @@
       fetchQueue(true);
     } else if (cfg && latestData && document.querySelector('[data-slot="scheduler"]') && !document.querySelector('[data-slot="scheduler"] > .aogs-q-box')) {
       renderSidebar();
+    }
+    if (!cfg && !serialData && !serialLoading) {
+      loadSerialQueue(true);
     }
     renderHeaderSerialButton();
     enhanceOverviewProgress();

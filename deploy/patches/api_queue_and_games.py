@@ -85,21 +85,41 @@ def _format_task_item(task_item, *, i18n_map: dict, nav_map: dict, lang: str) ->
     }
 
 
-def _serial_queue_summary() -> dict:
+def _serial_queue_summary(worker_states: dict | None = None) -> dict:
+    running_count = 0
+    if isinstance(worker_states, dict):
+        running_count = sum(
+            1 for state in worker_states.values()
+            if str(state or 'idle') not in patch_state._STOPPED_WORKER_STATES
+        )
     try:
         from module.scheduler.emulator_queue import emulator_queue
 
         st = emulator_queue.get_status()
         cfg = st.get('config') if isinstance(st.get('config'), dict) else {}
+        holders = st.get('holders') if isinstance(st.get('holders'), dict) else {}
+        waiters = st.get('waiters') if isinstance(st.get('waiters'), dict) else {}
         return {
             'enabled': bool(cfg.get('enabled', False)),
             'halted': bool(st.get('halted', False)),
             'halt_kind': str(st.get('halt_kind', '') or ''),
             'halt_instance': str(st.get('halt_instance', '') or ''),
             'halt_reason': str(st.get('halt_reason', '') or ''),
+            'holder_count': len(holders),
+            'waiter_count': len(waiters),
+            'running_count': running_count,
         }
     except Exception:
-        return {'enabled': False, 'halted': False, 'halt_kind': '', 'halt_instance': '', 'halt_reason': ''}
+        return {
+            'enabled': False,
+            'halted': False,
+            'halt_kind': '',
+            'halt_instance': '',
+            'halt_reason': '',
+            'holder_count': 0,
+            'waiter_count': 0,
+            'running_count': running_count,
+        }
 
 
 async def _aogs_queue_endpoint(request):
@@ -146,7 +166,8 @@ async def _aogs_queue_endpoint(request):
         if getattr(t, 'TaskName', str(t)) not in ARCHIVED_TASKS
     ]
 
-    worker_state = (WorkerSource().data or {}).get(config_name, 'idle')
+    worker_states = dict(WorkerSource().data or {})
+    worker_state = worker_states.get(config_name, 'idle')
     running_key = TaskRunningSource(config_name).data if worker_state != 'idle' else None
     if running_key in ARCHIVED_TASKS:
         running_key = None
@@ -167,7 +188,7 @@ async def _aogs_queue_endpoint(request):
         _format_task_item(t, i18n_map=i18n_map, nav_map=nav_map, lang=resolved_lang)
         for t in waiting_raw
     ]
-    serial_summary = await trio.to_thread.run_sync(_serial_queue_summary)
+    serial_summary = await trio.to_thread.run_sync(_serial_queue_summary, worker_states)
     return JSONResponse(
         {
             'config': config_name,

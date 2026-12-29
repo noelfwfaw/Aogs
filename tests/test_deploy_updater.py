@@ -1129,6 +1129,9 @@ def test_alasio_patch_queue_api_and_frontend_overlay(tmp_path):
                     assert all(x['key'] != 'Hazeworldevent' for x in payload['pending'])
                     assert 'card_title' in payload['waiting'][0]
                     assert 'serial_queue' in payload and 'halted' in payload['serial_queue']
+                    sq = payload['serial_queue']
+                    assert 'holder_count' in sq and 'waiter_count' in sq and 'running_count' in sq
+                    assert sq['running_count'] == 1
 
                     # refresh=1 forces reinit
                     status, _, _ = await _dispatch_json(
@@ -2071,8 +2074,15 @@ def test_standalone_tool_api_and_worker_isolation(tmp_path):
             'aogs-overview-resonance',
             'aogs-games-replaced',
             '星救刷初始',
+            'running_count',
+            'holder_count',
+            "'running'",
         ):
             assert marker in js_src, f'Missing marker in queue_ui.js: {marker}'
+        css_src = (Path(__file__).resolve().parents[1] / 'deploy' / 'frontend_overlay' / 'queue_ui.css').read_text(
+            encoding='utf-8'
+        )
+        assert '[data-mode="running"]' in css_src
     finally:
         with alasio_patches._SERIAL_HOOK_LOCK:
             alasio_patches._ACTIVE_TOOL_RUNS.clear()
