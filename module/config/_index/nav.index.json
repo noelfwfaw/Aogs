@@ -67,8 +67,8 @@
     "card-PromiliaActivity-PromiliaActivity": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "活跃度奖励",
-        "en-US": "Activity Rewards"
+        "zh-CN": "星原活跃度奖励",
+        "en-US": "Promilia: Activity Rewards"
       }
     }
   },
@@ -81,8 +81,8 @@
     },
     "card-Starsavior2-Starsavior2": {
       "i18n": {
-        "zh-CN": "刷初始设置",
-        "en-US": "Reroll settings"
+        "zh-CN": "星救刷初始",
+        "en-US": "Star Savior: Reroll"
       }
     }
   },
@@ -96,15 +96,15 @@
     "card-BrowndustSummon-BrowndustSummon": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "免费抽抽乐设置",
-        "en-US": "Daily free gacha settings"
+        "zh-CN": "棕尘免费抽抽乐",
+        "en-US": "Brown Dust: Daily Free Gacha"
       }
     },
     "card-BrowndustHunt-BrowndustHunt": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "快速狩猎设置",
-        "en-US": "Quick Hunt Settings"
+        "zh-CN": "棕尘快速狩猎",
+        "en-US": "Brown Dust: Quick Hunt"
       }
     },
     "card-BrowndustManager-BrowndustManager": {
@@ -131,8 +131,8 @@
     "card-BrowndustEvent-BrowndustEvent": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "活动",
-        "en-US": "Event"
+        "zh-CN": "棕尘活动",
+        "en-US": "Brown Dust: Event"
       }
     },
     "card-BrowndustPass-BrowndustPass": {
@@ -146,7 +146,7 @@
       "scheduler": true,
       "i18n": {
         "zh-CN": "棕尘兑换码",
-        "en-US": "Brown Dust: Coupon codes"
+        "en-US": "Brown Dust: Coupon Codes"
       }
     }
   },
@@ -161,14 +161,14 @@
       "scheduler": true,
       "i18n": {
         "zh-CN": "交错启动游戏",
-        "en-US": "Cross Core: Launch game"
+        "en-US": "Cross Core: Launch Game"
       }
     },
     "card-CrosscoreRedeem-CrosscoreRedeem": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "交错兑换码",
-        "en-US": "Cross Core: Coupon codes"
+        "en-US": "Cross Core: Coupon Codes"
       }
     },
     "card-CrosscoreMail-CrosscoreMail": {
@@ -195,22 +195,22 @@
     "card-CrosscoreEvent-CrosscoreEvent": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "交错活动（年终狂想曲）设置",
-        "en-US": "Winter Chaos event settings"
+        "zh-CN": "交错活动（年终狂想曲）",
+        "en-US": "Cross Core: Winter Chaos Event"
       }
     },
     "card-CrosscoreExplore-CrosscoreExplore": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "交错每日探索设置",
-        "en-US": "Daily Explore Settings"
+        "zh-CN": "交错每日探索",
+        "en-US": "Cross Core: Daily Explore"
       }
     },
     "card-CrosscoreChip-CrosscoreChip": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "交错芯片分解设置",
-        "en-US": "Chip dismantling settings"
+        "zh-CN": "交错芯片分解",
+        "en-US": "Cross Core: Chip Dismantling"
       }
     },
     "card-CrosscoreExercise-CrosscoreExercise": {
@@ -223,15 +223,15 @@
     "card-CrosscoreWeekly-CrosscoreWeekly": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "交错周本设置",
-        "en-US": "Weekly Phantom settings"
+        "zh-CN": "交错周本",
+        "en-US": "Cross Core: Weekly Phantom"
       }
     },
     "card-CrosscoreBase-CrosscoreBase": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "交错基地设置",
-        "en-US": "Base Settings"
+        "zh-CN": "交错基地",
+        "en-US": "Cross Core: Base"
       }
     }
   },
@@ -246,91 +246,91 @@
       "scheduler": true,
       "i18n": {
         "zh-CN": "嘟嘟登录",
-        "en-US": "Trickcal Login"
+        "en-US": "Trickcal: Login"
       }
     },
     "card-TrickcalMail-TrickcalMail": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "嘟嘟邮箱",
-        "en-US": "Trickcal Mail"
+        "en-US": "Trickcal: Mail"
       }
     },
     "card-TrickcalFriend-TrickcalFriend": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "嘟嘟好友",
-        "en-US": "Trickcal Friends"
+        "en-US": "Trickcal: Friends"
       }
     },
     "card-TrickcalOrder-TrickcalOrder": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "嘟嘟圣团",
-        "en-US": "Trickcal Order"
+        "en-US": "Trickcal: Order"
       }
     },
     "card-TrickcalDoll-TrickcalDoll": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "娃娃怪破坏者设置",
-        "en-US": "Doll Buster Settings"
+        "zh-CN": "嘟嘟娃娃怪破坏者",
+        "en-US": "Trickcal: Doll Buster"
       }
     },
     "card-TrickcalEvent-TrickcalEvent": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "嘟嘟活动设置",
-        "en-US": "Trickcal Event Settings"
+        "zh-CN": "嘟嘟活动",
+        "en-US": "Trickcal: Event"
       }
     },
     "card-TrickcalDungeon-TrickcalDungeon": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "嘟嘟副本设置",
-        "en-US": "Trickcal Dungeon Settings"
+        "zh-CN": "嘟嘟副本",
+        "en-US": "Trickcal: Dungeon"
       }
     },
     "card-TrickcalClass-TrickcalClass": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "短期速成班设置",
-        "en-US": "Short Class Settings"
+        "zh-CN": "嘟嘟短期速成班",
+        "en-US": "Trickcal: Short Class"
       }
     },
     "card-TrickcalPvp-TrickcalPvp": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "巅峰对决设置",
-        "en-US": "Arena Settings"
+        "zh-CN": "嘟嘟巅峰对决",
+        "en-US": "Trickcal: Arena"
       }
     },
     "card-TrickcalTask-TrickcalTask": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "嘟嘟任务",
-        "en-US": "Trickcal Tasks"
+        "en-US": "Trickcal: Tasks"
       }
     },
     "card-TrickcalShop-TrickcalShop": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "嘟嘟尊享商店",
-        "en-US": "Trickcal Shop"
+        "en-US": "Trickcal: Shop"
       }
     },
     "card-TrickcalNormalShop-TrickcalNormalShop": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "嘟嘟普通商店",
-        "en-US": "Trickcal Normal Shop"
+        "en-US": "Trickcal: Normal Shop"
       }
     },
     "card-TrickcalPass-TrickcalPass": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "嘟嘟通行证",
-        "en-US": "Trickcal Pass"
+        "en-US": "Trickcal: Pass"
       }
     }
   },
@@ -344,92 +344,92 @@
     "card-HazeworldMail-HazeworldMail": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "邮件设置",
-        "en-US": "Mail settings"
+        "zh-CN": "苍雾邮件",
+        "en-US": "Hazeworld: Mail"
       }
     },
     "card-HazeworldRoom-HazeworldRoom": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "指挥室设置",
-        "en-US": "Command room settings"
+        "zh-CN": "苍雾指挥室",
+        "en-US": "Hazeworld: Command Room"
       }
     },
     "card-HazeworldExercise-HazeworldExercise": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "演习设置",
-        "en-US": "Exercise settings"
+        "zh-CN": "苍雾演习",
+        "en-US": "Hazeworld: Exercise"
       }
     },
     "card-HazeworldFriend-HazeworldFriend": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "好友设置",
-        "en-US": "Friend settings"
+        "zh-CN": "苍雾好友",
+        "en-US": "Hazeworld: Friend"
       }
     },
     "card-HazeworldTask-HazeworldTask": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "任务设置",
-        "en-US": "Mission settings"
+        "zh-CN": "苍雾任务",
+        "en-US": "Hazeworld: Mission"
       }
     },
     "card-HazeworldPass-HazeworldPass": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "通行证设置",
-        "en-US": "Battle pass settings"
+        "zh-CN": "苍雾通行证",
+        "en-US": "Hazeworld: Battle Pass"
       }
     },
     "card-HazeworldSupport-HazeworldSupport": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "支援角色设置",
-        "en-US": "Support character settings"
+        "zh-CN": "苍雾支援角色",
+        "en-US": "Hazeworld: Support Character"
       }
     },
     "card-HazeworldArmor-HazeworldArmor": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "装甲进阶设置",
-        "en-US": "Armor advancement settings"
+        "zh-CN": "苍雾装甲进阶",
+        "en-US": "Hazeworld: Armor Advancement"
       }
     },
     "card-HazeworldCore-HazeworldCore": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "核心制造设置",
-        "en-US": "Core material settings"
+        "zh-CN": "苍雾核心制造",
+        "en-US": "Hazeworld: Core Material"
       }
     },
     "card-HazeworldSnowstorm-HazeworldSnowstorm": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "风雪薄明设置",
-        "en-US": "Snowstorm event settings"
+        "zh-CN": "苍雾风雪薄明",
+        "en-US": "Hazeworld: Snowstorm Event"
       }
     },
     "card-HazeworldShop-HazeworldShop": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "精英商店设置",
-        "en-US": "Elite shop settings"
+        "zh-CN": "苍雾精英商店",
+        "en-US": "Hazeworld: Elite Shop"
       }
     },
     "card-HazeworldLogistics-HazeworldLogistics": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "后勤商店设置",
-        "en-US": "Logistics shop settings"
+        "zh-CN": "苍雾后勤商店",
+        "en-US": "Hazeworld: Logistics Shop"
       }
     },
     "card-HazeworldHonor-HazeworldHonor": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "荣誉凭证设置",
-        "en-US": "Honor shop settings"
+        "zh-CN": "苍雾荣誉凭证",
+        "en-US": "Hazeworld: Honor Shop"
       }
     }
   },
@@ -443,22 +443,22 @@
     "card-LostswordTreasure-LostswordTreasure": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "宝藏探索设置",
-        "en-US": "Treasure settings"
+        "zh-CN": "失落宝藏探索",
+        "en-US": "Lost Sword: Treasure"
       }
     },
     "card-LostswordSummon-LostswordSummon": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "每日免费召唤设置",
-        "en-US": "Daily free summon settings"
+        "zh-CN": "失落每日免费召唤",
+        "en-US": "Lost Sword: Daily Free Summon"
       }
     },
     "card-LostswordShop-LostswordShop": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "商店与交易所设置",
-        "en-US": "Shop and exchange settings"
+        "zh-CN": "失落商店与交易所",
+        "en-US": "Lost Sword: Shop and Exchange"
       }
     },
     "card-LostswordMail-LostswordMail": {
@@ -485,29 +485,29 @@
     "card-LostswordAvalon-LostswordAvalon": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "公会战设置",
-        "en-US": "Guild War settings"
+        "zh-CN": "失落公会战",
+        "en-US": "Lost Sword: Guild War"
       }
     },
     "card-LostswordBoss-LostswordBoss": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "领主突袭设置",
-        "en-US": "Boss raid settings"
+        "zh-CN": "失落领主突袭",
+        "en-US": "Lost Sword: Boss Raid"
       }
     },
     "card-LostswordDungeon-LostswordDungeon": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "失落小队副本",
-        "en-US": "Lost Sword: Squad dungeon"
+        "en-US": "Lost Sword: Squad Dungeon"
       }
     },
     "card-LostswordCopy-LostswordCopy": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "失落副本扫荡",
-        "en-US": "Lost Sword: Stage sweep"
+        "en-US": "Lost Sword: Stage Sweep"
       }
     },
     "card-LostswordEvent-LostswordEvent": {
@@ -521,14 +521,14 @@
       "scheduler": true,
       "i18n": {
         "zh-CN": "失落星辰轮回",
-        "en-US": "Lost Sword: Star cycle"
+        "en-US": "Lost Sword: Star Cycle"
       }
     },
     "card-LostswordWorldBoss-LostswordWorldBoss": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "失落之剑世界领主",
-        "en-US": "Lostsword World Boss"
+        "zh-CN": "失落世界领主",
+        "en-US": "Lost Sword: World Boss"
       }
     },
     "card-LostswordArena-LostswordArena": {
@@ -549,56 +549,56 @@
       "scheduler": true,
       "i18n": {
         "zh-CN": "失落推主线",
-        "en-US": "Lost Sword: Main story"
+        "en-US": "Lost Sword: Main Story"
       }
     },
     "card-LostswordRound-LostswordRound": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "失落圆桌升级",
-        "en-US": "Lost Sword: Round table"
+        "en-US": "Lost Sword: Round Table"
       }
     },
     "card-LostswordAffection-LostswordAffection": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "好感对话设置",
-        "en-US": "Affection talk settings"
+        "zh-CN": "失落好感对话",
+        "en-US": "Lost Sword: Affection Talk"
       }
     },
     "card-LostswordTask-LostswordTask": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "任务设置",
-        "en-US": "Mission settings"
+        "zh-CN": "失落任务",
+        "en-US": "Lost Sword: Mission"
       }
     },
     "card-LostswordRoulette-LostswordRoulette": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "失落之剑轮盘",
-        "en-US": "Lostsword Roulette"
+        "zh-CN": "失落轮盘",
+        "en-US": "Lost Sword: Roulette"
       }
     },
     "card-LostswordSlime-LostswordSlime": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "失落之剑史莱姆竞速",
-        "en-US": "Lostsword Slime Race"
+        "zh-CN": "失落史莱姆竞速",
+        "en-US": "Lost Sword: Slime Race"
       }
     },
     "card-LostswordPass-LostswordPass": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "失落通行证",
-        "en-US": "Lost Sword: Battle pass"
+        "en-US": "Lost Sword: Battle Pass"
       }
     },
     "card-LostswordRedeem-LostswordRedeem": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "失落兑换码",
-        "en-US": "Lost Sword: Coupon codes"
+        "en-US": "Lost Sword: Coupon Codes"
       }
     }
   },
@@ -612,22 +612,22 @@
     "card-ChaoszeroArk-ChaoszeroArk": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "方舟都市设置",
-        "en-US": "Ark City"
+        "zh-CN": "卡厄思方舟都市",
+        "en-US": "Chaos Zero: Ark City"
       }
     },
     "card-ChaoszeroSimulation-ChaoszeroSimulation": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "战斗训练设置",
-        "en-US": "Battle training"
+        "zh-CN": "卡厄思战斗训练",
+        "en-US": "Chaos Zero: Battle Training"
       }
     },
     "card-ChaoszeroWeekly-ChaoszeroWeekly": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "卡厄思周本设置",
-        "en-US": "Chaos Zero Weekly"
+        "zh-CN": "卡厄思周本",
+        "en-US": "Chaos Zero: Weekly"
       }
     },
     "card-ChaoszeroTwilight-ChaoszeroTwilight": {
@@ -641,7 +641,7 @@
       "scheduler": true,
       "i18n": {
         "zh-CN": "卡厄思日常领取（日常任务 + 信箱）",
-        "en-US": "Chaos Zero: Daily claim (missions + mailbox)"
+        "en-US": "Chaos Zero: Daily Claim (Missions + Mailbox)"
       }
     },
     "card-ChaoszeroPass-ChaoszeroPass": {
@@ -655,21 +655,21 @@
       "scheduler": true,
       "i18n": {
         "zh-CN": "卡厄思兑换码",
-        "en-US": "Chaos Zero: Coupon codes"
+        "en-US": "Chaos Zero: Coupon Codes"
       }
     },
     "card-ChaoszeroMain-ChaoszeroMain": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "卡厄思唤起游戏",
-        "en-US": "Chaos Zero: Launch game"
+        "en-US": "Chaos Zero: Launch Game"
       }
     },
     "card-ChaoszeroRogue-ChaoszeroRogue": {
       "scheduler": true,
       "i18n": {
         "zh-CN": "卡厄思肉鸽",
-        "en-US": "Chaos Zero Roguelike"
+        "en-US": "Chaos Zero: Roguelike"
       }
     }
   },
@@ -683,120 +683,120 @@
     "card-ResonanceMail-ResonanceMail": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "琐呐邮件领取",
-        "en-US": "Resonance Mail"
+        "zh-CN": "雷索邮件领取",
+        "en-US": "Resonance: Mail"
       }
     },
     "card-ResonanceDispatch-ResonanceDispatch": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "派遣委托设置",
-        "en-US": "Dispatch settings"
+        "zh-CN": "雷索派遣委托",
+        "en-US": "Resonance: Dispatch"
       }
     },
     "card-ResonanceDaily-ResonanceDaily": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "琐呐每日活跃领取",
+        "zh-CN": "雷索每日活跃领取",
         "en-US": "Resonance: Daily Activity Rewards"
       }
     },
     "card-ResonanceDailyLike-ResonanceDailyLike": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "雷索纳斯每日点赞",
-        "en-US": "Resonance Daily Likes"
+        "zh-CN": "雷索每日点赞",
+        "en-US": "Resonance: Daily Likes"
       }
     },
     "card-ResonanceMaterialPlanner-ResonanceMaterialPlanner": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "雷索纳斯材料规划",
-        "en-US": "Resonance Material Planner"
+        "zh-CN": "雷索材料规划",
+        "en-US": "Resonance: Material Planner"
       }
     },
     "card-ResonanceOperations-ResonanceOperations": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "行动汇总设置",
-        "en-US": "Operations settings"
+        "zh-CN": "雷索行动汇总",
+        "en-US": "Resonance: Operations"
       }
     },
     "card-ResonancePreparation-ResonancePreparation": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "全域整备设置",
-        "en-US": "Regional Preparation settings"
+        "zh-CN": "雷索全域整备",
+        "en-US": "Resonance: Regional Preparation"
       }
     },
     "card-ResonanceIsland-ResonanceIsland": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "海岛物语设置",
-        "en-US": "Island Story settings"
+        "zh-CN": "雷索海岛物语",
+        "en-US": "Resonance: Island Story"
       }
     },
     "card-ResonancePrison-ResonancePrison": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "整顿中心设置",
-        "en-US": "Reforming Center settings"
+        "zh-CN": "雷索整顿中心",
+        "en-US": "Resonance: Reforming Center"
       }
     },
     "card-ResonanceBookMaze-ResonanceBookMaze": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "书林迷津设置",
-        "en-US": "Book Maze Settings"
+        "zh-CN": "雷索书林迷津",
+        "en-US": "Resonance: Book Maze"
       }
     },
     "card-ResonanceWinterTower-ResonanceWinterTower": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "冬之塔设置",
-        "en-US": "Winter Tower Settings"
+        "zh-CN": "雷索冬之塔",
+        "en-US": "Resonance: Winter Tower"
       }
     },
     "card-ResonanceDeepDive-ResonanceDeepDive": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "琐呐识海深潜",
-        "en-US": "Resonance Unbewusstes Diver"
+        "zh-CN": "雷索识海深潜",
+        "en-US": "Resonance: Unbewusstes Diver"
       }
     },
     "card-ResonancePass-ResonancePass": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "琐呐通行证领取",
+        "zh-CN": "雷索通行证领取",
         "en-US": "Resonance: Pass Rewards"
       }
     },
     "card-ResonanceShop-ResonanceShop": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "总部商店扫货设置",
-        "en-US": "HQ Shop settings"
+        "zh-CN": "雷索总部商店",
+        "en-US": "Resonance: HQ Shop"
       }
     },
     "card-ResonanceExchange-ResonanceExchange": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "赴命商店兑换设置",
-        "en-US": "Exchange settings"
+        "zh-CN": "雷索赴命商店",
+        "en-US": "Resonance: Exchange Shop"
       }
     },
     "card-ResonanceLocalShop-ResonanceLocalShop": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "扫货设置",
-        "en-US": "Shopping Settings"
+        "zh-CN": "雷索本地黑月商店",
+        "en-US": "Resonance: Local Black Moon Shop"
       }
     },
     "card-ResonanceTrade-ResonanceTrade": {
       "scheduler": true,
       "i18n": {
-        "zh-CN": "跑商设置",
-        "en-US": "Trading settings"
+        "zh-CN": "雷索跑商",
+        "en-US": "Resonance: Trading"
       }
     }
   }

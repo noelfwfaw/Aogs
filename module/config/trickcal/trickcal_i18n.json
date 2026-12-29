@@ -2,11 +2,11 @@
   "TrickcalDoll": {
     "_info": {
       "zh-CN": {
-        "name": "娃娃怪破坏者设置",
+        "name": "嘟嘟娃娃怪破坏者",
         "help": "每天最多打 4 次（每次 10 红糖 + 1 票），选择对应种族后直接速战默认可速战关卡"
       },
       "en-US": {
-        "name": "Doll Buster Settings",
+        "name": "Trickcal: Doll Buster",
         "help": "Up to 4 runs/day (10 red candy + 1 ticket each); sweeps the default unlocked stage"
       }
     },
@@ -43,8 +43,8 @@
   },
   "TrickcalEvent": {
     "_info": {
-      "zh-CN": {"name": "嘟嘟活动设置", "help": ""},
-      "en-US": {"name": "Trickcal Event Settings", "help": ""}
+      "zh-CN": {"name": "嘟嘟活动", "help": ""},
+      "en-US": {"name": "Trickcal: Event", "help": ""}
     },
     "SweepStamina": {
       "zh-CN": {
@@ -60,11 +60,11 @@
   "TrickcalDungeon": {
     "_info": {
       "zh-CN": {
-        "name": "嘟嘟副本设置",
+        "name": "嘟嘟副本",
         "help": "按先克隆工厂、后主刷副本的顺序速战消耗星星糖"
       },
       "en-US": {
-        "name": "Trickcal Dungeon Settings",
+        "name": "Trickcal: Dungeon",
         "help": "Sweep Clone Factory first, then spend leftover star candy in one chosen dungeon."
       }
     },
@@ -132,11 +132,11 @@
   "TrickcalClass": {
     "_info": {
       "zh-CN": {
-        "name": "短期速成班设置",
+        "name": "嘟嘟短期速成班",
         "help": "周一至周五自动进入当天唯一开放的课堂；周末多开时按下方选项进入"
       },
       "en-US": {
-        "name": "Short Class Settings",
+        "name": "Trickcal: Short Class",
         "help": "Auto-picks the single open class Mon-Fri; uses weekend selections on Sat/Sun"
       }
     },
@@ -232,11 +232,11 @@
   "TrickcalPvp": {
     "_info": {
       "zh-CN": {
-        "name": "巅峰对决设置",
+        "name": "嘟嘟巅峰对决",
         "help": "进入「胜利者的竞技场」每日挑战 5 次（默认打第 1 个对手）"
       },
       "en-US": {
-        "name": "Arena Settings",
+        "name": "Trickcal: Arena",
         "help": "Run 5 daily matches in 胜利者的竞技场 (defaults to opponent 1)"
       }
     },
@@ -268,7 +268,7 @@
         "help": "启动客户端并走完标题屏与登录，领取当天签到奖励、关闭获得奖励弹窗与公告，最后停在主界面。正常不会经过回归活动；回归活动面板弹出时只把它关掉，不领取回归奖励。每天日更后跑一次。"
       },
       "en-US": {
-        "name": "Trickcal Login",
+        "name": "Trickcal: Login",
         "help": "Launch the client, walk through the title screen and login, claim the daily sign-in reward, dismiss the reward and announcement popups, and stop at the lobby. A return-event panel normally does not appear; if it does, it is only closed and no return rewards are claimed. Runs once after the daily reset."
       }
     }
@@ -280,7 +280,7 @@
         "help": "从主界面右上角的信封进入邮箱，用右下角「一键领取」把附件全领掉，弹出的「确认领取」弹窗自动点掉，最后回到主界面。每天日更后跑一次。"
       },
       "en-US": {
-        "name": "Trickcal Mail",
+        "name": "Trickcal: Mail",
         "help": "Open the mailbox from the envelope at the top right of the lobby, claim every attachment with the bottom-right claim-all button, dismiss the confirmation reward popup, and return to the lobby. Runs once after the daily reset."
       }
     }
@@ -292,7 +292,7 @@
         "help": "进主界面右上角的好友页，有叶子可领时「一键领取」会亮起来，亮着才点；随后点「一键发送」给好友回礼，最后返回主界面。这两个按钮都不弹窗，点完即走。"
       },
       "en-US": {
-        "name": "Trickcal Friends",
+        "name": "Trickcal: Friends",
         "help": "Open the friend list from the top right of the lobby. The claim-all button lights up when friends have sent leaves, and is only clicked while lit; then send one back with the send-all button and return to the lobby. Neither button opens a popup, so the run does not wait for one."
       }
     }
@@ -304,7 +304,7 @@
         "help": "从主界面右下角进入「圣团 -> 总部 -> 世界树圣物」，每日领取圣物奖励（不消耗体力，调度在消耗体力任务前）。"
       },
       "en-US": {
-        "name": "Trickcal Order",
+        "name": "Trickcal: Order",
         "help": "Enter bottom-right 圣团 -> 总部 -> 世界树圣物 from the lobby to claim the daily relic reward (0 stamina, scheduled before stamina tasks)."
       }
     }
@@ -316,7 +316,7 @@
         "help": "从主界面右上角的清单进入任务页（默认停在每日任务），先点右下角「全部领取」，再看左下角的「领取」能不能领；然后切到「收获满满的一周」，照同样顺序领一遍，最后返回主界面。按钮亮着才点，灰的说明没得领。"
       },
       "en-US": {
-        "name": "Trickcal Tasks",
+        "name": "Trickcal: Tasks",
         "help": "Open the task list from the checklist at the top right of the lobby (it opens on the daily tab), claim with the bottom-right claim-all button, then claim the bottom-left point-track reward if it is lit; switch to the weekly tab and repeat the same order, then return to the lobby. A button is only clicked while lit; grey means there is nothing to claim."
       }
     }
@@ -328,7 +328,7 @@
         "help": "从主界面底部进入尊享商店，依次到「水晶叶商店」（每日免费礼包）、「每周礼包」、「每月礼包」三个页签，各领一次左上角的免费礼包（价格 0）。点完价格条会弹通用奖励弹窗，弹窗出现说明领到了；没有弹窗说明这个周期已经领过，直接跳过。三个页签走完返回主界面。"
       },
       "en-US": {
-        "name": "Trickcal Shop",
+        "name": "Trickcal: Shop",
         "help": "Open the premium shop from the bottom bar of the lobby and visit the three tabs in order - 水晶葉商店 (the daily free pack), 每週禮包 and 每月禮包 - claiming the free pack in the top-left slot of each (price 0). Claiming pops the generic reward panel; the panel showing up is the receipt, and no panel means that pack was already taken this period, so it is skipped. The task then returns to the lobby."
       }
     }
@@ -340,7 +340,7 @@
         "help": "从主界面底部的「商店」进入普通商店，只买「日常商店」这一页签（其他页签花的是别的货币，不会去点）。先用「全选」把 6 件商品全部勾上，再点「一键购买」，购买确认与获得奖励弹窗自动处理，最后返回主界面。"
       },
       "en-US": {
-        "name": "Trickcal Normal Shop",
+        "name": "Trickcal: Normal Shop",
         "help": "Open the normal shop from the 商店 icon at the bottom of the lobby and buy only the 日常商店 tab - the other tabs spend different currencies and are never touched. Tick all six items with 全選, press 一鍵購買, confirm the purchase dialog, dismiss the reward panel and return to the lobby."
       }
     }
@@ -352,7 +352,7 @@
         "help": "从主界面左上角分别进入「冒险通行证」与「便装通行证」（存在时），点右下角「一键领取」把能领的奖励一次领完；没有奖励时按钮变暗或置灰直接返回，获得奖励弹窗自动点掉，最后回到主界面。"
       },
       "en-US": {
-        "name": "Trickcal Pass",
+        "name": "Trickcal: Pass",
         "help": "Open 冒险通行证 and 便装通行证 (when active) at the top left of the lobby and press bottom-right 一键领取 to collect available rewards. Skips cleanly when grey/dim or inactive, dismisses reward popups, and returns to the lobby."
       }
     }

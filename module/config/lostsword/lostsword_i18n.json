@@ -1,8 +1,8 @@
 {
   "LostswordTreasure": {
     "_info": {
-      "zh-CN": {"name": "宝藏探索设置", "help": ""},
-      "en-US": {"name": "Treasure settings", "help": ""}
+      "zh-CN": {"name": "失落宝藏探索", "help": ""},
+      "en-US": {"name": "Lost Sword: Treasure", "help": ""}
     },
     "Claim": {
       "zh-CN": {
@@ -27,8 +27,8 @@
   },
   "LostswordSummon": {
     "_info": {
-      "zh-CN": {"name": "每日免费召唤设置", "help": ""},
-      "en-US": {"name": "Daily free summon settings", "help": ""}
+      "zh-CN": {"name": "失落每日免费召唤", "help": ""},
+      "en-US": {"name": "Lost Sword: Daily Free Summon", "help": ""}
     },
     "Draw": {
       "zh-CN": {
@@ -44,11 +44,11 @@
   "LostswordShop": {
     "_info": {
       "zh-CN": {
-        "name": "商店与交易所设置",
+        "name": "失落商店与交易所",
         "help": "每个交易所过滤器用 > 或换行分隔优先级，! 开头表示排除，写 全部 可购买非钻石非排除道具，留空或写 不买 则跳过该分类。自动跳过需消耗钻石的道具。"
       },
       "en-US": {
-        "name": "Shop and exchange settings",
+        "name": "Lost Sword: Shop and Exchange",
         "help": "Separate purchase priorities with > or line breaks. Prefix exclusions with !. Use 全部 to buy eligible non-diamond items, or leave blank or use 不买 to skip the category."
       }
     },
@@ -115,8 +115,8 @@
   },
   "LostswordAvalon": {
     "_info": {
-      "zh-CN": {"name": "公会战设置", "help": ""},
-      "en-US": {"name": "Guild War settings", "help": ""}
+      "zh-CN": {"name": "失落公会战", "help": ""},
+      "en-US": {"name": "Lost Sword: Guild War", "help": ""}
     },
     "City": {
       "zh-CN": {
@@ -173,8 +173,8 @@
   },
   "LostswordBoss": {
     "_info": {
-      "zh-CN": {"name": "领主突袭设置", "help": ""},
-      "en-US": {"name": "Boss raid settings", "help": ""}
+      "zh-CN": {"name": "失落领主突袭", "help": ""},
+      "en-US": {"name": "Lost Sword: Boss Raid", "help": ""}
     },
     "Sweep": {
       "zh-CN": {
@@ -189,8 +189,8 @@
   },
   "LostswordAffection": {
     "_info": {
-      "zh-CN": {"name": "好感对话设置", "help": ""},
-      "en-US": {"name": "Affection talk settings", "help": ""}
+      "zh-CN": {"name": "失落好感对话", "help": ""},
+      "en-US": {"name": "Lost Sword: Affection Talk", "help": ""}
     },
     "Name1": {
       "zh-CN": {
@@ -255,8 +255,8 @@
   },
   "LostswordTask": {
     "_info": {
-      "zh-CN": {"name": "任务设置", "help": ""},
-      "en-US": {"name": "Mission settings", "help": ""}
+      "zh-CN": {"name": "失落任务", "help": ""},
+      "en-US": {"name": "Lost Sword: Mission", "help": ""}
     },
     "Claim": {
       "zh-CN": {
@@ -312,7 +312,7 @@
         "help": "每天消耗一次副本次数，进房间匹配后等战斗结束"
       },
       "en-US": {
-        "name": "Lost Sword: Squad dungeon",
+        "name": "Lost Sword: Squad Dungeon",
         "help": "Spend the daily try, wait for the match and the battle to clear"
       }
     }
@@ -324,7 +324,7 @@
         "help": "进任意可扫荡副本，用一键扫荡把金币/经验书/属性石一起扫掉"
       },
       "en-US": {
-        "name": "Lost Sword: Stage sweep",
+        "name": "Lost Sword: Stage Sweep",
         "help": "Open one sweepable stage and use the shared panel to sweep gold / exp / stones"
       }
     }
@@ -348,7 +348,7 @@
         "help": "三个冒险区域各挑战一次，打完退出"
       },
       "en-US": {
-        "name": "Lost Sword: Star cycle",
+        "name": "Lost Sword: Star Cycle",
         "help": "Challenge the three adventure areas once each"
       }
     }
@@ -356,11 +356,11 @@
   "LostswordWorldBoss": {
     "_info": {
       "zh-CN": {
-        "name": "失落之剑世界领主",
+        "name": "失落世界领主",
         "help": "每周挑战世界领主，连续战斗直至战败或通关全部5个阶段后返回大厅。"
       },
       "en-US": {
-        "name": "Lostsword World Boss",
+        "name": "Lost Sword: World Boss",
         "help": "Challenge the weekly World Boss stage by stage until defeat or all 5 stages are cleared, then return to lobby."
       }
     }
@@ -396,7 +396,7 @@
         "help": "冒险里按普通→困难→地狱依次往死里推，打不过就换下一个难度"
       },
       "en-US": {
-        "name": "Lost Sword: Main story",
+        "name": "Lost Sword: Main Story",
         "help": "Push the adventure stages on normal, then hard, then hell, until the team loses"
       }
     }
@@ -408,7 +408,7 @@
         "help": "用金币和经验书提升骑士团等级，升到资源不足为止"
       },
       "en-US": {
-        "name": "Lost Sword: Round table",
+        "name": "Lost Sword: Round Table",
         "help": "Raise the knight order level with gold and exp books until the resources run out"
       }
     }
@@ -416,11 +416,11 @@
   "LostswordRoulette": {
     "_info": {
       "zh-CN": {
-        "name": "失落之剑轮盘",
+        "name": "失落轮盘",
         "help": "领取每日免费次数，并消耗所有轮盘票券转动贝迪兔女郎轮盘，处理奖励弹窗后返回主界面。"
       },
       "en-US": {
-        "name": "Lostsword Roulette",
+        "name": "Lost Sword: Roulette",
         "help": "Claim the daily free spin, spend every roulette ticket, dismiss rewards, then return to the lobby."
       }
     }
@@ -428,11 +428,11 @@
   "LostswordSlime": {
     "_info": {
       "zh-CN": {
-        "name": "失落之剑史莱姆竞速",
+        "name": "失落史莱姆竞速",
         "help": "前往村庄左移至竞速向导旁并进入史莱姆竞速赛场，投注应援票券并等待比赛结算领奖后返回大厅。"
       },
       "en-US": {
-        "name": "Lostsword Slime Race",
+        "name": "Lost Sword: Slime Race",
         "help": "Enter the village, walk left to the slime race guide, place cheer bets, wait for race rewards, and return to lobby."
       }
     }
@@ -444,7 +444,7 @@
         "help": "进赛季通行证面板点「全部领取」，七个通行证挨个领一遍，领到没有可领的为止"
       },
       "en-US": {
-        "name": "Lost Sword: Battle pass",
+        "name": "Lost Sword: Battle Pass",
         "help": "Open the battle pass panel and press Claim All, walking through every pass until nothing is left"
       }
     }
@@ -456,7 +456,7 @@
         "help": "每天从 GameKee 抓一次兑换码，新的在游戏里兑换掉；已兑换和过期的跳过"
       },
       "en-US": {
-        "name": "Lost Sword: Coupon codes",
+        "name": "Lost Sword: Coupon Codes",
         "help": "Fetch the coupon codes from GameKee once a day and redeem the new ones in the game; used and expired codes are skipped"
       }
     }

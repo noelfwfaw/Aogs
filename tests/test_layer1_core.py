@@ -803,6 +803,7 @@ class TestSharedServices:
 
     def test_nav_index_has_no_split_or_duplicate_cards(self):
         from alasio.config.entry.loader import ModLoader
+        from module.config.gen import QUEUE_GAME_PREFIX
 
         nav_index = json.loads(
             (REPO_ROOT / 'module' / 'config' / '_index' / 'nav.index.json').read_text(encoding='utf-8')
@@ -818,6 +819,28 @@ class TestSharedServices:
                     seen.setdefault(title, []).append(k)
                 dups = {t: ks for t, ks in seen.items() if len(ks) > 1}
                 assert not dups, f'Duplicate {lang} titles in {nav_name}: {dups}'
+            if nav_name != 'alas':
+                zh_prefix = QUEUE_GAME_PREFIX[nav_name]['zh-CN']
+                en_prefix = QUEUE_GAME_PREFIX[nav_name]['en-US']
+                for k, v in real_cards.items():
+                    zh_title = v['i18n']['zh-CN']
+                    en_title = v['i18n']['en-US']
+                    assert zh_title.startswith(zh_prefix), (
+                        f'{nav_name}:{k} zh-CN title {zh_title!r} missing prefix {zh_prefix!r}'
+                    )
+                    assert not zh_title.endswith('设置'), (
+                        f'{nav_name}:{k} zh-CN title {zh_title!r} should not end with 设置'
+                    )
+                    assert en_title.startswith(f'{en_prefix}: '), (
+                        f'{nav_name}:{k} en-US title {en_title!r} missing prefix {en_prefix + ": "!r}'
+                    )
+                    assert not en_title.lower().endswith('settings'), (
+                        f'{nav_name}:{k} en-US title {en_title!r} should not end with settings'
+                    )
+        assert (
+            nav_index['resonance']['card-ResonanceLocalShop-ResonanceLocalShop']['i18n']['zh-CN']
+            == '雷索本地黑月商店'
+        )
 
         loader = ModLoader(str(REPO_ROOT))
         hz_view = loader.get_gui_config('aogs', 'template', 'hazeworld', 'zh-CN')
@@ -837,6 +860,8 @@ class TestSharedServices:
                 assert 'Storage' not in groups, f'Storage exposed in {rel}:{card_name}'
 
     def test_queue_index_has_readable_i18n_for_all_tasks(self):
+        from module.config.gen import QUEUE_GAME_PREFIX
+
         queue_index = json.loads(
             (REPO_ROOT / 'module' / 'config' / '_index' / 'queue.index.json').read_text(encoding='utf-8')
         )
@@ -846,10 +871,22 @@ class TestSharedServices:
                 label = langs.get(lang, '')
                 assert label, f'Missing {lang} label for {task_name}'
                 assert label != task_name, f'Raw key leaked as {lang} label for {task_name}'
+            for ns, prefixes in QUEUE_GAME_PREFIX.items():
+                if ns == 'alas':
+                    continue
+                zh_p = prefixes['zh-CN']
+                en_p = prefixes['en-US']
+                assert not langs['zh-CN'].startswith(f'{zh_p}·{zh_p}'), (
+                    f'Double zh-CN prefix in queue label for {task_name}: {langs["zh-CN"]!r}'
+                )
+                assert not langs['en-US'].startswith(f'{en_p}: {en_p}'), (
+                    f'Double en-US prefix in queue label for {task_name}: {langs["en-US"]!r}'
+                )
         assert queue_index['RestartDevice']['zh-CN'] == '重启设备'
         assert queue_index['HazeworldMail']['zh-CN'] == '苍雾·邮件'
         assert queue_index['LostswordTreasure']['zh-CN'] == '失落·宝藏探索'
         assert queue_index['ResonanceTrade']['zh-CN'] == '雷索·跑商'
+        assert queue_index['ResonanceLocalShop']['zh-CN'] == '雷索·本地黑月商店'
 
 
 class TestConfigDataViewAndContracts:

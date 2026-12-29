@@ -1,8 +1,8 @@
 {
   "HazeworldTask": {
     "_info": {
-      "zh-CN": {"name": "任务设置", "help": ""},
-      "en-US": {"name": "Mission settings", "help": ""}
+      "zh-CN": {"name": "苍雾任务", "help": ""},
+      "en-US": {"name": "Hazeworld: Mission", "help": ""}
     },
     "ClaimDaily": {
       "zh-CN": {
@@ -37,8 +37,8 @@
   },
   "HazeworldPass": {
     "_info": {
-      "zh-CN": {"name": "通行证设置", "help": ""},
-      "en-US": {"name": "Battle pass settings", "help": ""}
+      "zh-CN": {"name": "苍雾通行证", "help": ""},
+      "en-US": {"name": "Hazeworld: Battle Pass", "help": ""}
     },
     "ClaimTask": {
       "zh-CN": {
@@ -63,8 +63,8 @@
   },
   "HazeworldFriend": {
     "_info": {
-      "zh-CN": {"name": "好友设置", "help": ""},
-      "en-US": {"name": "Friend settings", "help": ""}
+      "zh-CN": {"name": "苍雾好友", "help": ""},
+      "en-US": {"name": "Hazeworld: Friend", "help": ""}
     },
     "LikeAll": {
       "zh-CN": {
@@ -79,8 +79,8 @@
   },
   "HazeworldMail": {
     "_info": {
-      "zh-CN": {"name": "邮件设置", "help": ""},
-      "en-US": {"name": "Mail settings", "help": ""}
+      "zh-CN": {"name": "苍雾邮件", "help": ""},
+      "en-US": {"name": "Hazeworld: Mail", "help": ""}
     },
     "ClaimAll": {
       "zh-CN": {
@@ -95,8 +95,8 @@
   },
   "HazeworldRoom": {
     "_info": {
-      "zh-CN": {"name": "指挥室设置", "help": ""},
-      "en-US": {"name": "Command room settings", "help": ""}
+      "zh-CN": {"name": "苍雾指挥室", "help": ""},
+      "en-US": {"name": "Hazeworld: Command Room", "help": ""}
     },
     "CollectAll": {
       "zh-CN": {
@@ -213,8 +213,8 @@
   },
   "HazeworldExercise": {
     "_info": {
-      "zh-CN": {"name": "演习设置", "help": ""},
-      "en-US": {"name": "Exercise settings", "help": ""}
+      "zh-CN": {"name": "苍雾演习", "help": ""},
+      "en-US": {"name": "Hazeworld: Exercise", "help": ""}
     },
     "ProxyBattle": {
       "zh-CN": {
@@ -229,8 +229,8 @@
   },
   "HazeworldSupport": {
     "_info": {
-      "zh-CN": {"name": "支援角色设置", "help": ""},
-      "en-US": {"name": "Support character settings", "help": ""}
+      "zh-CN": {"name": "苍雾支援角色", "help": ""},
+      "en-US": {"name": "Hazeworld: Support Character", "help": ""}
     },
     "ClaimAll": {
       "zh-CN": {
@@ -246,11 +246,11 @@
   "HazeworldArmor": {
     "_info": {
       "zh-CN": {
-        "name": "装甲进阶设置",
+        "name": "苍雾装甲进阶",
         "help": "每周最多可领取 5 次奖励（三个 Boss 共享总额）。按「逆爱 → 索贝克 → 利维坦」顺序执行，仅对已通关（带扫荡按钮）的难度进行扫荡；如体力不足未清完本周次数，会自动重试并顺延「核心制造」与「风雪薄明」。"
       },
       "en-US": {
-        "name": "Armor advancement settings",
+        "name": "Hazeworld: Armor Advancement",
         "help": "Weekly shared limit of 5 reward claims across all 3 bosses. Executes in order Niai -> Sobek -> Leviathan (sweep-only). If stamina runs short, reschedules itself and defers HazeworldCore & HazeworldSnowstorm."
       }
     },
@@ -386,8 +386,8 @@
   },
   "HazeworldCore": {
     "_info": {
-      "zh-CN": {"name": "核心制造设置", "help": ""},
-      "en-US": {"name": "Core material settings", "help": ""}
+      "zh-CN": {"name": "苍雾核心制造", "help": ""},
+      "en-US": {"name": "Hazeworld: Core Material", "help": ""}
     },
     "Monday": {
       "zh-CN": {
@@ -591,11 +591,11 @@
   "HazeworldSnowstorm": {
     "_info": {
       "zh-CN": {
-        "name": "风雪薄明设置",
+        "name": "苍雾风雪薄明",
         "help": "与「核心制造」共用指挥室体力拉起及半天一轮（12 小时）排期；同时开启「核心制造」时优先执行核心制造。"
       },
       "en-US": {
-        "name": "Snowstorm event settings",
+        "name": "Hazeworld: Snowstorm Event",
         "help": "Shares the 12-hour schedule and Command Room stamina pull with HazeworldCore; HazeworldCore has higher priority when both are enabled."
       }
     },
@@ -636,8 +636,8 @@
   },
   "HazeworldShop": {
     "_info": {
-      "zh-CN": {"name": "精英商店设置", "help": ""},
-      "en-US": {"name": "Elite shop settings", "help": ""}
+      "zh-CN": {"name": "苍雾精英商店", "help": ""},
+      "en-US": {"name": "Hazeworld: Elite Shop", "help": ""}
     },
     "Filter": {
       "zh-CN": {
@@ -686,8 +686,8 @@
   },
   "HazeworldLogistics": {
     "_info": {
-      "zh-CN": {"name": "后勤商店设置", "help": ""},
-      "en-US": {"name": "Logistics shop settings", "help": ""}
+      "zh-CN": {"name": "苍雾后勤商店", "help": ""},
+      "en-US": {"name": "Hazeworld: Logistics Shop", "help": ""}
     },
     "Filter": {
       "zh-CN": {
@@ -736,8 +736,8 @@
   },
   "HazeworldHonor": {
     "_info": {
-      "zh-CN": {"name": "荣誉凭证设置", "help": ""},
-      "en-US": {"name": "Honor shop settings", "help": ""}
+      "zh-CN": {"name": "苍雾荣誉凭证", "help": ""},
+      "en-US": {"name": "Hazeworld: Honor Shop", "help": ""}
     },
     "Filter": {
       "zh-CN": {

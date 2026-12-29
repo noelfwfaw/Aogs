@@ -2,7 +2,7 @@
   "Starsavior2": {
     "_info": {
       "zh-CN": {
-        "name": "刷初始设置",
+        "name": "星救刷初始",
         "help": [
           "先在「设置 → 模拟器」把包名、分辨率配好，再回这一页点「启动」。三种模式只能生效一种：",
           "① 挂了「目标角色」（最多 7 只）= 一轮轮刷到出为止。怎么算达标由「达标条件」决定：「任意一个角色」是名单里某一个角色凑够它自己的数量就停，「全都要」是选上的都凑够才停；达标就把号留在游戏里不重置，没达标就自动重置接着刷。",
@@ -11,7 +11,7 @@
         ]
       },
       "en-US": {
-        "name": "Reroll settings",
+        "name": "Star Savior: Reroll",
         "help": [
           "Set the package name and resolution in \"Settings -> Emulator\" first, then press Start here. Only one of the three modes takes effect:",
           "1) Target character(s) set (up to 7): reroll round after round. \"Win condition\" decides what counts: \"any one character\" stops once a single listed character reaches its own count, \"all\" needs every selected target. On a hit the account is kept (no reset); on a miss the account is reset and the next round starts.",

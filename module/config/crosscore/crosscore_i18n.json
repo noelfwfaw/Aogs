@@ -2,11 +2,11 @@
   "CrosscoreEvent": {
     "_info": {
       "zh-CN": {
-        "name": "交错活动（年终狂想曲）设置",
+        "name": "交错活动（年终狂想曲）",
         "help": "选择要扫荡的模式与关卡；每次运行会先把体力全换成入场券，再扫荡到券用完"
       },
       "en-US": {
-        "name": "Winter Chaos event settings",
+        "name": "Cross Core: Winter Chaos Event",
         "help": "Choose the mode and stage to sweep. Each run first converts all stamina into tickets, then sweeps until the tickets run out."
       }
     },
@@ -68,11 +68,11 @@
   "CrosscoreExplore": {
     "_info": {
       "zh-CN": {
-        "name": "交错每日探索设置",
+        "name": "交错每日探索",
         "help": "一次只刷一个子项，不分散体力；层数自动选该子项最高的已解锁层。"
       },
       "en-US": {
-        "name": "Daily Explore Settings",
+        "name": "Cross Core: Daily Explore",
         "help": "Only one sub-stage is farmed per run so stamina is not spread thin; the highest unlocked floor of that sub-stage is picked automatically"
       }
     },
@@ -124,11 +124,11 @@
   "CrosscoreChip": {
     "_info": {
       "zh-CN": {
-        "name": "交错芯片分解设置",
+        "name": "交错芯片分解",
         "help": "自动进入仓库芯片页进行批量分解"
       },
       "en-US": {
-        "name": "Chip dismantling settings",
+        "name": "Cross Core: Chip Dismantling",
         "help": "Automatically batch dismantle chips in the warehouse."
       }
     },
@@ -158,11 +158,11 @@
   "CrosscoreWeekly": {
     "_info": {
       "zh-CN": {
-        "name": "交错周本设置",
+        "name": "交错周本",
         "help": "选择碎星虚影周本地图与关卡（越往后单次微晶越多；脚本假定已解锁且使用第 1 小队）。⚠️ 暂时对「诺斯虚影」和「尼克罗虚影」未完美适配，建议打「戈里刻虚影」"
       },
       "en-US": {
-        "name": "Weekly Phantom settings",
+        "name": "Cross Core: Weekly Phantom",
         "help": "Select an unlocked map and stage. Later stages give more crystals per clear. Uses squad 1 by default. Gothik is recommended."
       }
     },
@@ -226,11 +226,11 @@
   "CrosscoreBase": {
     "_info": {
       "zh-CN": {
-        "name": "交错基地设置",
+        "name": "交错基地",
         "help": "脚本不做混编队伍：以第一个能读到的预设为准，把所有设施统一对齐到它的另一队"
       },
       "en-US": {
-        "name": "Base Settings",
+        "name": "Cross Core: Base",
         "help": "The script never mixes teams: the first readable preset decides, and every facility is aligned to the other team"
       }
     },
@@ -272,7 +272,7 @@
         "help": "把客户端从冷启动、标题屏或二级页面带到主界面，不领取任何奖励。后面所有任务都从这一屏开始"
       },
       "en-US": {
-        "name": "Cross Core: Launch game",
+        "name": "Cross Core: Launch Game",
         "help": "Bring the client from a cold start, the title screen or a sub page to the main page, claiming nothing. Every other task of this game starts from there"
       }
     }
@@ -284,7 +284,7 @@
         "help": "从 GameKee 抓取交错战线的兑换码，新的码在大厅「菜单 → 设置 → 补给兑换」里逐个输入提交，读游戏弹出的提示判断结果（成功 / 已使用 / 过期的码不再重试）。官服和 B服 的码都试一遍，不属于本账号的码游戏会提示错误，只浪费一次提交"
       },
       "en-US": {
-        "name": "Cross Core: Coupon codes",
+        "name": "Cross Core: Coupon Codes",
         "help": "Fetch the Cross Core coupon codes from GameKee and submit the new ones one by one in 菜单 → 设置 → 补给兑换; the toast the game raises decides the result and a settled code is not sent again. Codes of both the official server and B server are tried: the one that does not belong to this account is answered with an error, which only costs one press"
       }
     }

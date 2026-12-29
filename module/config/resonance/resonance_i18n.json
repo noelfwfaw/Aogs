@@ -2,11 +2,11 @@
   "ResonanceMaterialPlanner": {
     "_info": {
       "zh-CN": {
-        "name": "雷索纳斯材料规划",
+        "name": "雷索材料规划",
         "help": "按填写顺序规划利刃围剿，未达标时接管行动汇总的利刃围剿。北京时间 05:00 日切，每个游戏日运行一次。"
       },
       "en-US": {
-        "name": "Resonance Material Planner",
+        "name": "Resonance: Material Planner",
         "help": "Plan Siege rewards in list order. Takes over Siege in Operations while targets are pending. Runs once per game day, which resets at 05:00 China time."
       }
     },
@@ -46,11 +46,11 @@
   "ResonanceOperations": {
     "_info": {
       "zh-CN": {
-        "name": "行动汇总设置",
+        "name": "雷索行动汇总",
         "help": "按游戏剩余奖励次数进行实战，并在开战后开启自动战斗。次数从本周期已用次数累计。"
       },
       "en-US": {
-        "name": "Operations settings",
+        "name": "Resonance: Operations",
         "help": "Play battles using the game's remaining reward attempts and enable auto combat in battle. Counts include attempts already used in the period."
       }
     },
@@ -216,11 +216,11 @@
   "ResonancePreparation": {
     "_info": {
       "zh-CN": {
-        "name": "全域整备设置",
+        "name": "雷索全域整备",
         "help": "选择构析勘探自动讨伐的树/浮标目标，可多选同时开启。"
       },
       "en-US": {
-        "name": "Regional Preparation settings",
+        "name": "Resonance: Regional Preparation",
         "help": "Select one or more tree or beacon targets to auto-battle."
       }
     },
@@ -290,11 +290,11 @@
   "ResonanceIsland": {
     "_info": {
       "zh-CN": {
-        "name": "海岛物语设置",
+        "name": "雷索海岛物语",
         "help": "设置海岛日常各子项目。① 开启跑商「启用三客厢客运」时，若当日两趟客运未跑完，海岛宣传会自动推迟以免误用传单/广告券。② 宣传仅在确认游客未满且对应道具有库存时执行。③ 开启跑商「荒原站顺路免费回收垃圾」时，跳过此处的车厢付费清理和好友清扫，但「收取自家海岛垃圾」仍会按开关照常执行。"
       },
       "en-US": {
-        "name": "Island Story settings",
+        "name": "Resonance: Island Story",
         "help": "Configure daily Island Story sub-tasks. Promotion automatically defers while same-day Passenger legs remain and checks tourist capacity and item stock strictly before spending. Enabling Wasteland recycling in Trading skips paid train cleanup and friend cleaning here, while Collect own island garbage runs per its own toggle."
       }
     },
@@ -456,11 +456,11 @@
   "ResonancePrison": {
     "_info": {
       "zh-CN": {
-        "name": "整顿中心设置",
+        "name": "雷索整顿中心",
         "help": "配置整顿中心各环节自动化策略。支持五档 3×6 性格矩阵排座、车间组长设置、多车间错开排产、时长选择、原料替补、删差日单与转运中心联动。注意：车上仍有未结清跑商/扫货货物时会自动跳过交单、双仓调拨、排产、采购与转运；存在待恢复的客运现场时会延后 15 分钟运行。"
       },
       "en-US": {
-        "name": "Reforming Center settings",
+        "name": "Resonance: Reforming Center",
         "help": "Configure Reforming Center sub-tasks. Automatically skips orders, transfers, production, and procurement while committed trade/shop cargo is aboard, or delays 15m when a passenger checkpoint is active."
       }
     },
@@ -726,11 +726,11 @@
   "ResonanceBookMaze": {
     "_info": {
       "zh-CN": {
-        "name": "书林迷津设置",
+        "name": "雷索书林迷津",
         "help": "配置限时肉鸽活动「书林迷津」遭遇澄明度不足时的道具恢复策略；不使用或道具不足时自动暂离保存进度并等待体力恢复。"
       },
       "en-US": {
-        "name": "Book Maze Settings",
+        "name": "Resonance: Book Maze",
         "help": "Configure clarity (stamina) item usage when battling in Book Maze; pauses and saves progress if disabled or out of items."
       }
     },
@@ -770,11 +770,11 @@
   "ResonanceWinterTower": {
     "_info": {
       "zh-CN": {
-        "name": "冬之塔设置",
+        "name": "雷索冬之塔",
         "help": "配置限时地牢活动「冬之塔」的新局难度、体力恢复、每日局数上限与通关后重开策略；默认免费续接当前进度并在退出时结算观测者之魂，不自动在魂之汇流商店消费。"
       },
       "en-US": {
-        "name": "Winter Tower Settings",
+        "name": "Resonance: Winter Tower",
         "help": "Configure difficulty, Clarity recovery, daily run cap, and post-clear restart for Winter Tower; resumes saved progress for free and never buys from the Flow of Souls shop."
       }
     },
@@ -846,11 +846,11 @@
   "ResonanceDeepDive": {
     "_info": {
       "zh-CN": {
-        "name": "琐呐识海深潜",
+        "name": "雷索识海深潜",
         "help": "从编队列表导入指定队伍，重复下潜直至本周打捞积分达标。周一早上 5 点刷新。"
       },
       "en-US": {
-        "name": "Resonance Unbewusstes Diver",
+        "name": "Resonance: Unbewusstes Diver",
         "help": "Import the selected formation and repeat dives to reach the weekly point target. Points reset Monday at 05:00 China time."
       }
     },
@@ -940,11 +940,11 @@
   "ResonanceDispatch": {
     "_info": {
       "zh-CN": {
-        "name": "派遣委托设置",
+        "name": "雷索派遣委托",
         "help": "进入铁安协同终端右上角「派遣委托」，自动领取已完成委托的奖励并按设置派出最多两支队伍（每队自动选 5 人）。"
       },
       "en-US": {
-        "name": "Dispatch settings",
+        "name": "Resonance: Dispatch",
         "help": "Open Dispatch at the top right of the operations terminal, claim completed rewards and send up to two teams with five members each."
       }
     },
@@ -1034,11 +1034,11 @@
   "ResonanceShop": {
     "_info": {
       "zh-CN": {
-        "name": "总部商店扫货设置",
+        "name": "雷索总部商店",
         "help": "逐件买到金币商品的可购上限。"
       },
       "en-US": {
-        "name": "HQ Shop settings",
+        "name": "Resonance: HQ Shop",
         "help": "Buy each coin-priced item up to the available limit."
       }
     },
@@ -1066,11 +1066,11 @@
   "ResonanceExchange": {
     "_info": {
       "zh-CN": {
-        "name": "赴命商店兑换设置",
+        "name": "雷索赴命商店",
         "help": "只兑换过滤器中的道具，每种按单笔可兑上限兑换。"
       },
       "en-US": {
-        "name": "Exchange settings",
+        "name": "Resonance: Exchange Shop",
         "help": "Exchange only listed items, up to the quantity allowed in one order for each item."
       }
     },
@@ -1088,11 +1088,11 @@
   "ResonanceLocalShop": {
     "_info": {
       "zh-CN": {
-        "name": "扫货设置",
+        "name": "雷索本地黑月商店",
         "help": "逐城保存进度，周一 05:00 重置。"
       },
       "en-US": {
-        "name": "Shopping Settings",
+        "name": "Resonance: Local Black Moon Shop",
         "help": "Progress is saved per city and resets Monday at 05:00 China time."
       }
     },
@@ -1110,11 +1110,11 @@
   "ResonanceTrade": {
     "_info": {
       "zh-CN": {
-        "name": "跑商设置",
+        "name": "雷索跑商",
         "help": "自动扫描货舱、全城市声望与乘员共振，接入实时物价计算最优路线；若当前城市非最佳起点则自动 0 进货书接驳前往。行驶辅助默认强制开启自动进站、自动急行弹丸与自动护卫迎击。开启「启用三客厢客运」后，每日优先跑完两条固定客运线路并自动换回原货厢，之后回归正常跑商；重启时优先恢复未完客运行程。"
       },
       "en-US": {
-        "name": "Trading settings",
+        "name": "Resonance: Trading",
         "help": "Use cargo, city reputation, crew resonance and live prices to plan routes (repositioning with 0 restock books). Auto arrival, express bullets, and escort interception stay on. Enabling Passenger runs both fixed daily passenger routes first, restores freight cars, then resumes normal trading; restarts recover active passenger checkpoints first."
       }
     },
@@ -1534,11 +1534,11 @@
   "ResonanceMail": {
     "_info": {
       "zh-CN": {
-        "name": "琐呐邮件领取",
+        "name": "雷索邮件领取",
         "help": "从主界面打开侧边栏进入邮箱，点击「一键领取」并自动关闭奖励弹窗，领完返回主界面。"
       },
       "en-US": {
-        "name": "Resonance Mail",
+        "name": "Resonance: Mail",
         "help": "Open Mail from the main screen sidebar, claim all attachments, dismiss the reward popup and return."
       }
     }
@@ -1546,7 +1546,7 @@
   "ResonanceDaily": {
     "_info": {
       "zh-CN": {
-        "name": "琐呐每日活跃领取",
+        "name": "雷索每日活跃领取",
         "help": "领取已完成任务的活跃度，再领取上排已解锁的礼盒。每天 05:00 和 18:00 运行。"
       },
       "en-US": {
@@ -1558,11 +1558,11 @@
   "ResonanceDailyLike": {
     "_info": {
       "zh-CN": {
-        "name": "雷索纳斯每日点赞",
+        "name": "雷索每日点赞",
         "help": "打开 Today → 排行榜 → 全部玩家，依次给前三名点赞并关闭奖励弹窗。每天 05:00 排期。"
       },
       "en-US": {
-        "name": "Resonance Daily Likes",
+        "name": "Resonance: Daily Likes",
         "help": "Open Today, then Rankings and All Players. Like the top three players and close the reward pop-ups. Scheduled daily at 05:00."
       }
     }
@@ -1570,7 +1570,7 @@
   "ResonancePass": {
     "_info": {
       "zh-CN": {
-        "name": "琐呐通行证领取",
+        "name": "雷索通行证领取",
         "help": "领取各本环游手册的每日任务、每周任务和已解锁的等级奖励。"
       },
       "en-US": {

@@ -14,11 +14,11 @@
   "ChaoszeroArk": {
     "_info": {
       "zh-CN": {
-        "name": "方舟都市设置",
+        "name": "卡厄思方舟都市",
         "help": "政策室批几份、盖哪一份；咖啡廳要不要点餐；諾諾商店买不买"
       },
       "en-US": {
-        "name": "Ark City",
+        "name": "Chaos Zero: Ark City",
         "help": "How many policies to approve, which side, whether to order at the cafe, and whether to buy from the shop"
       }
     },
@@ -86,11 +86,11 @@
   "ChaoszeroSimulation": {
     "_info": {
       "zh-CN": {
-        "name": "战斗训练设置",
+        "name": "卡厄思战斗训练",
         "help": "所有项均为下拉选择：体力副本单选一个（成長/戰鬥員/夥伴/潛力/記憶碎片 五选一）；周常「挑戰」请前往独立的「卡厄思周本设置」配置"
       },
       "en-US": {
-        "name": "Battle training",
+        "name": "Chaos Zero: Battle Training",
         "help": "Every option is a dropdown: pick one stamina stage across the five stamina tabs (Off skips stamina farming); weekly Challenge is configured in Weekly Challenge"
       }
     },
@@ -264,11 +264,11 @@
   "ChaoszeroWeekly": {
     "_info": {
       "zh-CN": {
-        "name": "卡厄思周本设置",
+        "name": "卡厄思周本",
         "help": "两个副本共用每周 3 次免费次数，按配置的副本与难度逐场打完，剩余次数为 0 后自动排到下周重置后；脚本不配队，请先在游戏里配置好能打过所选难度的队伍"
       },
       "en-US": {
-        "name": "Chaos Zero Weekly",
+        "name": "Chaos Zero: Weekly",
         "help": "Both dungeons share 3 free weekly attempts. Runs the configured dungeon at the configured difficulty until attempts hit 0, then schedules after the weekly reset. No team building: make sure the current in-game team can clear the chosen difficulty"
       }
     },
@@ -328,7 +328,7 @@
   "ChaoszeroRogue": {
     "_info": {
       "zh-CN": {"name": "卡厄思肉鸽", "help": ""},
-      "en-US": {"name": "Chaos Zero Roguelike", "help": ""}
+      "en-US": {"name": "Chaos Zero: Roguelike", "help": ""}
     },
     "RogueWorld": {
       "zh-CN": {
@@ -1034,7 +1034,7 @@
         "help": "点主界面右上角菜单，做两件事：① 日常任務 →「當日行程」把能领的奖励一次领完；② 菜单打开后最右侧那列竖排按钮里的信封 →「信箱」，把有附件的信全部领掉。两处都是橙色没领完、灰白表示今天领完了。只领不做：清单里的任务由 模擬 / 方舟都市 去完成"
       },
       "en-US": {
-        "name": "Chaos Zero: Daily claim (missions + mailbox)",
+        "name": "Chaos Zero: Daily Claim (Missions + Mailbox)",
         "help": "Opens the top-right menu and does two things: (1) 日常任務 → the 全部領取 button of 當日行程; (2) the envelope in the vertical column that appears on the right edge once the menu is open → 信箱, then 全部領取 there. Both buttons are orange while something is left and grey once done. It only claims - the missions themselves are done by the 模擬 and 方舟都市 tasks"
       }
     }
@@ -1058,7 +1058,7 @@
         "help": "每天从 GameKee 抓一次兑换码，国服码跳过，新的在游戏里兑换掉；已兑换和过期的跳过"
       },
       "en-US": {
-        "name": "Chaos Zero: Coupon codes",
+        "name": "Chaos Zero: Coupon Codes",
         "help": "Fetch the coupon codes from GameKee once a day, skip the codes of the CN server, and redeem the new ones in the game; used and expired codes are skipped"
       }
     }
@@ -1070,7 +1070,7 @@
         "help": "把客户端从冷启动、标题屏或闲置立绘带到主界面，不领取任何奖励。后面所有任务都从这一屏开始"
       },
       "en-US": {
-        "name": "Chaos Zero: Launch game",
+        "name": "Chaos Zero: Launch Game",
         "help": "Bring the client from a cold start, the title screen or the idle artwork to the main page, claiming nothing. Every other task of this game starts from there"
       }
     }

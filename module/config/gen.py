@@ -21,11 +21,13 @@ QUEUE_GAME_PREFIX = {
 }
 
 _ZH_STRIP_PREFIXES = (
-    '失落之剑', '失落', '棕尘', '交错', '卡厄思', '嘟嘟', '雷索纳斯', '琐呐', '苍雾', '星原',
+    '失落之剑', '失落', '棕尘', '交错', '卡厄思', '嘟嘟', '雷索纳斯', '雷索', '琐呐', '苍雾', '蓝色星原', '星原', '星之救援者', '星救',
 )
 _EN_STRIP_PREFIXES = (
-    'Brown Dust:', 'Chaos Zero:', 'Chaos Zero', 'Cross Core:',
-    'Lost Sword:', 'Lostsword', 'Resonance:', 'Resonance', 'Trickcal',
+    'Brown Dust:', 'Brown Dust', 'Chaos Zero:', 'Chaos Zero', 'Cross Core:', 'Cross Core',
+    'Hazeworld:', 'Hazeworld', 'Lost Sword:', 'Lost Sword', 'Lostsword',
+    'Promilia:', 'Promilia', 'Resonance:', 'Resonance', 'Star Savior:', 'Star Savior',
+    'Trickcal:', 'Trickcal',
 )
 
 

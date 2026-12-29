@@ -1,8 +1,8 @@
 {
   "BrowndustSummon": {
     "_info": {
-      "zh-CN": {"name": "免费抽抽乐设置", "help": ""},
-      "en-US": {"name": "Daily free gacha settings", "help": ""}
+      "zh-CN": {"name": "棕尘免费抽抽乐", "help": ""},
+      "en-US": {"name": "Brown Dust: Daily Free Gacha", "help": ""}
     },
     "Draw": {
       "zh-CN": {
@@ -18,11 +18,11 @@
   "BrowndustHunt": {
     "_info": {
       "zh-CN": {
-        "name": "快速狩猎设置",
+        "name": "棕尘快速狩猎",
         "help": "两组各自的每日上限不同，见各项说明"
       },
       "en-US": {
-        "name": "Quick Hunt Settings",
+        "name": "Brown Dust: Quick Hunt",
         "help": "The two groups have separate daily caps, see each entry"
       }
     },
@@ -110,11 +110,11 @@
   "BrowndustEvent": {
     "_info": {
       "zh-CN": {
-        "name": "活动",
+        "name": "棕尘活动",
         "help": "一期的五件事一个任务跑完，按「剧情 → 活动战斗 → 魔兽追踪者 → 活动任务 → 活动商店」的顺序：剧情不花任何资源；战斗花活动 AP 并产出活动币；魔兽从最低难度往上推；领奖要等上面几步把任务做出来；商店最后花币。只进一次活动页，连着做完，哪一步走不通只跳过那一步，不会带塌其它几步。"
       },
       "en-US": {
-        "name": "Event",
+        "name": "Brown Dust: Event",
         "help": "The five things the running event offers, in one task and in this order: story → battles → world boss → missions → shop. The story spends nothing, the battles spend event AP and earn the currency, the boss climbs from the easiest difficulty, the missions are claimed after the steps that finish them, and the shop spends the currency last. One trip into the event page; a step that fails is skipped without taking the others down."
       }
     },
@@ -232,7 +232,7 @@
         "help": "每天从 GameKee 抓一次兑换码，新的在游戏里兑换掉；已兑换和过期的跳过"
       },
       "en-US": {
-        "name": "Brown Dust: Coupon codes",
+        "name": "Brown Dust: Coupon Codes",
         "help": "Fetch the coupon codes of the game from GameKee once a day and redeem the new ones; used and expired codes are skipped"
       }
     }
