@@ -1988,9 +1988,13 @@ def test_standalone_tool_api_and_worker_isolation(tmp_path):
             await asgi_app.router(scope, receive, send)
             return status_code, json.loads(bytes(resp_body).decode('utf-8'))
 
+        async def _noop_reinit(*args, **kwargs):
+            return None
+
         async def _run():
             with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
-                    mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', mgr):
+                    mock.patch('alasio.backend.topic._worker.BACKEND_WORKER_MANAGER', mgr), \
+                    mock.patch.object(scan_src, 'reinit', side_effect=_noop_reinit):
                 # 1) Status returns both tools with --config in CLI fallback
                 status, data = await _dispatch('GET', '/api/aogs/tool/status')
                 assert status == 200
