@@ -188,6 +188,14 @@ def _is_valid_buy_cargo(cargo):
     return cap > 0 and loaded >= 0 and delta >= 0 and (loaded + delta) <= cap
 
 
+def is_valid_sell_cargo(cargo):
+    """Return True when a sell-tab `(loaded, delta, capacity)` reading is coherent."""
+    if cargo is None:
+        return False
+    loaded, delta, cap = cargo
+    return cap > 0 and loaded > 0 and delta < 0 and (-delta) <= loaded
+
+
 def is_suspect_low_sell_profit(profit_iron, expected_iron):
     """Return True when a positive sell profit looks suspiciously low vs a reliable expected profit."""
     return bool(
@@ -616,38 +624,66 @@ class ResonanceTrade(ResonanceMapNav):
         """Enter exchange sell tab, stage all cargo, optionally raise price, and sell."""
         self._last_sell_image = None
         self._last_sell_profit_check = None
-        self.enter_exchange(page_resonance_trade_sell)
-        self.ensure_max_mode(page_resonance_trade_sell)
-        self.interval_clear(assets.TRADE_SELL_ALL)
-        stage_clicks = 0
-        for _ in self.loop(timeout=12):
-            if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
-                break
-            if self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET):
-                if stage_clicks == 0 and not self.has_sell_cargo():
-                    logger.info('Resonance sell cargo is empty, skipping sell')
-                    return False
-                if stage_clicks >= 2 and self.appear(assets.TRADE_SELL_ALL, offset=OFFSET):
-                    logger.info('货舱中仅剩本地不可卖货物，跳过卖出')
-                    return False
-                if self.appear_then_click(assets.TRADE_SELL_ALL, offset=OFFSET, interval=2):
-                    stage_clicks += 1
-        else:
-            raise GameStuckError('Resonance sell_all did not stage cargo')
+        self._last_sell_aborted = None
+        negotiated = False
+        previous_abort = None
 
-        stable = self.wait_until_still(SELL_SUMMARY_AREA, timeout=2.5, threshold=0.25, skip_first_screenshot=False)
-        if raise_target > 0 and self._should_raise_sell(min_raise_total=min_raise_total):
-            self.negotiate(is_buy=False, target_pct=raise_target, max_fatigue_ratio=max_fatigue_ratio)
-            stable = self.wait_until_still(SELL_SUMMARY_AREA, timeout=2.0, threshold=0.25, skip_first_screenshot=False)
-        if approve is not None and (not stable or not approve(self.device.image)):
-            self.interval_clear(assets.TRADE_CANCEL_ALL)
-            self.appear_then_click(assets.TRADE_CANCEL_ALL, offset=OFFSET, interval=2)
-            self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=4)
-            return False
-        self._last_sell_image = self.device.image
-        self._last_sell_profit_check = self._prepare_sell_profit_before_confirm()
-        self._confirm_and_dismiss_report(assets.TRADE_SELL_CHECK, assets.TRADE_SELL_CONFIRM, assets.TRADE_SELL_REPORT)
-        return True
+        for attempt in range(2):
+            self.enter_exchange(page_resonance_trade_sell)
+            self.ensure_max_mode(page_resonance_trade_sell)
+            self.interval_clear(assets.TRADE_SELL_ALL)
+            stage_clicks = 0
+            for _ in self.loop(timeout=12):
+                if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
+                    break
+                if self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET):
+                    if stage_clicks == 0 and not self.has_sell_cargo():
+                        logger.info('Resonance sell cargo is empty, skipping sell')
+                        return False
+                    if stage_clicks >= 2 and self.appear(assets.TRADE_SELL_ALL, offset=OFFSET):
+                        logger.info('货舱中仅剩本地不可卖货物，跳过卖出')
+                        return False
+                    if self.appear_then_click(assets.TRADE_SELL_ALL, offset=OFFSET, interval=2):
+                        stage_clicks += 1
+            else:
+                raise GameStuckError('Resonance sell_all did not stage cargo')
+
+            stable = self.wait_until_still(SELL_SUMMARY_AREA, timeout=2.5, threshold=0.25, skip_first_screenshot=False)
+            if not negotiated and raise_target > 0 and self._should_raise_sell(min_raise_total=min_raise_total):
+                self.negotiate(is_buy=False, target_pct=raise_target, max_fatigue_ratio=max_fatigue_ratio)
+                stable = self.wait_until_still(SELL_SUMMARY_AREA, timeout=2.0, threshold=0.25, skip_first_screenshot=False)
+                negotiated = True
+            if approve is not None and (not stable or not approve(self.device.image)):
+                self.interval_clear(assets.TRADE_CANCEL_ALL)
+                self.appear_then_click(assets.TRADE_CANCEL_ALL, offset=OFFSET, interval=2)
+                self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=4)
+                return False
+            self._last_sell_image = self.device.image
+            check = self._prepare_sell_profit_before_confirm()
+            if isinstance(check, dict) and check.get('allow_confirm') is False:
+                if self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET) and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
+                    self.interval_clear(assets.TRADE_CANCEL_ALL)
+                    self.appear_then_click(assets.TRADE_CANCEL_ALL, offset=OFFSET, interval=2)
+                    self.wait_until_disappear(assets.TRADE_CANCEL_ALL, offset=OFFSET, timeout=4)
+                if attempt == 0:
+                    previous_abort = check.get('status')
+                    logger.warning(
+                        'Resonance sell pre-confirm verification aborted (%s), re-entering sell page to re-verify',
+                        previous_abort or 'unverified',
+                    )
+                    continue
+                logger.warning(
+                    'Resonance sell pre-confirm verification aborted twice (%s), refusing confirm',
+                    check.get('status') or 'unverified',
+                )
+                self._last_sell_profit_check = check
+                self._last_sell_aborted = check
+                return False
+            if previous_abort is not None and isinstance(check, dict):
+                check = dict(check, reverified=True, previous_abort=previous_abort)
+            self._last_sell_profit_check = check
+            self._confirm_and_dismiss_report(assets.TRADE_SELL_CHECK, assets.TRADE_SELL_CONFIRM, assets.TRADE_SELL_REPORT)
+            return True
 
     def scroll_buy_list(self, direction):
         """Scroll the buy commodity list up (1) or down (-1); return True if content moved."""

@@ -475,11 +475,25 @@ class TestResonanceProfit(unittest.TestCase):
                         '岚心城',
                         {'bought_city': '修格里城', 'target_city': '岚心城', 'expected_profit': 800000, 'restock_used': 0},
                     ))
+                # 5) batch_changed recovered on retry persists reverified, previous_abort, and cargo as JSON list
+                task = make_task()
+                task.wait_until_disappear = Mock(return_value=True)
+                task.read_cargo = Mock(side_effect=[
+                    (8, -8, 500), (4, -4, 500),
+                    (4, -4, 500), (4, -4, 500), (4, -4, 500),
+                ])
+                with patch.object(PROFIT_OCR, 'ocr', side_effect=[
+                    ['+150,000'], ['+75,000'], ['+75,000'], ['+75,000'],
+                ]):
+                    self.assertTrue(task._sell_and_record_profit(
+                        '岚心城',
+                        {'bought_city': '修格里城', 'target_city': '岚心城', 'expected_profit': 800000, 'restock_used': 1},
+                    ))
 
             days = load_profit_days('TEST', path=path)
             day_key = next(iter(days))
             trades = days[day_key]['trades']
-            self.assertEqual(len(trades), 4)
+            self.assertEqual(len(trades), 5)
 
             self.assertEqual(trades[0]['profit'], 150000)
             self.assertFalse(trades[0]['estimated'])
@@ -507,7 +521,16 @@ class TestResonanceProfit(unittest.TestCase):
             self.assertEqual(trades[3]['restock_used'], 0)
             self.assertNotIn('profit_check', trades[3]['leg'])
 
+            self.assertEqual(trades[4]['profit'], 75000)
+            self.assertFalse(trades[4]['estimated'])
+            self.assertEqual(trades[4]['restock_used'], 1)
+            self.assertEqual(trades[4]['leg']['status'], 'normal')
+            self.assertEqual(trades[4]['leg']['profit_check']['status'], 'confirmed_low')
+            self.assertTrue(trades[4]['leg']['profit_check']['reverified'])
+            self.assertEqual(trades[4]['leg']['profit_check']['previous_abort'], 'batch_changed')
+            self.assertEqual(trades[4]['leg']['profit_check']['cargo'], [4, -4, 500])
+
             summary = summarize_profit_history('TEST', path=path, now=datetime.strptime(day_key, '%Y-%m-%d').replace(hour=12))
-            self.assertEqual(summary['daily_rows'][0]['caravan_actual_profit'], 150000 + 2250623 + 750000)
+            self.assertEqual(summary['daily_rows'][0]['caravan_actual_profit'], 150000 + 2250623 + 750000 + 75000)
             self.assertEqual(summary['daily_rows'][0]['caravan_estimated_profit'], 800000)
-            self.assertEqual(summary['daily_rows'][0]['caravan_restock']['total'], 4)
+            self.assertEqual(summary['daily_rows'][0]['caravan_restock']['total'], 5)

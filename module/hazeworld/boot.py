@@ -50,6 +50,21 @@ BOOT_DOWNLOAD_STALL = 5 * 60
 # must not end the wait or clear the download/init timers.
 BOOT_DOWNLOAD_MISSING_FRAMES = 2
 
+# Consecutive matching frames required to confirm an initial candidate pack
+# total or a new pack after a confirmed notice or phase switch.
+BOOT_DOWNLOAD_TOTAL_CONFIRM_FRAMES = 2
+
+# Consecutive matching frames with forward progress required to correct an
+# already-confirmed wrong baseline pack total.
+BOOT_DOWNLOAD_RECALIBRATE_FRAMES = 3
+
+# Maximum baseline recalibrations allowed per boot session to prevent
+# alternating-total oscillation from resetting the stall timer indefinitely.
+BOOT_DOWNLOAD_MAX_RECALIBRATIONS = 2
+
+# Consecutive title-screen frames required to mark the download phase left.
+BOOT_POST_DOWNLOAD_STABLE_FRAMES = 2
+
 # The resource-initialisation screen, shown while the client prepares its files
 # after a launch (measured 2026-11-04: it sat there for minutes while a restart
 # waited on it). Its only fixed part is the line 「初始化游戏资源中...」 over the
@@ -160,7 +175,12 @@ class Boot:
             elif self.handle_sign_in():
                 handled_post_init = True
             elif self.handle_download_notice():
-                download_session.clear()
+                if download_session.get('active'):
+                    download_session['notice_seen'] = True
+                    download_session['candidate_total'] = 0.0
+                    download_session['candidate_streak'] = 0
+                    download_session['candidate_first_done'] = 0.0
+                    download_session['candidate_last_done'] = 0.0
                 handled_post_init = True
 
             # Announcement is a modal over the title screen, back dismisses it.
@@ -172,6 +192,10 @@ class Boot:
                     self.device.adb_shell(['input', 'keyevent', '4'])
 
             elif self.appear_then_click(LOGIN_TOUCH_START, offset=(20, 20), interval=3):
+                if download_session.get('active'):
+                    download_session['title_streak'] = download_session.get('title_streak', 0) + 1
+                    if download_session['title_streak'] >= BOOT_POST_DOWNLOAD_STABLE_FRAMES:
+                        download_session['phase_left'] = True
                 handled_post_init = True
                 logger.info('Title screen, touch to start')
 
@@ -201,8 +225,8 @@ class Boot:
             # point on a download screen means everything else was a miss.
             elif self.handle_downloading(download_session):
                 if download_session.get('confirmed_finished'):
-                    # Positive post-download screen confirmed: restart the boot
-                    # phase budgets cleanly and return at once if already home.
+                    # Home screen confirmed: restart the boot phase budgets
+                    # cleanly and return at once.
                     download_session.clear()
                     self.INIT_LOADING_WAIT.clear()
                     init_seen = False
@@ -215,9 +239,9 @@ class Boot:
                         logger.info('Game is at page_main')
                         return True
                 else:
-                    # Unconfirmed exit after consecutive missing frames: keep
-                    # download_session and init_elapsed alive, and reset the
-                    # normal boot timer at most once after real progress.
+                    # Unconfirmed exit (title/popup/init or missing frames):
+                    # keep download_session and init_elapsed alive, and reset
+                    # the normal boot timer at most once after real progress.
                     if download_session.get('had_progress') and not download_session.get('post_reset_done'):
                         download_session['post_reset_done'] = True
                         timeout.reset()
@@ -274,19 +298,91 @@ class Boot:
         return abs(total - pack_total) <= max(1.0, pack_total * 0.02)
 
     @staticmethod
+    def _clear_download_candidate(session):
+        """Reset candidate pack-total tracking fields."""
+        session['candidate_total'] = 0.0
+        session['candidate_streak'] = 0
+        session['candidate_first_done'] = 0.0
+        session['candidate_last_done'] = 0.0
+
+    @staticmethod
     def _record_download_progress(session, done, total, now):
-        """Update confirmed download progress only for forward moves in the same pack."""
-        if total <= 0:
+        """Update confirmed download progress with multi-frame pack confirmation."""
+        if total <= 0 or done < 0 or done > total * 1.02:
+            Boot._clear_download_candidate(session)
             return
+
+        # Case A: reading matches the already-confirmed pack total.
+        if session['pack_total'] > 0 and Boot._same_download_pack(total, session['pack_total']):
+            Boot._clear_download_candidate(session)
+            session['phase_left'] = False
+            session['notice_seen'] = False
+            session['title_streak'] = 0
+            if done > session['max_done']:
+                session['max_done'] = done
+                session['last_progress_at'] = now
+                session['stall_checks'] = 0
+                session['had_progress'] = True
+            return
+
+        # Case B: initial candidate phase before pack_total is confirmed.
         if session['pack_total'] <= 0:
+            if Boot._same_download_pack(total, session['candidate_total']):
+                session['candidate_streak'] += 1
+                session['candidate_last_done'] = done
+                if session['candidate_streak'] >= BOOT_DOWNLOAD_TOTAL_CONFIRM_FRAMES:
+                    session['pack_total'] = total
+                    session['max_done'] = max(session['candidate_first_done'], done)
+                    if done > session['candidate_first_done']:
+                        session['last_progress_at'] = now
+                        session['stall_checks'] = 0
+                        session['had_progress'] = True
+                    Boot._clear_download_candidate(session)
+            else:
+                session['candidate_total'] = total
+                session['candidate_streak'] = 1
+                session['candidate_first_done'] = done
+                session['candidate_last_done'] = done
+            return
+
+        # Case C: confirmed pack_total > 0 and a different total was parsed.
+        if Boot._same_download_pack(total, session['candidate_total']):
+            session['candidate_streak'] += 1
+            session['candidate_last_done'] = done
+        else:
+            session['candidate_total'] = total
+            session['candidate_streak'] = 1
+            session['candidate_first_done'] = done
+            session['candidate_last_done'] = done
+
+        # Subcase C1: confirmed new pack after notice_seen or phase_left.
+        if (
+            (session['notice_seen'] or session['phase_left'])
+            and session['candidate_streak'] >= BOOT_DOWNLOAD_TOTAL_CONFIRM_FRAMES
+        ):
             session['pack_total'] = total
             session['max_done'] = done
+            session['last_progress_at'] = now
+            session['stall_checks'] = 0
+            session['notice_seen'] = False
+            session['phase_left'] = False
+            session['title_streak'] = 0
+            Boot._clear_download_candidate(session)
             return
-        if Boot._same_download_pack(total, session['pack_total']) and done > session['max_done']:
+
+        # Subcase C2: baseline recalibration after sustained forward progress.
+        if (
+            session['recalibrations'] < BOOT_DOWNLOAD_MAX_RECALIBRATIONS
+            and session['candidate_streak'] >= BOOT_DOWNLOAD_RECALIBRATE_FRAMES
+            and done > session['candidate_first_done']
+        ):
+            session['pack_total'] = total
             session['max_done'] = done
             session['last_progress_at'] = now
             session['stall_checks'] = 0
             session['had_progress'] = True
+            session['recalibrations'] += 1
+            Boot._clear_download_candidate(session)
 
     @staticmethod
     def _check_download_timeouts(session, now):
@@ -298,29 +394,35 @@ class Boot:
                 '苍雾世界 卡在资源下载上，进度五分钟没动。游戏自己不会重试，'
                 '请检查模拟器网络，让它下完再重跑。')
         session['total_checks'] += 1
-        if session['total_checks'] > 3 and now - session['started_at'] > BOOT_DOWNLOAD_TIMEOUT:
+        overall_started_at = session.get('overall_started_at', session['started_at'])
+        if session['total_checks'] > 3 and now - overall_started_at > BOOT_DOWNLOAD_TIMEOUT:
             logger.warning('Download timeout')
             raise GameStuckError(
                 '苍雾世界 的资源下载超过一小时还没结束。'
                 '请手动让游戏下完，或者换个网络重跑。')
 
-    def _post_download_screen_appear(self):
+    def _classify_post_download_screen(self):
         """
-        Whether a positive post-download screen is visible.
+        Classify the screen visible when the download progress line is absent.
 
-        Only called when the download progress line is absent so no extra
-        template matches run while downloading.
+        Only ``'home'`` confirms download completion immediately; ``'title'``,
+        ``'popup'``, and ``'init'`` yield control without clearing timers.
         """
-        return (
-            self.ui_page_appear(page_main)
-            or self.appear(LOGIN_TOUCH_START, offset=(20, 20))
-            or self.appear(LOGIN_ANNOUNCE, offset=(20, 20))
+        if self.ui_page_appear(page_main):
+            return 'home'
+        if self.appear(LOGIN_TOUCH_START, offset=(20, 20)):
+            return 'title'
+        if (
+            self.appear(LOGIN_ANNOUNCE, offset=(20, 20))
             or self.appear(LOGIN_SIGN_IN, offset=(20, 20))
             or self.appear(LOGIN_SIGN_CLOSE, offset=(10, 10))
             or self.appear(EXIT_CONFIRM, offset=(20, 20))
             or self.appear(LOGIN_DOWNLOAD_NOTICE, offset=(20, 20))
-            or self.boot_init_loading()
-        )
+        ):
+            return 'popup'
+        if self.boot_init_loading():
+            return 'init'
+        return None
 
     def handle_downloading(self, session=None):
         """
@@ -328,8 +430,9 @@ class Boot:
 
         Nothing is clicked here: once 「确认」 has been given the game downloads
         on its own and moves on by itself when the pack is complete. What is
-        watched is the progress line: a positive post-download screen ends the
-        wait immediately, while a blank/misread line is tolerated until
+        watched is the progress line: only ``page_main`` confirms completion
+        immediately, while title/popup/init screens yield without clearing the
+        download session, and blank/misread frames are tolerated until
         `BOOT_DOWNLOAD_MISSING_FRAMES` consecutive misses occur.
 
         State is kept in `session` so re-entering the same download after a
@@ -362,16 +465,26 @@ class Boot:
             session.clear()
             session.update({
                 'active': True,
+                'overall_started_at': now,
                 'started_at': now,
                 'total_checks': 0,
                 'last_progress_at': now,
                 'stall_checks': 0,
-                'max_done': done if total > 0 else 0.0,
-                'pack_total': total if total > 0 else 0.0,
+                'pack_total': 0.0,
+                'max_done': 0.0,
+                'candidate_total': 0.0,
+                'candidate_streak': 0,
+                'candidate_first_done': 0.0,
+                'candidate_last_done': 0.0,
+                'recalibrations': 0,
                 'had_progress': False,
                 'confirmed_finished': False,
                 'post_reset_done': False,
+                'phase_left': False,
+                'notice_seen': False,
+                'title_streak': 0,
             })
+            self._record_download_progress(session, done, total, now)
             logger.hr('Download resources', level=2)
             if total > 0:
                 logger.info(f'Downloading resources, {done:.0f} MB of {total:.0f} MB')
@@ -392,9 +505,20 @@ class Boot:
 
             status = self.boot_download_status()
             if status is None:
-                if self._post_download_screen_appear():
+                screen = self._classify_post_download_screen()
+                if screen == 'home':
                     session['confirmed_finished'] = True
                     logger.info('Download finished')
+                    return True
+                if screen is not None:
+                    self._check_download_timeouts(session, now)
+                    if screen == 'title':
+                        session['title_streak'] = session.get('title_streak', 0) + 1
+                        if session['title_streak'] >= BOOT_POST_DOWNLOAD_STABLE_FRAMES:
+                            session['phase_left'] = True
+                    logger.info(
+                        f'Download wait yielded to {screen} screen, '
+                        'preserving download session')
                     return True
                 missing_streak += 1
                 self._check_download_timeouts(session, now)

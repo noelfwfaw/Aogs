@@ -960,6 +960,330 @@ class TestHazeworldBootTimeouts:
         finally:
             server.set_server(prev)
 
+    def test_downloading_announce_popup_raises_stall_without_finished_log(self):
+        from module.hazeworld import boot as boot_mod
+        from module.hazeworld.assets import LOGIN_ANNOUNCE
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with (
+                PatchTime(self._ANCHOR) as pt,
+                patch('module.base.timer.time', side_effect=lambda: time.time()),
+                patch.object(boot_mod.logger, 'info', wraps=boot_mod.logger.info) as log_info,
+            ):
+                # Repeating 5x (100, 1000) + 1x LOGIN_ANNOUNCE at 40s/frame.
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 20)
+                Boot, boot = self._make_boot(
+                    dev,
+                    appear=lambda btn, offset=None: btn is LOGIN_ANNOUNCE and dev.screenshot_calls % 6 == 0,
+                    boot_download_status=lambda: None if dev.screenshot_calls % 6 == 0 else (100, 1000),
+                )
+                start_ts = time.time()
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                elapsed = time.time() - start_ts
+                finished_logs = [
+                    call.args[0] for call in log_info.call_args_list
+                    if call.args and 'Download finished' in str(call.args[0])
+                ]
+                assert finished_logs == []
+                assert dev.screenshot_calls == 9
+                assert elapsed == pytest.approx(360.0)
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_init_loading_yield_raises_stall_without_finished_log(self):
+        from module.hazeworld import boot as boot_mod
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with (
+                PatchTime(self._ANCHOR) as pt,
+                patch('module.base.timer.time', side_effect=lambda: time.time()),
+                patch.object(boot_mod.logger, 'info', wraps=boot_mod.logger.info) as log_info,
+            ):
+                # Repeating 5x (100, 1000) + 1x BOOT_INIT_LOADING at 40s/frame.
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 20)
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_init_loading=lambda: dev.screenshot_calls % 6 == 0,
+                    boot_download_status=lambda: None if dev.screenshot_calls % 6 == 0 else (100, 1000),
+                )
+                start_ts = time.time()
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                elapsed = time.time() - start_ts
+                finished_logs = [
+                    call.args[0] for call in log_info.call_args_list
+                    if call.args and 'Download finished' in str(call.args[0])
+                ]
+                assert finished_logs == []
+                assert dev.screenshot_calls == 9
+                assert elapsed == pytest.approx(360.0)
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_other_popups_and_single_title_stall_cleanly(self):
+        from module.hazeworld import boot as boot_mod
+        from module.hazeworld.assets import (
+            EXIT_CONFIRM,
+            LOGIN_DOWNLOAD_NOTICE,
+            LOGIN_TOUCH_START,
+        )
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            for target in (EXIT_CONFIRM, LOGIN_DOWNLOAD_NOTICE, LOGIN_TOUCH_START):
+                with (
+                    PatchTime(self._ANCHOR) as pt,
+                    patch('module.base.timer.time', side_effect=lambda: time.time()),
+                    patch.object(boot_mod.logger, 'info', wraps=boot_mod.logger.info) as log_info,
+                ):
+                    dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 20)
+                    Boot, boot = self._make_boot(
+                        dev,
+                        appear=lambda btn, offset=None, t=target: btn is t and dev.screenshot_calls % 6 == 0,
+                        boot_download_status=lambda: None if dev.screenshot_calls % 6 == 0 else (100, 1000),
+                    )
+                    start_ts = time.time()
+                    with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                        boot.handle_app_boot(skip_first_screenshot=True)
+                    elapsed = time.time() - start_ts
+                    finished_logs = [
+                        call.args[0] for call in log_info.call_args_list
+                        if call.args and 'Download finished' in str(call.args[0])
+                    ]
+                    assert finished_logs == []
+                    assert dev.screenshot_calls == 9
+                    assert elapsed == pytest.approx(360.0)
+                    assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_first_frame_bad_total_calibrates_without_false_stall(self):
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        schedule = [
+            (40, (100, 100), False),
+            (80, (110, 1000), False),
+            (120, (120, 1000), False),
+            (200, (140, 1000), False),
+            (280, (160, 1000), False),
+            (360, (180, 1000), False),
+            (400, None, True),
+        ]
+
+        class _ScheduledReplayDevice(ReplayScreenshotDevice):
+            def __init__(self, patch_ctx, timestamps, frames):
+                super().__init__(image=None, frames=frames)
+                self._patch_ctx = patch_ctx
+                self._timestamps = list(timestamps)
+                self._elapsed = 0
+                self.stuck_clears = 0
+
+            def screenshot(self):
+                target_t = self._timestamps[self.screenshot_calls]
+                self._patch_ctx.shift(target_t - self._elapsed)
+                self._elapsed = target_t
+                return super().screenshot()
+
+            def stuck_record_clear(self):
+                self.stuck_clears += 1
+
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _ScheduledReplayDevice(
+                    pt,
+                    [item[0] for item in schedule],
+                    (frame,) * len(schedule),
+                )
+                Boot, boot = self._make_boot(
+                    dev,
+                    boot_download_status=lambda: schedule[dev.screenshot_calls - 1][1],
+                    ui_page_appear=lambda _page: schedule[dev.screenshot_calls - 1][2],
+                )
+                assert boot.handle_app_boot(skip_first_screenshot=True) is True
+                assert dev.screenshot_calls == len(schedule)
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_confirmed_bad_total_recalibrates_and_enforces_total_timeout(self):
+        from module.hazeworld.boot import BOOT_DOWNLOAD_TIMEOUT
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        initial = [
+            (100, 100),
+            (100, 100),
+            (110, 1000),
+            (120, 1000),
+            (130, 1000),
+        ]
+        try:
+            server.set_server('hazeworld')
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=200, image=None, frames=(frame,) * 30)
+
+                def _status():
+                    idx = dev.screenshot_calls - 1
+                    if idx < len(initial):
+                        return initial[idx]
+                    return (130 + (idx - len(initial) + 1) * 10, 1000)
+
+                Boot, boot = self._make_boot(dev, boot_download_status=_status)
+                start_ts = time.time()
+                with pytest.raises(GameStuckError, match='超过一小时还没结束'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                elapsed = time.time() - start_ts
+                assert elapsed > BOOT_DOWNLOAD_TIMEOUT
+                # Started at t=200; recalibrated at frame 5 (t=1000) without losing overall_started_at.
+                assert dev.screenshot_calls == 20
+                assert not Boot.INIT_LOADING_WAIT.started()
+
+            # Direct cap check: at most BOOT_DOWNLOAD_MAX_RECALIBRATIONS (2) per boot.
+            session = {
+                'active': True,
+                'overall_started_at': 0.0,
+                'started_at': 0.0,
+                'total_checks': 0,
+                'last_progress_at': 0.0,
+                'stall_checks': 0,
+                'pack_total': 100.0,
+                'max_done': 100.0,
+                'candidate_total': 0.0,
+                'candidate_streak': 0,
+                'candidate_first_done': 0.0,
+                'candidate_last_done': 0.0,
+                'recalibrations': 0,
+                'had_progress': False,
+                'confirmed_finished': False,
+                'post_reset_done': False,
+                'phase_left': False,
+                'notice_seen': False,
+                'title_streak': 0,
+            }
+            for step, (done, total) in enumerate([
+                (10, 500), (20, 500), (30, 500),
+                (10, 900), (20, 900), (30, 900),
+                (10, 1500), (20, 1500), (30, 1500),
+            ], start=1):
+                Boot._record_download_progress(session, done, total, float(step * 40))
+            assert session['recalibrations'] == 2
+            assert session['pack_total'] == 900.0
+            assert session['last_progress_at'] == 240.0
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_new_pack_after_notice_succeeds_and_respects_total_timeout(self):
+        from module.hazeworld.assets import LOGIN_DOWNLOAD_NOTICE
+        from module.hazeworld.boot import BOOT_DOWNLOAD_TIMEOUT
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            # Part A: Pack 1 (100..500/500) -> notice -> Pack 2 (100/2000, 200/2000) -> page_main.
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                pack_seq = [
+                    (100, 500),
+                    (200, 500),
+                    (300, 500),
+                    (400, 500),
+                    (500, 500),
+                    None,  # frame 6: notice yields from handle_downloading
+                    None,  # frame 7: handle_app_boot handles notice -> notice_seen=True
+                    (100, 2000),
+                    (200, 2000),
+                    (300, 2000),
+                    None,  # frame 11: page_main
+                ]
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 15)
+                Boot, boot = self._make_boot(
+                    dev,
+                    appear=lambda btn, offset=None: btn is LOGIN_DOWNLOAD_NOTICE and dev.screenshot_calls in (6, 7),
+                    boot_download_status=lambda: pack_seq[dev.screenshot_calls - 1],
+                    ui_page_appear=lambda _page: dev.screenshot_calls >= 11,
+                )
+                boot.handle_download_notice = Mock(side_effect=lambda: dev.screenshot_calls == 7)
+                assert boot.handle_app_boot(skip_first_screenshot=True) is True
+                assert dev.screenshot_calls == 11
+                assert not Boot.INIT_LOADING_WAIT.started()
+
+            # Part B: Switching to a new pack after notice still enforces 3600s overall_started_at.
+            with PatchTime(self._ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev_to = _TimeAdvancingReplayDevice(pt, step_seconds=100, image=None, frames=(frame,) * 45)
+
+                def _alt_status():
+                    n = dev_to.screenshot_calls
+                    if n <= 18:
+                        return (n * 100, 2000)
+                    if n in (19, 20):
+                        return None
+                    return ((n - 20) * 100, 3000)
+
+                Boot, boot_to = self._make_boot(
+                    dev_to,
+                    appear=lambda btn, offset=None: btn is LOGIN_DOWNLOAD_NOTICE and dev_to.screenshot_calls in (19, 20),
+                    boot_download_status=_alt_status,
+                )
+                boot_to.handle_download_notice = Mock(side_effect=lambda: dev_to.screenshot_calls == 20)
+                start_ts = time.time()
+                with pytest.raises(GameStuckError, match='超过一小时还没结束'):
+                    boot_to.handle_app_boot(skip_first_screenshot=True)
+                elapsed = time.time() - start_ts
+                assert elapsed > BOOT_DOWNLOAD_TIMEOUT
+                # Pack 1 started at t=100; pack 2 switched at frame 22 (t=2200) without resetting overall_started_at.
+                assert dev_to.screenshot_calls == 38
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
+    def test_downloading_stable_title_then_same_stalled_pack_raises_stall(self):
+        from module.hazeworld import boot as boot_mod
+        from module.hazeworld.assets import LOGIN_TOUCH_START
+
+        prev = server.server
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        try:
+            server.set_server('hazeworld')
+            with (
+                PatchTime(self._ANCHOR) as pt,
+                patch('module.base.timer.time', side_effect=lambda: time.time()),
+                patch.object(boot_mod.logger, 'info', wraps=boot_mod.logger.info) as log_info,
+            ):
+                # 3x (100, 1000) -> 2x LOGIN_TOUCH_START (phase_left=True) -> same stalled (100, 1000).
+                dev = _TimeAdvancingReplayDevice(pt, step_seconds=40, image=None, frames=(frame,) * 20)
+                Boot, boot = self._make_boot(
+                    dev,
+                    appear=lambda btn, offset=None: btn is LOGIN_TOUCH_START and dev.screenshot_calls in (4, 5),
+                    appear_then_click=lambda btn, offset=None, interval=None: btn is LOGIN_TOUCH_START and dev.screenshot_calls == 5,
+                    boot_download_status=lambda: None if dev.screenshot_calls in (4, 5) else (100, 1000),
+                )
+                start_ts = time.time()
+                with pytest.raises(GameStuckError, match='进度五分钟没动'):
+                    boot.handle_app_boot(skip_first_screenshot=True)
+                elapsed = time.time() - start_ts
+                finished_logs = [
+                    call.args[0] for call in log_info.call_args_list
+                    if call.args and 'Download finished' in str(call.args[0])
+                ]
+                assert finished_logs == []
+                assert dev.screenshot_calls == 9
+                assert elapsed == pytest.approx(360.0)
+                assert not Boot.INIT_LOADING_WAIT.started()
+        finally:
+            server.set_server(prev)
+
 
 # ---------------------------------------------------------------------------
 # 6. Structural AST audit across all 9 game packages

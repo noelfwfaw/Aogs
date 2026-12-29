@@ -45,7 +45,9 @@ from module.resonance.smart_cycle import (
     leg_atomic_fatigue_budget, load_smart_state, normalize_reserve_books, plan_smart_cycle_leg, plan_smart_endgame_leg,
     record_negotiation_fatigue, record_zero_book_buy, safe_negotiation_budget, update_smart_books,
 )
-from module.resonance.trade import OFFSET, WULIN_CITY, WULIN_EXCHANGE_RATE, is_suspect_low_sell_profit
+from module.resonance.trade import (
+    OFFSET, WULIN_CITY, WULIN_EXCHANGE_RATE, is_suspect_low_sell_profit, is_valid_sell_cargo,
+)
 from module.resonance.trade_state import clear_trade_state, load_trade_state, save_trade_state, trade_state_path
 from module.resonance.train_formation import FormationCargoBlocked
 from module.resonance.wilderness_recycle import ResonanceWildernessRecycle
@@ -444,10 +446,17 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             trigger = 'suspect_low'
             max_frames = 2
         else:
-            return dict(base_check, status='direct')
+            return dict(base_check, status='direct', allow_confirm=True)
 
         base_check['trigger'] = trigger
         cargo_before = self.read_cargo()
+        if not is_valid_sell_cargo(cargo_before):
+            logger.warning(
+                '跑商卖出利润复核中止(cargo_unverified): 货舱读数无效(%s), 初读=%s, 预计=%+d (%s -> %s), 禁止直接确认',
+                cargo_before, initial_profit, expected, bought_city or '未知', city,
+            )
+            return dict(base_check, status='cargo_unverified', allow_confirm=False, cargo=cargo_before)
+
         recheck_raws = []
         recheck_profits = []
         abort_status = None
@@ -463,6 +472,9 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                     and self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)
                     and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)):
                 cargo_now = self.read_cargo()
+                if not is_valid_sell_cargo(cargo_now):
+                    abort_status = 'cargo_unverified'
+                    break
                 if cargo_now != cargo_before:
                     abort_status = 'batch_changed'
                     break
@@ -480,24 +492,27 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
 
         if abort_status is not None:
             logger.warning(
-                '跑商卖出利润复核中止(%s): 初读=%s, 预计=%+d (%s -> %s), 保留初读不盲改',
+                '跑商卖出利润复核中止(%s): 初读=%s, 预计=%+d (%s -> %s), 禁止直接确认',
                 abort_status, initial_profit, expected, bought_city or '未知', city,
             )
-            return dict(base_check, status=abort_status)
+            return dict(base_check, status=abort_status, allow_confirm=False, cargo=cargo_before)
 
         valid_pairs = [(r, p) for r, p in zip(recheck_raws, recheck_profits) if p is not None]
         if trigger == 'blank_initial':
             if valid_pairs:
                 rec_raw, rec_profit = valid_pairs[0]
-                return dict(base_check, status='recovered_from_blank', raw_profit=rec_raw, profit=rec_profit)
-            return dict(base_check, status='unreadable')
+                return dict(
+                    base_check, status='recovered_from_blank', raw_profit=rec_raw, profit=rec_profit,
+                    allow_confirm=True, cargo=cargo_before,
+                )
+            return dict(base_check, status='unreadable', allow_confirm=True, cargo=cargo_before)
 
         if not valid_pairs:
             logger.warning(
                 '跑商卖出利润复核未读到新值: 初读=%+d, 预计=%+d (%s -> %s), 保留初读',
                 initial_profit, expected, bought_city or '未知', city,
             )
-            return dict(base_check, status='unreadable')
+            return dict(base_check, status='unreadable', allow_confirm=True, cargo=cargo_before)
 
         distinct_profits = {p for _, p in valid_pairs}
         if distinct_profits == {initial_profit}:
@@ -505,7 +520,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                 '跑商卖出利润复核确认低值: %+d (复核=%s, 预计=%+d, %s -> %s), 保留实读',
                 initial_profit, recheck_raws, expected, bought_city or '未知', city,
             )
-            return dict(base_check, status='confirmed_low')
+            return dict(base_check, status='confirmed_low', allow_confirm=True, cargo=cargo_before)
 
         non_suspect_higher = [
             (r, p) for r, p in valid_pairs
@@ -519,13 +534,16 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                 '跑商卖出利润 OCR 首帧疑似漏位 (%+d -> 复核恢复 %+d, 预计=%+d, %s -> %s)',
                 initial_profit, rec_profit, expected, bought_city or '未知', city,
             )
-            return dict(base_check, status='recovered', raw_profit=rec_raw, profit=rec_profit)
+            return dict(
+                base_check, status='recovered', raw_profit=rec_raw, profit=rec_profit,
+                allow_confirm=True, cargo=cargo_before,
+            )
 
         logger.warning(
             '跑商卖出利润复核结果冲突: 初读=%+d, 复核=%s, 预计=%+d (%s -> %s), 保留初读不盲改',
             initial_profit, recheck_raws, expected, bought_city or '未知', city,
         )
-        return dict(base_check, status='conflict')
+        return dict(base_check, status='conflict', allow_confirm=True, cargo=cargo_before)
 
     def _sell_and_record_profit(self, current_city, state, raise_target=0):
         """Sell cargo and persist actual (or expected fallback) profit into the 30-day ledger."""
@@ -544,6 +562,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             'currency_rate': currency_rate,
         }
         self._last_sell_profit_check = None
+        self._last_sell_aborted = None
         try:
             if current_city == WULIN_CITY:
                 sold = self.sell_all(raise_target=raise_target, min_raise_total=300000 // WULIN_EXCHANGE_RATE)
@@ -552,6 +571,20 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         finally:
             self._pending_sell_profit_ctx = None
         if not sold:
+            aborted = getattr(self, '_last_sell_aborted', None)
+            if isinstance(aborted, dict):
+                reason = aborted.get('status') or 'unverified'
+                logger.warning(
+                    '跑商卖出确认前复核失败(%s)，保留待售航段并延后重试 (%s -> %s)',
+                    reason, state.get('bought_city') or '未知', current_city,
+                )
+                ui_goto_main = getattr(self, 'ui_goto_main', None)
+                if callable(ui_goto_main):
+                    ui_goto_main()
+                task_delay = getattr(self.config, 'task_delay', None)
+                if callable(task_delay):
+                    task_delay(minute=10)
+                raise TaskFailed(f'Resonance sell aborted before confirm: {reason}')
             return False
         check = getattr(self, '_last_sell_profit_check', None)
         if isinstance(check, dict) and 'profit' in check:
@@ -622,13 +655,18 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         leg.setdefault('expected_profit', state.get('expected_profit', 0))
         if isinstance(profit_check, dict):
             status = profit_check.get('status')
-            if status not in (None, 'direct'):
+            if status not in (None, 'direct') or profit_check.get('reverified'):
                 diag = {
-                    k: (list(profit_check[k]) if k == 'samples' else profit_check[k])
+                    k: (
+                        list(profit_check[k])
+                        if k == 'samples' or (k == 'cargo' and isinstance(profit_check[k], tuple))
+                        else profit_check[k]
+                    )
                     for k in (
                         'status', 'trigger', 'reason', 'initial_raw', 'initial_profit',
                         'raw_profit', 'profit', 'samples', 'expected_profit',
                         'expected_reliable', 'currency_rate', 'frames',
+                        'reverified', 'previous_abort', 'cargo',
                     )
                     if k in profit_check
                 }
