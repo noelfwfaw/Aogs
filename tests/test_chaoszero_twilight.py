@@ -338,7 +338,7 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
                     assets.TWILIGHT_SUPPORT_EMPTY_1, assets.TWILIGHT_SUPPORT_EMPTY_2,
                     assets.TWILIGHT_SUPPORT_CONFIRM_1, assets.TWILIGHT_SUPPORT_CONFIRM_2,
                     assets.REWARD_HINT, assets.ROGUE_CLICK_CLOSE,
-                    assets.SIM_PAGE, assets.SIM_TITLE, assets.MAIN_MENU_STORY):
+                    assets.SIM_PAGE, assets.SIM_RESUME, assets.SIM_TITLE, assets.MAIN_MENU_STORY):
             self.addCleanup(btn.clear_offset)
 
     def test_claim_rewards_claims_dismisses_scrolls_and_closes(self):
@@ -945,6 +945,84 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
         run_close_case(map_frame, task.twilight_return_to_map)
         run_close_case(lobby, task.twilight_quit)
         task.ui_quit_to_main.assert_not_called()
+
+    def test_fight_once_returns_not_started_when_dropped_to_lobby_mid_battle(self):
+        from module.chaoszero import assets
+
+        task = _new_task()
+        task.handle_maintenance = Mock(return_value=False)
+        task.handle_download_confirm = Mock(return_value=False)
+        task.handle_policy_result = Mock(return_value=False)
+        task.handle_connect_failed = Mock(return_value=False)
+        task.handle_announce = Mock(return_value=False)
+        task.handle_checkin_popup = Mock(return_value=False)
+        task.handle_click_close = Mock(return_value=False)
+        task.handle_pass_page = Mock(return_value=False)
+        task.wait_until_appear = Mock(return_value=True)
+        task.wait_until_still = Mock(return_value=True)
+        task.ui_gold_count = Mock(return_value=100)
+
+        sim_resume = load_image('assets/chaoszero/chaoszero/SIM_RESUME.png')
+        black_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        result_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        rx1, ry1, rx2, ry2 = assets.RESULT_CONFIRM.area
+        result_frame[ry1:ry2, rx1 - 8:rx2 - 8] = load_image(
+            assets.RESULT_CONFIRM.file, assets.RESULT_CONFIRM.area)
+        lobby_frame = _blank_with_buttons(assets.MAIN_MENU_STORY)
+        battle_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        battle_frame[0:20, 0:200] = (0, 200, 0)
+
+        now = [100.0]
+        state = ['battle']
+        fade_frames = [0]
+        shots = [0]
+
+        def on_click(btn):
+            if btn is assets.TWILIGHT_ENTER:
+                state[0] = 'battle'
+            elif btn is assets.SIM_RESUME and state[0] == 'sim_resume':
+                state[0] = 'fade'
+                fade_frames[0] = 0
+            elif btn is assets.RESULT_CONFIRM and state[0] == 'result':
+                state[0] = 'lobby'
+            else:
+                raise AssertionError(f'Unexpected click {btn} in state {state[0]}')
+
+        def take_screenshot():
+            shots[0] += 1
+            if shots[0] > 30:
+                raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+            now[0] += 0.5
+            if state[0] == 'battle':
+                task.device.image = battle_frame
+                state[0] = 'sim_resume'
+            elif state[0] == 'sim_resume':
+                task.device.image = sim_resume
+            elif state[0] == 'fade':
+                fade_frames[0] += 1
+                if fade_frames[0] <= 2:
+                    task.device.image = black_frame
+                else:
+                    state[0] = 'result'
+                    task.device.image = result_frame
+            elif state[0] == 'result':
+                task.device.image = result_frame
+            else:
+                task.device.image = lobby_frame
+
+        task.device.image = _blank_with_buttons(assets.TWILIGHT_ENTER)
+        task.device.click.side_effect = on_click
+        task.device.screenshot.side_effect = take_screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertEqual(task.twilight_fight_once(), 'not_started')
+
+        clicked = [c[0][0] for c in task.device.click.call_args_list]
+        self.assertEqual(clicked, [
+            assets.TWILIGHT_ENTER,
+            assets.SIM_RESUME,
+            assets.RESULT_CONFIRM,
+        ])
 
     def test_run_not_started_retries_in_15_minutes(self):
         from module.chaoszero.twilight import TWILIGHT_NODES

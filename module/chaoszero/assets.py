@@ -210,5 +210,6 @@ from module.chaoszero.asset_overrides import (
     ROGUE_ZOOM_OUT,
     SHOP_LOCK,
     SHOP_SOLD,
+    SIM_RESUME,
     TRAINING_TITLE,
 )

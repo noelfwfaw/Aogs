@@ -631,6 +631,10 @@ class ChaoszeroTwilight(ChaoszeroSimulation):
                 logger.info('Returned from battle directly')
                 return 'returned'
 
+            if in_battle and self.ui_page_appear(page_main):
+                logger.info('Returned to lobby from twilight battle')
+                return 'not_started'
+
             # OCR fallback for an unseen defeat screen whose confirm button differs.
             if in_battle:
                 if not battle_absent.started():

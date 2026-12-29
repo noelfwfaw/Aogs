@@ -1,7 +1,7 @@
-"""Offline regressions for Chaos Zero boot handling of the pass page."""
+"""Offline regressions for Chaos Zero boot handling."""
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -9,6 +9,8 @@ from module.base.utils import load_image
 from module.config import server
 
 PASS_SHOT = 'dev_tools/fixtures/chaoszero/boot/pass_page_20261221.png'
+SIM_RESUME_SHOT = 'assets/chaoszero/chaoszero/SIM_RESUME.png'
+ROGUE_RESUME_SHOT = 'assets/chaoszero/chaoszero/ROGUE_RESUME.png'
 
 
 def _new_ui():
@@ -24,12 +26,33 @@ def _new_ui():
     return ui
 
 
+def _shifted_result_confirm_frame(dx=-8, dy=0):
+    from module.chaoszero import assets
+
+    canvas = np.zeros((720, 1280, 3), dtype=np.uint8)
+    x1, y1, x2, y2 = assets.RESULT_CONFIRM.area
+    canvas[y1 + dy:y2 + dy, x1 + dx:x2 + dx] = load_image(
+        assets.RESULT_CONFIRM.file, assets.RESULT_CONFIRM.area)
+    return canvas
+
+
+def _lobby_frame():
+    from module.chaoszero import assets
+
+    canvas = np.zeros((720, 1280, 3), dtype=np.uint8)
+    x1, y1, x2, y2 = assets.MAIN_MENU_STORY.area
+    canvas[y1:y2, x1:x2] = load_image(assets.MAIN_MENU_STORY.file, assets.MAIN_MENU_STORY.area)
+    return canvas
+
+
 class ChaoszeroBootPassPageTest(unittest.TestCase):
     def setUp(self):
         self.addCleanup(server.set_server, server.server)
         server.set_server('chaoszero')
         from module.chaoszero import assets
-        self.addCleanup(assets.PASS_TITLE.clear_offset)
+        for btn in (assets.PASS_TITLE, assets.SIM_RESUME, assets.ROGUE_RESUME,
+                    assets.RESULT_CONFIRM, assets.ROGUE_DEFEAT_TIP, assets.MAIN_MENU_STORY):
+            self.addCleanup(btn.clear_offset)
 
     def test_real_pass_screenshot_matches_pass_title_not_panel_close(self):
         from module.chaoszero import assets
@@ -98,14 +121,227 @@ class ChaoszeroBootPassPageTest(unittest.TestCase):
         from module.chaoszero.rogue.entry import RESUME_CONTINUE_POINT
 
         ui = _new_ui()
-        resume_frame = load_image('assets/chaoszero/chaoszero/ROGUE_RESUME.png')
+        resume_frame = load_image(ROGUE_RESUME_SHOT)
         ui.device.image = resume_frame
         ui.device.has_cached_image = True
         ui.tap_point = Mock()
         ui.ui_page_appear = Mock(return_value=False)
         self.assertTrue(ui.handle_app_boot(allow_rogue_entry=True))
         ui.tap_point.assert_not_called()
+        ui.device.click.assert_not_called()
         # Orange 繼續進行 button sits at y=524..580 (center 551).
         r, g, b = resume_frame[RESUME_CONTINUE_POINT[1], RESUME_CONTINUE_POINT[0]]
         self.assertGreater(int(r), 200)
         self.assertLess(int(b), 140)
+
+    def test_sim_resume_template_matches_sim_and_not_rogue(self):
+        from module.chaoszero import assets
+
+        sim_frame = load_image(SIM_RESUME_SHOT)
+        rogue_frame = load_image(ROGUE_RESUME_SHOT)
+        self.assertTrue(assets.SIM_RESUME.match(sim_frame, offset=(20, 20), similarity=0.88))
+        x1, y1, x2, y2 = assets.SIM_RESUME.button
+        # Safe inner box of left red 撤退 pill (309, 524, 631, 580).
+        self.assertGreaterEqual(x1, 309)
+        self.assertGreaterEqual(y1, 524)
+        self.assertLessEqual(x2, 631)
+        self.assertLessEqual(y2, 580)
+        self.assertFalse(assets.SIM_RESUME.match(rogue_frame, offset=(20, 20), similarity=0.88))
+
+    def _run_sim_resume_boot_flow(self, *, allow_rogue_entry):
+        from module.chaoszero import assets
+
+        ui = _new_ui()
+        ui.handle_maintenance = Mock(return_value=False)
+        ui.handle_download_confirm = Mock(return_value=False)
+        ui.handle_policy_result = Mock(return_value=False)
+        ui.handle_announce = Mock(return_value=False)
+        ui.handle_checkin_popup = Mock(return_value=False)
+        ui.handle_click_close = Mock(return_value=False)
+        ui.handle_connect_failed = Mock(return_value=False)
+        ui.tap_point = Mock()
+
+        sim_frame = load_image(SIM_RESUME_SHOT)
+        black_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        result_frame = _shifted_result_confirm_frame(dx=-8, dy=0)
+        lobby_frame = _lobby_frame()
+
+        # Verify shifted result frame requires offset=(20, 20) (fails at offset=(0, 0)).
+        self.assertFalse(assets.RESULT_CONFIRM.match(result_frame, offset=(0, 0)))
+        self.assertTrue(assets.RESULT_CONFIRM.match(result_frame, offset=(20, 20)))
+        assets.RESULT_CONFIRM.clear_offset()
+
+        now = [100.0]
+        state = ['sim_resume']
+        fade_frames = [0]
+        shots = [0]
+        clicked_boxes = []
+
+        def on_click(btn):
+            clicked_boxes.append((btn, tuple(int(v) for v in btn.button)))
+            if btn is assets.SIM_RESUME and state[0] == 'sim_resume':
+                state[0] = 'fade'
+                fade_frames[0] = 0
+            elif btn is assets.RESULT_CONFIRM and state[0] == 'result':
+                state[0] = 'lobby'
+            else:
+                raise AssertionError(f'Unexpected click {btn} in state {state[0]}')
+
+        def take_screenshot():
+            shots[0] += 1
+            if shots[0] > 25:
+                raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+            now[0] += 0.5
+            if state[0] == 'sim_resume':
+                ui.device.image = sim_frame
+            elif state[0] == 'fade':
+                fade_frames[0] += 1
+                if fade_frames[0] <= 2:
+                    ui.device.image = black_frame
+                else:
+                    state[0] = 'result'
+                    ui.device.image = result_frame
+            elif state[0] == 'result':
+                ui.device.image = result_frame
+            else:
+                ui.device.image = lobby_frame
+
+        ui.device.image = sim_frame
+        ui.device.has_cached_image = True
+        ui.device.click.side_effect = on_click
+        ui.device.screenshot.side_effect = take_screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertTrue(ui.handle_app_boot(allow_rogue_entry=allow_rogue_entry))
+
+        self.assertEqual([b for b, _ in clicked_boxes], [assets.SIM_RESUME, assets.RESULT_CONFIRM])
+        retreat_box = clicked_boxes[0][1]
+        self.assertGreaterEqual(retreat_box[0], 309)
+        self.assertGreaterEqual(retreat_box[1], 524)
+        self.assertLessEqual(retreat_box[2], 631)
+        self.assertLessEqual(retreat_box[3], 580)
+        # RESULT_CONFIRM shifted by dx=-8.
+        self.assertEqual(clicked_boxes[1][1], (991, 635, 1237, 690))
+        ui.tap_point.assert_not_called()
+        self.assertIs(ui.device.image, lobby_frame)
+
+    def test_boot_dismisses_sim_resume_and_post_retreat_result_to_lobby(self):
+        self._run_sim_resume_boot_flow(allow_rogue_entry=False)
+
+    def test_boot_with_rogue_entry_retreats_sim_resume_instead_of_handoff(self):
+        self._run_sim_resume_boot_flow(allow_rogue_entry=True)
+
+    def test_boot_sim_resume_retry_stays_handled_without_unknown_taps(self):
+        from module.chaoszero import assets
+
+        ui = _new_ui()
+        ui.handle_maintenance = Mock(return_value=False)
+        ui.handle_download_confirm = Mock(return_value=False)
+        ui.handle_policy_result = Mock(return_value=False)
+        ui.handle_announce = Mock(return_value=False)
+        ui.handle_checkin_popup = Mock(return_value=False)
+        ui.handle_click_close = Mock(return_value=False)
+        ui.handle_connect_failed = Mock(return_value=False)
+        ui.tap_point = Mock()
+
+        sim_frame = load_image(SIM_RESUME_SHOT)
+        lobby_frame = _lobby_frame()
+        now = [100.0]
+        clicks = [0]
+        state = ['sim_resume']
+        shots = [0]
+
+        def on_click(btn):
+            self.assertIs(btn, assets.SIM_RESUME)
+            clicks[0] += 1
+            if clicks[0] >= 2:
+                state[0] = 'lobby'
+
+        def take_screenshot():
+            shots[0] += 1
+            if shots[0] > 40:
+                raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+            now[0] += 1.0
+            ui.device.image = lobby_frame if state[0] == 'lobby' else sim_frame
+
+        ui.device.image = sim_frame
+        ui.device.has_cached_image = True
+        ui.device.click.side_effect = on_click
+        ui.device.screenshot.side_effect = take_screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertTrue(ui.handle_app_boot(allow_rogue_entry=True))
+
+        self.assertEqual(clicks[0], 2)
+        ui.tap_point.assert_not_called()
+
+    def test_ui_additional_handles_sim_resume_and_post_retreat_result(self):
+        from module.chaoszero import assets
+
+        ui = _new_ui()
+        ui.handle_maintenance = Mock(return_value=False)
+        ui.handle_policy_result = Mock(return_value=False)
+        ui.handle_download_confirm = Mock(return_value=False)
+        ui.handle_connect_failed = Mock(return_value=False)
+        ui.handle_announce = Mock(return_value=False)
+        ui.handle_checkin_popup = Mock(return_value=False)
+        ui.handle_click_close = Mock(return_value=False)
+
+        sim_frame = load_image(SIM_RESUME_SHOT)
+        black_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        result_frame = _shifted_result_confirm_frame(dx=-8, dy=0)
+        lobby_frame = _lobby_frame()
+
+        now = [100.0]
+        state = ['sim_resume']
+        fade_frames = [0]
+        shots = [0]
+
+        def on_click(btn):
+            if btn is assets.SIM_RESUME and state[0] == 'sim_resume':
+                state[0] = 'fade'
+                fade_frames[0] = 0
+            elif btn is assets.RESULT_CONFIRM and state[0] == 'result':
+                state[0] = 'lobby'
+            else:
+                raise AssertionError(f'Unexpected click {btn} in state {state[0]}')
+
+        def take_screenshot():
+            shots[0] += 1
+            if shots[0] > 20:
+                raise AssertionError(f'Unbounded screenshots in state {state[0]}')
+            now[0] += 0.5
+            if state[0] == 'fade':
+                fade_frames[0] += 1
+                if fade_frames[0] <= 2:
+                    ui.device.image = black_frame
+                else:
+                    state[0] = 'result'
+                    ui.device.image = result_frame
+            elif state[0] == 'result':
+                ui.device.image = result_frame
+            else:
+                ui.device.image = lobby_frame
+
+        ui.device.image = sim_frame
+        ui.device.click.side_effect = on_click
+        ui.device.screenshot.side_effect = take_screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertTrue(ui.ui_additional())
+
+        clicked = [c[0][0] for c in ui.device.click.call_args_list]
+        self.assertEqual(clicked, [assets.SIM_RESUME, assets.RESULT_CONFIRM])
+
+    def test_rogue_resume_appear_excludes_sim_resume(self):
+        from module.chaoszero.rogue.task import ChaoszeroRogue
+
+        rogue = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        rogue.device = Mock()
+        rogue.interval_timer = {}
+
+        rogue.device.image = load_image(SIM_RESUME_SHOT)
+        self.assertFalse(rogue.rogue_resume_appear())
+
+        rogue.device.image = load_image(ROGUE_RESUME_SHOT)
+        self.assertTrue(rogue.rogue_resume_appear())

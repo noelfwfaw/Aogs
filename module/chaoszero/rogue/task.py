@@ -38,7 +38,7 @@ from module.chaoszero.assets import (
     ROGUE_REMOVE_DONE, ROGUE_REMOVE_SKIP, ROGUE_REST, ROGUE_REST_SHOP, ROGUE_RESUME,
     ROGUE_RETREAT, ROGUE_REWARD_LEVEL, ROGUE_SAVE_TITLE, ROGUE_SCULPT_ENTRY, ROGUE_SCULPT_SUCCESS,
     ROGUE_SCULPT_TITLE, ROGUE_STORY, ROGUE_TASK_COMPLETE, ROGUE_TRANSFORM, ROGUE_TURN,
-    ROGUE_ZOOM_OUT, TEAM_TITLE,
+    ROGUE_ZOOM_OUT, SIM_RESUME, TEAM_TITLE,
 )
 from module.chaoszero.chaoszero_ui import ChaoszeroUI
 from module.chaoszero.page import page_main
@@ -2533,6 +2533,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         Returns:
             bool: If this frame is the resume dialog.
         """
+        if self.appear(SIM_RESUME, offset=(20, 20), similarity=0.88):
+            return False
         return self.appear(ROGUE_RESUME, offset=(30, 30), similarity=0.92)
 
     def rogue_meditate_available(self):

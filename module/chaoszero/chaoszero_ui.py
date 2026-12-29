@@ -48,7 +48,7 @@ from module.chaoszero.assets import (ANNOUNCE_CLOSE, ARK_TITLE, ARK_WAR_AUTO, AR
                                      ROGUE_SEASON_HUB, ROGUE_SEASON_HUB_S6, ROGUE_SEASON_REROLL,
                                      ROGUE_SEASON_TITLE,
                                      ROGUE_TEAM_MODE, ROGUE_TEAM_MODE_DARK,
-                                     SIM_PAGE, SIM_TITLE, TEAM_TITLE, TRAINING_TABS, TRAINING_TITLE,
+                                     SIM_PAGE, SIM_RESUME, SIM_TITLE, TEAM_TITLE, TRAINING_TABS, TRAINING_TITLE,
                                      TWILIGHT_MAP_TITLE, TWILIGHT_MODE_ENTRY, TWILIGHT_REWARD_TITLE,
                                      TWILIGHT_SAVE_TITLE, TWILIGHT_STAGE_CONFIG)
 from module.chaoszero.maintenance import Maintenance
@@ -337,6 +337,9 @@ class ChaoszeroUI(Maintenance, UI):
             elif self.handle_click_close():
                 pass
 
+            elif self.handle_sim_resume():
+                tap.reset()
+
             # End
             elif self.ui_page_appear(page_main):
                 logger.info('Game is at page_main')
@@ -484,6 +487,53 @@ class ChaoszeroUI(Maintenance, UI):
                 self.device.click_record_clear()
                 self.tap_point(*CLICK_CLOSE_POINT, name='CHAOSZERO_CLICK_CLOSE')
             return True
+        return False
+
+    def handle_sim_resume(self):
+        """
+        Dismiss the ongoing simulation resume modal by pressing 「撤退」.
+
+        Triggered after a disconnect or restart while a Simulation / Twilight /
+        Weekly battle was active (「有進行中的模擬資訊。是否要繼續進行？」).
+        Retreating fades through a short black screen into the 「挑戰失敗」
+        result screen (`RESULT_CONFIRM`, shifted dx=-8) or defeat TIP screen
+        (`ROGUE_DEFEAT_TIP`), so this handler also clears that immediate
+        post-retreat screen before returning control to the caller.
+
+        Returns:
+            bool: If the simulation resume dialog was on screen.
+        """
+        if self.appear(SIM_RESUME, offset=(20, 20), similarity=0.88):
+            if self.get_interval_timer(SIM_RESUME, 3).reached_and_reset():
+                logger.info('Ongoing simulation resume dialog, press 撤退')
+                self.device.click_record_clear()
+                self.device.click(SIM_RESUME)
+                if not self.wait_until_disappear(SIM_RESUME, offset=(20, 20),
+                                                 timeout=5, settle=2):
+                    logger.warning('The ongoing simulation resume dialog is still there')
+                    return True
+                for _ in self.loop(skip_first=False, timeout=8):
+                    self.device.stuck_record_clear()
+                    if self.ui_page_appear(page_main):
+                        break
+                    if self.appear(SIM_RESUME, offset=(20, 20), similarity=0.88):
+                        break
+                    if self.appear(RESULT_CONFIRM, offset=(20, 20)):
+                        logger.info('Post-retreat result page, press 確認')
+                        self.device.click_record_clear()
+                        self.device.click(RESULT_CONFIRM)
+                        self.wait_until_disappear(RESULT_CONFIRM, offset=(20, 20),
+                                                  timeout=10, settle=2)
+                        break
+                    if self.appear(ROGUE_DEFEAT_TIP, offset=(18, 12), similarity=0.85):
+                        logger.info('Post-retreat defeat TIP, press 下一步')
+                        self.device.click_record_clear()
+                        self.device.click(ROGUE_DEFEAT_TIP)
+                        self.wait_until_disappear(ROGUE_DEFEAT_TIP, offset=(18, 12),
+                                                  timeout=10, settle=2)
+                        break
+            return True
+
         return False
 
     def handle_pass_page(self):
@@ -719,6 +769,9 @@ class ChaoszeroUI(Maintenance, UI):
             return True
 
         if self.handle_click_close():
+            return True
+
+        if self.handle_sim_resume():
             return True
 
         if self.handle_pass_page():
