@@ -215,7 +215,7 @@ class LostswordArena(LostswordUI):
         if value:
             return value
 
-        for _ in self.loop(skip_first=False, timeout=3):
+        for _ in self.loop(skip_first=False, timeout=Timer(3)):
             value = self._arena_ticket_ocr()
             if value:
                 return value

@@ -89,6 +89,28 @@ class CrashWatch:
             self.check_game_crash()
             yield image
 
+    def loop_state(self, *, skip_first=True, timeout=None, screenshot=True, hierarchy=False):
+        """原生 `LoopState` 状态循环，保持与 `loop()` 等效的闪退检测。
+
+        无图片轮次（`screenshot=False` 或首轮跳采且尚无截图）仍按后台进程/前台
+        状态检测闪退并向上抛出 `GameCrashed`，但跳过依赖画面的 `hot_update_state()`
+        以免误读旧图或空图。
+        """
+        for state in super().loop_state(
+            skip_first=skip_first,
+            timeout=timeout,
+            screenshot=screenshot,
+            hierarchy=hierarchy,
+        ):
+            has_image = screenshot and (
+                state.image is not None or getattr(self.device, 'image', None) is not None
+            )
+            if has_image:
+                self.check_game_crash()
+            else:
+                self.check_game_crash(allow_image_check=False)
+            yield state
+
     def wait_seconds(self, seconds):
         """等待指定秒数，同时保持闪退检测与卡死计数清理。"""
         for _ in self.loop(timeout=seconds):
@@ -130,7 +152,7 @@ class CrashWatch:
             if self._crash_probe_thread is threading.current_thread():
                 self._crash_probe_thread = None
 
-    def _handle_crash_probe(self, status, info):
+    def _handle_crash_probe(self, status, info, allow_image_check=True):
         if status == 'error':
             logger.warning('闪退检测：adb 查进程失败（%s），跳过本轮' % info)
             self.crash_missing = 0
@@ -140,7 +162,12 @@ class CrashWatch:
             return
         # 热更新 / 编译着色器期间会有一两帧退到桌面（客户端在重建 Activity），
         # 这不是闪退；而且这时重启又要等好几分钟。直接不计数。
-        if self.hot_update_state():
+        in_hot = (
+            self.hot_update_state()
+            if allow_image_check
+            else getattr(self, 'in_hot_update', lambda: False)()
+        )
+        if in_hot:
             self.crash_missing = 0
             return
 
@@ -154,7 +181,7 @@ class CrashWatch:
             raise GameCrashed('%s，连续 %d 次' % (reason, CRASH_CONFIRM),
                               gone=gone)
 
-    def check_game_crash(self):
+    def check_game_crash(self, allow_image_check=True):
         """后台异步查闪退，连续多次确认「进程没了 / 退回桌面」才抛 `GameCrashed`。
 
         `adb_shell` 在后台线程里执行，不阻塞主循环截图与点击；adb 自己掉线时跳过本轮。
@@ -168,7 +195,7 @@ class CrashWatch:
             epoch = self._crash_epoch
             thread = self._crash_probe_thread
         if result is not None and result[0] == epoch:
-            self._handle_crash_probe(result[1], result[2])
+            self._handle_crash_probe(result[1], result[2], allow_image_check=allow_image_check)
             if self._crash_timer is not None:
                 self._crash_timer.reset()
 

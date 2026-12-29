@@ -149,6 +149,8 @@ class StarsaviorStartup:
           `E_213_1` 1.000 / 0.601，`E_214_1` 1.000 / 0.642。
         ❗认到就把 `hot_update_until` 推后：这段时间内不判闪退、不强杀。
         """
+        if hasattr(self.device, 'image') and self.device.image is None:
+            return ''
         if self.appear(E_212_1, offset=30):
             self.hot_update_until = time.time() + HOT_UPDATE_TTL
             return 'dialog'

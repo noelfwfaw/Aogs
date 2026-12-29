@@ -316,42 +316,175 @@ class PilotCacheAndLoopTest(unittest.TestCase):
     # Subclass loop compatibility (ResonancePrison & Starsavior2)
     # ------------------------------------------------------------------
 
-    def test_resonance_prison_loop_preserves_briefing_guard_with_none_image(self):
+    def test_resonance_prison_loop_and_loop_state_briefing_guard(self):
         server.set_server('resonance')
         from module.resonance import assets
         from module.resonance.prison import ResonancePrison
 
         popup = load_image(FIXTURES / 'resonance' / 'prison_breakout_briefing.png')
         center = load_image(FIXTURES / 'resonance' / 'prison_center.png')
+        tree = SimpleNamespace(tag='root')
 
+        # 1) Legacy loop() with image=None captures popup, dismisses it, skips it, yields center.
         dev = _ReplayDevice([popup, center])
         self.assertIsNone(dev.image)
         task = ResonancePrison.__new__(ResonancePrison)
         task.device = dev
         task.interval_timer = {}
-
         with patch('module.base.timer.time', return_value=100):
             first = next(task.loop(skip_first=True, timeout=4))
         self.assertIs(first, center)
         dev.click.assert_called_once_with(assets.PRISON_BREAKOUT_BRIEFING)
         self.assertEqual(dev.screenshot_calls, 2)
 
-    def test_starsavior_loop_preserves_crash_watch_hook(self):
+        # 2) loop_state(skip_first=False) dismisses popup and skips the occluded LoopState.
+        dev2 = _ReplayDevice([popup, center])
+        task2 = ResonancePrison.__new__(ResonancePrison)
+        task2.device = dev2
+        task2.interval_timer = {}
+        with patch('alasio.base.timer.time.perf_counter', return_value=10.0), \
+                patch('module.base.timer.time', return_value=100):
+            state = next(task2.loop_state(skip_first=False, timeout=4))
+        self.assertIsInstance(state, LoopState)
+        self.assertIs(state.image, center)
+        self.assertEqual(state.count, 2)
+        dev2.click.assert_called_once_with(assets.PRISON_BREAKOUT_BRIEFING)
+
+        # 3) loop_state(skip_first=True) with cached popup dismisses it on iteration 0 and yields center.
+        dev3 = _ReplayDevice([center])
+        dev3.set_image(popup)
+        task3 = ResonancePrison.__new__(ResonancePrison)
+        task3.device = dev3
+        task3.interval_timer = {}
+        with patch('alasio.base.timer.time.perf_counter', return_value=10.0), \
+                patch('module.base.timer.time', return_value=100):
+            state3 = next(task3.loop_state(skip_first=True, timeout=4))
+        self.assertIs(state3.image, center)
+        self.assertEqual(state3.count, 1)
+        dev3.click.assert_called_once_with(assets.PRISON_BREAKOUT_BRIEFING)
+
+        # 4) Hierarchy-only loop_state() must NOT check or click a stale popup image.
+        dev4 = _ReplayDevice(frames=[], hierarchies=[tree])
+        dev4.set_image(popup)
+        task4 = ResonancePrison.__new__(ResonancePrison)
+        task4.device = dev4
+        task4.interval_timer = {}
+        task4.handle_prison_breakout_briefing = Mock(return_value=True)
+        with patch('alasio.base.timer.time.perf_counter', return_value=10.0):
+            state4 = next(task4.loop_state(skip_first=False, screenshot=False, hierarchy=True, timeout=4))
+        self.assertIsNone(state4.image)
+        self.assertIs(state4.hierarchy, tree)
+        self.assertEqual(state4.count, 1)
+        self.assertEqual(dev4.screenshot_calls, 0)
+        task4.handle_prison_breakout_briefing.assert_not_called()
+        dev4.click.assert_not_called()
+
+    def test_starsavior_loop_and_loop_state_preserve_crash_watch_and_recovery(self):
         server.set_server('starsavior')
         from module.starsavior.reroll.crash_watch import GameCrashed
         from module.starsavior.reroll.task import Starsavior2
 
         frame = np.zeros((16, 16, 3), dtype=np.uint8)
+        tree = SimpleNamespace(tag='root')
+
+        # 1) Legacy loop() invokes check_game_crash() on every yielded frame.
         dev = _ReplayDevice([frame, frame])
         task = Starsavior2.__new__(Starsavior2)
         task.device = dev
         task.check_game_crash = Mock(side_effect=[None, GameCrashed('gone', gone=True)])
-
         gen = task.loop(skip_first=True)
         self.assertIs(next(gen), frame)
         with self.assertRaises(GameCrashed):
             next(gen)
         self.assertEqual(task.check_game_crash.call_count, 2)
+
+        # 2) loop_state(screenshot=True) invokes check_game_crash() with image checks enabled.
+        dev2 = _ReplayDevice([frame, frame])
+        task2 = Starsavior2.__new__(Starsavior2)
+        task2.device = dev2
+        task2.check_game_crash = Mock(side_effect=[None, GameCrashed('gone', gone=True)])
+        gen2 = task2.loop_state(skip_first=False, screenshot=True)
+        self.assertIs(next(gen2).image, frame)
+        with self.assertRaises(GameCrashed):
+            next(gen2)
+        self.assertEqual(task2.check_game_crash.call_count, 2)
+        self.assertEqual(task2.check_game_crash.call_args_list[0].kwargs, {})
+
+        # 3) No-image loop_state(screenshot=False, hierarchy=True) skips hot_update_state()
+        #    on stale device.image yet still raises GameCrashed after repeated gone probes.
+        dev3 = _ReplayDevice(frames=[], hierarchies=[tree, tree])
+        dev3.set_image(frame)
+        task3 = Starsavior2.__new__(Starsavior2)
+        task3.device = dev3
+        task3.arm_crash_watch()
+        task3.crash_grace_until = 0.0
+        task3.hot_update_until = 0.0
+        task3.hot_update_state = Mock(return_value='progress')
+        task3._crash_timer = Timer(999).start()
+
+        gen3 = task3.loop_state(skip_first=False, screenshot=False, hierarchy=True)
+        task3._crash_probe_result = (task3._crash_epoch, 'gone', None)
+        s_first = next(gen3)
+        self.assertIsNone(s_first.image)
+        self.assertIs(s_first.hierarchy, tree)
+        self.assertEqual(task3.crash_missing, 1)
+        task3.hot_update_state.assert_not_called()
+
+        task3._crash_probe_result = (task3._crash_epoch, 'gone', None)
+        with self.assertRaises(GameCrashed) as ctx:
+            next(gen3)
+        self.assertTrue(ctx.exception.gone)
+        task3.hot_update_state.assert_not_called()
+
+        # 4) GameCrashed raised from both loop() and loop_state() triggers restart_game() in run().
+        for mode in ('loop', 'loop_state'):
+            with self.subTest(mode=mode):
+                dev_r = _ReplayDevice([frame, frame, frame])
+                runner = Starsavior2.__new__(Starsavior2)
+                runner.device = dev_r
+                runner.config = SimpleNamespace(Starsavior2_Nickname='Test')
+                runner.load_plan = Mock()
+                runner.reroll_count = 0
+                runner.targets = ()
+                runner.target_mode = 'any'
+                runner.stop_at = ''
+                runner.stop_ssr = 0
+                runner.ssr_hit = False
+                runner.ssr_count = 0
+                runner.disarm_crash_watch = Mock()
+                runner.arm_crash_watch = Mock()
+                runner.mid_run_screen = Mock(return_value=True)
+                runner.wait_start_screen = Mock(return_value=True)
+                runner.warmup_ocr = Mock()
+                runner.dismiss_tutorial_route = Mock()
+                runner.resume_stage = Mock(return_value='hall')
+                runner.resume_to_hall = Mock(return_value=True)
+                runner.claim = Mock()
+                runner.gacha = Mock()
+                runner.verify = Mock()
+                runner.notify_round = Mock()
+                runner.report_plan = Mock()
+                runner.restart_game = Mock()
+                runner.resume_after_crash = False
+                attempts = [0]
+
+                def fake_login():
+                    attempts[0] += 1
+                    if attempts[0] == 1:
+                        runner.check_game_crash = Mock(side_effect=GameCrashed('进程消失，连续 2 次', gone=True))
+                        if mode == 'loop':
+                            next(runner.loop(skip_first=False))
+                        else:
+                            next(runner.loop_state(skip_first=False))
+                    return True
+
+                runner.login = Mock(side_effect=fake_login)
+                runner.run()
+
+                self.assertEqual(attempts[0], 2)
+                runner.restart_game.assert_called_once_with(gone=True, force=False)
+                runner.dismiss_tutorial_route.assert_called_once()
+                runner.verify.assert_called_once()
 
 
 if __name__ == '__main__':

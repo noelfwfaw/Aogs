@@ -278,25 +278,28 @@ class LostswordArenaTest(unittest.TestCase):
         task.config.task_delay.assert_called_once_with(server_update=True)
 
     def test_arena_ticket_count_recheck_requests_fresh_frame(self):
-        from itertools import count
         from alasio.device.base import DeviceBase
 
         class _ReplayDevice(DeviceBase):
-            def __init__(self, frames):
+            def __init__(self, frames, clock, step=0.2):
                 super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
                 self._frames = iter(frames)
+                self._clock = clock
+                self._step = step
                 self.screenshot_calls = 0
 
             def screenshot(self):
                 self.screenshot_calls += 1
+                self._clock[0] += self._step
                 self.set_image(next(self._frames))
                 return self.image
 
         frame_a = np.zeros((720, 1280, 3), np.uint8)
         frame_b = np.full((720, 1280, 3), 255, np.uint8)
-        dev = _ReplayDevice([frame_b])
-        dev.set_image(frame_a)
 
+        now = [100.0]
+        dev = _ReplayDevice([frame_b], now, step=0.2)
+        dev.set_image(frame_a)
         task = LostswordArena.__new__(LostswordArena)
         task.device = dev
         seen_frames = []
@@ -306,7 +309,7 @@ class LostswordArenaTest(unittest.TestCase):
             return 0 if task.device.image is frame_a else 3
 
         task._arena_ticket_ocr = Mock(side_effect=fake_ocr)
-        with patch('module.base.timer.time', side_effect=count(100, 0.2)):
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
             self.assertEqual(task.arena_ticket_count(), 3)
         self.assertEqual(len(seen_frames), 2)
         self.assertIs(seen_frames[0], frame_a)
@@ -314,24 +317,28 @@ class LostswordArenaTest(unittest.TestCase):
         self.assertEqual(dev.screenshot_calls, 1)
 
         # Positive reading on the first frame does not take extra screenshots.
-        dev2 = _ReplayDevice([])
+        now2 = [100.0]
+        dev2 = _ReplayDevice([], now2, step=2.0)
         dev2.set_image(frame_b)
         task2 = LostswordArena.__new__(LostswordArena)
         task2.device = dev2
         task2._arena_ticket_ocr = Mock(return_value=5)
-        self.assertEqual(task2.arena_ticket_count(), 5)
+        with patch('module.base.timer.time', side_effect=lambda: now2[0]):
+            self.assertEqual(task2.arena_ticket_count(), 5)
         self.assertEqual(dev2.screenshot_calls, 0)
+        self.assertEqual(now2[0] - 100.0, 0.0)
 
-        # Persistent zero times out cleanly and returns 0.
-        # Timer.from_seconds(3) sets count=int(3/0.5)=6, so provide enough frames.
-        dev3 = _ReplayDevice([frame_a] * 10)
+        # Persistent zero on a slow device (2s per screenshot) exits after 2 fresh shots (4s), not 6 (12s).
+        now3 = [100.0]
+        dev3 = _ReplayDevice([frame_a] * 10, now3, step=2.0)
         dev3.set_image(frame_a)
         task3 = LostswordArena.__new__(LostswordArena)
         task3.device = dev3
         task3._arena_ticket_ocr = Mock(return_value=0)
-        with patch('module.base.timer.time', side_effect=count(100, 1.5)):
+        with patch('module.base.timer.time', side_effect=lambda: now3[0]):
             self.assertEqual(task3.arena_ticket_count(), 0)
-        self.assertGreaterEqual(dev3.screenshot_calls, 1)
+        self.assertEqual(dev3.screenshot_calls, 2)
+        self.assertEqual(now3[0] - 100.0, 4.0)
 
     def test_arena_pick_and_fight_avoid_duplicate_quick_match_on_same_frame(self):
         from alasio.device.base import DeviceBase

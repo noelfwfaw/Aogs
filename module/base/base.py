@@ -148,9 +148,9 @@ class ModuleBase(AlasioModuleBase):
         Opt-in bridge to Alasio's native `LoopState` state loop.
 
         Keeps `loop()` returning screenshots for all existing callers and
-        subclasses. Subclasses that override `loop()` with per-iteration checks
-        (such as `ResonancePrison` or `Starsavior2`) must also override
-        `loop_state()` before calling it.
+        subclasses. `ResonancePrison` and `Starsavior2` (`CrashWatch`) override
+        `loop_state()` with their equivalent per-iteration guards; any future
+        subclass overriding `loop()` must also override `loop_state()`.
 
         Args:
             skip_first (bool): True to skip capture on iteration 0 (yields

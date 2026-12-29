@@ -1614,3 +1614,185 @@ class TestResonanceTrade(unittest.TestCase):
         bp_task.use_restock_books.assert_not_called()
         bp_task._select_buy_targets.assert_not_called()
         self.assertEqual(bp_task._last_buy_unlock_updates, {'明前龙井': True, '龙井茶': False})
+
+    def test_buy_plan_staging_verification_edge_cases(self):
+        from types import SimpleNamespace
+        from alasio.device.base import DeviceBase
+        from module.base.button import Button
+        from module.resonance import assets
+        from module.resonance.trade import CARGO_OCR, ResonanceTrade
+
+        class _ReplayBuyDevice(DeviceBase):
+            def __init__(self, frames):
+                super().__init__(SimpleNamespace(Error_ScreenshotLength=5))
+                self._frames = list(frames)
+                self.screenshot_calls = 0
+                self.click = Mock()
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                self.screenshot_calls += 1
+                idx = min(self.screenshot_calls - 1, len(self._frames) - 1)
+                self.set_image(self._frames[idx].copy())
+                return self.image
+
+        buy_base = load_image(assets.TRADE_BUY_CHECK.file)
+        buy_staged = buy_base + load_image(assets.TRADE_CANCEL_ALL.file) + load_image(assets.TRADE_BUY_CONFIRM.file)
+        btn_a = Button(area=(500, 145, 852, 258), color=(0, 0, 0), button=(660, 170, 830, 233), name='CARD_A')
+        btn_b = Button(area=(500, 264, 852, 377), color=(0, 0, 0), button=(660, 289, 830, 352), name='CARD_B')
+
+        def make_task(frames, cargo_seq, cards_seq):
+            dev = _ReplayBuyDevice(frames)
+            dev.set_image(frames[0].copy())
+            task = ResonanceTrade.__new__(ResonanceTrade)
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.scroll_buy_list = Mock(return_value=False)
+            task.negotiate = Mock()
+            task._confirm_and_dismiss_report = Mock()
+            task.visible_buy_cards = Mock(side_effect=cards_seq)
+            cargo_mock = patch.object(CARGO_OCR, 'ocr', side_effect=cargo_seq)
+            return task, dev, cargo_mock
+
+        def leg(*names):
+            return {'restock': 0, 'combinations': [{'name': n, 'buy_lot': 10, 'available_lot': 10} for n in names]}
+
+        # 1) Valid -> None with card still visible: uncertain, no retry, target retained, 0 submits.
+        t1, d1, cm1 = make_task(
+            [buy_staged] * 4,
+            ['100+0/500', '', '', ''],
+            [[('明前龙井', btn_a, 145, 258)]] * 5,
+        )
+        with cm1, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            targets = {'明前龙井'}
+            staged, unconf = t1._stage_visible_targets(targets)
+            self.assertEqual(staged, set())
+            self.assertEqual(unconf, {'明前龙井'})
+            self.assertEqual(targets, {'明前龙井'})
+            self.assertEqual(d1.click.call_count, 1)
+
+        t1b, d1b, cm1b = make_task(
+            [buy_staged] * 5,
+            ['100+0/500', '', '', ''],
+            [[('明前龙井', btn_a, 145, 258)]] * 5,
+        )
+        with cm1b, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t1b.buy_plan(leg('明前龙井')))
+        self.assertEqual(d1b.click.call_count, 1)
+        self.assertEqual(t1b._last_buy_unconfirmed, {'明前龙井'})
+        t1b._confirm_and_dismiss_report.assert_not_called()
+
+        # 2) None -> valid with cancel already shown and card still visible: uncertain, no retry, 0 submits.
+        t2, d2, cm2 = make_task(
+            [buy_staged] * 5,
+            ['', '100+40/500', '100+40/500', '100+40/500'],
+            [[('明前龙井', btn_a, 145, 258)]] * 5,
+        )
+        with cm2, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t2.buy_plan(leg('明前龙井')))
+        self.assertEqual(d2.click.call_count, 1)
+        self.assertEqual(t2._last_buy_unconfirmed, {'明前龙井'})
+        t2._confirm_and_dismiss_report.assert_not_called()
+
+        # 3a) Single-frame card name OCR miss during animation, then cargo updates -> 1 click confirms.
+        t3a, d3a, cm3a = make_task(
+            [buy_staged] * 5,
+            ['100+0/500', '100+0/500', '100+40/500'],
+            [
+                [('明前龙井', btn_a, 145, 258)],  # _stage_visible_targets pick
+                [],                                # post-click frame 1: name dropped
+                [('明前龙井', btn_a, 145, 258)],  # post-click frame 2: cargo increased
+            ],
+        )
+        with cm3a, patch('module.base.timer.time', side_effect=count(100, 0.5)):
+            self.assertTrue(t3a.buy_plan(leg('明前龙井')))
+        self.assertEqual(d3a.click.call_count, 1)
+        self.assertEqual(t3a._last_buy_staged, {'明前龙井'})
+        self.assertFalse(t3a._last_buy_partial)
+        t3a._confirm_and_dismiss_report.assert_called_once()
+
+        # 3b) Single-frame name miss followed by unchanged cargo + card visible does NOT falsely confirm.
+        # Note: Timer(3, count=2) with count step 2.0 polls 3 times per attempt (100->102->104->106).
+        t3b, d3b, cm3b = make_task(
+            [buy_staged] * 8,
+            ['100+0/500'] * 8,
+            [
+                [('明前龙井', btn_a, 145, 258)],  # pick
+                [],                                # attempt 1 wait 1: dropped name, unchanged cargo
+                [('明前龙井', btn_a, 145, 258)],  # attempt 1 wait 2: card still there
+                [('明前龙井', btn_a, 145, 258)],  # attempt 1 wait 3: card still there
+                [('明前龙井', btn_a, 145, 258)],  # retry re-locate
+                [('明前龙井', btn_a, 145, 258)],  # retry wait 1
+                [('明前龙井', btn_a, 145, 258)],  # retry wait 2
+                [('明前龙井', btn_a, 145, 258)],  # retry wait 3
+            ],
+        )
+        with cm3b, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertFalse(t3b.buy_plan(leg('明前龙井')))
+        self.assertEqual(d3b.click.call_count, 2)
+        self.assertEqual(t3b._last_buy_unconfirmed, {'明前龙井'})
+        t3b._confirm_and_dismiss_report.assert_not_called()
+
+        # 4) Swallowed click -> confirmed not_staged -> bounded retry succeeds with 2 clicks, 1 submit.
+        # Timer(3, count=2) with step 2.0 checks 3 frames per attempt: before + 3 unchanged + retry increased.
+        t4, d4, cm4 = make_task(
+            [buy_staged] * 6,
+            ['100+0/500', '100+0/500', '100+0/500', '100+0/500', '100+40/500'],
+            [
+                [('明前龙井', btn_a, 145, 258)],  # pick
+                [('明前龙井', btn_a, 145, 258)],  # attempt 1 wait 1 (unchanged)
+                [('明前龙井', btn_a, 145, 258)],  # attempt 1 wait 2 (unchanged)
+                [('明前龙井', btn_a, 145, 258)],  # attempt 1 wait 3 (unchanged)
+                [('明前龙井', btn_a, 145, 258)],  # retry re-locate
+                [('明前龙井', btn_a, 145, 258)],  # attempt 2 wait 1 (increased)
+            ],
+        )
+        with cm4, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertTrue(t4.buy_plan(leg('明前龙井')))
+        self.assertEqual(d4.click.call_count, 2)
+        self.assertEqual(t4._last_buy_staged, {'明前龙井'})
+        self.assertEqual(t4._last_buy_unconfirmed, set())
+        self.assertFalse(t4._last_buy_partial)
+        t4._confirm_and_dismiss_report.assert_called_once()
+
+        # 5) Partial plan: A confirms in 1 click, B persistently times out (2 clicks) -> submits once as partial.
+        t5, d5, cm5 = make_task(
+            [buy_staged] * 12,
+            ['100+0/500', '100+20/500'] + ['100+20/500'] * 10,
+            [
+                [('明前龙井', btn_a, 145, 258), ('叫化童鸡', btn_b, 264, 377)],  # pick A
+                [('叫化童鸡', btn_b, 264, 377)],                                # A staged
+                [('叫化童鸡', btn_b, 264, 377)],                                # pick B
+                [('叫化童鸡', btn_b, 264, 377)],                                # B attempt 1 wait 1
+                [('叫化童鸡', btn_b, 264, 377)],                                # B attempt 1 wait 2
+                [('叫化童鸡', btn_b, 264, 377)],                                # B attempt 1 wait 3
+                [('叫化童鸡', btn_b, 264, 377)],                                # B retry re-locate
+                [('叫化童鸡', btn_b, 264, 377)],                                # B attempt 2 wait 1
+                [('叫化童鸡', btn_b, 264, 377)],                                # B attempt 2 wait 2
+                [('叫化童鸡', btn_b, 264, 377)],                                # B attempt 2 wait 3
+                [('叫化童鸡', btn_b, 264, 377)],                                # next loop exits (pending empty)
+            ],
+        )
+        with cm5, patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertTrue(t5.buy_plan(leg('明前龙井', '叫化童鸡')))
+        self.assertEqual(d5.click.call_count, 3)
+        self.assertEqual(t5._last_buy_staged, {'明前龙井'})
+        self.assertEqual(t5._last_buy_unconfirmed, {'叫化童鸡'})
+        self.assertTrue(t5._last_buy_partial)
+        t5._confirm_and_dismiss_report.assert_called_once()
+
+        # 6) Empty cart (cancel_before=False) transitioning to TRADE_CANCEL_ALL confirms even if cargo_before=None.
+        t6, d6, cm6 = make_task(
+            [buy_base, buy_staged],
+            [''] * 4,
+            [[('明前龙井', btn_a, 145, 258)]] * 3,
+        )
+        with cm6, patch('module.base.timer.time', side_effect=count(100, 0.5)):
+            self.assertTrue(t6.buy_plan(leg('明前龙井')))
+        self.assertEqual(d6.click.call_count, 1)
+        self.assertEqual(t6._last_buy_staged, {'明前龙井'})
+        self.assertFalse(t6._last_buy_partial)
+        t6._confirm_and_dismiss_report.assert_called_once()

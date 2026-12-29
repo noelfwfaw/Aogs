@@ -2917,6 +2917,24 @@ class ResonancePrison(ResonanceProfile):
                 continue
             yield image
 
+    def loop_state(self, *, skip_first=True, timeout=None, screenshot=True, hierarchy=False):
+        """Native `LoopState` loop keeping the breakout-briefing popup guard.
+
+        No-image iterations (`screenshot=False`, or `skip_first=True` while
+        `device.image` is `None`) skip the image-based briefing check rather
+        than reading a stale or missing screenshot.
+        """
+        for state in super().loop_state(
+            skip_first=skip_first,
+            timeout=timeout,
+            screenshot=screenshot,
+            hierarchy=hierarchy,
+        ):
+            if screenshot and getattr(self.device, 'image', None) is not None:
+                if self.handle_prison_breakout_briefing():
+                    continue
+            yield state
+
     def ui_additional(self):
         if super().ui_additional():
             return True
