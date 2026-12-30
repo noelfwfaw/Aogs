@@ -483,6 +483,66 @@ class TestIdleStopDevice:
             dev_ser.emulator_stop_and_wait.assert_called_once()
             assert q.is_holding('a') is False
 
+    def test_resonance_trade_short_wait_bypasses_min_wait_and_closes_emulator(self):
+        fake_backend = Mock()
+        fake_backend.scheduler_stopping.wait.return_value = True
+
+        # Cached device: ResonanceTrade short wait still stops app & emulator
+        sched = AogsScheduler('template')
+        sched.config = SimpleNamespace(
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
+            Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+            IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+            release=Mock(),
+        )
+        fake_dev = Mock()
+        fake_dev.emulator_instance_matches_config.return_value = True
+        fake_dev.emulator_stop_and_wait.return_value = True
+        sched.__dict__['device'] = fake_dev
+        short_future = getnow() + timedelta(seconds=EMULATOR_CLOSE_MIN_WAIT - 60)
+        with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+            mock_watcher.return_value.init.return_value.is_modified.return_value = False
+            try:
+                sched._wait_future('ResonanceTrade', short_future)
+            except SchedulerStop:
+                pass
+        fake_dev.app_stop.assert_called_once()
+        fake_dev.emulator_stop_and_wait.assert_called_once()
+
+        # Non-ResonanceTrade task with same short wait still skips closing emulator
+        sched_other = AogsScheduler('template')
+        sched_other.config = SimpleNamespace(
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
+            Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_game'),
+            IdleOptimization=SimpleNamespace(CloseEmulatorWhenEmpty=True),
+            release=Mock(),
+        )
+        other_dev = Mock()
+        sched_other.__dict__['device'] = other_dev
+        with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                patch('module.scheduler.scheduler.ConfigWatcher') as mock_watcher:
+            mock_watcher.return_value.init.return_value.is_modified.return_value = False
+            try:
+                sched_other._wait_future('HazeworldMail', getnow() + timedelta(seconds=EMULATOR_CLOSE_MIN_WAIT - 60))
+            except SchedulerStop:
+                pass
+        other_dev.app_stop.assert_not_called()
+        other_dev.emulator_stop_and_wait.assert_not_called()
+
+        # Uncached device: ResonanceTrade short wait probes without starting offline emulator
+        sched_offline = AogsScheduler('template')
+        sched_offline.config = SimpleNamespace(
+            Emulator=SimpleNamespace(Serial='127.0.0.1:16384'),
+            Optimization=SimpleNamespace(WhenTaskQueueEmpty='stop_device'),
+        )
+        with patch('module.device.device.Device', side_effect=EmulatorNotRunningError('offline')) as mock_dev:
+            sched_offline._handle_stop_device_idle(
+                getnow() + timedelta(seconds=EMULATOR_CLOSE_MIN_WAIT - 60),
+                task='ResonanceTrade',
+            )
+            mock_dev.assert_called_once_with(config=sched_offline.config, start_emulator=False)
+
 
 class TestEmulatorQueueIntegration:
     def test_webui_compat_reexport(self):
@@ -1968,3 +2028,71 @@ class TestStandaloneToolRunner:
         assert parse_cli_args(['--config', '苍雾', 'CrosscoreStory']) == ('CrosscoreStory', '苍雾', False, False, [])
         assert parse_cli_args(['Starsavior2', '--reset', '--config=demo']) == ('Starsavior2', 'demo', True, False, [])
         assert parse_cli_args(['Starsavior2', '--step', 'settle', 'login']) == ('Starsavior2', 'aogs', False, True, ['settle', 'login'])
+
+
+class TestResonanceOfflineMarketPrecheck:
+    def _make_scheduler(self):
+        sched = AogsScheduler('template')
+        due_time = getnow() - timedelta(minutes=1)
+        task_obj = SimpleNamespace(TaskName='ResonanceTrade', NextRun=due_time)
+        sched.config = Mock(Error=SimpleNamespace(HandleError=True))
+        sched.config.get_next_task.return_value = ([task_obj], [], task_obj)
+        sched._wait_future = Mock(return_value=True)
+        sched._on_task_switch = Mock()
+        sched._run_task = Mock(return_value=True)
+        sched.skip_first_tasks.clear()
+        return sched
+
+    def test_task_loop_defers_resonance_trade_offline_without_booting(self):
+        sched = self._make_scheduler()
+        next_check = datetime(2026, 12, 30, 15, 30, 0)
+        fake_backend = Mock()
+        fake_backend.scheduler_stopping.is_set.return_value = False
+        with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                patch('module.resonance.market.precheck_resonance_market', return_value=next_check) as mock_precheck:
+            res = sched._task_loop()
+
+        assert res is False
+        mock_precheck.assert_called_once_with(sched.config)
+        sched.config.task_delay.assert_called_once_with(target=next_check, task='ResonanceTrade')
+        sched._run_task.assert_not_called()
+        sched._on_task_switch.assert_not_called()
+
+    def test_task_loop_runs_resonance_trade_when_precheck_passes(self):
+        from alasio.base.scheduler.task_record import TaskRecord
+
+        TaskRecord().clear()
+        try:
+            sched = self._make_scheduler()
+            fake_backend = Mock()
+            fake_backend.scheduler_stopping.is_set.return_value = False
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.resonance.market.precheck_resonance_market', return_value=None) as mock_precheck:
+                res = sched._task_loop()
+
+            assert res is True
+            mock_precheck.assert_called_once_with(sched.config)
+            sched.config.task_delay.assert_not_called()
+            sched._run_task.assert_called_once_with('ResonanceTrade')
+            sched._on_task_switch.assert_called_once_with('ResonanceTrade')
+        finally:
+            TaskRecord().clear()
+
+    def test_task_loop_falls_back_when_precheck_raises(self):
+        from alasio.base.scheduler.task_record import TaskRecord
+
+        TaskRecord().clear()
+        try:
+            sched = self._make_scheduler()
+            fake_backend = Mock()
+            fake_backend.scheduler_stopping.is_set.return_value = False
+            with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                    patch('module.resonance.market.precheck_resonance_market', side_effect=RuntimeError('boom')) as mock_precheck:
+                res = sched._task_loop()
+
+            assert res is True
+            mock_precheck.assert_called_once_with(sched.config)
+            sched.config.task_delay.assert_not_called()
+            sched._run_task.assert_called_once_with('ResonanceTrade')
+        finally:
+            TaskRecord().clear()

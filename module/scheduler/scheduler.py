@@ -737,7 +737,7 @@ class AogsScheduler(AlasioScheduler):
             return 'stop_device'
         return method
 
-    def _handle_stop_device_idle(self, future, holding_slot=False, other_waiting=False):
+    def _handle_stop_device_idle(self, future, holding_slot=False, other_waiting=False, task=''):
         """Safely shut down the emulator during long idle without waking an offline one."""
         from module.base.resource import release_resources
 
@@ -750,7 +750,8 @@ class AogsScheduler(AlasioScheduler):
 
         has_device = has_cached_property(self, 'device')
         wait_seconds = (future - getnow()).total_seconds()
-        if wait_seconds < EMULATOR_CLOSE_MIN_WAIT and not other_waiting:
+        bypass_min_wait = (task == 'ResonanceTrade')
+        if wait_seconds < EMULATOR_CLOSE_MIN_WAIT and not other_waiting and not bypass_min_wait:
             logger.info(
                 f'Wait only {int(wait_seconds)}s, skip closing emulator '
                 f'(threshold {EMULATOR_CLOSE_MIN_WAIT}s)'
@@ -759,6 +760,11 @@ class AogsScheduler(AlasioScheduler):
             if has_device:
                 self.device.release_during_wait()
             return
+        if bypass_min_wait and wait_seconds < EMULATOR_CLOSE_MIN_WAIT and not other_waiting:
+            logger.info(
+                f'Task `{task}` wait {int(wait_seconds)}s bypasses min-wait skip '
+                f'(threshold {EMULATOR_CLOSE_MIN_WAIT}s), closing emulator'
+            )
 
         queue = self._serial_queue()
         stop_device = self.device if has_device else None
@@ -943,7 +949,12 @@ class AogsScheduler(AlasioScheduler):
                     self._on_game_stop()
                 release_resources()
             elif method == 'stop_device':
-                self._handle_stop_device_idle(future, holding_slot=holding_slot, other_waiting=other_waiting)
+                self._handle_stop_device_idle(
+                    future,
+                    holding_slot=holding_slot,
+                    other_waiting=other_waiting,
+                    task=task,
+                )
             elif method == 'goto_main':
                 if has_cached_property(self, 'device') and self.device.app_is_running():
                     logger.info('Goto main page during wait')
@@ -1189,6 +1200,29 @@ class AogsScheduler(AlasioScheduler):
             self.skip_first_tasks.discard(name)
         return True
 
+    def _precheck_resonance_market(self, task_name: str) -> bool:
+        """Run offline Resonance market precheck before booting emulator/game.
+
+        Returns True when ResonanceTrade has been deferred to a future check time
+        without starting the emulator.
+        """
+        if task_name != 'ResonanceTrade':
+            return False
+        try:
+            from module.resonance.market import precheck_resonance_market
+            next_check = precheck_resonance_market(self.config)
+        except Exception as e:
+            logger.warning(f'Offline Resonance market precheck failed, fallback to in-game check: {e}')
+            return False
+        if next_check is None:
+            return False
+        logger.info(
+            f'Offline market precheck deferred `ResonanceTrade` until {next_check} without starting emulator'
+        )
+        self.config.task_delay(target=next_check, task='ResonanceTrade')
+        self.skip_first_tasks.clear()
+        return True
+
     def _task_loop(self):
         backend = BackendBridge()
         if backend.scheduler_stopping.is_set() or (
@@ -1223,6 +1257,9 @@ class AogsScheduler(AlasioScheduler):
 
         reached = self._wait_future(task=task.TaskName, future=task.NextRun)
         if not reached:
+            return False
+
+        if self._precheck_resonance_market(task.TaskName):
             return False
 
         logger.info(f'Scheduler: Start task `{task.TaskName}`')
