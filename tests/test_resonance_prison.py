@@ -8050,6 +8050,7 @@ class TestResonancePrison(unittest.TestCase):
         task = prison.ResonancePrison.__new__(prison.ResonancePrison)
         task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RearrangeWorkshop=True, LeaderRole='none'))
         task._picker_no_good_traits = False
+        task._picker_no_bad_traits = False
         task._picker_exhausted_mfg = False
         task._picker_round_cache = None
         task._last_picker_page = None
@@ -8594,3 +8595,211 @@ class TestResonancePrison(unittest.TestCase):
                     self.assertEqual(mf['exit_status'], 'failed')
                     self.assertFalse(mf['exit_verified'])
                     self.assertIn('exit_editor_failed', mf['reasons'])
+
+    def test_picker_rows_exact_and_twelve_card_crops_plus_bare_qing_guard(self):
+        import cv2
+        from module.resonance import prison
+
+        img = load_image('dev_tools/fixtures/resonance/prison_picker_ids.png')
+        rows = prison.find_picker_rows(img)
+        self.assertEqual(rows, [74, 297])
+        expected = {
+            74: [
+                ('000480', '剪裁', '幽默', '安全主管', 5),
+                ('000584', '织造', '叛逆', '人力资源经理', 5),
+                ('000479', '织造', '叛逆', '包工头', 5),
+                ('000581', '织造', '叛逆', '包工头', 5),
+                ('000562', '剪裁', '叛逆', '人力资源经理', 5),
+                ('000572', '织造', '冲动', '安全主管', 5),
+            ],
+            297: [
+                ('000596', '剪裁', '叛逆', '质量主管', 5),
+                ('000602', '织造', '冲动', '安全主管', 5),
+                ('000575', '织造', '冲动', '安全主管', 5),
+                ('000574', '织造', '冲动', '安全主管', 5),
+                ('000469', '剪裁', '热情', '人力资源经理', 5),
+                ('000580', '剪裁', '叛逆', '人力资源经理', 5),
+            ],
+        }
+        for row_y, cards in expected.items():
+            for col, (exp_id, exp_role, exp_trait, exp_job, exp_rate) in enumerate(cards):
+                x = 28 + 207 * col
+                card = img[row_y:row_y + 207, x:x + 186]
+                self.assertEqual(prison._read_picker_card_id(card), exp_id)
+                role = prison.CARD_ROLE.ocr([card[116:144, 32:78]], direct_ocr=True)[0]
+                self.assertEqual(role, exp_role)
+                trait = prison.parse_trait(prison.CARD_TRAIT.ocr([card[116:144, 102:176]], direct_ocr=True)[0])
+                self.assertEqual(trait, exp_trait)
+                job = prison.parse_leader_job(
+                    prison.CARD_JOB.ocr([cv2.resize(card[144:170, 30:166], None, fx=2, fy=2)], direct_ocr=True)[0]
+                )
+                self.assertEqual(job, exp_job)
+                rate = prison.parse_card_rate(
+                    prison.CARD_RATE.ocr([cv2.resize(card[4:30, 28:72], None, fx=2, fy=2)], direct_ocr=True)[0]
+                )
+                self.assertEqual(rate, exp_rate)
+
+        # Bare '情' must never be promoted to good trait '热情'.
+        self.assertEqual(prison.parse_trait('情'), '')
+        self.assertEqual(prison.parse_trait('热情'), '热情')
+        self.assertEqual(prison.parse_trait('热'), '热情')
+        self.assertEqual(prison.parse_trait('懒情'), '懒惰')
+        self.assertEqual(prison.parse_trait('幽惰'), '懒惰')
+
+    def test_darkened_tail_early_stop_and_force_bounce_rewind(self):
+        import numpy as np
+        from module.resonance import prison
+
+        def make_picker_frame(bright_cols, dark_cols):
+            img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+            # Clean header gap so find_picker_rows picks [85, 308]
+            for row_y in (85, 308):
+                for col in range(6):
+                    x = 28 + 207 * col
+                    if col in bright_cols:
+                        img[row_y:row_y + 207, x:x + 186] = 175
+                        img[row_y:row_y + 3, x:x + 186] = 225
+                        img[row_y + 204:row_y + 207, x:x + 186] = 225
+                    elif col in dark_cols:
+                        img[row_y:row_y + 207, x:x + 186] = 95
+                        img[row_y:row_y + 3, x:x + 186] = 135
+                        img[row_y + 204:row_y + 207, x:x + 186] = 135
+            return img
+
+        page0_img = make_picker_frame(bright_cols=range(6), dark_cols=())
+        page1_img = make_picker_frame(bright_cols=(0, 1), dark_cols=(2, 3, 4, 5))
+        all_dark_img = make_picker_frame(bright_cols=(), dark_cols=range(6))
+
+        # 1. Darkened tail on page 1 stops scan immediately with complete=True (no page 2..5 drags)
+        task = prison.ResonancePrison.__new__(prison.ResonancePrison)
+        task.device = SimpleNamespace(image=page0_img, swipe=Mock())
+        task._picker_at_top = Mock(return_value=True)
+        task._last_picker_page = None
+        task._staff_metrics = prison._new_staff_metrics(0, '剪', 18)
+
+        def scroll_to_tail(rewind=False):
+            task.device.image = page1_img
+            return True
+
+        task._scroll_picker = Mock(side_effect=scroll_to_tail)
+        task._read_picker_card = Mock(return_value={
+            'id': '000501', 'key': '000501', 'trait': '暴戾', 'role': '剪裁',
+            'role_match': True, 'days': 10, 'hp': 100, 'job': '', 'rate': 5,
+            'area': (50, 100, 150, 180), 'payload': '000501',
+        })
+        pool, page_idx, complete, _ = task._scan_picker_candidates('剪')
+        self.assertEqual(page_idx, 1)
+        self.assertTrue(complete)
+        self.assertEqual(task._scroll_picker.call_count, 1)
+        self.assertIn('darkened_tail_stop', task._staff_metrics['reasons'])
+        self.assertTrue(len(pool) >= 1)
+
+        # 2. All-darkened starting screen forces physical-top bounce even when _picker_at_top falsely returns True
+        task2 = prison.ResonancePrison.__new__(prison.ResonancePrison)
+        task2.device = SimpleNamespace(image=all_dark_img, swipe=Mock())
+        task2._picker_at_top = Mock(return_value=True)
+        task2._last_picker_page = 0
+        task2._staff_metrics = prison._new_staff_metrics(1, '剪', 18)
+        rewind_seq = [True, True, False]
+
+        def bounce_scroll(rewind=False):
+            if rewind:
+                res = rewind_seq.pop(0)
+                if not res:
+                    task2.device.image = page1_img
+                return res
+            return False
+
+        task2._scroll_picker = Mock(side_effect=bounce_scroll)
+        task2._read_picker_card = Mock(return_value=None)
+        _, _, complete2, _ = task2._scan_picker_candidates('剪')
+        self.assertTrue(complete2)
+        self.assertEqual([c.kwargs for c in task2._scroll_picker.call_args_list],
+                         [{'rewind': True}, {'rewind': True}, {'rewind': True}])
+
+    def test_cross_workshop_memory_short_circuit_and_eviction_reset(self):
+        from module.resonance import prison
+
+        # Case 1: Only bad traits left -> WS2 seats adjacent to severe bad traits skip opening picker completely
+        bad_roster = [
+            {'id': '000701', 'trait': '暴戾', 'role': '剪裁', 'days': 10, 'rate': 5, 'job': ''},
+        ]
+        task, st = self._make_simulated_picker_task(bad_roster, page_size=4, preserve_scroll_on_reopen=True)
+        # WS1 fills 1/1 empty seat? No: put 1 good-only neighbor so WS1 can't place 暴戾 and caches complete bad-only pool
+        ws1_grid = {
+            (r, c): {'id': f'880{r}{c}', 'trait': '冲动', 'busy': True}
+            for r in range(3) for c in range(6) if (r, c) != (0, 0)
+        }
+        task.read_workshop_grid = Mock(return_value=(ws1_grid, ''))
+        task.staff_and_arrange_workshop(target=18, workshop_role='剪')
+        self.assertTrue(task._picker_no_good_traits)
+        self.assertFalse(task._picker_no_bad_traits)
+        self.assertIsNotNone(task._picker_round_cache)
+        self.assertTrue(task._picker_round_cache['complete'])
+        task._open_seat_picker.reset_mock()
+
+        # WS2 has empty seat (1, 2) surrounded by severe bad traits -> strictly needs a good trait -> 0 opens!
+        ws2_grid = {
+            (r, c): {'id': f'890{r}{c}', 'trait': '冲动', 'busy': True}
+            for r in range(3) for c in range(6) if (r, c) != (1, 2)
+        }
+        task.read_workshop_grid = Mock(return_value=(ws2_grid, ''))
+        self.assertTrue(task.staff_and_arrange_workshop(target=18, workshop_role='织'))
+        task._open_seat_picker.assert_not_called()
+        self.assertEqual(task._last_staff_metrics['cache_hits'], 1)
+        self.assertEqual(task._last_staff_metrics['outcome'], 'ok')
+        self.assertIn('cache_no_good_skip', task._last_staff_metrics['reasons'])
+
+        # WS3 has empty seat (0, 0) surrounded by good traits -> bad trait 000701 fits -> opens, seats, empties cache!
+        ws3_grid = {
+            (r, c): {'id': f'870{r}{c}', 'trait': '细致', 'busy': True}
+            for r in range(3) for c in range(6) if (r, c) != (0, 0)
+        }
+        task.read_workshop_grid = Mock(return_value=(ws3_grid, ''))
+        self.assertTrue(task.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+        self.assertEqual(task._open_seat_picker.call_count, 1)
+        self.assertEqual(ws3_grid[(0, 0)]['id'], '000701')
+        self.assertTrue(task._picker_exhausted_mfg)
+        self.assertIsNotNone(task._picker_round_cache)
+        self.assertEqual(task._picker_round_cache['candidates'], [])
+        self.assertTrue(task._picker_round_cache['complete'])
+
+        # Case 2: Evicting a worker clears no_good/no_bad/exhausted flags alongside round cache
+        task_ev, _ = self._make_simulated_picker_task(
+            [{'id': '000711', 'trait': '细致', 'role': '剪裁', 'days': 12, 'rate': 6, 'job': ''}],
+            page_size=4,
+        )
+        task_ev._picker_no_good_traits = True
+        task_ev._picker_no_bad_traits = True
+        task_ev._picker_exhausted_mfg = False
+        grid_ev = {(1, 3): {'id': '888002', 'trait': '懒惰', 'busy': False, 'job': '', 'rate': 1, 'days': 5}}
+        locked_ev = {(r, c) for r in range(3) for c in range(6) if (r, c) != (1, 3)}
+        task_ev.read_workshop_grid = lambda: (setattr(task_ev, '_editor_locked_cells', set(locked_ev)) or (grid_ev, ''))
+        task_ev.staff_and_arrange_workshop(target=18, workshop_role='剪')
+        self.assertFalse(task_ev._picker_no_good_traits)
+        self.assertFalse(task_ev._picker_no_bad_traits)
+        self.assertFalse(task_ev._picker_exhausted_mfg)
+        self.assertIsNone(task_ev._picker_round_cache)
+
+        # Case 3: When cache is invalidated (None) but _picker_no_good_traits is True, good-only seats still skip
+        task_ng, _ = self._make_simulated_picker_task([], page_size=4)
+        task_ng._picker_no_good_traits = True
+        task_ng._picker_round_cache = None
+        task_ng.read_workshop_grid = Mock(return_value=(ws2_grid, ''))
+        self.assertTrue(task_ng.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+        task_ng._open_seat_picker.assert_not_called()
+        self.assertIn('no_good_traits_skip', task_ng._last_staff_metrics['reasons'])
+
+        # Case 4: Good-only cache with no_bad_traits flag recorded cleanly
+        task_go, _ = self._make_simulated_picker_task(
+            [{'id': '000721', 'trait': '细致', 'role': '剪裁', 'days': 12, 'rate': 6, 'job': ''}],
+            page_size=4,
+        )
+        ws_full = {
+            (r, c): {'id': f'860{r}{c}', 'trait': '细致', 'busy': True}
+            for r in range(3) for c in range(6) if (r, c) != (0, 0)
+        }
+        task_go.read_workshop_grid = Mock(return_value=(ws_full, ''))
+        self.assertTrue(task_go.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+        self.assertTrue(task_go._picker_no_bad_traits)
+        self.assertTrue(task_go._picker_exhausted_mfg)

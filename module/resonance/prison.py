@@ -476,6 +476,8 @@ def _find_transfer_modal_city_bands(image):
 
 def parse_trait(text):
     cleaned = re.sub(r'[^\u4e00-\u9fff]', '', str(text))
+    if cleaned == '情':
+        return ''
     for trait in TRAIT_NAMES:
         if trait in cleaned:
             return trait
@@ -556,18 +558,24 @@ def _normalize_prisoner_id(text):
 
 def _read_picker_card_id(card):
     """Read the 6-digit prisoner ID from a picker card with tight-first fallback crops."""
+    fallback_six = []
     candidates = []
     for y0, y1, x0, x1 in (
+        (174, 195, 138, 186),
+        (174, 195, 136, 186),
         (174, 195, 132, 186),
-        (174, 195, 126, 186),
-        (174, 198, 120, 185),
+        (174, 198, 126, 186),
     ):
         raw = CARD_ID.ocr([cv2.resize(card[y0:y1, x0:x1], None, fx=2, fy=2)], direct_ocr=True)[0]
         cid = _normalize_prisoner_id(raw)
         if len(cid) == 6:
-            return cid
-        if cid:
+            if cid.startswith('0'):
+                return cid
+            fallback_six.append(cid)
+        elif cid:
             candidates.append(cid)
+    if fallback_six:
+        return fallback_six[0]
     return candidates[0] if candidates else ''
 
 
@@ -628,7 +636,7 @@ def _update_remaining_page_hints(remaining, cards, page_idx):
                 break
 
 
-_STAFF_INFO_ONLY_REASONS = frozenset({'cache_reused', 'already_satisfied'})
+_STAFF_INFO_ONLY_REASONS = frozenset({'cache_reused', 'already_satisfied', 'darkened_tail_stop'})
 
 
 def _new_staff_metrics(workshop_index=None, role='', target=None):
@@ -851,14 +859,26 @@ def find_picker_rows(image):
     y = 72
     while y <= 425:
         hits = 0
+        y_bot = y + 206
         for col in range(6):
             x = 28 + 207 * col
-            above = float(gray[y - 6:y - 1, x + 20:x + 160].mean())
-            border = float(gray[y:y + 3, x + 20:x + 160].mean())
             strip = float(gray[y + 174:y + 196, x + 20:x + 160].mean())
+            if strip <= 75.0:
+                continue
             gap_below = float(gray[y + 209:y + 218, x + 20:x + 160].mean()) if y + 218 < 632 else 40.0
-            if border > above + 30 and strip > 135 and gap_below < strip - 35:
-                hits += 1
+            if gap_below >= strip - 25.0:
+                continue
+            if y >= 83:
+                above = float(gray[y - 4:y - 1, x + 20:x + 160].mean())
+                prev_row = float(gray[y - 1, x + 20:x + 160].mean())
+                top_row = float(gray[y, x + 20:x + 160].mean())
+                if top_row > above + 35.0 and prev_row < top_row - 25.0:
+                    hits += 1
+            elif y_bot + 1 < 632:
+                bot_row = float(gray[y_bot, x + 20:x + 160].mean())
+                below_row = float(gray[y_bot + 1, x + 20:x + 160].mean())
+                if bot_row > 110.0 and below_row < bot_row - 35.0:
+                    hits += 1
         if hits >= 1:
             rows.append(y)
             y += 180
@@ -923,6 +943,45 @@ def _is_picker_card_stationed(card):
     white = ((badge[:, :, 0] > 215) & (badge[:, :, 1] > 215) & (badge[:, :, 2] > 215)).mean()
     dark = (badge.mean(axis=2) < 160).mean()
     return bool(white > 0.04 and dark > 0.40)
+
+
+def _is_picker_card_darkened(card):
+    """Detect darkened unavailable/already-assigned cards in the prisoner picker tail."""
+    if card is None or getattr(card, 'shape', (0, 0))[0] < 207 or card.shape[1] < 186:
+        return False
+    strip_mean = float(card[175:186, 7:160].mean())
+    if not (55.0 <= strip_mean < 140.0):
+        return False
+    if float(card[10:170, 10:176].mean()) < 35.0:
+        return False
+    return max(float(card[0:4, 20:160].mean()), float(card[204:207, 20:160].mean())) >= 90.0
+
+
+def _picker_page_darkened_state(image, rows=None):
+    """Return `(bright_count, darkened_count, darkened_tail)` for visible full picker cards."""
+    if image is None or getattr(image, 'shape', (0, 0))[0] < 640 or image.shape[1] < 1200:
+        return 0, 0, False
+    row_ys = find_picker_rows(image) if rows is None else rows
+    bright_count = 0
+    darkened_count = 0
+    darkened_after_last_bright = 0
+    for row_y in row_ys:
+        if row_y + 207 > image.shape[0]:
+            continue
+        for col in range(6):
+            x = 28 + 207 * col
+            if x + 186 > image.shape[1]:
+                continue
+            card = image[row_y:row_y + 207, x:x + 186]
+            strip_mean = float(card[175:186, 7:160].mean())
+            if strip_mean >= 140.0:
+                bright_count += 1
+                darkened_after_last_bright = 0
+            elif _is_picker_card_darkened(card):
+                darkened_count += 1
+                darkened_after_last_bright += 1
+    darkened_tail = (bright_count == 0 and darkened_count >= 1) or (darkened_after_last_bright >= 2)
+    return bright_count, darkened_count, darkened_tail
 
 
 def _is_busy_production_card(card):
@@ -1085,6 +1144,7 @@ class ResonancePrison(ResonanceProfile):
 
     def _invalidate_staff_arrangement(self):
         self._picker_no_good_traits = False
+        self._picker_no_bad_traits = False
         self._picker_exhausted_mfg = False
         self._picker_exhausted_raw = False
         self._picker_round_cache = None
@@ -3302,14 +3362,14 @@ class ResonancePrison(ResonanceProfile):
             return {'days': None}
         if days is None or days <= 1:
             return None
-        role_text = '' if (raw or not role_char) else CARD_ROLE.ocr([card[116:146, 30:90]], direct_ocr=True)[0]
+        role_text = '' if (raw or not role_char) else CARD_ROLE.ocr([card[116:144, 32:78]], direct_ocr=True)[0]
         hp = 0
         if raw:
             hp_crop = cv2.resize(card[34:58, 34:72], None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
             hp = prison_number(re.sub(r'\D', '', CARD_HP.ocr([hp_crop], direct_ocr=True)[0])) or 0
         trait = parse_trait(CARD_TRAIT.ocr([card[116:144, 102:176]], direct_ocr=True)[0])
         if not trait:
-            for y0, y1, x0, x1 in ((116, 142, 102, 148), (118, 144, 114, 178)):
+            for y0, y1, x0, x1 in ((116, 144, 100, 178), (114, 146, 102, 180)):
                 trait = parse_trait(CARD_TRAIT_HI.ocr([cv2.resize(card[y0:y1, x0:x1], None, fx=2, fy=2)], direct_ocr=True)[0])
                 if trait:
                     break
@@ -3412,7 +3472,10 @@ class ResonancePrison(ResonanceProfile):
         image = self.device.image
         cards = []
         readable = True
-        for row_y in find_picker_rows(image):
+        rows = find_picker_rows(image)
+        _, _, darkened_tail = _picker_page_darkened_state(image, rows=rows)
+        self._last_picker_page_darkened_tail = darkened_tail
+        for row_y in rows:
             for col in range(6):
                 entry = self._read_picker_card(image, row_y, col, role_char, page_idx=page_idx, detailed=True)
                 if entry is None:
@@ -3449,6 +3512,7 @@ class ResonancePrison(ResonanceProfile):
         return moved
 
     def _timed_picker_page(self, role_char, page_idx, used):
+        self._last_picker_page_darkened_tail = False
         cards, readable = self._workshop_picker_page(role_char, page_idx, used)
         m = getattr(self, '_staff_metrics', None)
         if m is not None:
@@ -3524,6 +3588,11 @@ class ResonancePrison(ResonanceProfile):
             self._last_scan_incomplete_reason = ''
         # Reopening a seat can preserve the previous scroll position.
         complete = self._picker_at_top()
+        all_dark = False
+        if target is None:
+            bright_cnt, dark_cnt, _ = _picker_page_darkened_state(self.device.image)
+            all_dark = bright_cnt == 0 and dark_cnt >= 1
+        deep_scroll = isinstance(getattr(self, '_last_picker_page', None), int) and self._last_picker_page >= 2
         if not complete:
             if target:
                 mid = self._scan_mid_picker_target(
@@ -3546,17 +3615,34 @@ class ResonancePrison(ResonanceProfile):
                     return [], None, False, []
                 if hit is not None:
                     return hit
+                complete = self._picker_at_top()
             else:
                 if m is not None:
                     m['rescans'] += 1
-                if not self._rewind_picker_top(steps=6):
+                if all_dark or deep_scroll:
+                    if not self._rewind_picker_top(steps=12, force_bounce=True):
+                        self._last_picker_page = None
+                        self._last_scan_incomplete_reason = 'scan_unsettled'
+                        _record_staff_reason(m, 'scan_unsettled')
+                        return [], None, False, []
+                    complete = True
+                else:
+                    if not self._rewind_picker_top(steps=6):
+                        self._last_picker_page = None
+                        self._last_scan_incomplete_reason = 'scan_unsettled'
+                        _record_staff_reason(m, 'scan_unsettled')
+                        return [], None, False, []
+                    complete = self._picker_at_top()
+        elif target is None:
+            if m is not None:
+                m['rescans'] += 1
+            if all_dark:
+                if not self._rewind_picker_top(steps=12, force_bounce=True):
                     self._last_picker_page = None
                     self._last_scan_incomplete_reason = 'scan_unsettled'
                     _record_staff_reason(m, 'scan_unsettled')
                     return [], None, False, []
-            complete = self._picker_at_top()
-        elif target is None and m is not None:
-            m['rescans'] += 1
+                complete = True
 
         pool = {}
         order_idx = 0
@@ -3574,6 +3660,15 @@ class ResonancePrison(ResonanceProfile):
                 if target and _card_matches_candidate(tagged, target):
                     self._last_picker_page = page_idx
                     return list(pool.values()), page_idx, False, [tagged]
+            if target is None and getattr(self, '_last_picker_page_darkened_tail', False):
+                self._last_picker_page = page_idx
+                self._last_scan_readable = all_readable
+                _record_staff_reason(m, 'darkened_tail_stop')
+                if not complete:
+                    self._last_scan_incomplete_reason = (
+                        'scan_unreadable' if not all_readable else 'scan_not_at_top'
+                    )
+                return list(pool.values()), page_idx, complete, cards
             if page_idx == 5 or not hasattr(self.device, 'swipe'):
                 self._last_picker_page = page_idx
                 self._last_scan_readable = all_readable
@@ -3596,7 +3691,15 @@ class ResonancePrison(ResonanceProfile):
                     )
                 return list(pool.values()), page_idx, complete, cards
 
-    def _rewind_picker_top(self, steps=4):
+    def _rewind_picker_top(self, steps=4, force_bounce=False):
+        if force_bounce:
+            for _ in range(max(1, steps)):
+                moved = self._timed_scroll_picker(rewind=True)
+                if moved is None:
+                    return False
+                if moved is False:
+                    return True
+            return False
         for _ in range(max(1, steps)):
             if self._picker_at_top():
                 return True
@@ -4005,21 +4108,20 @@ class ResonancePrison(ResonanceProfile):
 
     def _get_usable_round_cache(self, role_char, metrics=None):
         cache = getattr(self, '_picker_round_cache', None)
-        if not isinstance(cache, dict) or not cache.get('candidates'):
+        if not isinstance(cache, dict):
+            return None
+        cands = cache.get('candidates')
+        if not cands and not cache.get('complete'):
             return None
         if cache.get('residents') != getattr(self, '_staff_residents', None):
             self._invalidate_picker_round_cache(reason='roster_changed', metrics=metrics)
             return None
         if cache.get('role_char') != role_char:
-            cands = cache['candidates']
-            if all(c.get('role') for c in cands):
-                recomputed = [
-                    dict(c, role_match=bool(role_char and role_char in str(c.get('role', ''))))
-                    for c in cands
-                ]
-                return dict(cache, candidates=recomputed, role_char=role_char)
-            self._invalidate_picker_round_cache(reason='role_changed', metrics=metrics)
-            return None
+            recomputed = [
+                dict(c, role_match=bool(role_char and role_char in str(c.get('role', ''))))
+                for c in (cands or ())
+            ]
+            return dict(cache, candidates=recomputed, role_char=role_char)
         return cache
 
     @staticmethod
@@ -4107,12 +4209,15 @@ class ResonancePrison(ResonanceProfile):
     def _finalize_workshop_cache(self, remaining, role, complete, scan_scrolled, used,
                                  cache_clean, evicted_any, metrics):
         if evicted_any:
+            self._picker_no_good_traits = False
+            self._picker_no_bad_traits = False
+            self._picker_exhausted_mfg = False
             self._invalidate_picker_round_cache(reason='evicted', metrics=metrics)
             return
         if not cache_clean or scan_scrolled is None:
             self._invalidate_picker_round_cache(reason='scan_incomplete', metrics=metrics)
             return
-        if not remaining:
+        if not remaining and not complete:
             self._picker_round_cache = None
             return
         self._picker_round_cache = {
@@ -4237,8 +4342,11 @@ class ResonancePrison(ResonanceProfile):
                 complete = False
                 cache_clean = False
                 _record_staff_reason(metrics, 'picker_back_failed')
-        if complete and not any(is_good_trait(c['trait']) for c in remaining):
-            self._picker_no_good_traits = True
+        if complete and not evicted_any:
+            if not any(is_good_trait(c['trait']) for c in remaining):
+                self._picker_no_good_traits = True
+            if not any(is_bad_trait(c['trait']) for c in remaining):
+                self._picker_no_bad_traits = True
             if not remaining:
                 self._picker_exhausted_mfg = True
                 _record_staff_reason(metrics, 'exhausted_mfg')
@@ -4404,6 +4512,38 @@ class ResonancePrison(ResonanceProfile):
         if not (slots_to_fill and (len(kept_cells) < effective_target or removable)):
             _record_staff_reason(metrics, 'already_satisfied')
             return grid, top_leader, False, True
+        cache = self._get_usable_round_cache(workshop_role, metrics=metrics)
+        if cache is not None and cache.get('complete'):
+            planned = self._plan_safe_assignments(
+                cache['candidates'], grid, kept_cells, effective_target, workshop_role, leader_pref, locked_cells,
+            )
+            if not planned:
+                if metrics is not None:
+                    metrics['cache_hits'] += 1
+                cached_cands = cache['candidates']
+                if not cached_cands:
+                    skip_reason = 'cache_exhausted_skip'
+                elif not any(is_good_trait(c['trait']) for c in cached_cands):
+                    skip_reason = 'cache_no_good_skip'
+                elif not any(is_bad_trait(c['trait']) for c in cached_cands):
+                    skip_reason = 'cache_no_bad_skip'
+                else:
+                    skip_reason = 'cache_no_fit_skip'
+                _record_staff_reason(metrics, skip_reason)
+                if len(grid) < effective_target and metrics is not None:
+                    metrics['unfilled_reason'] = 'exhausted_mfg' if not cached_cands else 'no_safe_candidates'
+                logger.info('候选记忆无适配囚犯（%s），本车间跳过打开选人', skip_reason)
+                return grid, top_leader, False, True
+        elif cache is None and getattr(self, '_picker_no_good_traits', False):
+            probe = [{'trait': '胆小', 'role': workshop_role, 'days': 10, 'rate': 5, 'job': ''}]
+            if not self._plan_safe_assignments(
+                probe, grid, kept_cells, effective_target, workshop_role, leader_pref, locked_cells,
+            ):
+                _record_staff_reason(metrics, 'no_good_traits_skip')
+                if len(grid) < effective_target and metrics is not None:
+                    metrics['unfilled_reason'] = 'no_safe_candidates'
+                logger.info('已无好性格囚犯且剩余空位均需好性格，跳过打开选人')
+                return grid, top_leader, False, True
         first_r, first_c, first_occ = self._choose_initial_seat(
             slots_to_fill, grid, kept_cells, locked_cells,
             effective_target, workshop_role, leader_pref,
@@ -6177,6 +6317,7 @@ class ResonancePrison(ResonanceProfile):
         )
         self._workshop_missing = False
         self._picker_no_good_traits = False
+        self._picker_no_bad_traits = False
         self._picker_exhausted_mfg = False
         self._picker_exhausted_raw = False
         self._picker_round_cache = None

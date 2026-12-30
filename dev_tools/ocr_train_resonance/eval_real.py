@@ -237,6 +237,65 @@ def eval_hard_cases(rec):
     return ok, len(cases)
 
 
+def eval_prison_picker_suite(rec):
+    print('=== Prison Picker Real Cards (Row 0 Train / Row 1 Held-Out) ===')
+    picker_path = os.path.join('dev_tools', 'fixtures', 'resonance', 'prison_picker_ids.png')
+    if not os.path.exists(picker_path):
+        print('  [SKIP] prison_picker_ids.png missing')
+        return 0, 0
+    img = load_image(picker_path)
+    rows_spec = [
+        (74, 'Row0-Train', [
+            ('000480', '剪裁', '幽默', '安全主管', '5%', '4'),
+            ('000584', '织造', '叛逆', '人力资源经理', '5%', '5'),
+            ('000479', '织造', '叛逆', '包工头', '5%', '10'),
+            ('000581', '织造', '叛逆', '包工头', '5%', '19'),
+            ('000562', '剪裁', '叛逆', '人力资源经理', '5%', '3'),
+            ('000572', '织造', '冲动', '安全主管', '5%', '5'),
+        ]),
+        (297, 'Row1-HeldOut', [
+            ('000596', '剪裁', '叛逆', '质量主管', '5%', '12'),
+            ('000602', '织造', '冲动', '安全主管', '5%', '5'),
+            ('000575', '织造', '冲动', '安全主管', '5%', '12'),
+            ('000574', '织造', '冲动', '安全主管', '5%', '5'),
+            ('000469', '剪裁', '热情', '人力资源经理', '5%', '2'),
+            ('000580', '剪裁', '叛逆', '人力资源经理', '5%', '5'),
+        ]),
+    ]
+    trait_alpha = '细致热情幽默孤僻暴戾冲动胆小消极叛逆执拗贪婪贪吃懒惰'
+    job_alpha = '安全质量主管包工头人力资源经理'
+    r1_exact_ok = r1_exact_total = 0
+    for row_y, label, cards in rows_spec:
+        for dy_label, dys in (('exact', (0,)), ('jitter±2', (-2, -1, 0, 1, 2))):
+            ok = total = 0
+            fails = []
+            for col, (cid, role, trait, job, rate, days) in enumerate(cards):
+                x = 28 + 207 * col
+                for dy in dys:
+                    card = img[row_y + dy:row_y + dy + 207, x:x + 186]
+                    checks = [
+                        ('id', cv2.resize(card[174:195, 138:186], None, fx=2, fy=2), '0123456789', cid),
+                        ('role', card[116:144, 32:78], '织造剪裁', role),
+                        ('trait', card[116:144, 102:176], trait_alpha, trait),
+                        ('job', cv2.resize(card[144:170, 30:166], None, fx=2, fy=2), job_alpha, job),
+                        ('rate', cv2.resize(card[4:30, 28:72], None, fx=2, fy=2), '0123456789%', rate),
+                        ('days', cv2.resize(card[4:30, 128:168], None, fx=2, fy=2), '0123456789', days),
+                    ]
+                    for tag, crop_img, alpha, exp in checks:
+                        got = rec.line(crop_img, alphabet=alpha)
+                        total += 1
+                        if got == exp:
+                            ok += 1
+                        elif len(fails) < 12:
+                            fails.append((f'C{col}d{dy:+d}:{tag}', exp, got))
+            print(f'  [{label} {dy_label}] raw exact: {ok}/{total}')
+            for loc, exp, got in fails:
+                print(f'    [FAIL] {loc}: expected={exp!r} got={got!r}')
+            if label == 'Row1-HeldOut' and dy_label == 'exact':
+                r1_exact_ok, r1_exact_total = ok, total
+    return r1_exact_ok, r1_exact_total
+
+
 def eval_real_tsv(rec, tsv_path):
     if not os.path.exists(tsv_path):
         return 0, 0
@@ -288,6 +347,7 @@ def main():
         raise SystemExit(f'Resonance ONNX model missing or onnxruntime unavailable: {rec.model_file}')
     eval_fixtures(rec)
     hard_ok, hard_total = eval_hard_cases(rec)
+    eval_prison_picker_suite(rec)
     real_tsv = os.path.join('dev_tools', 'ocr_train', 'work', 'resonance', 'real_crops', 'real_eval.tsv')
     real_ok, real_total = eval_real_tsv(rec, real_tsv)
     print(f'Elapsed: {time.time() - t0:.2f}s')

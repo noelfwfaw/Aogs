@@ -114,11 +114,189 @@ def _is_shortage_fraction(text):
     return '/' in text and text.replace('/', '').isdigit() and len(text) <= 9
 
 
+PRISON_TRAITS = ('细致', '热情', '幽默', '孤僻', '暴戾', '冲动', '胆小', '消极', '叛逆', '执拗', '贪婪', '贪吃', '懒惰')
+PRISON_ROLES = ('织造', '剪裁')
+PRISON_JOBS = ('安全主管', '质量主管', '包工头', '人力资源经理')
+
+
+def _render_prison_card(rng, text, idx, out_dir):
+    """Domain 7: synthesize realistic Resonance prison picker/editor card crops."""
+    sub = rng.choices(('card_text', 'card_id', 'card_rate', 'editor_detail'), weights=(45, 25, 15, 15), k=1)[0]
+    if text in PRISON_ROLES or text in PRISON_TRAITS or text in PRISON_JOBS:
+        sub = rng.choices(('card_text', 'editor_detail'), weights=(72, 28), k=1)[0]
+    elif len(text) == 6 and text.isdigit() and text.startswith('00'):
+        sub = 'card_id'
+    elif text.endswith('%') and text[:-1].isdigit() and len(text) <= 3:
+        sub = 'card_rate'
+
+    if sub == 'card_id':
+        # 7b. Off-white nameplate strip with dark 000xxx digits + optional left CJK stroke bleed
+        font_size = rng.randint(12, 14)
+        font = get_font(rng, font_size, ascii_only=True)
+        dummy = Image.new('RGB', (10, 10))
+        bbox = ImageDraw.Draw(dummy).textbbox((0, 0), text, font=font)
+        tw, th = max(24, bbox[2] - bbox[0]), max(10, bbox[3] - bbox[1])
+        pad_l = rng.randint(3, 12)
+        pad_r = rng.randint(2, 6)
+        w = max(44, tw + pad_l + pad_r)
+        h = rng.randint(20, 24)
+        v = rng.randint(212, 242)
+        bg = np.full((h, w, 3), (v, v, v + rng.randint(0, 6)), dtype=np.uint8)
+        bg[-2:, :] = np.clip(bg[-2:, :].astype(np.int16) - rng.randint(20, 45), 0, 255).astype(np.uint8)
+        pil_img = Image.fromarray(bg)
+        draw = ImageDraw.Draw(pil_img)
+        tx = pad_l - bbox[0]
+        ty = max(2, (h - th) // 2) - bbox[1]
+        if pad_l >= 6 and rng.random() < 0.55:
+            bleed_ch = rng.choice(('北', '部', '徒', '护', '残', '炮', '锋'))
+            bfont = get_font(rng, font_size + rng.randint(0, 2), ascii_only=False)
+            bcol = (rng.randint(15, 55),) * 3
+            draw.text((rng.randint(-10, -3), ty - 1), bleed_ch, font=bfont, fill=bcol)
+        fg = (rng.randint(10, 45),) * 3
+        draw.text((tx, ty), text, font=font, fill=fg)
+        arr = np.array(pil_img)
+        arr = cv2.resize(arr, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+    elif sub == 'card_rate':
+        # 7c. Gold rate (1%..9%) or days over dark/helmet texture with outline
+        font_size = rng.randint(14, 18)
+        font = get_font(rng, font_size, ascii_only=True)
+        dummy = Image.new('RGB', (10, 10))
+        bbox = ImageDraw.Draw(dummy).textbbox((0, 0), text, font=font)
+        tw, th = max(16, bbox[2] - bbox[0]), max(12, bbox[3] - bbox[1])
+        pad_l = rng.randint(2, 10)
+        pad_r = rng.randint(2, 8)
+        w = max(40, tw + pad_l + pad_r)
+        h = rng.randint(24, 28)
+        base = np.array([rng.randint(38, 95), rng.randint(46, 105), rng.randint(58, 120)], dtype=np.int16)
+        bg = np.clip(np.broadcast_to(base, (h, w, 3)).copy(), 0, 255).astype(np.uint8)
+        for sx in range(0, w, rng.randint(8, 16)):
+            bg[:, sx:min(w, sx + 2)] = np.clip(bg[:, sx:min(w, sx + 2)].astype(np.int16) + rng.randint(-18, 22), 0, 255).astype(np.uint8)
+        pil_img = Image.fromarray(bg)
+        draw = ImageDraw.Draw(pil_img)
+        tx = pad_l - bbox[0]
+        ty = max(2, (h - th) // 2) - bbox[1]
+        if pad_l >= 5 and rng.random() < 0.35:
+            draw.polygon([(0, 2), (6, 8), (6, 18), (0, 22)], fill=(215, 170, 50), outline=(40, 30, 15))
+        outline = (rng.randint(10, 35),) * 3
+        for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1), (1, 1)):
+            draw.text((tx + ox, ty + oy), text, font=font, fill=outline)
+        gold = (rng.randint(215, 248), rng.randint(172, 210), rng.randint(42, 82))
+        draw.text((tx, ty), text, font=font, fill=gold)
+        arr = np.array(pil_img)
+        arr = cv2.resize(arr, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+    elif sub == 'editor_detail':
+        # 7d. Dark editor detail strip with optional left icon bleed (circle/gear/symbol)
+        font_size = rng.randint(14, 17)
+        font = get_font(rng, font_size, ascii_only=all(32 <= ord(c) < 127 for c in text))
+        dummy = Image.new('RGB', (10, 10))
+        bbox = ImageDraw.Draw(dummy).textbbox((0, 0), text, font=font)
+        tw, th = max(16, bbox[2] - bbox[0]), max(12, bbox[3] - bbox[1])
+        pad_l = rng.randint(22, 42)
+        pad_r = rng.randint(12, 48)
+        w = max(84, tw + pad_l + pad_r)
+        h = rng.randint(28, 34)
+        base = np.array([rng.randint(22, 52), rng.randint(26, 58), rng.randint(32, 68)], dtype=np.uint8)
+        bg = np.broadcast_to(base, (h, w, 3)).copy()
+        pil_img = Image.fromarray(bg)
+        draw = ImageDraw.Draw(pil_img)
+        tx = pad_l - bbox[0]
+        ty = max(2, (h - th) // 2) - bbox[1]
+        if rng.random() < 0.85:
+            ix1 = tx - rng.randint(4, 10)
+            ix0 = max(2, ix1 - rng.randint(14, 18))
+            iy0 = max(2, (h - (ix1 - ix0)) // 2)
+            iy1 = min(h - 2, iy0 + (ix1 - ix0))
+            icol = (rng.randint(175, 240), rng.randint(180, 240), rng.randint(185, 245))
+            draw.ellipse([ix0, iy0, ix1, iy1], outline=icol, width=2)
+            if rng.random() < 0.5:
+                mx, my = (ix0 + ix1) // 2, (iy0 + iy1) // 2
+                draw.ellipse([mx - 2, my - 2, mx + 2, my + 2], fill=icol)
+        fg = (rng.randint(225, 252),) * 3
+        draw.text((tx, ty), text, font=font, fill=fg)
+        arr = np.array(pil_img)
+    else:
+        # 7a. Picker card role/trait/job over blue-gray/striped prison uniform texture + icon distractors
+        is_job = len(text) >= 4
+        font_size = rng.randint(12, 15)
+        font = get_font(rng, font_size, ascii_only=all(32 <= ord(c) < 127 for c in text))
+        dummy = Image.new('RGB', (10, 10))
+        bbox = ImageDraw.Draw(dummy).textbbox((0, 0), text, font=font)
+        tw, th = max(20, bbox[2] - bbox[0]), max(10, bbox[3] - bbox[1])
+        pad_l = rng.randint(16, 26) if (is_job or rng.random() < 0.70) else rng.randint(4, 12)
+        pad_r = rng.randint(4, 16)
+        w = max(46 if not is_job else 96, tw + pad_l + pad_r)
+        h = rng.randint(24, 30)
+        base = np.array([rng.randint(52, 118), rng.randint(68, 138), rng.randint(105, 178)], dtype=np.int16)
+        bg = np.clip(np.broadcast_to(base, (h, w, 3)).copy(), 0, 255).astype(np.uint8)
+        # Vertical uniform stripes / chibi body folds behind text
+        for sx in range(0, w, rng.randint(5, 11)):
+            delta = rng.randint(-38, 38)
+            sw = rng.randint(2, 4)
+            ex = min(w, sx + sw)
+            bg[:, sx:ex] = np.clip(bg[:, sx:ex].astype(np.int16) + delta, 0, 255).astype(np.uint8)
+        # Slight horizontal gradient (card art dimming)
+        grad = np.linspace(rng.randint(-15, 10), rng.randint(-10, 18), w).reshape(1, w, 1)
+        bg = np.clip(bg.astype(np.float32) + grad, 0, 255).astype(np.uint8)
+        pil_img = Image.fromarray(bg)
+        draw = ImageDraw.Draw(pil_img)
+        tx = pad_l - bbox[0]
+        ty = max(2, (h - th) // 2) - bbox[1]
+        # Left circle face/gear/yarn icon distractor (target is clean text only)
+        if pad_l >= 14 and rng.random() < 0.85:
+            ix1 = tx - rng.randint(2, 7)
+            ix0 = max(1, ix1 - rng.randint(12, 17))
+            iy0 = max(2, (h - (ix1 - ix0)) // 2)
+            iy1 = min(h - 2, iy0 + (ix1 - ix0))
+            icol = (rng.randint(205, 248),) * 3
+            draw.ellipse([ix0, iy0, ix1, iy1], outline=icol, width=1)
+            mx, my = (ix0 + ix1) // 2, (iy0 + iy1) // 2
+            if rng.random() < 0.5:
+                draw.line([ix0 + 2, my - 1, ix1 - 2, my + 2], fill=icol, width=1)
+            else:
+                draw.ellipse([mx - 2, my - 2, mx + 2, my + 2], outline=icol, width=1)
+        # Optional clipped right-edge icon bleed (reproduces old 剪裁造 icon edge)
+        if not is_job and pad_r >= 8 and rng.random() < 0.30:
+            rx0 = tx + tw + rng.randint(3, 6)
+            if rx0 < w - 2:
+                icol = (rng.randint(190, 240),) * 3
+                draw.arc([rx0, 4, rx0 + 16, h - 4], start=110, end=250, fill=icol, width=2)
+        shadow = (rng.randint(12, 38),) * 3
+        draw.text((tx + 1, ty + 1), text, font=font, fill=shadow)
+        draw.text((tx - 1, ty), text, font=font, fill=shadow)
+        fg = (rng.randint(228, 255),) * 3
+        draw.text((tx, ty), text, font=font, fill=fg)
+        arr = np.array(pil_img)
+        if is_job or rng.random() < 0.35:
+            arr = cv2.resize(arr, None, fx=2.0, fy=2.0, interpolation=cv2.INTER_CUBIC)
+
+    if rng.random() < 0.25:
+        arr = cv2.GaussianBlur(arr, (3, 3), sigmaX=rng.uniform(0.25, 0.55))
+    if rng.random() < 0.15:
+        ok, enc = cv2.imencode('.jpg', cv2.cvtColor(arr, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, rng.randint(75, 92)])
+        if ok:
+            dec = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+            if dec is not None:
+                arr = cv2.cvtColor(dec, cv2.COLOR_BGR2RGB)
+    rel_path = f'images/{idx:06d}.png'
+    cv2.imwrite(os.path.join(out_dir, rel_path), cv2.cvtColor(arr, cv2.COLOR_RGB2BGR))
+    return rel_path, text
+
+
 def render_one(args):
     idx, text, out_dir, seed = args
     rng = random.Random(seed + idx * 1009)
 
     is_empty = not text
+    if not is_empty:
+        is_prison_token = (
+            text in PRISON_TRAITS or text in PRISON_ROLES or text in PRISON_JOBS
+            or (len(text) == 6 and text.isdigit() and text.startswith('00'))
+            or (text.endswith('%') and text[:-1].isdigit() and len(text) <= 3 and int(text[:-1]) <= 15)
+        )
+        if is_prison_token and rng.random() < 0.72:
+            return _render_prison_card(rng, text, idx, out_dir)
+        if rng.random() < 0.12:
+            return _render_prison_card(rng, text, idx, out_dir)
     large_title = False
     if is_empty:
         font_size = rng.randint(14, 22)

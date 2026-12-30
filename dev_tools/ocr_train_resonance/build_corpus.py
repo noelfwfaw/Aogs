@@ -52,7 +52,12 @@ EXTRA_UI_PHRASES = [
     ('转运中心', 8), ('电力中心', 8), ('整顿中心', 6), ('云岫桥基地', 6),
     ('消耗时间', 8), ('剩余时间', 8), ('一键全选', 6), ('批量收容', 5),
     ('安全质量主管', 6), ('包工头', 6), ('人力资源经理', 6),
-    ('织造', 6), ('剪裁', 6), ('采购', 6), ('未开启', 5),
+    ('织造', 30), ('剪裁', 30), ('采购', 6), ('未开启', 5),
+    ('安全主管', 25), ('质量主管', 25), ('包工头', 25), ('人力资源经理', 25),
+    ('生产中', 15), ('生病', 15), ('已选中', 15), ('工位', 15),
+    ('细致', 25), ('热情', 25), ('幽默', 25), ('孤僻', 25),
+    ('暴戾', 25), ('冲动', 25), ('胆小', 25), ('消极', 25),
+    ('叛逆', 25), ('执拗', 25), ('贪婪', 25), ('贪吃', 25), ('懒惰', 25),
     # Trade, caravan, island, wilderness, book maze, fatigue
     ('当前垃圾数量', 6), ('自动拾取', 5), ('重新连接', 5), ('网络异常', 5),
     ('私人仓库', 6), ('进货', 6), ('出货', 6), ('议价', 6), ('抬价', 6), ('砍价', 6),
@@ -243,8 +248,14 @@ def collect_corpus():
             weighted_lines.append((f'{sign}{val:,}', 2))
 
     # Zero-padded IDs, percentages, levels, quantities, timers
-    for n in range(1, 300, 3):
-        weighted_lines.append((f'{n:06d}', 2))
+    for n in range(1, 1000):
+        weighted_lines.append((f'{n:06d}', 6 if 350 <= n <= 650 else 3))
+    for _ in range(350):
+        weighted_lines.append((f'{rng.randint(1000, 9999):06d}', 2))
+    for r in range(1, 16):
+        weighted_lines.append((f'{r}%', 20 if r in (1, 3, 5, 7, 9) else 8))
+    for d in range(1, 251):
+        weighted_lines.append((str(d), 4 if d <= 40 else 2))
     for p in range(-30, 125, 1):
         if p >= 0:
             weighted_lines.append((f'{p}%', 2))
@@ -321,7 +332,8 @@ def extract_backgrounds():
         + sorted(glob.glob(os.path.join(ROOT, 'screenshots', 'resonance', '*.png')))[:14]
         + sorted(glob.glob(os.path.join(ROOT, 'screenshots', 'resonance', 'prison-live', '*.png')))[:16]
         + sorted(glob.glob(os.path.join(ROOT, 'screenshots', 'resonance', 'book_maze', '*.png')))[:8]
-        + sorted(glob.glob(os.path.join(ROOT, 'dev_tools', 'fixtures', 'resonance', '*.png')))[:8]
+        + sorted(glob.glob(os.path.join(ROOT, 'dev_tools', 'fixtures', 'resonance', '*.png')))[:16]
+        + sorted(glob.glob(os.path.join(ROOT, 'dev_tools', 'fixtures', 'resonance', 'prison_shots', '*.png')))[:16]
     )
     count = 0
     rois = [

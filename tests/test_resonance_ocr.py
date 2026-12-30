@@ -194,3 +194,66 @@ class TestResonanceOcr(unittest.TestCase):
         for expected in ('画材', '纳豆', '杯面'):
             self.assertIn(expected, names)
         self.assertEqual(t_obj.read_cargo(), (15, 0, 939))
+
+    def test_prison_picker_real_row1_and_stress_cases(self):
+        from module.resonance.ocr import ResonanceRecOcr
+
+        rec = ResonanceRecOcr()
+        img = load_image('dev_tools/fixtures/resonance/prison_picker_ids.png')
+        trait_alpha = '细致热情幽默孤僻暴戾冲动胆小消极叛逆执拗贪婪贪吃懒惰'
+        job_alpha = '安全质量主管包工头人力资源经理'
+        expected_row1 = [
+            ('000596', '剪裁', '叛逆', '质量主管', '5%', '12'),
+            ('000602', '织造', '冲动', '安全主管', '5%', '5'),
+            ('000575', '织造', '冲动', '安全主管', '5%', '12'),
+            ('000574', '织造', '冲动', '安全主管', '5%', '5'),
+            ('000469', '剪裁', '热情', '人力资源经理', '5%', '2'),
+            ('000580', '剪裁', '叛逆', '人力资源经理', '5%', '5'),
+        ]
+        for col, (cid, role, trait, job, rate, days) in enumerate(expected_row1):
+            x = 28 + 207 * col
+            card = img[297:297 + 207, x:x + 186]
+            self.assertEqual(rec.line(cv2.resize(card[174:195, 138:186], None, fx=2, fy=2), alphabet='0123456789'), cid)
+            self.assertEqual(rec.line(card[116:144, 32:78], alphabet='织造剪裁'), role)
+            self.assertEqual(rec.line(card[116:144, 102:176], alphabet=trait_alpha), trait)
+            self.assertEqual(rec.line(cv2.resize(card[144:170, 30:166], None, fx=2, fy=2), alphabet=job_alpha), job)
+            self.assertEqual(rec.line(cv2.resize(card[4:30, 28:72], None, fx=2, fy=2), alphabet='0123456789%'), rate)
+            self.assertEqual(rec.line(cv2.resize(card[4:30, 128:168], None, fx=2, fy=2), alphabet='0123456789'), days)
+
+        # Synthetic striped uniform / icon-bleed / stroke-bleed stress cases.
+        font_path = r'C:\Windows\Fonts\MiSans-Regular.otf'
+        if not os.path.exists(font_path):
+            font_path = r'C:\Windows\Fonts\msyh.ttc'
+        font = ImageFont.truetype(font_path, size=14)
+
+        def make_striped(text, right_arc=False):
+            bg = np.full((26, 76, 3), (78, 98, 136), dtype=np.uint8)
+            for sx in range(0, 76, 8):
+                bg[:, sx:min(76, sx + 3)] = (58, 76, 112)
+            pil = Image.fromarray(bg)
+            draw = ImageDraw.Draw(pil)
+            draw.ellipse([3, 5, 18, 20], outline=(235, 235, 235), width=1)
+            if right_arc:
+                draw.arc([58, 4, 74, 22], start=110, end=250, fill=(225, 225, 225), width=2)
+            draw.text((23, 5), text, font=font, fill=(20, 20, 20))
+            draw.text((22, 4), text, font=font, fill=(248, 248, 248))
+            return np.array(pil)
+
+        for trait in ('懒惰', '热情', '叛逆', '贪婪'):
+            self.assertEqual(rec.line(make_striped(trait), alphabet=trait_alpha), trait)
+        for role in ('剪裁', '织造'):
+            self.assertEqual(rec.line(make_striped(role, right_arc=True), alphabet='织造剪裁'), role)
+
+        id_bg = np.full((22, 62, 3), (230, 232, 236), dtype=np.uint8)
+        id_pil = Image.fromarray(id_bg)
+        id_draw = ImageDraw.Draw(id_pil)
+        id_draw.text((-6, 3), '北', font=font, fill=(30, 30, 30))
+        id_draw.text((9, 3), '000574', font=font, fill=(20, 20, 20))
+        self.assertEqual(rec.line(cv2.resize(np.array(id_pil), None, fx=2, fy=2), alphabet='0123456789'), '000574')
+
+        for rate in ('5%', '7%'):
+            self.assertEqual(
+                rec.line(cv2.resize(_render_synthetic(rate, size=15, bg=(58, 66, 82), fg=(235, 192, 58)), None, fx=2, fy=2),
+                         alphabet='0123456789%'),
+                rate,
+            )

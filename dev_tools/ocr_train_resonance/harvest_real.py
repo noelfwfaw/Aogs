@@ -254,6 +254,61 @@ REAL_SPECS = [
     ('screenshots/resonance/prison-live/transfer_prisoners_modal.png', 'trp_all', (815, 588, 945, 632), '一键全选', 'raw'),
     ('screenshots/resonance/prison-live/transfer_prisoners_modal.png', 'trp_ok', (975, 588, 1110, 632), '确认派发', 'raw'),
     ('screenshots/resonance/prison-live/transfer_prisoners_modal.png', 'trp_rel', (360, 230, 480, 258), '放TA一马', 'raw'),
+
+    # Prison admission & release pills (train)
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_tr', (271, 152, 309, 178), '冲动', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_rl', (443, 152, 480, 178), '剪裁', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_tr', (892, 152, 930, 178), '懒惰', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_rl', (1064, 152, 1102, 178), '剪裁', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_tr', (271, 332, 309, 358), '消极', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_rl', (443, 332, 480, 358), '织造', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_tr', (892, 332, 930, 358), '贪婪', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_rl', (1064, 332, 1102, 358), '织造', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_tr', (271, 512, 309, 537), '孤僻', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_rl', (443, 512, 480, 537), '剪裁', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_tr', (892, 512, 930, 537), '贪婪', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_list.png', 'adm_rl', (1064, 512, 1102, 537), '剪裁', 'raw'),
+
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_tr', (351, 199, 383, 219), '冲动', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_rl', (485, 199, 516, 219), '织造', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_tr', (836, 199, 867, 219), '消极', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_rl', (969, 199, 1000, 219), '织造', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_tr', (351, 339, 383, 359), '贪婪', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_rl', (485, 339, 516, 359), '织造', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_tr', (836, 339, 867, 359), '贪婪', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_rl', (969, 339, 1000, 359), '织造', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_tr', (351, 480, 383, 500), '冲动', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_rl', (485, 480, 516, 500), '织造', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_tr', (836, 480, 867, 500), '叛逆', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/release_picker.png', 'rel_rl', (969, 480, 1000, 500), '织造', 'raw'),
+
+    # Prison admission filtered pills (held-out eval)
+    ('dev_tools/fixtures/resonance/prison_shots/admission_filtered.png', 'admf_tr', (271, 152, 309, 178), '冲动', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_filtered.png', 'admf_rl', (443, 152, 480, 178), '剪裁', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_filtered.png', 'admf_tr', (892, 152, 930, 178), '冲动', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_filtered.png', 'admf_rl', (1064, 152, 1102, 178), '剪裁', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_filtered.png', 'admf_tr', (271, 332, 309, 358), '冲动', 'raw'),
+    ('dev_tools/fixtures/resonance/prison_shots/admission_filtered.png', 'admf_rl', (443, 332, 480, 358), '织造', 'raw'),
+]
+
+# Prison picker cards split strictly by row: Row 0 (y=74) -> train (+ y-jitter), Row 1 (y=297) -> held-out eval.
+PICKER_CARD_SPECS = [
+    (74, False, [
+        ('000480', '剪裁', '幽默', '安全主管', '5%', '4'),
+        ('000584', '织造', '叛逆', '人力资源经理', '5%', '5'),
+        ('000479', '织造', '叛逆', '包工头', '5%', '10'),
+        ('000581', '织造', '叛逆', '包工头', '5%', '19'),
+        ('000562', '剪裁', '叛逆', '人力资源经理', '5%', '3'),
+        ('000572', '织造', '冲动', '安全主管', '5%', '5'),
+    ]),
+    (297, True, [
+        ('000596', '剪裁', '叛逆', '质量主管', '5%', '12'),
+        ('000602', '织造', '冲动', '安全主管', '5%', '5'),
+        ('000575', '织造', '冲动', '安全主管', '5%', '12'),
+        ('000574', '织造', '冲动', '安全主管', '5%', '5'),
+        ('000469', '剪裁', '热情', '人力资源经理', '5%', '2'),
+        ('000580', '剪裁', '叛逆', '人力资源经理', '5%', '5'),
+    ]),
 ]
 
 # Hold back a deterministic ~20% of unique screenshot files for clean real validation
@@ -270,6 +325,7 @@ EVAL_FILES = {
     'screenshots/resonance/prison-live/procure_tail.png',
     'screenshots/resonance/prison_raw_craft_complete_20261204.png',
     'screenshots/resonance/trade-warehouse/exchange_private_warehouse.png',
+    'dev_tools/fixtures/resonance/prison_shots/admission_filtered.png',
 }
 
 
@@ -336,6 +392,43 @@ def main():
             else:
                 train_rows.append(row)
             idx += 1
+
+    # Harvest real prison picker card crops (Row 0 -> train with jitter, Row 1 -> held-out eval exact).
+    picker_path = os.path.join(ROOT, 'dev_tools', 'fixtures', 'resonance', 'prison_picker_ids.png')
+    if os.path.exists(picker_path):
+        p_img = load_image(picker_path)
+        if p_img.ndim >= 3 and p_img.shape[2] >= 3:
+            p_img = p_img[:, :, :3]
+        for row_y, is_eval, cards in PICKER_CARD_SPECS:
+            dys = (0,) if is_eval else (-2, -1, 0, 1, 2)
+            for col, (cid, role, trait, job, rate, days) in enumerate(cards):
+                x = 28 + 207 * col
+                for dy in dys:
+                    card = p_img[row_y + dy:row_y + dy + 207, x:x + 186]
+                    if card.shape[:2] != (207, 186):
+                        continue
+                    fields = [
+                        ('pk_id', cv2.resize(card[174:195, 138:186], None, fx=2, fy=2), cid),
+                        ('pk_role', card[116:144, 32:78], role),
+                        ('pk_trait', card[116:144, 102:176], trait),
+                        ('pk_job', cv2.resize(card[144:170, 30:166], None, fx=2, fy=2), job),
+                        ('pk_rate', cv2.resize(card[4:30, 28:72], None, fx=2, fy=2), rate),
+                        ('pk_days', cv2.resize(card[4:30, 128:168], None, fx=2, fy=2), days),
+                    ]
+                    if not is_eval and dy == 0:
+                        fields.append(('pk_id_b', cv2.resize(card[174:195, 132:186], None, fx=2, fy=2), cid))
+                        fields.append(('pk_role_w', card[116:146, 30:90], role))
+                    for tag, crop_img, gt in fields:
+                        tokens = ' '.join('<space>' if ch == ' ' else ch for ch in gt)
+                        fname = f'images/{idx:05d}_{tag}_r{row_y}c{col}d{dy:+d}.png'
+                        out_path = os.path.join(OUT_DIR, fname)
+                        cv2.imwrite(out_path, cv2.cvtColor(crop_img, cv2.COLOR_RGB2BGR))
+                        row = f'{fname}\t{tokens}\n'
+                        if is_eval:
+                            eval_rows.append(row)
+                        else:
+                            train_rows.append(row)
+                        idx += 1
 
     with open(os.path.join(OUT_DIR, 'real_train.tsv'), 'w', encoding='utf-8') as f:
         f.writelines(train_rows)

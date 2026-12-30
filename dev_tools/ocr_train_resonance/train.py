@@ -207,6 +207,105 @@ def export_onnx(model, vocab, out_path):
     print(f'Exported self-contained ONNX ({len(vocab)} chars) -> {out_path}')
 
 
+def _swap_gru_zrh_to_rzh(arr, axis=0):
+    """Convert ONNX GRU gate order (z, r, h) to PyTorch nn.GRU gate order (r, z, h)."""
+    chunks = np.split(arr, 3, axis=axis)
+    return np.concatenate([chunks[1], chunks[0], chunks[2]], axis=axis)
+
+
+def load_weights_from_onnx(model, onnx_path):
+    """Warm-start a PyTorch OcrModel directly from an exported ONNX graph and verify logit parity."""
+    import onnxruntime as ort
+    from onnx import numpy_helper
+
+    onnx_model = onnx.load(onnx_path)
+    inits = {init.name: numpy_helper.to_array(init).copy() for init in onnx_model.graph.initializer}
+    sd = model.state_dict()
+    modules = dict(model.named_modules())
+
+    # 1. Directly named parameters/buffers (unfolded BN + conv2 + transition convs).
+    loaded_keys = set()
+    for name, arr in inits.items():
+        if name in sd and tuple(sd[name].shape) == tuple(arr.shape):
+            sd[name] = torch.from_numpy(arr)
+            loaded_keys.add(name)
+
+    # 2. Folded Conv+BN nodes (conv0+norm0 and denselayer*.conv1+norm2).
+    for node in onnx_model.graph.node:
+        if node.op_type == 'Conv' and len(node.input) == 3:
+            w_name, b_name = node.input[1], node.input[2]
+            if w_name not in inits or b_name not in inits:
+                continue
+            conv_prefix = node.name.strip('/').replace('/', '.')
+            if conv_prefix.endswith('.Conv'):
+                conv_prefix = conv_prefix[:-5]
+            if conv_prefix.endswith('.conv0'):
+                bn_prefix = conv_prefix[:-5] + 'norm0'
+            elif conv_prefix.endswith('.conv1'):
+                bn_prefix = conv_prefix[:-5] + 'norm2'
+            else:
+                raise RuntimeError(f'Unexpected folded Conv node: {node.name}')
+            eps = float(modules[bn_prefix].eps)
+            sd[f'{conv_prefix}.weight'] = torch.from_numpy(inits[w_name])
+            c_out = inits[b_name].shape[0]
+            sd[f'{bn_prefix}.weight'] = torch.ones(c_out, dtype=torch.float32)
+            sd[f'{bn_prefix}.bias'] = torch.from_numpy(inits[b_name])
+            sd[f'{bn_prefix}.running_mean'] = torch.zeros(c_out, dtype=torch.float32)
+            sd[f'{bn_prefix}.running_var'] = torch.full((c_out,), 1.0 - eps, dtype=torch.float32)
+            loaded_keys.update((
+                f'{conv_prefix}.weight', f'{bn_prefix}.weight', f'{bn_prefix}.bias',
+                f'{bn_prefix}.running_mean', f'{bn_prefix}.running_var',
+            ))
+        elif node.op_type == 'GRU':
+            layer_idx = 1 if node.name.endswith('_1') else 0
+            W = inits[node.input[1]]
+            R = inits[node.input[2]]
+            B = inits[node.input[3]]
+            half_b = B.shape[1] // 2
+            for dir_idx, suffix in ((0, ''), (1, '_reverse')):
+                w_ih = f'decoder.weight_ih_l{layer_idx}{suffix}'
+                w_hh = f'decoder.weight_hh_l{layer_idx}{suffix}'
+                b_ih = f'decoder.bias_ih_l{layer_idx}{suffix}'
+                b_hh = f'decoder.bias_hh_l{layer_idx}{suffix}'
+                sd[w_ih] = torch.from_numpy(_swap_gru_zrh_to_rzh(W[dir_idx], axis=0))
+                sd[w_hh] = torch.from_numpy(_swap_gru_zrh_to_rzh(R[dir_idx], axis=0))
+                sd[b_ih] = torch.from_numpy(_swap_gru_zrh_to_rzh(B[dir_idx, :half_b], axis=0))
+                sd[b_hh] = torch.from_numpy(_swap_gru_zrh_to_rzh(B[dir_idx, half_b:], axis=0))
+                loaded_keys.update((w_ih, w_hh, b_ih, b_hh))
+        elif node.op_type == 'MatMul' and node.name == '/linear/MatMul':
+            sd['linear.weight'] = torch.from_numpy(inits[node.input[1]].T.copy())
+            loaded_keys.add('linear.weight')
+        elif node.op_type == 'Add' and node.name == '/linear/Add':
+            bias_name = next(x for x in node.input if x in inits)
+            sd['linear.bias'] = torch.from_numpy(inits[bias_name])
+            loaded_keys.add('linear.bias')
+
+    missing = [k for k in sd.keys() if k not in loaded_keys and not k.endswith('num_batches_tracked')]
+    if missing:
+        raise RuntimeError(f'Missing keys when loading ONNX weights: {missing}')
+    model.load_state_dict(sd)
+
+    # Verify exact numerical parity against onnxruntime before epoch 1.
+    rng = np.random.default_rng(12345)
+    sample = rng.random((1, 1, 32, 160), dtype=np.float32)
+    sample_len = np.array([160], dtype=np.int64)
+    sess = ort.InferenceSession(onnx_path, providers=['CPUExecutionProvider'])
+    onnx_logits = sess.run(None, {'x': sample, 'input_lengths': sample_len})[0]
+    model.eval()
+    with torch.no_grad():
+        torch_out = model(
+            torch.from_numpy(sample),
+            torch.from_numpy(sample_len),
+            return_logits=True,
+            return_preds=False,
+        )['logits'].cpu().numpy()
+    max_diff = float(np.max(np.abs(onnx_logits - torch_out)))
+    print(f'Warm-started from ONNX ({onnx_path}); parity max_abs_diff={max_diff:.6e}')
+    if max_diff >= 1e-4:
+        raise RuntimeError(f'ONNX->PyTorch parity check failed: max_abs_diff={max_diff}')
+    return max_diff
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--model-name', default='densenet_lite_136-gru')
@@ -216,9 +315,12 @@ def main():
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--no-pretrained', action='store_true')
     parser.add_argument('--resume-weights', default=None)
+    parser.add_argument('--resume-onnx', default=None)
     parser.add_argument('--extend-vocab', help='Append new characters from this charset when resuming')
     parser.add_argument('--freeze-backbone', action='store_true', help='Fine-tune only the CTC classifier')
     parser.add_argument('--dataset-dir', default=os.path.join(WORK, 'dataset'))
+    parser.add_argument('--extra-train-tsv', default=None)
+    parser.add_argument('--extra-repeat', type=int, default=1)
     parser.add_argument('--ckpt-name', default='best.pt')
     parser.add_argument('--out-onnx', default=os.path.join(ROOT, 'bin', 'ocr_models', 'resonance_sc_rec.onnx'))
     args = parser.parse_args()
@@ -229,7 +331,10 @@ def main():
     os.makedirs(ckpt_dir, exist_ok=True)
 
     prev = None
-    if args.resume_weights:
+    if args.resume_onnx:
+        meta = {p.key: p.value for p in onnx.load(args.resume_onnx).metadata_props}
+        vocab = list(meta['character'].splitlines())
+    elif args.resume_weights:
         prev = torch.load(args.resume_weights, map_location='cpu', weights_only=True)
         vocab = list(prev.get('vocab') or read_charset(vocab_fp)[0])
     else:
@@ -248,6 +353,16 @@ def main():
         item for item in read_tsv_utf8(os.path.join(ds_dir, 'train.tsv'), ds_dir)
         if all(t in vocab_set for t in item[1])
     ]
+    if args.extra_train_tsv and os.path.exists(args.extra_train_tsv):
+        extra_root = os.path.dirname(os.path.abspath(args.extra_train_tsv))
+        extra_items = [
+            item for item in read_tsv_utf8(args.extra_train_tsv, extra_root)
+            if all(t in vocab_set for t in item[1])
+        ]
+        if extra_items:
+            repeat = max(1, int(args.extra_repeat))
+            train_items.extend(extra_items * repeat)
+            print(f'Mixed {len(extra_items)} extra real crops x{repeat} = {len(extra_items) * repeat}')
     val_items = [
         item for item in read_tsv_utf8(os.path.join(ds_dir, 'dev.tsv'), ds_dir)
         if all(t in vocab_set for t in item[1])
@@ -278,7 +393,9 @@ def main():
 
     model = OcrModel.from_name(args.model_name, vocab)
     has_pretrained = False
-    if prev is not None:
+    if args.resume_onnx:
+        load_weights_from_onnx(model, args.resume_onnx)
+    elif prev is not None:
         weights = prev['state_dict']
         if len(vocab) > old_size:
             weights = extend_ctc_head(model, weights, old_size)
