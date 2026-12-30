@@ -274,16 +274,29 @@ def _read_resonance_status_sync(config_name: str, mod=None) -> dict:
                 'today_key': summary.get('today_key', ''),
                 'today_total': int(summary.get('today_total', 0) or 0),
                 'today_count': int(summary.get('today_count', 0) or 0),
+                'today_avg': int(summary.get('today_avg', 0) or 0),
                 'today_caravan': int(summary.get('today_caravan', 0) or 0),
                 'today_passenger': int(summary.get('today_passenger', 0) or 0),
                 'today_prison': int(summary.get('today_prison', 0) or 0),
                 'today_delta_text': str(summary.get('today_delta_text', '') or ''),
+                'today_delta_color': str(summary.get('today_delta_color', '') or ''),
                 'total_30d': int(summary.get('total_30d', 0) or 0),
+                'caravan_30d': int(summary.get('caravan_30d', 0) or 0),
+                'passenger_30d': int(summary.get('passenger_30d', 0) or 0),
+                'prison_30d': int(summary.get('prison_30d', 0) or 0),
                 'count_30d': int(summary.get('count_30d', 0) or 0),
                 'active_days': int(summary.get('active_days', 0) or 0),
                 'avg_day_30d': int(summary.get('avg_day_30d', 0) or 0),
+                'best_day': list(summary['best_day']) if summary.get('best_day') else None,
+                'today_restock': summary.get('today_restock') or {
+                    'total': 0, 'text': '0', 'known_count': 0, 'unknown_count': 0,
+                },
+                'restock_30d': summary.get('restock_30d') or {
+                    'total': 0, 'text': '0', 'known_count': 0, 'unknown_count': 0,
+                },
+                'today_trades': list(summary.get('today_trades') or []),
                 'overview_line': str(summary.get('overview_line', '') or ''),
-                'daily_rows': list(summary.get('daily_rows') or [])[:7],
+                'daily_rows': list(summary.get('daily_rows') or []),
             }
     except Exception:
         profit_data = None
@@ -370,13 +383,31 @@ async def _aogs_resonance_status_endpoint(request):
     import trio
     from starlette.responses import JSONResponse
 
-    from alasio.backend.topic.scan import ConfigScanSource
-    from alasio.config.entry.loader import MOD_LOADER
-    from alasio.config.entry.preload import MOD_PRELOAD
-
     config_name = request.query_params.get('config', '').strip()
     if not config_name:
         return JSONResponse({'ok': False, 'error': 'Missing config'}, status_code=400)
+    mod, status, msg = await _resolve_config_mod(config_name)
+    if status != 200:
+        return JSONResponse({'ok': False, 'error': msg}, status_code=status)
+    payload = await trio.to_thread.run_sync(_read_resonance_status_sync, config_name, mod)
+    return JSONResponse(payload, headers=patch_state._NO_CACHE_HEADERS)
+
+
+def _refresh_resonance_market_sync(config_name: str, mod) -> dict:
+    from alasio.config.entry.model import ModelConfigRef
+    from module.resonance.market import refresh_market_status_for_webui
+
+    data = mod.config_read(config_name, ModelConfigRef(task=[], group=[('ResonanceTrade', 'ResonanceTrade')]))
+    trade_cfg = ((data.get('ResonanceTrade') or {}).get('ResonanceTrade') or {})
+    if refresh_market_status_for_webui(config_name, trade_cfg) is None:
+        raise RuntimeError('无法计算实时行情，请检查跑商配置或网络连接')
+    return _read_resonance_status_sync(config_name, mod)
+
+
+async def _resolve_config_mod(config_name: str):
+    from alasio.backend.topic.scan import ConfigScanSource
+    from alasio.config.entry.loader import MOD_LOADER
+    from alasio.config.entry.preload import MOD_PRELOAD
 
     scan = ConfigScanSource()
     info = scan.data.get(config_name)
@@ -384,13 +415,30 @@ async def _aogs_resonance_status_endpoint(request):
         await scan.reinit()
         info = scan.data.get(config_name)
     if info is None:
-        return JSONResponse({'ok': False, 'error': 'Config not found'}, status_code=404)
-
+        return None, 404, 'Config not found'
     mod = MOD_LOADER.dict_mod.get(info.mod)
     if mod is not None:
         await MOD_PRELOAD.wait(info.mod)
+    return mod, 200, ''
 
-    payload = await trio.to_thread.run_sync(_read_resonance_status_sync, config_name, mod)
+
+async def _aogs_resonance_market_check_endpoint(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    body, err = await patch_state._read_json_body(request)
+    if err:
+        return JSONResponse({'ok': False, 'error': err}, status_code=400, headers=patch_state._NO_CACHE_HEADERS)
+    config_name = str(body.get('config') or '').strip()
+    if not config_name:
+        return JSONResponse({'ok': False, 'error': 'Missing config'}, status_code=400)
+    mod, status, msg = await _resolve_config_mod(config_name)
+    if status != 200 or mod is None:
+        return JSONResponse({'ok': False, 'error': msg or 'Mod not found'}, status_code=404)
+    try:
+        payload = await trio.to_thread.run_sync(_refresh_resonance_market_sync, config_name, mod)
+    except Exception as e:
+        return JSONResponse({'ok': False, 'error': str(e)}, status_code=500, headers=patch_state._NO_CACHE_HEADERS)
     return JSONResponse(payload, headers=patch_state._NO_CACHE_HEADERS)
 
 
@@ -434,37 +482,21 @@ async def _aogs_game_run_now_endpoint(request):
 
     from alasio.backend.topic._worker import BACKEND_WORKER_MANAGER, WorkerSource
     from alasio.backend.topic.que import TaskQueueSource
-    from alasio.backend.topic.scan import ConfigScanSource
-    from alasio.config.entry.loader import MOD_LOADER
-    from alasio.config.entry.preload import MOD_PRELOAD
     from module.scheduler.constants import GAME_REGISTRY
 
     body, err = await patch_state._read_json_body(request)
     if err:
         return JSONResponse({'ok': False, 'error': err}, status_code=400)
-
     config_name = str(body.get('config') or '').strip()
     game_ns = str(body.get('game') or '').strip().lower()
     should_start = bool(body.get('start', True))
-
     if not config_name:
         return JSONResponse({'ok': False, 'error': 'Missing `config`'}, status_code=400)
     if game_ns not in GAME_REGISTRY:
         return JSONResponse({'ok': False, 'error': f'Unknown game: {game_ns}'}, status_code=400)
-
-    scan = ConfigScanSource()
-    info = scan.data.get(config_name)
-    if info is None:
-        await scan.reinit()
-        info = scan.data.get(config_name)
-    if info is None:
-        return JSONResponse({'ok': False, 'error': 'Config not found'}, status_code=404)
-
-    mod = MOD_LOADER.dict_mod.get(info.mod)
-    if mod is None:
-        return JSONResponse({'ok': False, 'error': 'Mod not found'}, status_code=404)
-
-    await MOD_PRELOAD.wait(info.mod)
+    mod, status, msg = await _resolve_config_mod(config_name)
+    if status != 200 or mod is None:
+        return JSONResponse({'ok': False, 'error': msg or 'Mod not found'}, status_code=404)
     try:
         triggered = await trio.to_thread.run_sync(_trigger_game_tasks_sync, mod, config_name, game_ns)
     except Exception as e:
@@ -507,6 +539,7 @@ def get_game_routes():
         Route('/api/aogs/rogue-events/picks', _aogs_rogue_events_picks_get, methods=['GET']),
         Route('/api/aogs/rogue-events/picks', _aogs_rogue_events_picks_post, methods=['POST']),
         Route('/api/aogs/resonance-status', _aogs_resonance_status_endpoint, methods=['GET']),
+        Route('/api/aogs/resonance-market-check', _aogs_resonance_market_check_endpoint, methods=['POST']),
         Route('/api/aogs/game/run-now', _aogs_game_run_now_endpoint, methods=['POST']),
     ]
 

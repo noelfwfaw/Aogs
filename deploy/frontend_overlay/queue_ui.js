@@ -218,6 +218,29 @@
       crosscoreStoryDesc: '在当前画面循环检测并点击「跳过」与「确认」，手动推图时按需启停。',
       crosscoreNavLabel: '交错跳过剧情',
       crosscoreNavPill: '工具',
+      tradeMarketCardTitle: '实时行情状态',
+      tradeMarketCheckBtn: '立即检测行情',
+      tradeMarketChecking: '检测中…',
+      tradeMarketCheckOk: '行情已更新',
+      tradeMarketEmpty: '暂无行情检测记录，可点击右上角「立即检测行情」获取。',
+      tradeProfitCardTitle: '跑商与客运收益记录（近30天·按05:00日结）',
+      tradeDailySummaryTitle: '近30天每日利润与涨跌',
+      tradeTodayDetailsTitle: '今日交易明细',
+      tradeColDate: '日期',
+      tradeColCount: '笔数',
+      tradeColTotal: '当日利润',
+      tradeColCaravan: '跑商',
+      tradeColPassenger: '客运',
+      tradeColPrison: '监狱',
+      tradeColRestock: '进货书',
+      tradeColDelta: '较前日',
+      tradeColTime: '时间',
+      tradeColKind: '类型',
+      tradeColRoute: '路线/订单',
+      tradeColProfit: '利润',
+      tradeKindCaravan: '跑商',
+      tradeKindPassenger: '客运',
+      tradeKindPrison: '监狱',
     },
     'en-US': {
       run: 'Run',
@@ -404,6 +427,29 @@
       crosscoreStoryDesc: 'Watch the current screen and click Skip / Confirm automatically on demand.',
       crosscoreNavLabel: 'Cross Core: Skip Story',
       crosscoreNavPill: 'Tool',
+      tradeMarketCardTitle: 'Live Market Status',
+      tradeMarketCheckBtn: 'Check Market Now',
+      tradeMarketChecking: 'Checking…',
+      tradeMarketCheckOk: 'Market updated',
+      tradeMarketEmpty: 'No market check yet. Click "Check Market Now" to fetch live prices.',
+      tradeProfitCardTitle: 'Trade & Passenger Profit Ledger (30d · 05:00 reset)',
+      tradeDailySummaryTitle: '30-Day Daily Profit & Trend',
+      tradeTodayDetailsTitle: "Today's Trades",
+      tradeColDate: 'Date',
+      tradeColCount: 'Trades',
+      tradeColTotal: 'Daily Total',
+      tradeColCaravan: 'Trade',
+      tradeColPassenger: 'Passenger',
+      tradeColPrison: 'Prison',
+      tradeColRestock: 'Books',
+      tradeColDelta: 'vs Prev',
+      tradeColTime: 'Time',
+      tradeColKind: 'Type',
+      tradeColRoute: 'Route / Order',
+      tradeColProfit: 'Profit',
+      tradeKindCaravan: 'Trade',
+      tradeKindPassenger: 'Passenger',
+      tradeKindPrison: 'Prison',
     },
   };
 
@@ -426,6 +472,11 @@
   let rogueIframeOpen = false;
   let prisonStatusOpen = false;
   let rawBalanceOpen = false;
+  let marketCheckBusy = false;
+  let marketCheckMsg = '';
+  let marketCheckError = '';
+  let tradeDailyOpen = true;
+  let tradeTodayOpen = false;
   let pendingForceRefresh = false;
   let serialData = null;
   let serialDataAt = 0;
@@ -1655,6 +1706,7 @@
       toolsStatusMsg = '';
       renderOverviewResonanceStatus();
       renderInlinePrisonPanels();
+      renderInlineTradePanels();
     }
     try {
       const res = await fetch(`/api/aogs/resonance-status?config=${encodeURIComponent(cfg)}`, {
@@ -1678,6 +1730,7 @@
         resonanceInFlightCfg = '';
         renderOverviewResonanceStatus();
         renderInlinePrisonPanels();
+        renderInlineTradePanels();
         if (modalOpen && activeModalTab === 'tools') renderModalContent();
       }
     }
@@ -2602,6 +2655,311 @@
     return wrap;
   }
 
+  function safeHexColor(raw) {
+    const s = String(raw || '').trim();
+    return /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : '';
+  }
+
+  async function triggerResonanceMarketCheck() {
+    const cfg = parseConfigName();
+    if (!cfg || marketCheckBusy) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    marketCheckBusy = true;
+    marketCheckMsg = '';
+    marketCheckError = '';
+    renderInlineTradePanels();
+    try {
+      const res = await fetch('/api/aogs/resonance-market-check', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: cfg }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (cfg !== parseConfigName()) return;
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      toolsData = data.config ? data : Object.assign({ config: cfg }, data);
+      lastResonanceFetchAt = Date.now();
+      toolsStatusMsg = '';
+      marketCheckMsg = labels.tradeMarketCheckOk;
+      renderOverviewResonanceStatus();
+    } catch (err) {
+      if (cfg !== parseConfigName()) return;
+      marketCheckError = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      marketCheckBusy = false;
+      renderInlineTradePanels();
+    }
+  }
+
+  function buildTradeMarketCard(market, labels, isLoading) {
+    const card = el('div', 'aogs-trade-card');
+    const head = el('div', 'aogs-trade-card-head');
+    head.appendChild(el('div', 'aogs-trade-card-title', labels.tradeMarketCardTitle));
+    const btn = el(
+      'button',
+      'aogs-q-primary-btn aogs-trade-check-btn',
+      marketCheckBusy ? labels.tradeMarketChecking : labels.tradeMarketCheckBtn,
+    );
+    btn.type = 'button';
+    btn.disabled = marketCheckBusy;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      triggerResonanceMarketCheck();
+    });
+    head.appendChild(btn);
+    card.appendChild(head);
+
+    if (marketCheckMsg) {
+      card.appendChild(el('div', 'aogs-remote-msg-ok', marketCheckMsg));
+    } else if (marketCheckError) {
+      card.appendChild(el('div', 'aogs-remote-msg-error', marketCheckError));
+    }
+
+    const summary = market && market.summary;
+    if (summary && (summary.badge || (Array.isArray(summary.detail_lines) && summary.detail_lines.length))) {
+      if (summary.badge) {
+        const badge = el('div', 'aogs-trade-market-badge', summary.badge);
+        const col = safeHexColor(summary.color);
+        if (col) badge.style.color = col;
+        card.appendChild(badge);
+      }
+      const linesWrap = el('div', 'aogs-trade-market-lines');
+      (summary.detail_lines || []).forEach((ln) => {
+        linesWrap.appendChild(el('div', 'aogs-trade-market-line', ln));
+      });
+      card.appendChild(linesWrap);
+    } else {
+      card.appendChild(el('div', 'aogs-q-muted', isLoading ? labels.loading : labels.tradeMarketEmpty));
+    }
+    return card;
+  }
+
+  function buildTradeProfitCard(profit, labels, isLoading) {
+    const card = el('div', 'aogs-trade-card');
+    const head = el('div', 'aogs-trade-card-head');
+    head.appendChild(el('div', 'aogs-trade-card-title', labels.tradeProfitCardTitle));
+    card.appendChild(head);
+
+    if (!profit) {
+      card.appendChild(el('div', 'aogs-q-muted', isLoading ? labels.loading : labels.toolsNoData));
+      return card;
+    }
+
+    const fmtNum = (n) => Number(n || 0).toLocaleString();
+    const todayCount = Number(profit.today_count || 0);
+    const todayAvg = profit.today_avg !== undefined && profit.today_avg !== null
+      ? Number(profit.today_avg)
+      : (todayCount > 0 ? Math.round(Number(profit.today_total || 0) / todayCount) : 0);
+
+    const hero = el('div', 'aogs-trade-profit-hero');
+    hero.appendChild(el('span', '', '今日利润：'));
+    hero.appendChild(el('strong', '', fmtNum(profit.today_total)));
+    hero.appendChild(el(
+      'span',
+      '',
+      `（${todayCount} 笔，均笔 ${fmtNum(todayAvg)}） ｜ 跑商：${fmtNum(profit.today_caravan)} ｜ 其中客运：${fmtNum(profit.today_passenger)} ｜ 监狱：${fmtNum(profit.today_prison)} ｜ 较前日：`,
+    ));
+    const todayDeltaSpan = el('span', 'aogs-trade-delta', profit.today_delta_text || '—');
+    const todayDeltaColor = safeHexColor(profit.today_delta_color);
+    if (todayDeltaColor) todayDeltaSpan.style.color = todayDeltaColor;
+    hero.appendChild(todayDeltaSpan);
+    card.appendChild(hero);
+
+    const bestPart = Array.isArray(profit.best_day) && profit.best_day.length >= 2
+      ? ` ｜ 最高单日：${profit.best_day[0]} (${fmtNum(profit.best_day[1])})`
+      : '';
+    card.appendChild(el(
+      'div',
+      'aogs-trade-profit-sub',
+      `近30天累计：${fmtNum(profit.total_30d)}（${Number(profit.active_days || 0)} 天 / ${Number(profit.count_30d || 0)} 笔，日均 ${fmtNum(profit.avg_day_30d)}） ｜ 跑商：${fmtNum(profit.caravan_30d)} ｜ 客运：${fmtNum(profit.passenger_30d)} ｜ 监狱：${fmtNum(profit.prison_30d)}${bestPart}`,
+    ));
+
+    const todayRestockText = (profit.today_restock && profit.today_restock.text) || '0';
+    const restock30Text = (profit.restock_30d && profit.restock_30d.text) || '0';
+    card.appendChild(el(
+      'div',
+      'aogs-trade-profit-sub',
+      `今日进货书：${todayRestockText} ｜ 近30天进货书：${restock30Text}`,
+    ));
+
+    const dailyRows = Array.isArray(profit.daily_rows) ? profit.daily_rows : [];
+    const dailyDetails = document.createElement('details');
+    dailyDetails.className = 'aogs-prison-details';
+    dailyDetails.dataset.section = 'daily';
+    dailyDetails.open = tradeDailyOpen;
+    dailyDetails.addEventListener('toggle', () => {
+      tradeDailyOpen = dailyDetails.open;
+    });
+    dailyDetails.appendChild(el('summary', 'aogs-prison-summary', `${labels.tradeDailySummaryTitle}（${dailyRows.length} 天）`));
+    const dailyBody = el('div', 'aogs-prison-details-body');
+    if (dailyRows.length) {
+      const tw = el('div', 'aogs-prison-table-wrap');
+      const table = el('table', 'aogs-prison-table');
+      const thead = document.createElement('thead');
+      const headTr = document.createElement('tr');
+      [
+        labels.tradeColDate,
+        labels.tradeColCount,
+        labels.tradeColTotal,
+        labels.tradeColCaravan,
+        labels.tradeColPassenger,
+        labels.tradeColPrison,
+        labels.tradeColRestock,
+        labels.tradeColDelta,
+      ].forEach((h) => headTr.appendChild(el('th', '', h)));
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      dailyRows.forEach((row) => {
+        const tr = document.createElement('tr');
+        tr.appendChild(el('td', '', row.date || '—'));
+        tr.appendChild(el('td', '', String(row.count ?? 0)));
+        tr.appendChild(el('td', '', fmtNum(row.total)));
+        tr.appendChild(el('td', '', fmtNum(row.caravan_total)));
+        tr.appendChild(el('td', '', fmtNum(row.passenger_total)));
+        tr.appendChild(el('td', '', fmtNum(row.prison_total)));
+        tr.appendChild(el('td', '', (row.caravan_restock && row.caravan_restock.text) || '—'));
+        const deltaTd = document.createElement('td');
+        const deltaSpan = el('span', 'aogs-trade-delta', row.delta_text || '—');
+        const deltaCol = safeHexColor(row.delta_color);
+        if (deltaCol) deltaSpan.style.color = deltaCol;
+        deltaTd.appendChild(deltaSpan);
+        tr.appendChild(deltaTd);
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      tw.appendChild(table);
+      dailyBody.appendChild(tw);
+    } else {
+      dailyBody.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+    }
+    dailyDetails.appendChild(dailyBody);
+    card.appendChild(dailyDetails);
+
+    const todayTrades = Array.isArray(profit.today_trades) ? profit.today_trades : [];
+    if (todayTrades.length) {
+      const todayDetails = document.createElement('details');
+      todayDetails.className = 'aogs-prison-details';
+      todayDetails.dataset.section = 'today';
+      todayDetails.open = tradeTodayOpen;
+      todayDetails.addEventListener('toggle', () => {
+        tradeTodayOpen = todayDetails.open;
+      });
+      todayDetails.appendChild(el('summary', 'aogs-prison-summary', `${labels.tradeTodayDetailsTitle}（${todayTrades.length} 笔）`));
+      const todayBody = el('div', 'aogs-prison-details-body');
+      const tw = el('div', 'aogs-prison-table-wrap');
+      const table = el('table', 'aogs-prison-table');
+      const thead = document.createElement('thead');
+      const headTr = document.createElement('tr');
+      [
+        labels.tradeColTime,
+        labels.tradeColKind,
+        labels.tradeColRoute,
+        labels.tradeColProfit,
+        labels.tradeColRestock,
+      ].forEach((h) => headTr.appendChild(el('th', '', h)));
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      todayTrades.forEach((t) => {
+        const tr = document.createElement('tr');
+        const kind = t.kind === 'passenger'
+          ? labels.tradeKindPassenger
+          : (t.kind === 'prison' ? labels.tradeKindPrison : labels.tradeKindCaravan);
+        const routeTxt = t.order
+          ? String(t.order)
+          : ([t.from, t.to].filter(Boolean).join(' → ') || '—');
+        const profitNum = Number(t.profit || 0);
+        const profitTxt = `${profitNum >= 0 ? '+' : ''}${profitNum.toLocaleString()}${t.estimated ? ' (估)' : ''}`;
+        tr.appendChild(el('td', '', t.time || '—'));
+        tr.appendChild(el('td', '', kind));
+        tr.appendChild(el('td', '', routeTxt));
+        tr.appendChild(el('td', '', profitTxt));
+        tr.appendChild(el('td', '', t.restock_used !== undefined && t.restock_used !== null ? String(t.restock_used) : '—'));
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      tw.appendChild(table);
+      todayBody.appendChild(tw);
+      todayDetails.appendChild(todayBody);
+      card.appendChild(todayDetails);
+    }
+
+    return card;
+  }
+
+  function renderInlineTradePanels() {
+    const cfg = parseConfigName();
+    if (!cfg) return;
+    const host = document.querySelector('[data-group-key="card-ResonanceTrade-ResonanceTrade"] [data-slot="card"]');
+    if (!host) return;
+
+    let panel = host.querySelector(':scope > .aogs-trade-inline-panel');
+    if (!panel) {
+      panel = el('div', 'aogs-trade-inline-panel');
+      host.appendChild(panel);
+    } else if (panel.nextElementSibling !== null) {
+      host.appendChild(panel);
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const dataForCfg = toolsData && (!toolsData.config || toolsData.config === cfg) ? toolsData : null;
+    const dataSig = resonanceStatusSignature(dataForCfg);
+    const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${marketCheckBusy ? 1 : 0}|${marketCheckMsg}|${marketCheckError}|${toolsStatusMsg}|${dataSig}`;
+
+    if (panel.dataset.sig !== sig) {
+      const prevDaily = panel.querySelector('details.aogs-prison-details[data-section="daily"]');
+      const prevToday = panel.querySelector('details.aogs-prison-details[data-section="today"]');
+      if (prevDaily) tradeDailyOpen = !!prevDaily.open;
+      if (prevToday) tradeTodayOpen = !!prevToday.open;
+      const snapshotScroll = (root) => {
+        if (!root) return null;
+        const bodyEl = root.querySelector('.aogs-prison-details-body');
+        const tables = Array.from(root.querySelectorAll('.aogs-prison-table-wrap')).map((tw) => ({
+          top: tw.scrollTop || 0,
+          left: tw.scrollLeft || 0,
+        }));
+        return {
+          bodyTop: bodyEl ? (bodyEl.scrollTop || 0) : 0,
+          bodyLeft: bodyEl ? (bodyEl.scrollLeft || 0) : 0,
+          tables,
+        };
+      };
+      const prevDailyScroll = snapshotScroll(prevDaily);
+      const prevTodayScroll = snapshotScroll(prevToday);
+
+      panel.dataset.sig = sig;
+      panel.innerHTML = '';
+      panel.appendChild(buildTradeMarketCard(dataForCfg && dataForCfg.market, labels, toolsLoading && !dataForCfg));
+      panel.appendChild(buildTradeProfitCard(dataForCfg && dataForCfg.profit, labels, toolsLoading && !dataForCfg));
+
+      const restoreScroll = (root, snap) => {
+        if (!root || !snap) return;
+        const bodyEl = root.querySelector('.aogs-prison-details-body');
+        if (bodyEl) {
+          bodyEl.scrollTop = snap.bodyTop;
+          bodyEl.scrollLeft = snap.bodyLeft;
+        }
+        const tables = root.querySelectorAll('.aogs-prison-table-wrap');
+        snap.tables.forEach((pos, idx) => {
+          if (tables[idx]) {
+            tables[idx].scrollTop = pos.top;
+            tables[idx].scrollLeft = pos.left;
+          }
+        });
+      };
+      restoreScroll(panel.querySelector('details.aogs-prison-details[data-section="daily"]'), prevDailyScroll);
+      restoreScroll(panel.querySelector('details.aogs-prison-details[data-section="today"]'), prevTodayScroll);
+    }
+
+    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+      loadResonanceStatus(false);
+    }
+  }
+
   function renderInlinePrisonPanels() {
     const cfg = parseConfigName();
     if (!cfg) return;
@@ -3417,6 +3775,9 @@
     toolsData = null;
     toolsStatusMsg = '';
     toolsLoading = false;
+    marketCheckBusy = false;
+    marketCheckMsg = '';
+    marketCheckError = '';
     resonanceInFlightCfg = '';
     resonanceReqSeq += 1;
     toolStatusData = null;
@@ -3530,7 +3891,7 @@
       if (parseConfigName() && ((modalOpen && activeModalTab === 'tools') || document.querySelector('.aogs-tool-inline-bar, .aogs-tool-standalone-wrap'))) {
         loadToolStatus(true);
       }
-      if (parseConfigName() && document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel') && Date.now() - lastResonanceFetchAt >= 15000) {
+      if (parseConfigName() && document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel') && Date.now() - lastResonanceFetchAt >= 15000) {
         loadResonanceStatus(false);
       }
     }, interval);
@@ -3569,6 +3930,7 @@
     renderCrosscoreToolCard();
     renderCrosscoreNavItem();
     renderInlineRogueSelector();
+    renderInlineTradePanels();
     renderInlinePrisonPanels();
     renderOverviewResonanceStatus();
   }
@@ -3589,7 +3951,7 @@
     if (!document.hidden) {
       if (parseConfigName()) {
         fetchQueue(true);
-        if (document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel')) loadResonanceStatus(false);
+        if (document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel')) loadResonanceStatus(false);
       } else {
         loadSerialQueue(true);
       }
@@ -3603,7 +3965,7 @@
       target &&
       target.closest &&
       target.closest(
-        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-header-remote-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-prison-inline-panel, .aogs-overview-resonance',
+        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-header-remote-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-trade-inline-panel, .aogs-prison-inline-panel, .aogs-overview-resonance',
       )
     );
   }
@@ -3637,6 +3999,8 @@
       loadRemoteStatus,
       postRemoteAction,
       syncRemoteDraftFromData,
+      renderInlineTradePanels,
+      triggerResonanceMarketCheck,
       renderInlinePrisonPanels,
       renderOverviewResonanceStatus,
       applySerialPayload,

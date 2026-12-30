@@ -1686,6 +1686,86 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
   padding: 1.5px 7px;
 }
 
+/* Inline Resonance Trade market check & 30-day profit ledger cards */
+.aogs-trade-inline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px var(--card-spacing, 24px) 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.aogs-trade-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--accent) 26%, var(--card));
+}
+
+.aogs-trade-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  flex-wrap: wrap;
+}
+
+.aogs-trade-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.aogs-trade-check-btn {
+  align-self: center;
+  white-space: nowrap;
+}
+
+.aogs-trade-market-badge {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.aogs-trade-market-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.aogs-trade-market-line {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  word-break: break-word;
+}
+
+.aogs-trade-profit-hero {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--foreground);
+  word-break: break-word;
+}
+
+.aogs-trade-profit-sub {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  word-break: break-word;
+}
+
+.aogs-trade-delta {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Remote Access header button & modal tab */
 .aogs-header-remote-btn {
   display: inline-flex;

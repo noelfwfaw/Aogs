@@ -65,6 +65,7 @@ _EXPECTED_AOGS_ROUTES: list[tuple[str, frozenset[str]]] = [
     ('/api/aogs/rogue-events/picks', frozenset({'GET', 'HEAD'})),
     ('/api/aogs/rogue-events/picks', frozenset({'POST'})),
     ('/api/aogs/resonance-status', frozenset({'GET', 'HEAD'})),
+    ('/api/aogs/resonance-market-check', frozenset({'POST'})),
     ('/api/aogs/game/run-now', frozenset({'POST'})),
     ('/api/aogs/tool/status', frozenset({'GET', 'HEAD'})),
     ('/api/aogs/tool/start', frozenset({'POST'})),
@@ -239,7 +240,7 @@ def test_patch_installation_and_idempotency_contract():
 
 
 def test_route_table_and_precedence_contract():
-    """Suite 3: all 22 /api/aogs/* routes and /aogs_ui/{filename} mount with exact methods and order."""
+    """Suite 3: all 23 /api/aogs/* routes and /aogs_ui/{filename} mount with exact methods and order."""
     from alasio.backend.app import app as app_mod
     from deploy import alasio_patches
 
@@ -271,7 +272,7 @@ def test_route_table_and_precedence_contract():
         for i, r in enumerate(routes)
         if isinstance(r, Route) and r.path.startswith('/api/aogs/')
     ]
-    assert len(aogs_routes) == 22
+    assert len(aogs_routes) == 23
     for idx, path, _methods in aogs_routes:
         assert idx < api_catchall_idx, f'{path} registered at {idx} >= /api/{{path:path}} ({api_catchall_idx})'
 
