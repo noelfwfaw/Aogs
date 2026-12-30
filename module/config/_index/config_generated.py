@@ -32,7 +32,6 @@ class ConfigGenerated(AlasioConfigBase):
     Game: "alas.Game"
     IdleOptimization: "alas.IdleOptimization"
     DropRecord: "alas.DropRecord"
-    Coupon: "alas.Coupon"
 
     """
     ========== nav: promilia ==========
@@ -75,6 +74,7 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- BrowndustRedeem -----
     # Scheduler: "alas.SchedulerU08"
+    Coupon: "alas.Coupon"
 
     """
     ========== nav: crosscore ==========
@@ -84,6 +84,7 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- CrosscoreRedeem -----
     # Scheduler: "alas.SchedulerU05"
+    # Coupon: "alas.Coupon"
 
     # ----- CrosscoreMail -----
     # Scheduler: "alas.SchedulerU05"
@@ -294,6 +295,7 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- LostswordRedeem -----
     # Scheduler: "alas.SchedulerU23"
+    # Coupon: "alas.Coupon"
 
     """
     ========== nav: chaoszero ==========
@@ -322,6 +324,7 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- ChaoszeroRedeem -----
     # Scheduler: "alas.SchedulerU05"
+    # Coupon: "alas.Coupon"
 
     # ----- ChaoszeroMain -----
     # Scheduler: "alas.SchedulerU05"

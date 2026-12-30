@@ -278,7 +278,7 @@
     },
     "Coupon": {
       "ClearRecord": {
-        "task": "Alas",
+        "task": "BrowndustRedeem",
         "group": "Coupon",
         "arg": "ClearRecord",
         "dt": "checkbox",

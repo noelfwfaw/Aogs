@@ -46,5 +46,6 @@ BrowndustPass:
 BrowndustRedeem:
   groups:
     Scheduler: SchedulerU08
+    Coupon:
   displays:
-    - [{ info: BrowndustRedeem }, Scheduler, { task: Alas, group: Coupon }]
+    - [{ info: BrowndustRedeem }, Scheduler, Coupon]

@@ -176,18 +176,6 @@
       }
     }
   },
-  "card-Alas-Coupon": {
-    "_info": {"group": "Coupon", "arg": "_info", "card": "card-Alas-Coupon"},
-    "Coupon": {
-      "ClearRecord": {
-        "task": "Alas",
-        "group": "Coupon",
-        "arg": "ClearRecord",
-        "dt": "checkbox",
-        "value": false
-      }
-    }
-  },
   "card-RestartDeviceDisplay-RestartDevice": {
     "_info": {"group": "RestartDevice", "arg": "_info", "card": "card-RestartDeviceDisplay-RestartDevice"},
     "Scheduler": {

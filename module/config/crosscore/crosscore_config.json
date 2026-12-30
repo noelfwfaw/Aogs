@@ -44,7 +44,7 @@
     },
     "Coupon": {
       "ClearRecord": {
-        "task": "Alas",
+        "task": "CrosscoreRedeem",
         "group": "Coupon",
         "arg": "ClearRecord",
         "dt": "checkbox",

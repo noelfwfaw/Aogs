@@ -660,7 +660,7 @@
     },
     "Coupon": {
       "ClearRecord": {
-        "task": "Alas",
+        "task": "LostswordRedeem",
         "group": "Coupon",
         "arg": "ClearRecord",
         "dt": "checkbox",

@@ -7,8 +7,9 @@ CrosscoreMain:
 CrosscoreRedeem:
   groups:
     Scheduler: SchedulerU05
+    Coupon:
   displays:
-    - [{ info: CrosscoreRedeem }, Scheduler, { task: Alas, group: Coupon }]
+    - [{ info: CrosscoreRedeem }, Scheduler, Coupon]
 
 CrosscoreMail:
   groups:

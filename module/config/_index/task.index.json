@@ -24,8 +24,7 @@
     "group": {
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "IdleOptimization": {"file": "alas/alas_model.py", "cls": "IdleOptimization", "task": "Alas"},
-      "DropRecord": {"file": "alas/alas_model.py", "cls": "DropRecord", "task": "Alas"},
-      "Coupon": {"file": "alas/alas_model.py", "cls": "Coupon", "task": "Alas"}
+      "DropRecord": {"file": "alas/alas_model.py", "cls": "DropRecord", "task": "Alas"}
     },
     "config": {"task": ["Alas"], "group": []}
   },
@@ -76,7 +75,8 @@
   },
   "BrowndustRedeem": {
     "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustRedeem"}
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustRedeem"},
+      "Coupon": {"file": "alas/alas_model.py", "cls": "Coupon", "task": "BrowndustRedeem"}
     },
     "config": {"task": ["BrowndustRedeem"], "group": []}
   },
@@ -122,7 +122,8 @@
   },
   "ChaoszeroRedeem": {
     "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroRedeem"}
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "ChaoszeroRedeem"},
+      "Coupon": {"file": "alas/alas_model.py", "cls": "Coupon", "task": "ChaoszeroRedeem"}
     },
     "config": {"task": ["ChaoszeroRedeem"], "group": []}
   },
@@ -147,7 +148,8 @@
   },
   "CrosscoreRedeem": {
     "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreRedeem"}
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "CrosscoreRedeem"},
+      "Coupon": {"file": "alas/alas_model.py", "cls": "Coupon", "task": "CrosscoreRedeem"}
     },
     "config": {"task": ["CrosscoreRedeem"], "group": []}
   },
@@ -436,7 +438,8 @@
   },
   "LostswordRedeem": {
     "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordRedeem"}
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU23", "task": "LostswordRedeem"},
+      "Coupon": {"file": "alas/alas_model.py", "cls": "Coupon", "task": "LostswordRedeem"}
     },
     "config": {"task": ["LostswordRedeem"], "group": []}
   },
@@ -658,8 +661,7 @@
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},
       "IdleOptimization": {"file": "alas/alas_model.py", "cls": "IdleOptimization", "task": "Alas"},
-      "DropRecord": {"file": "alas/alas_model.py", "cls": "DropRecord", "task": "Alas"},
-      "Coupon": {"file": "alas/alas_model.py", "cls": "Coupon", "task": "Alas"}
+      "DropRecord": {"file": "alas/alas_model.py", "cls": "DropRecord", "task": "Alas"}
     },
     "config": {"task": ["Device", "Alas"], "group": []}
   }

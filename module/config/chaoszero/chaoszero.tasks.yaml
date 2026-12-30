@@ -41,8 +41,9 @@ ChaoszeroPass:
 ChaoszeroRedeem:
   groups:
     Scheduler: SchedulerU05
+    Coupon:
   displays:
-    - [{ info: ChaoszeroRedeem }, Scheduler, { task: Alas, group: Coupon }]
+    - [{ info: ChaoszeroRedeem }, Scheduler, Coupon]
 
 ChaoszeroMain:
   groups:

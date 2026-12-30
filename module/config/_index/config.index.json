@@ -20,7 +20,7 @@
     ],
     "config": {
       "task": ["BrowndustSummon", "BrowndustHunt", "BrowndustManager", "BrowndustMail", "BrowndustTask", "BrowndustEvent", "BrowndustPass", "BrowndustRedeem"],
-      "group": [["Alas", "Coupon"]]
+      "group": []
     }
   },
   "chaoszero": {
@@ -32,7 +32,7 @@
     ],
     "config": {
       "task": ["ChaoszeroSimulation", "ChaoszeroWeekly", "ChaoszeroTwilight", "ChaoszeroDaily", "ChaoszeroPass", "ChaoszeroRedeem", "ChaoszeroMain", "ChaoszeroRogue"],
-      "group": [["ChaoszeroArk", "ChaoszeroArk"], ["ChaoszeroArk", "Scheduler"], ["Alas", "Coupon"]]
+      "group": [["ChaoszeroArk", "ChaoszeroArk"], ["ChaoszeroArk", "Scheduler"]]
     }
   },
   "crosscore": {
@@ -44,7 +44,7 @@
     ],
     "config": {
       "task": ["CrosscoreMain", "CrosscoreRedeem", "CrosscoreMail", "CrosscoreTask", "CrosscorePass", "CrosscoreEvent", "CrosscoreExplore", "CrosscoreChip", "CrosscoreExercise", "CrosscoreWeekly"],
-      "group": [["Alas", "Coupon"], ["CrosscoreBase", "CrosscoreBase"], ["CrosscoreBase", "Scheduler"]]
+      "group": [["CrosscoreBase", "CrosscoreBase"], ["CrosscoreBase", "Scheduler"]]
     }
   },
   "hazeworld": {
@@ -67,7 +67,7 @@
     ],
     "config": {
       "task": ["LostswordTreasure", "LostswordSummon", "LostswordShop", "LostswordMail", "LostswordGuild", "LostswordFriend", "LostswordAvalon", "LostswordBoss", "LostswordDungeon", "LostswordCopy", "LostswordEvent", "LostswordStar", "LostswordWorldBoss", "LostswordArena", "LostswordMaze", "LostswordMain", "LostswordRound", "LostswordAffection", "LostswordTask", "LostswordRoulette", "LostswordSlime", "LostswordPass", "LostswordRedeem"],
-      "group": [["Alas", "Coupon"]]
+      "group": []
     }
   },
   "promilia": {

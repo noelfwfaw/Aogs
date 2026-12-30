@@ -147,6 +147,67 @@ class CrosscoreRedeemPopupTest(unittest.TestCase):
         self.assertEqual(ui.handle_lobby_popup.call_count, 2)
         self.assertEqual(ui.ui_page_appear.call_count, 1)
 
+    def test_coupon_clear_record_isolated_per_redeem_task(self):
+        import json
+        from pathlib import Path
+        from alasio.db.conn import SQLITE_POOL
+        from dev_tools.import_algs_config import _resolve_group_ref
+        from module.config.config import Config
+        from module.coupon.codes import clear_record_if_requested
+
+        root = Path(__file__).resolve().parent.parent
+        pairs = (
+            ('crosscore', 'CrosscoreRedeem'),
+            ('lostsword', 'LostswordRedeem'),
+            ('browndust', 'BrowndustRedeem'),
+            ('chaoszero', 'ChaoszeroRedeem'),
+        )
+
+        # 1. task_index_data() no longer binds Coupon globally under _global_bind.
+        tpl = Config('template')
+        index = tpl.mod.task_index_data()
+        global_bind = index.get('_global_bind')
+        if global_bind is not None:
+            self.assertNotIn('Coupon', global_bind.group)
+        for ns, task_name in pairs:
+            ref = _resolve_group_ref(index, set(), task_name, 'Coupon')
+            self.assertIsNotNone(ref)
+            self.assertEqual(ref.task, task_name)
+            # 2. Each generated *_config.json owns its own Coupon.ClearRecord task.
+            cfg_json = json.loads(
+                (root / 'module' / 'config' / ns / f'{ns}_config.json').read_text(encoding='utf-8')
+            )
+            self.assertEqual(
+                cfg_json[f'card-{task_name}-{task_name}']['Coupon']['ClearRecord']['task'],
+                task_name,
+            )
+
+        # 3. Real temporary SQLite DB: clearing CrosscoreRedeem leaves others intact.
+        db_name = '_tmp_coupon_isolation_test'
+        db_path = root / 'config' / f'{db_name}.db'
+        for ext in ('', '-wal', '-shm'):
+            Path(f'{db_path}{ext}').unlink(missing_ok=True)
+        try:
+            cfg = Config(db_name)
+            cfg.cross_set('CrosscoreRedeem', 'Coupon', 'ClearRecord', True)
+            cfg.cross_set('LostswordRedeem', 'Coupon', 'ClearRecord', True)
+            cfg.cross_set('BrowndustRedeem', 'Coupon', 'ClearRecord', False)
+            cfg.cross_set('ChaoszeroRedeem', 'Coupon', 'ClearRecord', False)
+
+            book_cc = Mock()
+            self.assertTrue(clear_record_if_requested(cfg, 'CrosscoreRedeem', book_cc))
+            book_cc.clear.assert_called_once()
+
+            reloaded = Config(db_name)
+            self.assertFalse(reloaded.cross_get('CrosscoreRedeem', 'Coupon', 'ClearRecord', default=True))
+            self.assertTrue(reloaded.cross_get('LostswordRedeem', 'Coupon', 'ClearRecord', default=False))
+            self.assertFalse(reloaded.cross_get('BrowndustRedeem', 'Coupon', 'ClearRecord', default=True))
+            self.assertFalse(reloaded.cross_get('ChaoszeroRedeem', 'Coupon', 'ClearRecord', default=True))
+        finally:
+            SQLITE_POOL.release_all()
+            for ext in ('', '-wal', '-shm'):
+                Path(f'{db_path}{ext}').unlink(missing_ok=True)
+
 
 if __name__ == '__main__':
     unittest.main()

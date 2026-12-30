@@ -140,5 +140,6 @@ LostswordPass:
 LostswordRedeem:
   groups:
     Scheduler: SchedulerU23
+    Coupon:
   displays:
-    - [{ info: LostswordRedeem }, Scheduler, { task: Alas, group: Coupon }]
+    - [{ info: LostswordRedeem }, Scheduler, Coupon]

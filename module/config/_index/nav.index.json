@@ -36,12 +36,6 @@
         "en-US": "Drop Record"
       }
     },
-    "card-Alas-Coupon": {
-      "i18n": {
-        "zh-CN": "兑换码",
-        "en-US": "Coupon"
-      }
-    },
     "card-RestartDeviceDisplay-RestartDevice": {
       "scheduler": true,
       "i18n": {
