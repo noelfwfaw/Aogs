@@ -1385,6 +1385,99 @@ class TestResonanceDeepDive(unittest.TestCase):
                 task.play_dive.assert_called_once()
                 task.prepare_dive.assert_not_called()
 
+    def test_prepare_dive_accepts_interval_resume_screen(self):
+        from module.resonance import assets as a
+        from module.resonance import deep_dive
+
+        hub_continue = self._paste_buttons(a.DIVE_HUB, a.DIVE_CONTINUE)
+        interval = load_image(str(FIXTURES / 'interval_resume.png'))
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+        self.assertTrue(a.DIVE_INTERVAL.match(interval, offset=(5, 5)))
+        self.assertTrue(a.DIVE_NEXT_PLANE.match(interval, offset=(5, 5)))
+
+        task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+        task.device = Mock(image=hub_continue)
+        task.interval_timer = {}
+        task.ui_additional = Mock(return_value=False)
+        frames = iter([hub_continue, interval])
+        task.device.screenshot.side_effect = lambda: setattr(task.device, 'image', next(frames))
+        with patch('module.base.timer.time', side_effect=iter([10.0, 11.0, 12.0, 13.0, 14.0, 15.0])):
+            task.prepare_dive('I', 'guard', 1)
+        self.assertEqual([c[0][0].name for c in task.device.click.call_args_list], ['DIVE_CONTINUE'])
+
+        task.device.click.reset_mock()
+        task.interval_timer = {}
+        clock = [2000.0]
+        play_frames = iter([interval, hub])
+
+        def loop_frames(**kwargs):
+            for frame in play_frames:
+                clock[0] += 1.0
+                task.device.image = frame
+                yield frame
+
+        task.loop = loop_frames
+        with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                patch('module.base.timer.time', side_effect=lambda: clock[0]):
+            task.play_dive()
+        self.assertEqual([c[0][0].name for c in task.device.click.call_args_list], ['DIVE_NEXT_PLANE'])
+
+    def test_complete_summary_alt_continue_style_and_title_only_wait(self):
+        from module.resonance import assets as a
+        from module.resonance import deep_dive
+
+        complete_alt = load_image(str(FIXTURES / 'complete_summary_alt.png'))
+        self.assertTrue(a.DIVE_COMPLETE.match(complete_alt, offset=(5, 5)))
+        self.assertTrue(a.DIVE_INTERRUPTED_CONTINUE.match(complete_alt, offset=(5, 5)))
+        self.assertFalse(a.DIVE_INTERRUPTED.match(complete_alt, offset=(5, 5)))
+        title_only = complete_alt.copy()
+        title_only[620:670, 540:740] = 0
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+
+        task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+        task.device = Mock()
+        task.interval_timer = {}
+        task.ui_additional = Mock(return_value=False)
+        clock = [3000.0]
+        stage = ['title_only']
+        swallow = [1]
+        title_only_frames = [2]
+        logs = []
+
+        def on_click(button):
+            if button.name == 'DIVE_INTERRUPTED_CONTINUE':
+                if swallow[0] > 0:
+                    swallow[0] -= 1
+                else:
+                    stage[0] = 'hub'
+
+        task.device.click.side_effect = on_click
+
+        def frames(**kwargs):
+            for _ in range(20):
+                clock[0] += 1.0
+                if stage[0] == 'title_only':
+                    if title_only_frames[0] > 0:
+                        title_only_frames[0] -= 1
+                    else:
+                        stage[0] = 'complete_alt'
+                task.device.image = {'title_only': title_only, 'complete_alt': complete_alt, 'hub': hub}[stage[0]]
+                yield task.device.image
+
+        task.loop = frames
+        with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                patch('module.base.timer.time', side_effect=lambda: clock[0]), \
+                patch.object(deep_dive.logger, 'info', side_effect=lambda msg, *a: logs.append(str(msg))):
+            task.play_dive()
+
+        self.assertEqual([c[0][0].name for c in task.device.click.call_args_list],
+                         ['DIVE_INTERRUPTED_CONTINUE', 'DIVE_INTERRUPTED_CONTINUE'])
+        self.assertEqual(task._summary_count, 1)
+        self.assertEqual(task._last_summary_kind, 'complete')
+        if os.environ.get('GITHUB_ACTIONS') != 'true':
+            self.assertEqual(task._last_summary_salvage_points, 1200)
+        self.assertTrue(any('状态=complete_summary_wait' in line for line in logs))
+
     @staticmethod
     def make_task(points):
         from module.resonance.deep_dive import ResonanceDeepDive

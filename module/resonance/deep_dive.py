@@ -237,7 +237,14 @@ class ResonanceDeepDive(ResonanceUI):
         last_action = None
         for _ in self.loop(timeout=75):
             self.device.stuck_record_clear()
-            if self._see(a.DIVE_PLANE) or self._see(a.DIVE_LEAVE_TEMPORARILY, similarity=0.90):
+            if (
+                any(self._see(button) for button in (
+                    a.DIVE_PLANE, a.DIVE_INTERVAL, a.DIVE_COMPLETE, a.DIVE_INTERRUPTED, a.DIVE_AWAKEN,
+                    a.DIVE_BATTLE_TEAM, a.DIVE_BATTLE_WIN, a.DIVE_BATTLE_LOSE, a.DIVE_SHOP,
+                    a.DIVE_EVENT, a.DIVE_EVENT_RESULT, a.DIVE_TELEPORT,
+                ))
+                or self._see(a.DIVE_LEAVE_TEMPORARILY, similarity=0.90)
+            ):
                 return
             if self._see(a.DIVE_FORMATION):
                 if imported:
@@ -373,7 +380,8 @@ class ResonanceDeepDive(ResonanceUI):
     def _overlay_blocks_map(self, target=None):
         """Return True when a topmost overlay or non-map screen occludes the cube map."""
         if any(self._see(button) for button in (
-                a.DIVE_HUB, a.DIVE_LEAVE_TEMPORARILY, a.DIVE_INTERRUPTED, a.DIVE_AWAKEN,
+                a.DIVE_HUB, a.DIVE_LEAVE_TEMPORARILY, a.DIVE_COMPLETE, a.DIVE_INTERRUPTED,
+                a.DIVE_INTERRUPTED_CONTINUE, a.DIVE_AWAKEN,
                 a.DIVE_SUMMARY_CONTINUE, a.DIVE_SUMMARY_CONFIRM, a.DIVE_BATTLE_LOADING, a.OP_PAUSE,
                 a.DIVE_EVENT, a.DIVE_EVENT_RESULT, a.DIVE_SHOP, a.DIVE_BATTLE_WIN, a.DIVE_BATTLE_LOSE,
                 a.DIVE_BATTLE_TEAM, a.DIVE_INTERVAL, a.DIVE_DICE, a.DIVE_BUFF, a.DIVE_LOSE_BUFF,
@@ -453,6 +461,23 @@ class ResonanceDeepDive(ResonanceUI):
         raise GameStuckError(
             f'{reason} (state={self._last_dive_state}, action={self._last_dive_action}, elapsed={elapsed:.1f}s)'
         )
+
+    def _handle_complete_summary(self, pending_summary):
+        """Handle 探索完成 with either normal or alt bottom continue prompt."""
+        self._invalidate_map_state()
+        continue_btn = None
+        if self._see(a.DIVE_SUMMARY_CONTINUE):
+            continue_btn = a.DIVE_SUMMARY_CONTINUE
+        elif self._see(a.DIVE_INTERRUPTED_CONTINUE):
+            continue_btn = a.DIVE_INTERRUPTED_CONTINUE
+        if continue_btn is None:
+            return 'complete_summary_wait', 'wait', False, pending_summary
+        if pending_summary is None:
+            score, salvage = self._read_summary_metrics('complete')
+            pending_summary = {'kind': 'complete', 'score': score, 'salvage': salvage, 'claimed': False}
+            logger.info(f'识海深潜本局打捞积分 {salvage if salvage is not None else ""}')
+        clicked = self._press(continue_btn)
+        return 'summary_continue', ('tap_summary_continue' if clicked else 'wait_cooldown'), clicked, pending_summary
 
     def _handle_interrupt_summary(self, pending_summary):
         """Handle 探索中断 only when both interrupt title and continue prompt match."""
@@ -606,16 +631,10 @@ class ResonanceDeepDive(ResonanceUI):
                 self._record_dive_trace(state, action, elapsed, force=clicked)
                 count_overlay_click('awaken_upgrade', clicked, elapsed)
                 return True, False, False
-            if self._see(a.DIVE_SUMMARY_CONTINUE):
+            if self._see(a.DIVE_COMPLETE) or self._see(a.DIVE_SUMMARY_CONTINUE):
                 leave_overlay('summary_continue', now_ts)
-                self._invalidate_map_state()
-                if pending_summary is None:
-                    score, salvage = self._read_summary_metrics('complete')
-                    pending_summary = {'kind': 'complete', 'score': score, 'salvage': salvage, 'claimed': False}
-                    logger.info(f'识海深潜本局打捞积分 {salvage if salvage is not None else ""}')
-                clicked = self._press(a.DIVE_SUMMARY_CONTINUE)
-                action = 'tap_summary_continue' if clicked else 'wait_cooldown'
-                self._record_dive_trace('summary_continue', action, elapsed, force=clicked)
+                state, action, clicked, pending_summary = self._handle_complete_summary(pending_summary)
+                self._record_dive_trace(state, action, elapsed, force=clicked)
                 count_overlay_click('summary_continue', clicked, elapsed)
                 return True, False, False
             if self._see(a.DIVE_SUMMARY_CONFIRM):

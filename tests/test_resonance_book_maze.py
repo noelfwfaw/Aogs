@@ -685,3 +685,31 @@ class TestResonanceBookMaze(unittest.TestCase):
         # 2nd click targets road star ~(679, 325) below center apple
         x0, y0, x1, y1 = t_fork.device.click.call_args_list[1][0][0].button
         self.assertGreater((y0 + y1) // 2, 300)
+
+    def test_upgrade_result_dark_blank_exit_does_not_stall_on_upgrade_header(self):
+        from module.resonance import assets
+
+        result_img = load_image('dev_tools/fixtures/resonance/book_maze_upgrade_result.png')
+        self.assertTrue(assets.BOOK_MAZE_UPGRADE_CHECK.match(result_img, offset=(5, 5)))
+        self.assertTrue(assets.TAP_BLANK_EXIT_DARK.match(result_img, offset=(15, 30)))
+
+        task = _new_book_maze_task()
+        task.device.image = result_img
+        tracker = {
+            'arrest': None, 'completed': False, 'last_state': None, 'upgrade_attempts': 0,
+            'start_doors_confirm': 0, 'last_clarity': None, 'last_clarity_cost': 20,
+            'event_choice_idx': 0, 'event_same_clicks': 0, 'maze_node_idx': 0, 'maze_same_clicks': 0,
+            'stall': Mock(reached=lambda: False, reset=Mock()),
+            'unknown_tap': Mock(reached=lambda: False, reset=Mock()),
+            'action_timer': Mock(reached=lambda: True, reset=Mock()),
+        }
+        with patch('module.base.timer.time', side_effect=count(100, 2.0)):
+            self.assertEqual(task._handle_recognized_maze_screen(tracker), 'handled')
+        self.assertEqual([c[0][0].name for c in task.device.click.call_args_list], ['BOOK_MAZE_BLANK_TAP'])
+
+        # Header-only frame with no clickable button must return 'none' so stall/unknown_tap still fires.
+        header_only = _blank_with(assets.BOOK_MAZE_UPGRADE_CHECK)
+        task.device.image = header_only
+        task.device.click.reset_mock()
+        self.assertEqual(task._handle_recognized_maze_screen(tracker), 'none')
+        task.device.click.assert_not_called()

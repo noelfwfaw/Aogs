@@ -403,6 +403,7 @@ class ResonanceBookMaze(ResonanceUI):
         if (
             self.handle_reward_popup()
             or self.appear(assets.BOOK_MAZE_TAP_EXIT, offset=(15, 30))
+            or self.appear(assets.TAP_BLANK_EXIT_DARK, offset=(15, 30))
         ):
             self._step_click('popup_exit', _box_button(BLANK_TAP_BOX, 'BOOK_MAZE_BLANK_TAP'), 1.5, tracker)
             return 'handled'
@@ -444,9 +445,10 @@ class ResonanceBookMaze(ResonanceUI):
             if self.appear(assets.BOOK_MAZE_UPGRADE_BTN, offset=OFFSET) and tracker['upgrade_attempts'] < 2:
                 if self._step_click('upgrade', assets.BOOK_MAZE_UPGRADE_BTN, 2.0, tracker):
                     tracker['upgrade_attempts'] += 1
-            elif self.appear(assets.BOOK_MAZE_BACK, offset=OFFSET):
+                return 'handled'
+            if self.appear(assets.BOOK_MAZE_BACK, offset=OFFSET):
                 self._step_click('upgrade_back', assets.BOOK_MAZE_BACK, 2.0, tracker)
-            return 'handled'
+                return 'handled'
         if self.appear(assets.BOOK_MAZE_SHOP_CANCEL, offset=OFFSET):
             # A shop card click opens `是否消耗…购买`; cancel it so the run keeps
             # its currency and the dimmed shop page underneath becomes readable.
@@ -456,7 +458,7 @@ class ResonanceBookMaze(ResonanceUI):
         if self.appear(assets.BOOK_MAZE_SHOP_CHECK, offset=OFFSET):
             if self.appear(assets.BOOK_MAZE_BACK, offset=OFFSET):
                 self._step_click('shop_back', assets.BOOK_MAZE_BACK, 2.0, tracker)
-            return 'handled'
+                return 'handled'
         if self.appear(assets.BOOK_MAZE_EVENT_HEADER, offset=OFFSET):
             if self._click_event_dialog(tracker):
                 return 'handled'
