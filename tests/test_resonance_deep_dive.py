@@ -1478,6 +1478,93 @@ class TestResonanceDeepDive(unittest.TestCase):
             self.assertEqual(task._last_summary_salvage_points, 1200)
         self.assertTrue(any('状态=complete_summary_wait' in line for line in logs))
 
+    def test_complete_summary_page_two_confirm_not_shadowed_by_shared_title(self):
+        from module.resonance import assets as a
+        from module.resonance import deep_dive
+
+        page1 = load_image(str(FIXTURES / 'complete_summary_alt.png'))
+        page2 = load_image(str(FIXTURES / 'complete_summary_confirm.png'))
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+        self.assertTrue(a.DIVE_COMPLETE.match(page2, offset=(5, 5)))
+        self.assertTrue(a.DIVE_SUMMARY_CONFIRM.match(page2, offset=(5, 5)))
+
+        # Also cover interrupted title paired with DIVE_SUMMARY_CONFIRM
+        interrupted_p2 = page2.copy()
+        interrupted_src = load_image(str(FIXTURES / 'interrupted_summary.png'))
+        x1, y1, x2, y2 = a.DIVE_INTERRUPTED.area
+        interrupted_p2[y1:y2, x1:x2] = interrupted_src[y1:y2, x1:x2]
+
+        for label, seq in (
+            ('complete_two_pages', [page1, page2, hub]),
+            ('interrupted_page_two', [interrupted_p2, hub]),
+        ):
+            with self.subTest(case=label):
+                task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+                task.device = Mock()
+                task.interval_timer = {}
+                task.ui_additional = Mock(return_value=False)
+                clock = [4000.0]
+                idx = [0]
+
+                def on_click(button):
+                    if button.name in ('DIVE_INTERRUPTED_CONTINUE', 'DIVE_SUMMARY_CONFIRM'):
+                        idx[0] = min(idx[0] + 1, len(seq) - 1)
+
+                task.device.click.side_effect = on_click
+
+                def frames(**kwargs):
+                    for _ in range(12):
+                        clock[0] += 1.0
+                        task.device.image = seq[idx[0]]
+                        yield task.device.image
+
+                task.loop = frames
+                with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                        patch('module.base.timer.time', side_effect=lambda: clock[0]):
+                    task.play_dive()
+
+                clicked = [c[0][0].name for c in task.device.click.call_args_list]
+                if label == 'complete_two_pages':
+                    self.assertEqual(clicked, ['DIVE_INTERRUPTED_CONTINUE', 'DIVE_SUMMARY_CONFIRM'])
+                    self.assertEqual(task._summary_count, 1)
+                    self.assertEqual(task._last_summary_kind, 'complete')
+                else:
+                    self.assertEqual(clicked, ['DIVE_SUMMARY_CONFIRM'])
+
+    def test_points_overlay_dark_exit_hint_and_fade_in_guard(self):
+        from module.resonance import assets as a
+
+        dark_card = load_image(str(FIXTURES / 'reward_card_dark.png'))
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+        received = load_image(str(FIXTURES / 'points_received.png'))
+
+        def with_dark_exit(src):
+            out = src.copy()
+            out[660:720, 500:780] = dark_card[660:720, 500:780]
+            out[615:660, 540:740] = 0
+            return out
+
+        claimable_dark = with_dark_exit(load_image(str(FIXTURES / 'points_claimable.png')))
+        claimed_dark = with_dark_exit(load_image(str(FIXTURES / 'points_claimed.png')))
+        self.assertTrue(a.DIVE_POINTS_OVERLAY.match(claimable_dark, offset=(5, 5)))
+        self.assertFalse(a.DIVE_DISMISS.match(claimable_dark, offset=(5, 5)))
+        self.assertTrue(a.TAP_BLANK_EXIT_DARK.match(claimable_dark, offset=(10, 15), similarity=0.80))
+
+        # Fading-in frame: bottom dark prompt is already visible while DIVE_POINTS_OVERLAY is not yet matched.
+        fade_in = claimable_dark.copy()
+        x1, y1, x2, y2 = a.DIVE_POINTS_OVERLAY.area
+        fade_in[y1:y2, x1:x2] = 0
+        self.assertFalse(a.DIVE_POINTS_OVERLAY.match(fade_in, offset=(5, 5)))
+
+        task = self.replay_points(
+            ('hub', fade_in, claimable_dark),
+            (claimable_dark, received, claimed_dark, hub),
+            waiting=((claimable_dark, claimable_dark, claimable_dark), (claimed_dark, claimed_dark, claimed_dark)),
+        )
+        task.claim_points()
+        clicked = [c[0][0].name for c in task.device.click.call_args_list]
+        self.assertEqual(clicked, ['DIVE_REWARDS', 'DIVE_POINTS_CLAIM', 'LOGIN_REWARD', 'TAP_BLANK_EXIT_DARK'])
+
     @staticmethod
     def make_task(points):
         from module.resonance.deep_dive import ResonanceDeepDive

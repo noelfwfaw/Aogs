@@ -824,6 +824,6 @@ class ResonanceUI(UI):
         ):
             return True
         # The deep-dive task claims its points rewards before dismissing this overlay.
-        if self.appear(DIVE_POINTS_OVERLAY, offset=(5, 5), similarity=0.86):
+        if self.appear(DIVE_POINTS_OVERLAY, offset=(5, 5), similarity=0.75):
             return False
         return self.appear_then_click_tap_blank(offset=(40, 100), similarity=0.80, interval=2)

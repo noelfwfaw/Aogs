@@ -135,7 +135,7 @@ class ResonanceDeepDive(ResonanceUI):
         self.device.screenshot()
         if any(self._see(button) for button in (
                 a.DIVE_PLANE, a.DIVE_INTERVAL, a.DIVE_BATTLE_TEAM, a.DIVE_BATTLE_WIN, a.DIVE_BATTLE_LOSE,
-                a.DIVE_COMPLETE, a.DIVE_INTERRUPTED, a.DIVE_AWAKEN, a.DIVE_DICE, a.DIVE_BUFF, a.DIVE_LOSE_BUFF,
+                a.DIVE_COMPLETE, a.DIVE_INTERRUPTED, a.DIVE_SUMMARY_CONFIRM, a.DIVE_AWAKEN, a.DIVE_DICE, a.DIVE_BUFF, a.DIVE_LOSE_BUFF,
                 a.DIVE_SHOP, a.DIVE_EVENT, a.DIVE_EVENT_RESULT, a.DIVE_TELEPORT, a.DIVE_LEAVE_TEMPORARILY)):
             logger.info('识海深潜恢复本局')
             self.play_dive()
@@ -239,7 +239,7 @@ class ResonanceDeepDive(ResonanceUI):
             self.device.stuck_record_clear()
             if (
                 any(self._see(button) for button in (
-                    a.DIVE_PLANE, a.DIVE_INTERVAL, a.DIVE_COMPLETE, a.DIVE_INTERRUPTED, a.DIVE_AWAKEN,
+                    a.DIVE_PLANE, a.DIVE_INTERVAL, a.DIVE_COMPLETE, a.DIVE_INTERRUPTED, a.DIVE_SUMMARY_CONFIRM, a.DIVE_AWAKEN,
                     a.DIVE_BATTLE_TEAM, a.DIVE_BATTLE_WIN, a.DIVE_BATTLE_LOSE, a.DIVE_SHOP,
                     a.DIVE_EVENT, a.DIVE_EVENT_RESULT, a.DIVE_TELEPORT,
                 ))
@@ -613,6 +613,15 @@ class ResonanceDeepDive(ResonanceUI):
                 self._record_dive_trace('battle', action, elapsed)
                 return True, False, False
             auto_off.clear()
+            if self._see(a.DIVE_SUMMARY_CONFIRM):
+                self._commit_pending_summary(pending_summary, 'summary_confirm')
+                leave_overlay('summary_confirm', now_ts)
+                self._invalidate_map_state()
+                clicked = self._press(a.DIVE_SUMMARY_CONFIRM)
+                action = 'tap_summary_confirm' if clicked else 'wait_cooldown'
+                self._record_dive_trace('summary_confirm', action, elapsed, force=clicked)
+                count_overlay_click('summary_confirm', clicked, elapsed)
+                return True, False, False
             if self._see(a.DIVE_INTERRUPTED):
                 leave_overlay('interrupt_summary', now_ts)
                 state, action, clicked, pending_summary = self._handle_interrupt_summary(pending_summary)
@@ -636,15 +645,6 @@ class ResonanceDeepDive(ResonanceUI):
                 state, action, clicked, pending_summary = self._handle_complete_summary(pending_summary)
                 self._record_dive_trace(state, action, elapsed, force=clicked)
                 count_overlay_click('summary_continue', clicked, elapsed)
-                return True, False, False
-            if self._see(a.DIVE_SUMMARY_CONFIRM):
-                self._commit_pending_summary(pending_summary, 'summary_confirm')
-                leave_overlay('summary_confirm', now_ts)
-                self._invalidate_map_state()
-                clicked = self._press(a.DIVE_SUMMARY_CONFIRM)
-                action = 'tap_summary_confirm' if clicked else 'wait_cooldown'
-                self._record_dive_trace('summary_confirm', action, elapsed, force=clicked)
-                count_overlay_click('summary_confirm', clicked, elapsed)
                 return True, False, False
             if self._see(a.DIVE_EVENT) or self._see(a.DIVE_EVENT_RESULT):
                 leave_overlay(None, now_ts)
@@ -954,17 +954,31 @@ class ResonanceDeepDive(ResonanceUI):
         self._rejected_options.add((moving, direction))
         return False
 
+    def _see_points_dismiss(self):
+        return self._see(a.DIVE_DISMISS) or self._see(a.TAP_BLANK_EXIT_DARK, offset=(10, 15), similarity=0.80)
+
+    def _press_points_dismiss(self):
+        return self._press(a.DIVE_DISMISS) or self._press(a.TAP_BLANK_EXIT_DARK, offset=(10, 15), similarity=0.80)
+
     def claim_points(self):
+        opening_rewards = Timer(2.5, count=2)
         for _ in self.loop(timeout=15):
             self.device.stuck_record_clear()
-            if self.ui_additional():
-                continue
             if self._see(a.DIVE_POINTS_OVERLAY):
                 break
             if self._see(a.DIVE_HUB):
-                self._press(a.DIVE_REWARDS)
-            elif self._see(a.DIVE_ENTER):
+                if self._press(a.DIVE_REWARDS):
+                    opening_rewards.reset()
+                continue
+            if self._see(a.DIVE_ENTER):
                 self._press(a.DIVE_ENTER)
+                continue
+            if opening_rewards.started() and not opening_rewards.reached():
+                if self.handle_network_reconnect() or self.handle_update_popup() or self.handle_reward_popup():
+                    continue
+                continue
+            if self.ui_additional():
+                continue
         else:
             self._fail('未能确认识海深潜积分奖励页已打开')
 
@@ -993,8 +1007,8 @@ class ResonanceDeepDive(ResonanceUI):
                         self._tap(point, 'DIVE_POINTS_CLAIM')
                         reward_pending = True
                         continue
-                self._press(a.DIVE_DISMISS)
-            elif self._see(a.DIVE_HUB) and not self._see(a.DIVE_DISMISS):
+                self._press_points_dismiss()
+            elif self._see(a.DIVE_HUB) and not self._see_points_dismiss():
                 return
         if reward_pending:
             self._fail('未能确认识海深潜积分奖励已领取')
@@ -1006,7 +1020,7 @@ class ResonanceDeepDive(ResonanceUI):
         point = None
         for _ in self.loop(skip_first=False, timeout=6):
             self.device.stuck_record_clear()
-            if self.ui_additional() or not (self._see(a.DIVE_POINTS_OVERLAY) and self._see(a.DIVE_DISMISS)):
+            if self.ui_additional() or not (self._see(a.DIVE_POINTS_OVERLAY) and self._see_points_dismiss()):
                 anchor = ()
                 continue
             position = points_track_position(self.device.image)
@@ -1020,6 +1034,13 @@ class ResonanceDeepDive(ResonanceUI):
             point = claimable_points_card(self.device.image) or point
             if stable.reached():
                 return position, point
+        if self._has_real_image():
+            logger.warning(
+                '识海深潜积分奖励列表未就绪: overlay=%s, dismiss=%s, pos_count=%d',
+                self._see(a.DIVE_POINTS_OVERLAY),
+                self._see_points_dismiss(),
+                len(points_track_position(self.device.image)),
+            )
         self._fail('未能确认识海深潜积分奖励列表已停止移动')
 
     def _find_points_card(self):
