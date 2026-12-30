@@ -30,6 +30,7 @@
     pathname.startsWith('/api/')
     || pathname.startsWith('/_app/')
     || pathname.startsWith('/aogs_ui/')
+    || pathname.startsWith('/static/')
     || pathname === '/favicon.png'
     || pathname === '/robots.txt'
   );
@@ -83,7 +84,7 @@
             subprotos = ['aogs-preview'];
           }
         }
-      } catch {}
+      } catch { }
       return subprotos !== undefined ? new OrigWS(target, subprotos) : new OrigWS(target);
     }
     RelayWS.prototype = OrigWS.prototype;
@@ -95,43 +96,90 @@
   }
 
   const blobImgCache = new Map();
+  const blobImgPending = new Map();
+  const fetchBlobUrl = (key) => {
+    if (blobImgCache.has(key)) return Promise.resolve(blobImgCache.get(key));
+    if (blobImgPending.has(key)) return blobImgPending.get(key);
+    const p = window.fetch(key, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => {
+        blobImgPending.delete(key);
+        if (!b) return null;
+        const burl = URL.createObjectURL(b);
+        blobImgCache.set(key, burl);
+        return burl;
+      })
+      .catch(() => {
+        blobImgPending.delete(key);
+        return null;
+      });
+    blobImgPending.set(key, p);
+    return p;
+  };
   const applyImgSrc = (img, rawVal, setter) => {
     const str = String(rawVal || '');
     if (!str || str.startsWith('data:') || str.startsWith('blob:')) {
+      img.__aogsRelaySrc = str;
       setter.call(img, str);
       return;
     }
     let u;
     try { u = new URL(str, window.location.href); } catch { setter.call(img, str); return; }
-    if (u.origin !== window.location.origin || !u.pathname.startsWith('/api/')) {
+    if (u.origin !== window.location.origin || !shouldProxyPath(u.pathname)) {
+      img.__aogsRelaySrc = str;
       setter.call(img, str);
       return;
     }
     const key = u.pathname + u.search;
     if (blobImgCache.has(key)) {
+      img.__aogsRelaySrc = key;
       setter.call(img, blobImgCache.get(key));
       return;
     }
-    window.fetch(key, { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.blob() : null))
-      .then((b) => {
-        if (!b) return;
-        const burl = URL.createObjectURL(b);
-        blobImgCache.set(key, burl);
+    if (img.__aogsRelaySrc === key && blobImgPending.has(key)) return;
+    img.__aogsRelaySrc = key;
+    fetchBlobUrl(key).then((burl) => {
+      if (img.__aogsRelaySrc !== key) return;
+      if (burl) {
         setter.call(img, burl);
-      })
-      .catch(() => {});
+      } else if (typeof img.dispatchEvent === 'function' && typeof Event === 'function') {
+        img.dispatchEvent(new Event('error'));
+      }
+    });
+  };
+  const origGetAttr = typeof Element !== 'undefined' ? Element.prototype.getAttribute : null;
+  const origSetAttr = typeof Element !== 'undefined' ? Element.prototype.setAttribute : null;
+  const rewriteImgElement = (img) => {
+    if (!img || !origGetAttr || !origSetAttr) return;
+    const raw = origGetAttr.call(img, 'src');
+    if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) return;
+    let u;
+    try { u = new URL(raw, window.location.href); } catch { return; }
+    if (u.origin !== window.location.origin || !shouldProxyPath(u.pathname)) return;
+    const key = u.pathname + u.search;
+    if (img.__aogsRelaySrc === key && (blobImgCache.has(key) || blobImgPending.has(key))) return;
+    applyImgSrc(img, raw, (v) => origSetAttr.call(img, 'src', v));
+  };
+  const scanImagesInNode = (node) => {
+    if (!node) return;
+    if (typeof HTMLImageElement !== 'undefined' && node instanceof HTMLImageElement) {
+      rewriteImgElement(node);
+      return;
+    }
+    if (typeof node.querySelectorAll === 'function') {
+      const imgs = node.querySelectorAll('img[src]');
+      for (let i = 0; i < imgs.length; i += 1) rewriteImgElement(imgs[i]);
+    }
   };
   if (typeof HTMLImageElement !== 'undefined') {
     const desc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
-    if (desc && desc.set && desc.get) {
+    if (desc && desc.set && desc.get && origSetAttr) {
       Object.defineProperty(HTMLImageElement.prototype, 'src', {
         configurable: true,
         enumerable: desc.enumerable,
         get() { return desc.get.call(this); },
         set(v) { applyImgSrc(this, v, desc.set); },
       });
-      const origSetAttr = Element.prototype.setAttribute;
       Element.prototype.setAttribute = function patchedSetAttr(name, val) {
         if (this instanceof HTMLImageElement && String(name || '').toLowerCase() === 'src') {
           applyImgSrc(this, val, (v) => origSetAttr.call(this, name, v));
@@ -140,6 +188,16 @@
         return origSetAttr.call(this, name, val);
       };
     }
+    if (typeof MutationObserver === 'function' && document.documentElement) {
+      const imgObserver = new MutationObserver((mutations) => {
+        for (let i = 0; i < mutations.length; i += 1) {
+          const added = mutations[i].addedNodes;
+          if (!added) continue;
+          for (let j = 0; j < added.length; j += 1) scanImagesInNode(added[j]);
+        }
+      });
+      imgObserver.observe(document.documentElement, { childList: true, subtree: true });
+    }
   }
 
   try {
@@ -147,7 +205,7 @@
     if (cur === RELAY_BASE && window.history && typeof window.history.replaceState === 'function') {
       window.history.replaceState(window.history.state, '', '/');
     }
-  } catch {}
+  } catch { }
 
   const CACHE_DB_NAME = 'aogs_remote_cache_v1';
   const CACHE_STORE_NAME = 'bundles';
@@ -189,7 +247,7 @@
         tx.oncomplete = () => { db.close(); resolve(); };
         tx.onerror = () => { db.close(); resolve(); };
       });
-    } catch {}
+    } catch { }
   };
 
   const fetchBundleWithProgress = async () => {
@@ -288,6 +346,8 @@
         uiScript.src = URL.createObjectURL(new Blob([bundle.queue_ui_js], { type: 'text/javascript' }));
         document.head.appendChild(uiScript);
       }
+      fetchBlobUrl('/static/icon/aogs-brand.svg');
+      scanImagesInNode(document.documentElement);
     } catch (err) {
       setBootMsg('远程界面启动失败：' + (err && err.message ? err.message : String(err)), true);
     }

@@ -519,6 +519,14 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
             })
             await send({'type': 'http.response.body', 'body': body})
             return
+        if path == '/static/icon/aogs-brand.svg':
+            await send({
+                'type': 'http.response.start',
+                'status': 200,
+                'headers': [(b'content-type', b'image/svg+xml')],
+            })
+            await send({'type': 'http.response.body', 'body': b'<svg></svg>'})
+            return
         await send({'type': 'http.response.start', 'status': 404, 'headers': [(b'content-type', b'text/plain')]})
         await send({'type': 'http.response.body', 'body': b'not found'})
 
@@ -625,6 +633,15 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
 
         st_bad, _hb, _bb = await _call_http('GET', '/', headers=[(b'x-aogs-relay-path', b'/../etc/passwd')])
         assert st_bad == 400
+
+        st_logo, hdrs_logo, body_logo = await _call_http(
+            'GET',
+            '/',
+            headers=[(b'x-aogs-relay-path', b'/static/icon/aogs-brand.svg')],
+        )
+        assert st_logo == 200
+        assert hdrs_logo.get(b'content-type') == b'image/svg+xml'
+        assert body_logo == b'<svg></svg>'
 
         ws_msgs = await _call_ws('/', subprotocols=['aogs-ws'])
         assert captured_scopes[-1]['path'] == '/api/ws'
@@ -1028,3 +1045,208 @@ def test_clean_exit_with_no_lingering_process(tmp_path):
     assert RemoteAccess.get_state() == STATE_OFFLINE
     # Confirm child process cannot linger (already reaped with concrete returncode)
     assert isinstance(child_proc.returncode, int)
+
+
+def test_remote_bootstrap_proxies_static_logo_and_mod_icons():
+    """Verify remote_bootstrap.js proxies /static/icon/* for both cloned DOM imgs and img.src assignments."""
+    import shutil as _shutil
+
+    node_exe = _shutil.which('node')
+    if node_exe is None:
+        pytest.skip('node not available')
+
+    js_path = Path(__file__).resolve().parents[1] / 'deploy' / 'frontend_overlay' / 'remote_bootstrap.js'
+    chk = subprocess.run([node_exe, '--check', str(js_path)], capture_output=True, text=True, check=False)
+    assert chk.returncode == 0, chk.stderr
+
+    src = (
+        js_path.read_text(encoding='utf-8')
+        .replace('__RELAY_BASE_JSON__', json.dumps('/relayid'))
+        .replace('__BUNDLE_VERSION_JSON__', json.dumps('vtest'))
+    )
+    runner = r"""
+const vm = require('vm');
+const bootSrc = process.argv[1];
+const fetches = [];
+const observers = [];
+let blobSeq = 0;
+
+class FakeElement {
+  constructor(tag) {
+    this.tagName = tag.toUpperCase();
+    this._attrs = {};
+    this.children = [];
+    this.style = {};
+    this.events = [];
+  }
+  getAttribute(k) { return Object.prototype.hasOwnProperty.call(this._attrs, k) ? this._attrs[k] : null; }
+  setAttribute(k, v) { this._attrs[k] = String(v); }
+  appendChild(c) { this.children.push(c); return c; }
+  remove() {}
+  querySelectorAll() { return []; }
+  dispatchEvent(ev) { this.events.push(ev.type); }
+}
+
+class FakeImage extends FakeElement {
+  constructor() { super('img'); }
+}
+Object.defineProperty(FakeImage.prototype, 'src', {
+  configurable: true,
+  enumerable: true,
+  get() { return this.getAttribute('src') || ''; },
+  set(v) { this._attrs.src = String(v); },
+});
+
+class FakeMutationObserver {
+  constructor(cb) { this.cb = cb; observers.push(this); }
+  observe() {}
+}
+
+class FakeEvent {
+  constructor(type) { this.type = type; }
+}
+
+const head = new FakeElement('head');
+const docEl = new FakeElement('html');
+const doc = {
+  head,
+  documentElement: docEl,
+  getElementById() { return null; },
+  createElement(tag) { return tag === 'img' ? new FakeImage() : new FakeElement(tag); },
+};
+
+const win = {
+  location: { origin: 'https://relay.example.invalid', host: 'relay.example.invalid', href: 'https://relay.example.invalid/relayid', pathname: '/relayid' },
+  history: { state: null, replaceState() {} },
+  addEventListener() {},
+  fetch: async (url, init) => {
+    const hdrs = init && init.headers ? Object.fromEntries(init.headers.entries ? Array.from(init.headers.entries()) : Object.entries(init.headers)) : {};
+    fetches.push({ url: String(url), relayPath: hdrs['x-aogs-relay-path'] || hdrs['X-Aogs-Relay-Path'] || '' });
+    const rp = hdrs['x-aogs-relay-path'] || hdrs['X-Aogs-Relay-Path'] || '';
+    if (rp === '/aogs_ui/remote_bundle.json') {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => '' },
+        json: async () => ({ version: 'vtest', css: {}, js: {}, sveltekit_var: '__sk', sveltekit_version: '1', start_entry: '/_app/s.js', app_entry: '/_app/a.js' }),
+      };
+    }
+    if (rp === '/static/icon/aogs-brand.svg' || rp === '/static/icon/resonance.svg') {
+      return { ok: true, status: 200, blob: async () => ({ fake: rp }) };
+    }
+    return { ok: false, status: 404, blob: async () => null };
+  },
+};
+
+const ctx = {
+  window: win,
+  document: doc,
+  URL,
+  Headers,
+  Request: undefined,
+  Element: FakeElement,
+  HTMLImageElement: FakeImage,
+  MutationObserver: FakeMutationObserver,
+  Event: FakeEvent,
+  Blob: class { constructor(parts) { this.parts = parts; } },
+  Uint8Array,
+  TextDecoder,
+  Map,
+  Promise,
+  console,
+};
+ctx.URL = Object.assign(function(u, b) { return new URL(u, b); }, URL, {
+  createObjectURL(blob) { blobSeq += 1; return `blob:mock/${blobSeq}/${blob && blob.fake || 'x'}`; },
+});
+vm.runInNewContext(bootSrc, ctx);
+
+(async () => {
+  // Static cloned <img src="/static/icon/aogs-brand.svg"> inserted into DOM
+  const brandImg = new FakeImage();
+  brandImg._attrs.src = '/static/icon/aogs-brand.svg';
+  for (const obs of observers) obs.cb([{ addedNodes: [brandImg] }]);
+
+  // Dynamic mod icon via img.src setter
+  const modImg = new FakeImage();
+  modImg.src = '/static/icon/resonance.svg';
+
+  // Missing icon should fire error event so Svelte falls back cleanly
+  const missingImg = new FakeImage();
+  missingImg.src = '/static/icon/missing.svg';
+
+  await new Promise((r) => setTimeout(r, 30));
+  console.log(JSON.stringify({
+    brandSrc: brandImg._attrs.src,
+    modSrc: modImg._attrs.src,
+    missingEvents: missingImg.events,
+    relayPaths: fetches.map((f) => f.relayPath),
+  }));
+})();
+"""
+    res = subprocess.run([node_exe, '-e', runner, src], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stderr
+    data = json.loads(res.stdout.strip().splitlines()[-1])
+    assert data['brandSrc'].startswith('blob:mock/') and 'aogs-brand.svg' in data['brandSrc']
+    assert data['modSrc'].startswith('blob:mock/') and 'resonance.svg' in data['modSrc']
+    assert data['missingEvents'] == ['error']
+    assert '/static/icon/aogs-brand.svg' in data['relayPaths']
+    assert '/static/icon/resonance.svg' in data['relayPaths']
+    assert '/static/icon/missing.svg' in data['relayPaths']
+
+
+def test_desktop_drag_region_uncovers_header_buttons():
+    """Verify embedded desktop iframe sends expanded alasio:drag-region covering serial and remote buttons."""
+    from tests.test_deploy_updater import _run_node_queue_ui_script
+
+    node_res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/');
+  const messages = [];
+  const fakeParent = {
+    postMessage(msg, target) {
+      messages.push({ msg, target });
+    },
+  };
+  h.window.parent = fakeParent;
+  h.window.innerWidth = 1400;
+  h.window.location.search = '?embedded=electron&controlsWidth=168';
+
+  const existingActionsInner = h.document.querySelector('[data-slot="header-actions"] > div');
+  existingActionsInner.getBoundingClientRect = () => ({ left: 960, right: 1232, width: 272, height: 48, top: 0, bottom: 48 });
+
+  const headerEl = h.document.createElement('header');
+  headerEl.className = 'app-header';
+  headerEl.getBoundingClientRect = () => ({ left: 0, right: 1400, width: 1400, height: 48, top: 0, bottom: 48 });
+  h.document.body.appendChild(headerEl);
+
+  h.api.renderHeaderSerialButton();
+  h.api.renderHeaderRemoteButton();
+  const synced = h.api.syncDesktopDragRegion(true);
+  result.synced = synced;
+  result.region = h.api.computeDesktopDragRegion();
+  result.afterRender = messages.slice();
+
+  // Opening a modal must clear the drag region (region: null) so modal clicks are never stolen.
+  h.api.openModal('serial');
+  h.api.syncDesktopDragRegion(true);
+  result.whenModalOpen = messages[messages.length - 1];
+
+  // Closing the modal restores the expanded right inset.
+  h.api.closeModal();
+  h.api.syncDesktopDragRegion(true);
+  result.whenModalClosed = messages[messages.length - 1];
+""")
+    assert node_res['synced'] is True
+    # 1400 - 960 + 8 = 448 (strictly wider than Alasio's default 76 + 168 = 244)
+    assert node_res['region'] == {'height': 48, 'left': 0, 'right': 448}
+    assert node_res['afterRender'][-1] == {
+        'msg': {'type': 'alasio:drag-region', 'region': {'height': 48, 'left': 0, 'right': 448}},
+        'target': '*',
+    }
+    assert node_res['whenModalOpen'] == {
+        'msg': {'type': 'alasio:drag-region', 'region': None},
+        'target': '*',
+    }
+    assert node_res['whenModalClosed'] == {
+        'msg': {'type': 'alasio:drag-region', 'region': {'height': 48, 'left': 0, 'right': 448}},
+        'target': '*',
+    }

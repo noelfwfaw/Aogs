@@ -462,6 +462,135 @@
   let scrollingUntil = 0;
   let scrollDeferTimer = null;
   let domTickTimer = null;
+  let desktopControlsWidth = null;
+
+  function getDesktopControlsWidth() {
+    if (desktopControlsWidth !== null) return desktopControlsWidth;
+    try {
+      const search = (typeof window !== 'undefined' && window.location && window.location.search) || '';
+      const raw = new URLSearchParams(search).get('controlsWidth');
+      if (raw === null) return 0;
+      const num = Number(raw);
+      return Number.isFinite(num) && num >= 0 ? num : 0;
+    } catch {
+      return 0;
+    }
+  }
+  let lastSentDragRegionSig = '';
+  let lastDragSyncPath = '';
+  let dragSyncRaf = null;
+  let dragSyncFollowupTimer = null;
+  let observedActionsEl = null;
+  let actionsResizeObserver = null;
+
+  function isEmbeddedDesktopHost() {
+    return (
+      typeof window !== 'undefined'
+      && !!window.parent
+      && window.parent !== window
+      && typeof window.parent.postMessage === 'function'
+    );
+  }
+
+  function computeDesktopDragRegion() {
+    if (modalOpen || document.querySelector('[data-slot="sheet-content"]')) {
+      return null;
+    }
+    const actionsInner = document.querySelector('[data-slot="header-actions"] > div');
+    if (
+      !actionsInner
+      || (!actionsInner.querySelector('.aogs-header-serial-btn')
+        && !actionsInner.querySelector('.aogs-header-remote-btn'))
+    ) {
+      return undefined;
+    }
+    const headerEl = document.querySelector('header.app-header') || document.querySelector('header');
+    const headerRect = headerEl && typeof headerEl.getBoundingClientRect === 'function'
+      ? headerEl.getBoundingClientRect()
+      : null;
+    const height = headerRect && headerRect.height > 0 ? Math.round(headerRect.height) : 48;
+    const vw = typeof window !== 'undefined' && Number(window.innerWidth) > 0 ? Number(window.innerWidth) : 0;
+    const left = vw >= 1280 ? 0 : (vw >= 768 ? 81 : 56);
+    const controlsPad = getDesktopControlsWidth();
+    const actionsRect = typeof actionsInner.getBoundingClientRect === 'function'
+      ? actionsInner.getBoundingClientRect()
+      : null;
+    let right;
+    if (actionsRect && actionsRect.width > 0 && vw > 0 && actionsRect.left > 0 && actionsRect.left < vw) {
+      right = Math.max(76 + controlsPad, Math.ceil(vw - actionsRect.left) + 8);
+    } else {
+      let extraWidth = 0;
+      const buttons = actionsInner.querySelectorAll('.aogs-header-serial-btn, .aogs-header-remote-btn');
+      if (buttons && buttons.length) {
+        for (let i = 0; i < buttons.length; i += 1) {
+          const rect = typeof buttons[i].getBoundingClientRect === 'function'
+            ? buttons[i].getBoundingClientRect()
+            : null;
+          extraWidth += rect && rect.width > 0 ? rect.width + 4 : 100;
+        }
+      }
+      right = Math.ceil(76 + controlsPad + (extraWidth > 0 ? extraWidth : 200) + 8);
+    }
+    return { height, left, right };
+  }
+
+  function syncDesktopDragRegion(force) {
+    if (!isEmbeddedDesktopHost()) return false;
+    const region = computeDesktopDragRegion();
+    if (region === undefined) return false;
+    const sig = region === null ? 'null' : `${region.height}|${region.left}|${region.right}`;
+    if (!force && sig === lastSentDragRegionSig) return false;
+    lastSentDragRegionSig = sig;
+    window.parent.postMessage({ type: 'alasio:drag-region', region }, '*');
+    return true;
+  }
+
+  function scheduleDesktopDragSync(force) {
+    if (!isEmbeddedDesktopHost()) return;
+    const run = () => {
+      dragSyncRaf = null;
+      syncDesktopDragRegion(!!force);
+    };
+    if (dragSyncRaf === null) {
+      if (typeof requestAnimationFrame === 'function') {
+        dragSyncRaf = requestAnimationFrame(run);
+      } else {
+        dragSyncRaf = setTimeout(run, 0);
+      }
+    }
+    if (force) {
+      if (dragSyncFollowupTimer) clearTimeout(dragSyncFollowupTimer);
+      dragSyncFollowupTimer = setTimeout(() => {
+        dragSyncFollowupTimer = null;
+        syncDesktopDragRegion(true);
+      }, 80);
+    }
+  }
+
+  function ensureActionsResizeObserver(actionsInner) {
+    if (!isEmbeddedDesktopHost() || typeof ResizeObserver !== 'function' || !actionsInner) return;
+    if (observedActionsEl === actionsInner) return;
+    if (actionsResizeObserver) {
+      try { actionsResizeObserver.disconnect(); } catch {}
+    }
+    actionsResizeObserver = new ResizeObserver(() => scheduleDesktopDragSync(false));
+    try {
+      actionsResizeObserver.observe(actionsInner);
+      observedActionsEl = actionsInner;
+    } catch {}
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('message', (e) => {
+      const data = e && e.data;
+      if (!data || typeof data !== 'object' || data.type !== 'alasio:frame') return;
+      const w = data.controls && data.controls.width;
+      if (typeof w === 'number' && Number.isFinite(w) && w >= 0) {
+        desktopControlsWidth = w;
+        scheduleDesktopDragSync(true);
+      }
+    });
+  }
 
   function detectLang() {
     const htmlLang = (document.documentElement.lang || '').toLowerCase();
@@ -848,6 +977,7 @@
     } = computeHeaderSerialCounts(useSerial);
 
     let btn = actionsInner.querySelector('.aogs-header-serial-btn');
+    let created = false;
     if (!btn) {
       btn = document.createElement('button');
       btn.type = 'button';
@@ -857,7 +987,9 @@
         openModal('serial');
       });
       actionsInner.insertBefore(btn, actionsInner.firstChild);
+      created = true;
     }
+    ensureActionsResizeObserver(actionsInner);
 
     const mode = halted ? 'halted' : (enabled ? 'enabled' : (activeCount > 0 ? 'running' : 'idle'));
     const badgeText = !halted
@@ -877,7 +1009,10 @@
 
     const labelText = halted ? labels.serialHeaderHalted : labels.serialHeaderIdle;
     const sig = `${mode}|${labelText}|${badgeText}`;
-    if (btn.dataset.sig === sig) return;
+    if (btn.dataset.sig === sig) {
+      if (created) scheduleDesktopDragSync(true);
+      return;
+    }
     btn.dataset.sig = sig;
 
     btn.innerHTML = '';
@@ -886,6 +1021,7 @@
     if (badgeText) {
       btn.appendChild(el('span', 'aogs-header-serial-badge', badgeText));
     }
+    scheduleDesktopDragSync(true);
   }
 
   function getRemoteStateText(state, labels) {
@@ -902,6 +1038,7 @@
     const labels = getLabels(lang);
 
     let btn = actionsInner.querySelector('.aogs-header-remote-btn');
+    let created = false;
     if (!btn) {
       btn = document.createElement('button');
       btn.type = 'button';
@@ -918,7 +1055,9 @@
       } else {
         actionsInner.insertBefore(btn, actionsInner.firstChild);
       }
+      created = true;
     }
+    ensureActionsResizeObserver(actionsInner);
 
     const state = remoteData ? Number(remoteData.state || 0) : 0;
     const mode = state === 1 ? 'running' : (state === 2 ? 'connecting' : (state === 3 ? 'error' : 'idle'));
@@ -930,11 +1069,15 @@
 
     const labelText = labels.remoteHeaderLabel;
     const sig = `${mode}|${labelText}`;
-    if (btn.dataset.sig === sig) return;
+    if (btn.dataset.sig === sig) {
+      if (created) scheduleDesktopDragSync(true);
+      return;
+    }
     btn.dataset.sig = sig;
     btn.innerHTML = '';
     btn.appendChild(el('span', 'aogs-header-remote-dot'));
     btn.appendChild(el('span', 'aogs-header-remote-text', labelText));
+    scheduleDesktopDragSync(true);
   }
 
   const FALLBACK_REMOTE_PRESETS = [
@@ -3230,6 +3373,7 @@
       loadToolStatus(false);
     }
     renderModalContent();
+    scheduleDesktopDragSync(true);
     schedulePoll();
   }
 
@@ -3244,6 +3388,7 @@
       modalBackdrop.remove();
       modalBackdrop = null;
     }
+    scheduleDesktopDragSync(true);
     schedulePoll();
   }
 
@@ -3414,6 +3559,11 @@
     }
     renderHeaderSerialButton();
     renderHeaderRemoteButton();
+    const curPath = (typeof window !== 'undefined' && window.location && window.location.pathname) || '';
+    if (curPath !== lastDragSyncPath) {
+      lastDragSyncPath = curPath;
+      scheduleDesktopDragSync(true);
+    }
     enhanceOverviewProgress();
     renderInlineToolBars();
     renderCrosscoreToolCard();
@@ -3427,8 +3577,14 @@
     if (e.key === 'Escape' && modalOpen) closeModal();
   });
 
-  window.addEventListener('popstate', () => onDomTick());
-  window.addEventListener('resize', () => scheduleDomTick(), { passive: true });
+  window.addEventListener('popstate', () => {
+    onDomTick();
+    scheduleDesktopDragSync(true);
+  });
+  window.addEventListener('resize', () => {
+    scheduleDomTick();
+    scheduleDesktopDragSync(true);
+  }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       if (parseConfigName()) {
@@ -3472,6 +3628,8 @@
     window.__AOGS_UI_TEST_HOOK__({
       resonanceStatusSignature,
       computeHeaderSerialCounts,
+      computeDesktopDragRegion,
+      syncDesktopDragRegion,
       renderHeaderSerialButton,
       renderHeaderRemoteButton,
       renderRemotePanel,

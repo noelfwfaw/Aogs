@@ -1703,6 +1703,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
   white-space: nowrap;
   cursor: pointer;
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .aogs-header-remote-btn:hover {
