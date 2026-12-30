@@ -47,6 +47,7 @@ a second run of the same day returns immediately and spends nothing.
 """
 from alasio.base.scheduler.task_entry import alasio_task
 
+from module.base.timer import Timer
 from module.exception import TaskFailed
 from module.logger import logger
 from module.trickcal.assets import (NORMAL_SHOP_BUY_ALL, NORMAL_SHOP_SELECT,
@@ -196,21 +197,38 @@ class TrickcalNormalShop(TrickcalUI):
         """
         Leave the 全选 pill in the on state, pressing it only when it is off.
 
-        The pill is a toggle, so it is never pressed on a guess: the state is
-        read from the two character templates first, and only an off (or an
-        unreadable) state leads to a press.
+        Tapping 全选 plays a bright green sparkle over the 「关/开」 label for
+        roughly a second, during which `normal_shop_select_state()` reads None.
+        Throttle clicks with `NORMAL_SHOP_INTERVAL` and wait out transient
+        unreadable frames so the animation settles instead of double-toggling
+        the pill or overflowing the click guard.
 
         Returns:
             bool: True if 全选 is on.
         """
+        press = Timer(NORMAL_SHOP_INTERVAL)
+        unreadable = Timer(NORMAL_SHOP_INTERVAL)
+        attempts = 0
         for _ in self.loop(timeout=NORMAL_SHOP_TOGGLE_TIMEOUT * 2):
             state = self.normal_shop_select_state()
             if state:
                 logger.info('「全选」is on')
                 return True
-            if self.appear(NORMAL_SHOP_TITLE, offset=NORMAL_SHOP_OFFSET):
-                logger.info(f'「全选」state={state}, press it')
+            if attempts >= NORMAL_SHOP_MAX_ATTEMPTS:
+                if press.reached():
+                    break
+                continue
+            if state is None:
+                if not unreadable.start().reached():
+                    continue
+            else:
+                unreadable.clear()
+            if press.reached() and self.appear(NORMAL_SHOP_TITLE, offset=NORMAL_SHOP_OFFSET):
+                attempts += 1
+                logger.info(f'「全选」state={state}, press it ({attempts}/{NORMAL_SHOP_MAX_ATTEMPTS})')
                 self.device.click(NORMAL_SHOP_SELECT)  # alas-lint: allow - 上一条 appear() 就是这一帧的判据
+                press.reset()
+                unreadable.clear()
         logger.warning('「全选」could not be turned on')
         return False
 
