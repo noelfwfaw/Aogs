@@ -12,7 +12,7 @@ from module.scheduler.scheduler import AogsScheduler
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 BROWNDUST_TASKS = (
-    'BrowndustManager', 'BrowndustMail', 'BrowndustTask',
+    'BrowndustManager', 'BrowndustMail',
     'BrowndustEvent', 'BrowndustPass', 'BrowndustRedeem',
 )
 CROSSCORE_SCHEDULED = (
@@ -60,7 +60,7 @@ class TestBatch32Integration:
         for name in BROWNDUST_TASKS + CROSSCORE_SCHEDULED + TRICKCAL_0518 + TRICKCAL_05:
             assert name in all_tasks, f'Missing scheduled task {name}'
             assert callable(getattr(sched, name))
-        for archived in ('BrowndustSummon', 'BrowndustHunt'):
+        for archived in ('BrowndustSummon', 'BrowndustHunt', 'BrowndustTask'):
             assert archived not in all_tasks
             assert callable(getattr(sched, archived))
             assert sched.is_archived_task(archived)

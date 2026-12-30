@@ -133,28 +133,6 @@
       }
     }
   },
-  "card-BrowndustTask-BrowndustTask": {
-    "_info": {"group": "BrowndustTask", "arg": "_info", "card": "card-BrowndustTask-BrowndustTask"},
-    "Scheduler": {
-      "Enable": {
-        "task": "BrowndustTask",
-        "group": "Scheduler",
-        "arg": "Enable",
-        "cls": "SchedulerU08",
-        "dt": "enable",
-        "value": false,
-        "option": ["true", "false"]
-      },
-      "NextRun": {
-        "task": "BrowndustTask",
-        "group": "Scheduler",
-        "arg": "NextRun",
-        "cls": "SchedulerU08",
-        "dt": "datetime",
-        "value": "2020-01-01T00:00:00Z"
-      }
-    }
-  },
   "card-BrowndustEvent-BrowndustEvent": {
     "_info": {"group": "BrowndustEvent", "arg": "_info", "card": "card-BrowndustEvent-BrowndustEvent"},
     "Scheduler": {

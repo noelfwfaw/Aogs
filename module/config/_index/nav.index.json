@@ -101,13 +101,6 @@
         "en-US": "Brown Dust: Mail"
       }
     },
-    "card-BrowndustTask-BrowndustTask": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "棕尘日常任务",
-        "en-US": "Brown Dust: Daily Quests"
-      }
-    },
     "card-BrowndustEvent-BrowndustEvent": {
       "scheduler": true,
       "i18n": {

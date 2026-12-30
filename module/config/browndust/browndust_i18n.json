@@ -3,11 +3,11 @@
     "_info": {
       "zh-CN": {
         "name": "棕尘每日结算",
-        "help": "已合并免费抽抽乐、快速狩猎与原经营管理。先设好狩猎场、哥布林遗迹、史莱姆王国的难度与次数执行第一次「一键进行」（同时完成免费抽抽乐、餐馆营业额、格鲁菲餐厅与玩法/任务奖励结算），再按圣石洞穴五种属性循环单独执行「一键进行」。所选难度未解锁时会自动降级到已解锁的最高难度；三项体力合计上限 15 次，五种圣石洞穴火把合计上限 20 次。"
+        "help": "已合并免费抽抽乐、快速狩猎、经营管理与日常任务（每日/每周任务奖励）。先设好狩猎场、哥布林遗迹、史莱姆王国的难度与次数执行第一次「一键进行」，再按圣石洞穴五种属性循环单独执行「一键进行」。免费抽抽乐与每日/每周任务奖励在一键进行时必然完成，不设单独开关，开启每日结算即默认同意。所选难度未解锁时会自动降级到已解锁的最高难度；三项体力合计上限 15 次，五种圣石洞穴火把合计上限 20 次。"
       },
       "en-US": {
         "name": "Brown Dust: Daily Settlement",
-        "help": "Combines daily free gacha, quick hunt, and management into one task. First configures Field, Goblin, and Slime difficulties and run counts for the first 「一键进行」 (which also claims free gacha, restaurant revenue, Glupy Diner, and mode/quest rewards), then loops through each configured Sacred Stone Cave element separately. Falls back to the highest unlocked difficulty if the chosen one is locked. Caps: 15 shared stamina runs, 20 shared torch cave runs."
+        "help": "Combines daily free gacha, quick hunt, management, and daily/weekly quest rewards into one task. First configures Field, Goblin, and Slime difficulties and run counts for the first 「一键进行」, then loops through each configured Sacred Stone Cave element separately. Free gacha and daily/weekly quest rewards always run with 「一键进行」 and have no toggle — enabling Daily Settlement opts in by default. Falls back to the highest unlocked difficulty if the chosen one is locked. Caps: 15 shared stamina runs, 20 shared torch cave runs."
       }
     },
     "HuntFieldDifficulty": {
@@ -250,18 +250,6 @@
       "en-US": {
         "name": "Brown Dust: Mail",
         "help": "Claim every attachment in 普通邮箱 (shop mail and the log page are left alone)"
-      }
-    }
-  },
-  "BrowndustTask": {
-    "_info": {
-      "zh-CN": {
-        "name": "棕尘日常任务",
-        "help": "领取每日任务与每周任务的奖励（全部获得）"
-      },
-      "en-US": {
-        "name": "Brown Dust: Daily Quests",
-        "help": "Claim the daily and weekly quest rewards (全部获得)"
       }
     }
   },

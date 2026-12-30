@@ -41,12 +41,6 @@
     },
     "config": {"task": ["BrowndustMail"], "group": []}
   },
-  "BrowndustTask": {
-    "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustTask"}
-    },
-    "config": {"task": ["BrowndustTask"], "group": []}
-  },
   "BrowndustEvent": {
     "group": {
       "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustEvent"},

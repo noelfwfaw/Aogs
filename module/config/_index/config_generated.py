@@ -55,9 +55,6 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- BrowndustMail -----
     # Scheduler: "alas.SchedulerU08"
 
-    # ----- BrowndustTask -----
-    # Scheduler: "alas.SchedulerU08"
-
     # ----- BrowndustEvent -----
     # Scheduler: "alas.SchedulerU08"
     BrowndustEvent: "browndust.BrowndustEvent"

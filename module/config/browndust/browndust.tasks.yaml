@@ -11,12 +11,6 @@ BrowndustMail:
   displays:
     - [{ info: BrowndustMail }, Scheduler]
 
-BrowndustTask:
-  groups:
-    Scheduler: SchedulerU08
-  displays:
-    - [{ info: BrowndustTask }, Scheduler]
-
 BrowndustEvent:
   groups:
     Scheduler: SchedulerU08

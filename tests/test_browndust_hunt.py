@@ -86,7 +86,7 @@ class BrowndustHuntTest(unittest.TestCase):
         from module.scheduler.constants import ARCHIVED_TASKS
 
         all_tasks = set(Config('template').get_all_tasks())
-        for task_name in ('BrowndustHunt', 'BrowndustSummon'):
+        for task_name in ('BrowndustHunt', 'BrowndustSummon', 'BrowndustTask'):
             self.assertIn(task_name, ARCHIVED_TASKS)
             self.assertNotIn(task_name, all_tasks)
 

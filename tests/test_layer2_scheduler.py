@@ -66,6 +66,7 @@ class TestSchedulerMroAndRegistry:
         assert 'HazeworldSnowstorm' in ARCHIVED_TASKS
         assert 'BrowndustSummon' in ARCHIVED_TASKS
         assert 'BrowndustHunt' in ARCHIVED_TASKS
+        assert 'BrowndustTask' in ARCHIVED_TASKS
         assert 'Starsavior2' in TOOL_TASKS
 
 
