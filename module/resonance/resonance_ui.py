@@ -11,7 +11,7 @@ from module.exception import GameStuckError
 from module.logger import logger
 from module.resonance.assets import (
     AQUARIUM_REWARD, ARREST_RESULT, BENTO_CONFIRM_MODAL, BENTO_RESULT_MODAL, BOOK_MAZE_GATE_DISMISS,
-    CLARITY_PROMPT_CANCEL, CLARITY_PROMPT_CONFIRM, DAILY_HOME, DISPATCH_REPORT, DIVE_BACK,
+    CLARITY_PROMPT_CANCEL, CLARITY_PROMPT_CONFIRM, DAILY_HOME, DISPATCH_RECALL_MODAL, DISPATCH_REPORT, DIVE_BACK,
     DIVE_LEAVE_TEMPORARILY, DIVE_POINTS_OVERLAY,
     EXCHANGE_MODAL_ARROW,
     FATIGUE_CONFIRM_CANCEL, FATIGUE_CONFIRM_MODAL, ITEM_DETAIL_MODAL,
@@ -622,6 +622,14 @@ class ResonanceUI(UI):
             return True
         return False
 
+    def handle_dispatch_recall_modal(self):
+        """Safely cancel the dispatch recall confirmation modal."""
+        if self.appear(DISPATCH_RECALL_MODAL, offset=(5, 5), similarity=0.92):
+            if self.appear_then_click(PRISON_WEEKLY_ACCEPT_CANCEL, offset=(5, 5), interval=2):
+                logger.info('雷索纳斯派遣召回确认弹窗已取消')
+            return True
+        return False
+
     def handle_prison_breakout_briefing(self):
         if self.appear(PRISON_BREAKOUT_BRIEFING, offset=(10, 10)):
             if self.get_interval_timer(PRISON_BREAKOUT_BRIEFING, interval=2).reached_and_reset():
@@ -804,7 +812,8 @@ class ResonanceUI(UI):
         if (self.appear(PRISON_RELEASE_CONFIRM, offset=(5, 5), similarity=0.92)
                 and self.appear_then_click(PRISON_WEEKLY_ACCEPT_CANCEL, offset=(5, 5), interval=2)):
             return True
-        if (self.handle_update_popup() or self.handle_silver_branch_modal() or self.handle_reward_popup()
+        if (self.handle_update_popup() or self.handle_dispatch_recall_modal() or self.handle_silver_branch_modal()
+                or self.handle_reward_popup()
                 or self.appear_then_click(ARREST_RESULT, offset=(5, 5), interval=1.5)
                 or self.handle_operation_victory()
                 or self.handle_shop_preview() or self.handle_trade_report() or self.handle_trade_modal()):

@@ -629,3 +629,49 @@ class TestResonanceDispatch(unittest.TestCase):
         self.assertIsNone(mins)
         clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in task.device.click.call_args_list]
         self.assertNotIn('DISPATCH_SEND_READY', clicked)
+
+    def test_dispatch_recall_modal_cancelled_by_ui_additional(self):
+        from module.resonance import assets
+
+        recall_modal = self._fixture('recall_modal')
+        self.assertTrue(assets.DISPATCH_RECALL_MODAL.match(recall_modal, offset=(5, 5), similarity=0.92))
+        for name in ('preview_drill', 'report', 'owned_drill', 'shared_reward'):
+            with self.subTest(fixture=name):
+                self.assertFalse(assets.DISPATCH_RECALL_MODAL.match(self._fixture(name), offset=(5, 5), similarity=0.85))
+
+        task = _new_dispatch_task()
+        task.device.image = recall_modal
+        with patch('module.base.timer.time', side_effect=count(100, 0.5)):
+            self.assertTrue(task.ui_additional())
+            # During the 2s interval, still return True without falling through to other handlers.
+            self.assertTrue(task.handle_dispatch_recall_modal())
+        clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in task.device.click.call_args_list]
+        self.assertEqual(clicked, ['PRISON_WEEKLY_ACCEPT_CANCEL'])
+
+    def test_inspect_and_claim_recovers_from_accidental_recall_modal(self):
+        from module.resonance.dispatch_stock import dispatch_day, load_dispatch_stock, save_dispatch_stock
+
+        before = self._fixture('preview_drill')
+        recall_modal = self._fixture('recall_modal')
+        task = _new_dispatch_task()
+        task.config.config_name = 'recall_test'
+        task._select_card = Mock(return_value=True)
+        task.device.image = before
+        initial = dict(drill=2, enhance=3, collect=4, materialize=5)
+        task._dispatch_stock = dict(day=dispatch_day(), stock=initial, uncertain=False)
+        frames = iter([recall_modal, before])
+        task.device.screenshot.side_effect = lambda: setattr(task.device, 'image', next(frames))
+
+        with TemporaryDirectory() as tmp, \
+                patch('module.resonance.dispatch_stock.STOCK_PATH', Path(tmp) / 'stock.json'), \
+                patch('module.resonance.dispatch.parse_card_remaining_minutes', return_value=23), \
+                patch('module.base.timer.time', side_effect=count(100, 3.0)):
+            self.assertTrue(save_dispatch_stock('recall_test', None, task._dispatch_stock))
+            status, mins = task._inspect_and_claim_card(0)
+            record = load_dispatch_stock('recall_test')
+
+        self.assertEqual((status, mins), ('running', 23))
+        clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in task.device.click.call_args_list]
+        self.assertEqual(clicked, ['DISPATCH_CLAIM', 'PRISON_WEEKLY_ACCEPT_CANCEL'])
+        self.assertEqual(record['stock'], initial)
+        self.assertIs(record['uncertain'], False)

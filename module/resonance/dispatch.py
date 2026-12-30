@@ -293,7 +293,8 @@ class ResonanceDispatch(ResonanceUI):
         card_btn = _box_button((cx1 + 30, 140, cx2 - 30, 280), f'DISPATCH_CARD_{card_idx}')
         retry = Timer(1.2)
         for _ in self.loop(timeout=8):
-            if self.handle_reward_popup() or self.appear_then_click(assets.DISPATCH_REPORT, offset=OFFSET, interval=2):
+            if (self.handle_dispatch_recall_modal() or self.handle_reward_popup()
+                    or self.appear_then_click(assets.DISPATCH_REPORT, offset=OFFSET, interval=2)):
                 # Popups swallow card clicks during transitions; re-click immediately once clear.
                 retry = Timer(1.2)
                 continue
@@ -314,10 +315,18 @@ class ResonanceDispatch(ResonanceUI):
         settle = Timer(1.2)
         closed_report = False
         clicked_claim = False
+        saw_recall_modal = False
         tracking = self._dispatch_stock and self._dispatch_stock.get('day') == dispatch_day()
         before = report = None
         uncertain_before = False
         for _ in self.loop(timeout=12):
+            if self.handle_dispatch_recall_modal():
+                if clicked_claim:
+                    clicked_claim = False
+                    if tracking:
+                        self._save_stock(dict(self._dispatch_stock, uncertain=uncertain_before))
+                saw_recall_modal = True
+                continue
             if self.appear(assets.DISPATCH_REPORT, offset=OFFSET):
                 if tracking and clicked_claim and not closed_report and report is None:
                     report = self._read_claim_report()
@@ -327,6 +336,8 @@ class ResonanceDispatch(ResonanceUI):
             elif self.ui_additional():
                 continue
             elif self.ui_page_appear(page_resonance_dispatch, offset=OFFSET):
+                if saw_recall_modal:
+                    return 'running', parse_card_remaining_minutes(self.device.image, card_idx)
                 if closed_report:
                     if not tracking or (report is not None and self._finish_stock_claim(before, uncertain_before, report)):
                         return 'claimed', None
@@ -448,7 +459,8 @@ class ResonanceDispatch(ResonanceUI):
         """Click bright yellow '派遣' until active card count rises or red '召回' appears."""
         self.interval_clear(assets.DISPATCH_SEND_READY)
         for _ in self.loop(timeout=12):
-            if self.handle_reward_popup() or self.appear_then_click(assets.DISPATCH_REPORT, offset=OFFSET, interval=2):
+            if (self.handle_dispatch_recall_modal() or self.handle_reward_popup()
+                    or self.appear_then_click(assets.DISPATCH_REPORT, offset=OFFSET, interval=2)):
                 continue
             if self.ui_page_appear(page_resonance_dispatch, offset=OFFSET):
                 if (count_active_cards(self.device.image) > active_before
