@@ -366,8 +366,8 @@ def transfer_prisoner_candidates(image):
             for (x, y, _), trait in zip(candidates, traits) if trait in ADMISSION_TRAITS]
 
 
-def _transfer_mistap(before, after):
-    """Locate one newly selected full card on an otherwise stationary list."""
+def _transfer_mistap(before, after, allow_deselect=False):
+    """Locate one newly selected (or deselected) full card on an otherwise stationary list."""
     y1, y2 = PRISON_RELEASE_VIEW[1], PRISON_RELEASE_VIEW[3]
     for x in (180, 665):
         diff = cv2.absdiff(before[y1:y2, x:x+340], after[y1:y2, x:x+340])
@@ -378,13 +378,32 @@ def _transfer_mistap(before, after):
         strip = image[y1:y2, x-30:x+26].astype(np.int16)
         return ((strip[:, :, 2] > 155) & (strip[:, :, 2] - strip[:, :, 0] > 80)).sum(axis=1) > 32
 
-    if not np.array_equal(blue_rows(before, 1088), blue_rows(after, 1088)):
+    old_r, new_r = blue_rows(before, 1088), blue_rows(after, 1088)
+    if int((old_r ^ new_r).sum()) > 40:
         return None
     old, new = blue_rows(before, 603), blue_rows(after, 603)
-    rows = np.flatnonzero(new & ~old)
-    if (old & ~new).any() or not 125 <= len(rows) <= 135 or rows[-1] - rows[0] > 134:
+    added = np.flatnonzero(new & ~old)
+    removed = np.flatnonzero(old & ~new)
+    if len(added) and not len(removed):
+        rows = added
+    elif allow_deselect and len(removed) and not len(added):
+        rows = removed
+    else:
+        return None
+    if not 125 <= len(rows) <= 135 or rows[-1] - rows[0] > 134:
         return None
     return int(y1 + rows[0] + 56)
+
+
+def _transfer_card_is_selected(image, column, card_y):
+    y0 = max(PRISON_RELEASE_VIEW[1], int(card_y) - 56)
+    y1 = min(PRISON_RELEASE_VIEW[3], int(card_y) - 18)
+    x0 = max(0, int(column) - 24)
+    x1 = min(image.shape[1], int(column) + 24)
+    if y1 <= y0 or x1 <= x0:
+        return False
+    strip = image[y0:y1, x0:x1].astype(np.int16)
+    return float(((strip[:, :, 2] > 155) & (strip[:, :, 2] - strip[:, :, 0] > 80)).mean()) > 0.35
 
 
 def _transfer_scroll_delta(before, after, direction):
@@ -5663,6 +5682,10 @@ class ResonancePrison(ResonanceProfile):
             settled = self.wait_until_still(PRISON_RELEASE_VIEW, timeout=4, skip_first_screenshot=False)
             visible = self.appear(modal, offset=OFFSET, similarity=0.92)
             after = self.device.image
+            if not settled and visible:
+                settled = self.wait_until_still(PRISON_RELEASE_VIEW, timeout=2, skip_first_screenshot=False)
+                visible = self.appear(modal, offset=OFFSET, similarity=0.92)
+                after = self.device.image
             if not settled or not visible:
                 break
             if cv2.absdiff(fee, after[594:625, 697:796]).mean() < 1:
@@ -5670,7 +5693,7 @@ class ResonancePrison(ResonanceProfile):
                 break
             if x != 230:
                 break
-            y = _transfer_mistap(before, after)
+            y = _transfer_mistap(before, after, allow_deselect=True)
             if y is None:
                 break
             logger.warning('转运中心拖动误选，撤销后核对列表和运费')
@@ -5752,7 +5775,8 @@ class ResonancePrison(ResonanceProfile):
         selected = fee = 0
         modal = assets.PRISON_RELEASE_LIST
         log_context = '（已验证 %s 名，运费 %s，目标列 %s，预期纵坐标 %s）'
-        for row, column in sorted(candidates, key=lambda key: (candidates[key], key))[:vacancies]:
+        chosen = sorted(candidates, key=lambda key: (candidates[key], key))[:vacancies]
+        for row, column in sorted(chosen, key=lambda key: (-key[0], key[1])):
             for _ in range(60):
                 y = row + position
                 if (TRANSFER_CARD_MIN_Y - TRANSFER_CARD_Y_TOLERANCE
@@ -5764,6 +5788,17 @@ class ResonancePrison(ResonanceProfile):
                     if target is not None or TRANSFER_CARD_MIN_Y <= y <= TRANSFER_CARD_MAX_Y:
                         break
                 delta = self._scroll_transfer_prisoners(1 if y < TRANSFER_CARD_MIN_Y else -1)
+                if delta == 0:
+                    visible = transfer_prisoner_candidates(self.device.image)
+                    edge_matches = [
+                        card_y for x, card_y, rank in visible
+                        if x == column and rank == candidates[row, column]
+                        and abs(card_y - y) <= 80
+                        and not _transfer_card_is_selected(self.device.image, column, card_y)
+                    ]
+                    if edge_matches:
+                        target = min(edge_matches, key=lambda card_y: abs(card_y - y))
+                        break
                 if not delta:
                     logger.warning('转运中心重定位目标卡时滚动失败或已到边缘' + log_context, selected, fee, column, y)
                     return None
@@ -5803,6 +5838,14 @@ class ResonancePrison(ResonanceProfile):
                         fee = new_fee
                         selected += 1
                         self.device.click_record_remove('PRISON_TRANSFER_SELECT_CARD')
+                        if hasattr(self, 'wait_until_still'):
+                            burst = (
+                                max(0, column - 60),
+                                max(PRISON_RELEASE_VIEW[1], target - 80),
+                                min(1280, column + 60),
+                                min(PRISON_RELEASE_VIEW[3], target + 20),
+                            )
+                            self.wait_until_still(burst, timeout=1.0, skip_first_screenshot=False)
                         break
             else:
                 # An unverified click must never increase the confirmed dispatch count.

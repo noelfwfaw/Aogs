@@ -16,7 +16,7 @@ from module.base.decorator import Config, cached_property, del_cached_property, 
 from module.base.timer import Timer
 from module.base.utils import ensure_time
 from module.config.deep import deep_get
-from module.config.server import VALID_CHANNEL_PACKAGE, VALID_PACKAGE, set_server
+from module.config.server import VALID_CHANNEL_PACKAGE, VALID_PACKAGE, set_server, to_server
 from module.device.connection_attr import ConnectionAttr
 from module.device.env import IS_LINUX, IS_MACINTOSH, IS_WINDOWS
 from module.device.method.pool import WORKER_POOL
@@ -50,7 +50,8 @@ def retry(func):
                 return func(self, *args, **kwargs)
             # Can't handle
             except RequestHumanTakeover:
-                break
+                logger.critical(f'Retry {func.__name__}() failed')
+                raise
             # When adb server was killed
             except ConnectionResetError as e:
                 logger.error(e)
@@ -1325,6 +1326,19 @@ class Connection(ConnectionAttr):
             logger.critical(f'No supported game package found, '
                             f'please confirm a supported game has been installed on device "{self.serial}"')
             raise RequestHumanTakeover
+        expected_package = getattr(self, 'package', None)
+        if expected_package in VALID_PACKAGE or expected_package in VALID_CHANNEL_PACKAGE:
+            expected_game = to_server(expected_package)
+            same_game = [p for p in packages if to_server(p) == expected_game]
+            if not same_game:
+                logger.critical(
+                    f'Expected game "{expected_game}" (package "{expected_package}") is not installed '
+                    f'on device "{self.serial}". Available packages belong to other games: {packages}'
+                )
+                raise RequestHumanTakeover(
+                    f'Game "{expected_game}" ({expected_package}) is not installed on device "{self.serial}"'
+                )
+            packages = same_game
         if len(packages) == 1:
             logger.info('Auto package detection found only one package, using it')
             self.package = packages[0]

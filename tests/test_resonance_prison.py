@@ -8997,3 +8997,79 @@ class TestResonancePrison(unittest.TestCase):
             t2.warehouse_capacities.assert_called_once()
             self.assertEqual(ok, expect_ok)
             self.assertEqual(t2._allow_move, expect_ok)
+
+    def test_transfer_deselect_mistap_burst_and_monotonic_sweep(self):
+        import numpy as np
+        from module.resonance.prison import ResonancePrison, _transfer_mistap
+
+        before, after = np.vsplit(load_image(self.fixtures / 'prison_shots/transfer_mistap.png'), 2)
+        # 1. Default stays strict on deselection; allow_deselect=True tolerates right-column burst (17 rows).
+        self.assertIsNone(_transfer_mistap(after, before))
+        after_burst = after.copy()
+        after_burst[360:377, 1058:1114] = (240, 240, 255)
+        self.assertEqual(_transfer_mistap(after_burst, before, allow_deselect=True), 374)
+        after_card_change = after.copy()
+        after_card_change[260:390, 1058:1114] = (60, 140, 250)
+        self.assertIsNone(_transfer_mistap(after_card_change, before, allow_deselect=True))
+
+        # 2. Monotonic bottom-to-top sweep selects all 3 interleaved-rank candidates without direction reversals.
+        task = ResonancePrison.__new__(ResonancePrison)
+        task.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+        task.appear = Mock(return_value=True)
+        task.loop = Mock(return_value=[None])
+        task.wait_until_still = Mock(return_value=True)
+        task._transfer_fee = Mock(side_effect=[0, 100, 200, 300])
+        # Virtual list with 3 cards: top(row=200, rank=1), mid(row=450, rank=2), bottom(row=750, rank=0).
+        world = [(603, 200, 1), (603, 450, 2), (603, 750, 0)]
+        state = {'pos': 0, 'dirs': [], 'clicked_rows': [], 'seen_scan': False}
+
+        def cur_visible(_img):
+            vis = []
+            for x, row, rank in world:
+                cy = row + state['pos']
+                if 190 <= cy <= 550:
+                    vis.append((x, cy, rank))
+            return vis
+
+        def fake_scroll(direction):
+            if state['seen_scan']:
+                state['dirs'].append(direction)
+            old_pos = state['pos']
+            new_pos = max(-400, min(0, old_pos + 200 * direction))
+            delta = new_pos - old_pos
+            state['pos'] = new_pos
+            return delta
+
+        def fake_click(btn):
+            x1, y1, x2, y2 = btn.button
+            cy = (y1 + y2) // 2 + 37
+            state['clicked_rows'].append(cy - state['pos'])
+            task.device.image[y1:y2, x1:x2] = 255
+
+        task._scroll_transfer_prisoners = Mock(side_effect=fake_scroll)
+        task.device.click.side_effect = fake_click
+        with patch('module.resonance.prison.transfer_prisoner_candidates', side_effect=cur_visible):
+            def scroll_wrap(direction):
+                delta = fake_scroll(direction)
+                if state['pos'] == -400 and direction == -1 and delta == 0:
+                    state['bottom_hits'] = state.get('bottom_hits', 0) + 1
+                    if state['bottom_hits'] >= 2:
+                        state['seen_scan'] = True
+                return delta
+            task._scroll_transfer_prisoners.side_effect = scroll_wrap
+            self.assertEqual(task._select_transfer_prisoners(3), 3)
+        self.assertEqual(state['clicked_rows'], [750, 450, 200])
+        self.assertTrue(all(d == 1 for d in state['dirs']))
+
+        # 3. _scroll_transfer_prisoners retries wait_until_still once when first settle times out.
+        t_retry = ResonancePrison.__new__(ResonancePrison)
+        t_retry.appear = Mock(return_value=True)
+        t_retry.wait_until_still = Mock(side_effect=[False, True])
+        t_retry.device = Mock(image=before)
+        t_retry.device.drag.side_effect = lambda *a, **kw: None
+        with TemporaryDirectory() as tmp:
+            t_retry.config = SimpleNamespace(
+                SCREEN_SHOT_SAVE_FOLDER=tmp, Emulator=SimpleNamespace(ControlMethod='minitouch')
+            )
+            self.assertEqual(t_retry._scroll_transfer_prisoners(1), 0)
+        self.assertEqual(t_retry.wait_until_still.call_count, 2)

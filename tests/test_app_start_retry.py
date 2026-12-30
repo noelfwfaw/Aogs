@@ -192,6 +192,55 @@ class AppStartRetryTest(unittest.TestCase):
         sched.device.app_stop.assert_not_called()
         sleep_mock.assert_not_called()
 
+    def test_detect_package_refuses_cross_game_overwrite(self):
+        from module.device.connection import Connection, retry
+        from module.device.method.utils import PackageNotInstalled
+        from module.exception import RequestHumanTakeover
+
+        # 1. Bound to lostsword while only resonance is installed -> refuse overwrite and raise clear error.
+        dev = Connection.__new__(Connection)
+        dev.serial = '127.0.0.1:16672'
+        dev.package = 'com.wemadeconnect.aos.lostdgl'
+        dev.config = SimpleNamespace(Game=SimpleNamespace(PackageName='com.wemadeconnect.aos.lostdgl'))
+        dev.list_known_packages = Mock(return_value=['com.hermes.goda.bilibili'])
+        with patch('module.device.connection.set_server') as set_server_mock:
+            with self.assertRaises(RequestHumanTakeover) as ctx:
+                dev.detect_package()
+        self.assertIn('lostsword', str(ctx.exception))
+        self.assertEqual(dev.package, 'com.wemadeconnect.aos.lostdgl')
+        self.assertEqual(dev.config.Game.PackageName, 'com.wemadeconnect.aos.lostdgl')
+        set_server_mock.assert_not_called()
+
+        # 2. Initial 'auto' package still selects the sole installed game normally.
+        dev_auto = Connection.__new__(Connection)
+        dev_auto.serial = '127.0.0.1:16672'
+        dev_auto.package = 'auto'
+        dev_auto.config = SimpleNamespace(Game=SimpleNamespace(PackageName='auto'))
+        dev_auto.list_known_packages = Mock(return_value=['com.hermes.goda.bilibili'])
+        with patch('module.device.connection.set_server') as set_server_mock:
+            dev_auto.detect_package()
+        self.assertEqual(dev_auto.package, 'com.hermes.goda.bilibili')
+        self.assertEqual(dev_auto.config.Game.PackageName, 'com.hermes.goda.bilibili')
+        set_server_mock.assert_called_once_with('com.hermes.goda.bilibili')
+
+        # 3. @retry preserves RequestHumanTakeover message from detect_package and stops retrying.
+        calls = []
+
+        class Dummy:
+            def detect_package(self):
+                raise RequestHumanTakeover('not installed')
+
+            @retry
+            def run(self):
+                calls.append(1)
+                raise PackageNotInstalled('missing')
+
+        with patch('module.device.connection.time.sleep'):
+            with self.assertRaises(RequestHumanTakeover) as ctx2:
+                Dummy().run()
+        self.assertEqual(str(ctx2.exception), 'not installed')
+        self.assertEqual(len(calls), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
