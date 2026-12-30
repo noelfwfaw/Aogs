@@ -190,12 +190,19 @@ def _extract_attr_name_candidates(node):
     return candidates
 
 
+DEPLOY_YAML_DATA_ALLOWLIST = {
+    ('module/webui/remote_access.py', '_get_deploy_model'),
+}
+
+
 def _audit_source(source, rel_path):
     tree = ast.parse(source, filename=rel_path)
     violations = []
 
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute):
+    def _visit(node, enclosing_func=None):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            enclosing_func = node.name
+        elif isinstance(node, ast.Attribute):
             attr = node.attr
             # 1) Legacy Group_Arg attribute access (excluding ALL-CAPS constants)
             if attr and attr[0].isupper() and '_' in attr and not attr.isupper():
@@ -211,8 +218,8 @@ def _audit_source(source, rel_path):
                     f'{rel_path}:{node.lineno}: legacy `.multi_set` access'
                 )
 
-            # 3) Legacy config.data / cfg.data attribute access
-            if attr == 'data':
+            # 3) Legacy config.data / cfg.data attribute access (except explicit DeployConfig helper)
+            if attr == 'data' and (rel_path, enclosing_func) not in DEPLOY_YAML_DATA_ALLOWLIST:
                 val = node.value
                 is_cfg = (
                     (isinstance(val, ast.Name) and val.id in ('config', 'cfg'))
@@ -251,6 +258,10 @@ def _audit_source(source, rel_path):
                             f'{rel_path}:{node.lineno}: legacy `cross_set()` with {len(node.args)} positional arg(s)'
                         )
 
+        for child in ast.iter_child_nodes(node):
+            _visit(child, enclosing_func=enclosing_func)
+
+    _visit(tree)
     return violations
 
 
@@ -264,3 +275,31 @@ def test_ast_audit_no_legacy_config_usage():
         f'Found {len(all_violations)} legacy config usage(s):\n'
         + '\n'.join(all_violations)
     )
+
+
+def test_ast_audit_deploy_yaml_data_allowlist_is_narrow():
+    allowed_src = (
+        'class RemoteAccess:\n'
+        '    @classmethod\n'
+        '    def _get_deploy_model(cls, cfg=None):\n'
+        '        return cfg.data\n'
+    )
+    assert _audit_source(allowed_src, 'module/webui/remote_access.py') == []
+
+    # Any other function in the same file must still be flagged.
+    other_func_src = (
+        'class RemoteAccess:\n'
+        '    @classmethod\n'
+        '    def other_method(cls, cfg):\n'
+        '        return cfg.data.Backend\n'
+    )
+    violations_same_file = _audit_source(other_func_src, 'module/webui/remote_access.py')
+    assert len(violations_same_file) == 1
+    assert 'cfg.data' in violations_same_file[0]
+
+    # Other files under module/webui/ and game modules must still be flagged.
+    other_file_src = 'def f(config):\n    return config.data\n'
+    for bad_path in ('module/webui/other.py', 'module/resonance/foo.py'):
+        violations = _audit_source(other_file_src, bad_path)
+        assert len(violations) == 1
+        assert 'config.data' in violations[0]

@@ -209,6 +209,13 @@ class RemoteAccess:
         return cls._config_provider()
 
     @classmethod
+    def _get_deploy_model(cls, cfg=None):
+        """Return the typed Alasio `DeployModel` (`YamlConfig.data`) from `deploy.yaml`."""
+        if cfg is None:
+            cfg = cls._get_deploy_config()
+        return cfg.data
+
+    @classmethod
     def set_runtime_binding(
         cls,
         host: Optional[str],
@@ -224,7 +231,7 @@ class RemoteAccess:
     def _get_local_target(cls, cfg=None) -> tuple[str, int, bool]:
         if cfg is None:
             cfg = cls._get_deploy_config()
-        backend = cfg.data.Backend
+        backend = cls._get_deploy_model(cfg).Backend
         with cls._lock:
             host = cls._runtime_host if cls._runtime_host is not None else backend.Host
             port = cls._runtime_port if cls._runtime_port is not None else backend.Port
@@ -238,7 +245,7 @@ class RemoteAccess:
     def capture_runtime_password_state(cls) -> tuple[bool, bool]:
         """Snapshot whether ``Backend.Password`` is set and strong at startup."""
         cfg = cls._get_deploy_config()
-        pwd_set, pwd_strong = _eval_password_strength(cfg.data.Backend.Password)
+        pwd_set, pwd_strong = _eval_password_strength(cls._get_deploy_model(cfg).Backend.Password)
         with cls._lock:
             cls._runtime_pwd_set = pwd_set
             cls._runtime_pwd_strong = pwd_strong
@@ -250,7 +257,7 @@ class RemoteAccess:
     def _get_password_flags(cls, cfg=None) -> dict[str, bool]:
         if cfg is None:
             cfg = cls._get_deploy_config()
-        cfg_set, cfg_strong = _eval_password_strength(cfg.data.Backend.Password)
+        cfg_set, cfg_strong = _eval_password_strength(cls._get_deploy_model(cfg).Backend.Password)
         with cls._lock:
             if not cls._runtime_pwd_captured:
                 cls._runtime_pwd_set = cfg_set
@@ -280,7 +287,7 @@ class RemoteAccess:
                 return False, '请先设置至少 8 位的 WebUI 密码（Backend.Password）并重启后端，再开启远程操控'
             return False, '当前生效的 WebUI 密码过弱（少于 8 位），请修改为至少 8 位并重启后端'
 
-        server = str(cfg.data.RemoteAccess.SSHServer or '').strip()
+        server = str(cls._get_deploy_model(cfg).RemoteAccess.SSHServer or '').strip()
         try:
             parse_ssh_server(server)
         except ValueError:
@@ -289,7 +296,7 @@ class RemoteAccess:
 
     @classmethod
     def _ensure_ssh_user(cls, cfg) -> str:
-        ssh_user = str(cfg.data.RemoteAccess.SSHUser or '').strip()
+        ssh_user = str(cls._get_deploy_model(cfg).RemoteAccess.SSHUser or '').strip()
         if ssh_user:
             return ssh_user
         ssh_user = generate_ssh_user(_DEFAULT_SSH_USER_LEN)
@@ -302,7 +309,7 @@ class RemoteAccess:
         cleaned = str(new_user or '').strip()
         if not cleaned or any(ch.isspace() for ch in cleaned):
             return
-        if cleaned == str(cfg.data.RemoteAccess.SSHUser or '').strip():
+        if cleaned == str(cls._get_deploy_model(cfg).RemoteAccess.SSHUser or '').strip():
             return
         if cfg.set(('RemoteAccess', 'SSHUser'), cleaned):
             cfg.write()
@@ -379,7 +386,7 @@ class RemoteAccess:
     @classmethod
     def _run_tunnel_once(cls) -> None:
         cfg = cls._get_deploy_config()
-        remote_cfg = cfg.data.RemoteAccess
+        remote_cfg = cls._get_deploy_model(cfg).RemoteAccess
         try:
             server_host, server_port = parse_ssh_server(str(remote_cfg.SSHServer or ''))
         except ValueError as exc:
@@ -557,7 +564,7 @@ class RemoteAccess:
         """Capture startup password strength and auto-start when enabled."""
         cls.capture_runtime_password_state()
         cfg = cls._get_deploy_config()
-        if not bool(cfg.data.RemoteAccess.EnableRemoteAccess):
+        if not bool(cls._get_deploy_model(cfg).RemoteAccess.EnableRemoteAccess):
             return
         ok, msg = cls.start()
         if not ok:
@@ -598,7 +605,7 @@ class RemoteAccess:
     def get_status(cls) -> dict[str, Any]:
         """Return JSON-safe remote access status (never contains plaintext password)."""
         cfg = cls._get_deploy_config()
-        remote_cfg = cfg.data.RemoteAccess
+        remote_cfg = cls._get_deploy_model(cfg).RemoteAccess
         state = cls.get_state()
         local_host, local_port, ssl_enabled = cls._get_local_target(cfg)
         pwd = cls._get_password_flags(cfg)

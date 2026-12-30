@@ -406,15 +406,15 @@ def test_remote_relay_bundle_importmap_and_bootstrap(tmp_path):
     import re as _re
 
     from deploy.patches.remote_relay import (
+        _default_frontend_and_overlay_dirs,
         build_bootstrap_html,
         build_remote_bundle,
         rewrite_js_for_importmap,
     )
 
-    repo_root = Path(__file__).resolve().parents[1]
-    frontend_dir = repo_root / '.venv' / 'Lib' / 'site-packages' / 'alasio' / 'deploy_data' / 'frontend'
-    overlay_dir = repo_root / 'deploy' / 'frontend_overlay'
+    frontend_dir, overlay_dir = _default_frontend_and_overlay_dirs()
     assert frontend_dir.is_dir()
+    assert overlay_dir.is_dir()
 
     # 1) Build full real bundle from installed Alasio frontend
     bundle = build_remote_bundle(frontend_dir, overlay_dir)
@@ -436,15 +436,28 @@ def test_remote_relay_bundle_importmap_and_bootstrap(tmp_path):
         assert 'import(`../' not in code and 'import("../' not in code
         assert 'aogs:/_app/immutable/' in code
 
-    # 3) Verify syntax check on EVERY entry JS file + real bundle chunks with imports
+    # 3) Verify syntax check on EVERY entry JS file + root layout node + sample rewritten chunks
     rel_import_pat = _re.compile(r'(?:\bfrom\s*|\bimport\s*\(\s*)["\'`]\.\.?/')
+    checked_js: list[str] = []
+    chunk_samples = 0
     for vpath, code in sorted(bundle['js'].items()):
-        if '/entry/' in vpath or vpath.endswith(('0.CD2vC8oY.js', 'Tajvzt7p.js')):
+        is_key_module = '/entry/' in vpath or '/nodes/0.' in vpath
+        is_chunk_sample = (
+            not is_key_module
+            and '/chunks/' in vpath
+            and 'aogs:/_app/immutable/' in code
+            and chunk_samples < 2
+        )
+        if is_key_module or is_chunk_sample:
+            if is_chunk_sample:
+                chunk_samples += 1
             tmp_js = tmp_path / Path(vpath).name
             tmp_js.write_text(code, encoding='utf-8')
             chk = subprocess.run(['node', '--check', str(tmp_js)], capture_output=True, text=True, check=False)
             assert chk.returncode == 0, f'node --check failed for {vpath}: {chk.stderr}'
+            checked_js.append(vpath)
         assert not rel_import_pat.search(code), f'leftover relative import in {vpath}'
+    assert len(checked_js) >= 4
 
     # 4) Verify bootstrap HTML inline script parses cleanly in node --check
     html_bytes = build_bootstrap_html('/1vaz1f7jzfa3', bundle_version='v1234')
