@@ -287,23 +287,59 @@ class ResonanceDispatch(ResonanceUI):
         self._save_stock(record)
         return True
 
+    def _fail_recall_modal_unclosed(self):
+        logger.warning('雷索纳斯派遣召回确认弹窗未能关闭，延后重试')
+        self.config.task_delay(minute=5)
+        raise TaskFailed('Dispatch recall modal did not close after cancel')
+
+    def _read_running_card_remaining(self, card_idx):
+        """Read remaining minutes on a running card, retrying on fresh dispatch frames if OCR misses."""
+        mins = parse_card_remaining_minutes(self.device.image, card_idx)
+        if mins is not None and mins > 0:
+            return mins
+        retries = 0
+        for _ in self.loop(skip_first=False, timeout=2.5):
+            if self.handle_dispatch_recall_modal() or self.ui_additional():
+                continue
+            if self.ui_page_appear(page_resonance_dispatch, offset=OFFSET):
+                mins = parse_card_remaining_minutes(self.device.image, card_idx)
+                if mins is not None and mins > 0:
+                    return mins
+                retries += 1
+                if retries >= 2:
+                    break
+        return mins
+
     def _select_card(self, card_idx):
         """Tap one of the 5 top dispatch cards and wait until its white selection brackets appear."""
         cx1, cx2 = CARD_XRANGES[card_idx]
         card_btn = _box_button((cx1 + 30, 140, cx2 - 30, 280), f'DISPATCH_CARD_{card_idx}')
         retry = Timer(1.2)
+        saw_recall_modal = False
         for _ in self.loop(timeout=8):
-            if (self.handle_dispatch_recall_modal() or self.handle_reward_popup()
+            if self.handle_dispatch_recall_modal():
+                saw_recall_modal = True
+                retry = Timer(1.2)
+                continue
+            if (self.handle_reward_popup()
                     or self.appear_then_click(assets.DISPATCH_REPORT, offset=OFFSET, interval=2)):
                 # Popups swallow card clicks during transitions; re-click immediately once clear.
                 retry = Timer(1.2)
                 continue
             if self.ui_page_appear(page_resonance_dispatch, offset=OFFSET):
+                if saw_recall_modal:
+                    logger.info('雷索纳斯派遣召回确认弹窗已取消')
+                    saw_recall_modal = False
                 if is_card_selected(self.device.image, card_idx):
                     return True
                 if retry.reached():
                     self.device.click(card_btn)
                     retry.reset()
+        if saw_recall_modal or (
+            self.device.image is not None
+            and self.appear(assets.DISPATCH_RECALL_MODAL, offset=OFFSET, similarity=0.92)
+        ):
+            self._fail_recall_modal_unclosed()
         logger.warning('Resonance dispatch card %d was not selected', card_idx)
         return False
 
@@ -337,7 +373,8 @@ class ResonanceDispatch(ResonanceUI):
                 continue
             elif self.ui_page_appear(page_resonance_dispatch, offset=OFFSET):
                 if saw_recall_modal:
-                    return 'running', parse_card_remaining_minutes(self.device.image, card_idx)
+                    logger.info('雷索纳斯派遣召回确认弹窗已取消')
+                    return 'running', self._read_running_card_remaining(card_idx)
                 if closed_report:
                     if not tracking or (report is not None and self._finish_stock_claim(before, uncertain_before, report)):
                         return 'claimed', None
@@ -349,9 +386,13 @@ class ResonanceDispatch(ResonanceUI):
                     # The cards can reset while the report is still opening.
                     continue
                 if self.appear(assets.DISPATCH_RECALL, offset=OFFSET) or is_recall_red_visible(self.device.image):
-                    return 'running', parse_card_remaining_minutes(self.device.image, card_idx)
+                    return 'running', self._read_running_card_remaining(card_idx)
                 if classify_card_state(self.device.image, card_idx) == 'idle':
                     return 'claimed', None
+                if classify_card_state(self.device.image, card_idx) == 'active':
+                    mins = parse_card_remaining_minutes(self.device.image, card_idx)
+                    if mins is not None and mins > 0:
+                        return 'running', mins
                 if any(is_duration_selected(self.device.image, dur) for dur in DURATION_BOXES):
                     return 'idle', None
                 if tracking:
@@ -361,9 +402,18 @@ class ResonanceDispatch(ResonanceUI):
                     self._save_stock(dict(self._dispatch_stock, uncertain=True))
                 self.device.click(CLAIM_BTN)
                 clicked_claim = True
+        if saw_recall_modal or (
+            self.device.image is not None
+            and self.appear(assets.DISPATCH_RECALL_MODAL, offset=OFFSET, similarity=0.92)
+        ):
+            self._fail_recall_modal_unclosed()
         if clicked_claim:
             self.config.task_delay(minute=5)
             raise TaskFailed('Dispatch report did not open and return to the dispatch page')
+        if (self.device.image is not None
+                and self.ui_page_appear(page_resonance_dispatch, offset=OFFSET)
+                and classify_card_state(self.device.image, card_idx) == 'active'):
+            return 'running', parse_card_remaining_minutes(self.device.image, card_idx)
         return 'idle', None
 
     def _next_unseen_non_idle_slot(self, seen):
@@ -377,6 +427,8 @@ class ResonanceDispatch(ResonanceUI):
         """Inspect non-idle cards cleanly across card shifts, claiming finished ones."""
         seen = set()
         running_by_slot = {}
+        unknown_running = set()
+        self._running_unknown_slots = unknown_running
         for _ in range(10):
             card_idx = self._next_unseen_non_idle_slot(seen)
             if card_idx is None:
@@ -384,12 +436,15 @@ class ResonanceDispatch(ResonanceUI):
             status, mins = self._inspect_and_claim_card(card_idx)
             if status == 'running':
                 seen.add(card_idx)
-                if mins is not None:
+                if mins is not None and mins > 0:
                     running_by_slot[card_idx] = mins
+                else:
+                    unknown_running.add(card_idx)
             elif status == 'claimed':
                 # Claiming reorders cards back to idle order, so rescan running slots cleanly.
                 seen.clear()
                 running_by_slot.clear()
+                unknown_running.clear()
             else:
                 seen.add(card_idx)
         return list(running_by_slot.values())
@@ -458,11 +513,18 @@ class ResonanceDispatch(ResonanceUI):
     def _send_dispatch(self, active_before):
         """Click bright yellow '派遣' until active card count rises or red '召回' appears."""
         self.interval_clear(assets.DISPATCH_SEND_READY)
+        saw_recall_modal = False
         for _ in self.loop(timeout=12):
-            if (self.handle_dispatch_recall_modal() or self.handle_reward_popup()
+            if self.handle_dispatch_recall_modal():
+                saw_recall_modal = True
+                continue
+            if (self.handle_reward_popup()
                     or self.appear_then_click(assets.DISPATCH_REPORT, offset=OFFSET, interval=2)):
                 continue
             if self.ui_page_appear(page_resonance_dispatch, offset=OFFSET):
+                if saw_recall_modal:
+                    logger.info('雷索纳斯派遣召回确认弹窗已取消')
+                    saw_recall_modal = False
                 if (count_active_cards(self.device.image) > active_before
                         or self.appear(assets.DISPATCH_RECALL, offset=OFFSET)
                         or is_recall_red_visible(self.device.image)):
@@ -470,6 +532,11 @@ class ResonanceDispatch(ResonanceUI):
                 if (self.appear(assets.DISPATCH_SEND_READY, offset=OFFSET)
                         and is_send_yellow_visible(self.device.image)):
                     self.appear_then_click(assets.DISPATCH_SEND_READY, offset=OFFSET, interval=2)
+        if saw_recall_modal or (
+            self.device.image is not None
+            and self.appear(assets.DISPATCH_RECALL_MODAL, offset=OFFSET, similarity=0.92)
+        ):
+            self._fail_recall_modal_unclosed()
         return False
 
     def dispatch_task(self, task_key, duration):
@@ -501,6 +568,7 @@ class ResonanceDispatch(ResonanceUI):
         """Claim completed dispatches, dispatch up to 2 configured tasks, return to main, and schedule."""
         smart = self.config.ResonanceDispatch.SmartBalance is True
         self._dispatch_stock = load_dispatch_stock(self.config.config_name) if smart else None
+        self._running_unknown_slots = set()
         self.ui_ensure(page_resonance_dispatch, skip_first_screenshot=False)
         remaining = self.claim_completed_and_scan()
 
@@ -524,7 +592,10 @@ class ResonanceDispatch(ResonanceUI):
             duration = '12h'
 
         team_info = parse_team_count(self.device.image)
-        used, total = team_info if team_info is not None else (len(remaining), 2)
+        used, total = (
+            team_info if team_info is not None
+            else (len(remaining) + len(self._running_unknown_slots), 2)
+        )
 
         for task_key in tasks:
             if used >= total:
@@ -536,12 +607,23 @@ class ResonanceDispatch(ResonanceUI):
                 remaining.append(mins)
                 used += 1
 
+        active_cards = (
+            count_active_cards(self.device.image)
+            if (self.device.image is not None and self.ui_page_appear(page_resonance_dispatch, offset=OFFSET))
+            else 0
+        )
+        has_unknown_running = bool(self._running_unknown_slots) or (len(remaining) < max(used, active_cards))
+
         self.ui_goto_main()
         if calibration_failed:
             delay = min(15, max(5, min(remaining) + 1)) if remaining else 15
             self.config.task_delay(minute=delay)
             raise TaskFailed('Dispatch inventory calibration could not be verified')
-        if remaining:
+        if has_unknown_running:
+            delay = min(10, max(5, min(remaining) + 1)) if remaining else 10
+            logger.warning('琐呐派遣委托仍有进行中队伍但倒计时未能完全识别，%d 分钟后重试', delay)
+            self.config.task_delay(minute=delay)
+        elif remaining:
             delay = max(5, min(remaining) + 1)
             logger.info('琐呐派遣委托完成，预计 %d 分钟后收取', delay)
             self.config.task_delay(minute=delay)

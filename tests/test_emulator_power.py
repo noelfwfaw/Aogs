@@ -262,6 +262,7 @@ class DeviceEmulatorStopTest(unittest.TestCase):
             timer = Mock()
             timer.start.return_value = timer
             timer.reached.return_value = limit == 0
+            timer.current_time.return_value = 1.0
             return timer
 
         patch('module.device.device.Timer', side_effect=make_timer).start()
@@ -385,6 +386,72 @@ class DeviceEmulatorStopTest(unittest.TestCase):
                 self.assertFalse(self.device.emulator_stop_and_wait())
                 self.wrapper.assert_not_called()
 
+    def test_mumu_manager_running_and_unknown_states_block_false_stopped(self):
+        # 1) ADB offline while manager reports running -> waits until manager reports stopped
+        self.device.list_device.return_value = SelectedGrids([])
+        with patch.object(Device, '_emulator_manager_state', side_effect=['running', 'stopped']) as probe:
+            self.assertTrue(self.device.emulator_stop_and_wait())
+        self.assertEqual(probe.call_count, 2)
+        self.assertTrue(self.device._last_shutdown_status['stopped'])
+        self.assertEqual(self.device._last_shutdown_status['manager_state'], 'stopped')
+
+        # 2) ADB transiently drops while manager running, then returns online, then both stop
+        self.device.list_device.reset_mock()
+        online = SelectedGrids([SimpleNamespace(serial=self.serial, status='device')])
+        offline = SelectedGrids([])
+        self.device.list_device.side_effect = [offline, online, offline]
+        with patch.object(Device, '_emulator_manager_state', side_effect=['running', 'stopped']) as probe:
+            self.assertTrue(self.device.emulator_stop_and_wait())
+        self.assertEqual(self.device.list_device.call_count, 3)
+        self.assertEqual(probe.call_count, 2)
+        self.assertTrue(self.device._last_shutdown_status['stopped'])
+
+        # 3) ADB offline while manager stays running until timeout -> returns False
+        self.device.list_device.side_effect = None
+        self.device.list_device.return_value = offline
+        with patch.object(Device, '_emulator_manager_state', return_value='running'):
+            self.assertFalse(self.device.emulator_stop_and_wait(timeout=0))
+        self.assertEqual(self.device._last_shutdown_status['manager_state'], 'running')
+        self.assertTrue(self.device._last_shutdown_status['adb_offline'])
+        self.assertFalse(self.device._last_shutdown_status['stopped'])
+        self.assertEqual(self.device._last_shutdown_status['reason'], 'manager_still_running')
+
+        # 4) ADB offline while manager returns unknown -> bounded 3 retries, returns False
+        with patch.object(Device, '_emulator_manager_state', return_value='unknown') as probe:
+            self.assertFalse(self.device.emulator_stop_and_wait(timeout=60))
+        self.assertEqual(probe.call_count, 3)
+        self.assertEqual(self.device._last_shutdown_status['manager_state'], 'unknown')
+        self.assertTrue(self.device._last_shutdown_status['adb_offline'])
+        self.assertFalse(self.device._last_shutdown_status['stopped'])
+        self.assertEqual(self.device._last_shutdown_status['reason'], 'manager_state_unknown')
+
+        # 5) Paired serial: only one goes offline while paired stays online -> keeps waiting
+        self.device.list_device.reset_mock()
+        self.device.serial = 'emulator-5554'
+        self.device.config.Emulator.Serial = 'emulator-5554'
+        self.instance.serial = '127.0.0.1:5555'
+        paired_online = SelectedGrids([SimpleNamespace(serial='127.0.0.1:5555', status='device')])
+        self.device.list_device.side_effect = [paired_online, offline]
+        with patch.object(Device, '_emulator_manager_state', return_value='stopped'):
+            self.assertTrue(self.device.emulator_stop_and_wait())
+        self.assertEqual(self.device.list_device.call_count, 2)
+
+        # 6) Non-MuMu12 emulator (manager unavailable) accepts paired ADB offline
+        non_mumu = SimpleNamespace(
+            serial='127.0.0.1:16384', type='LDPlayer9', name='LDPlayer-0', path='C:/LD/dnplayer.exe',
+        )
+        self.device.serial = '127.0.0.1:16384'
+        self.device.config.Emulator.Serial = '127.0.0.1:16384'
+        self.device.config.EmulatorInfo.Emulator = 'LDPlayer9'
+        self.device.config.EmulatorInfo.Name = 'LDPlayer-0'
+        self.device.config.EmulatorInfo.Path = 'C:/LD/dnplayer.exe'
+        self.device.list_device.side_effect = None
+        self.device.list_device.return_value = offline
+        self.emulator_instance.return_value = non_mumu
+        self.assertTrue(self.device.emulator_stop_and_wait())
+        self.assertEqual(self.device._last_shutdown_status['manager_state'], 'unavailable')
+        self.assertTrue(self.device._last_shutdown_status['stopped'])
+
 
 class MuMuManagerApiTest(unittest.TestCase):
     console = r'C:\Program Files\Netease\MuMuPlayer-12.0\shell\MuMuManager.exe'
@@ -461,6 +528,29 @@ class MuMuManagerApiTest(unittest.TestCase):
                 patch('module.device.platform.platform_windows.time') as clock:
             self.assertFalse(PlatformWindows._mumu_manager_api(self.console, 8, 'shutdown_player'))
         self.assertEqual(clock.sleep.call_args_list, [call(2)] * 5)
+
+    def test_mumu_instance_state_distinguishes_stopped_running_and_unknown(self):
+        cases = (
+            ('stopped', SimpleNamespace(stdout=b'{"is_process_started":false,"is_android_started":false}', returncode=0), 'stopped'),
+            ('nested_stopped', SimpleNamespace(stdout=b'{"7":{"is_process_started":false,"is_android_started":false}}', returncode=0), 'stopped'),
+            ('proc_running', SimpleNamespace(stdout=b'{"is_process_started":true,"is_android_started":false}', returncode=0), 'running'),
+            ('android_running', SimpleNamespace(stdout=b'{"is_process_started":false,"is_android_started":true}', returncode=0), 'running'),
+            ('nonzero_rc', SimpleNamespace(stdout=b'{"is_process_started":false}', returncode=1), 'unknown'),
+            ('empty_stdout', SimpleNamespace(stdout=b'', returncode=0), 'unknown'),
+            ('bad_json', SimpleNamespace(stdout=b'{bad', returncode=0), 'unknown'),
+            ('missing_key', SimpleNamespace(stdout=b'{"name":"MuMuPlayer-12.0-7"}', returncode=0), 'unknown'),
+        )
+        for label, result, expected in cases:
+            with self.subTest(case=label), \
+                    patch('module.device.platform.platform_windows.subprocess.run', return_value=result):
+                self.assertEqual(PlatformWindows._mumu_instance_state(self.console, 7), expected)
+                self.assertIs(PlatformWindows._mumu_instance_is_stopped(self.console, 7), expected == 'stopped')
+
+        for exc in (subprocess.TimeoutExpired('MuMuManager', 10), OSError('missing')):
+            with self.subTest(exc=type(exc).__name__), \
+                    patch('module.device.platform.platform_windows.subprocess.run', side_effect=exc):
+                self.assertEqual(PlatformWindows._mumu_instance_state(self.console, 7), 'unknown')
+                self.assertFalse(PlatformWindows._mumu_instance_is_stopped(self.console, 7))
 
 
 class MuMuControlTest(unittest.TestCase):

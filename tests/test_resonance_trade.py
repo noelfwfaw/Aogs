@@ -924,6 +924,7 @@ class TestResonanceTrade(unittest.TestCase):
         task.enter_exchange = Mock()
         task.ensure_max_mode = Mock()
         task.read_sell_total = Mock(return_value=1500000)
+        task.read_cargo = Mock(return_value=(100, -100, 500))
         task.read_fatigue = Mock(return_value=(0, 912))
         task.count_bargain_pips = Mock(side_effect=[8, 7, 7])
         task.read_bargain_pct = Mock(side_effect=[0.0, 13.0, 13.0])
@@ -949,6 +950,7 @@ class TestResonanceTrade(unittest.TestCase):
         task_low.enter_exchange = Mock()
         task_low.ensure_max_mode = Mock()
         task_low.read_sell_total = Mock(return_value=19166)
+        task_low.read_cargo = Mock(return_value=(100, -100, 500))
         frames_low = iter([sell_staged, sell_staged, sell_staged, sell_report, sell_all])
         task_low.device.screenshot.side_effect = lambda: setattr(task_low.device, 'image', next(frames_low))
         with patch('module.base.timer.time', side_effect=count(100, 0.6)):
@@ -979,6 +981,7 @@ class TestResonanceTrade(unittest.TestCase):
         task_race.interval_timer = {}
         task_race.enter_exchange = Mock()
         task_race.ensure_max_mode = Mock()
+        task_race.read_cargo = Mock(return_value=(100, -100, 500))
         hub_frame = load_image(assets.TRADE_HUB_CHECK.file)
         race_frames = iter([sell_ripple_clear_cart, sell_staged, sell_staged, sell_staged, sell_report, hub_frame])
         task_race.device.screenshot.side_effect = lambda: setattr(task_race.device, 'image', next(race_frames))
@@ -1109,6 +1112,7 @@ class TestResonanceTrade(unittest.TestCase):
         task_sell.interval_timer = {}
         task_sell.enter_exchange = Mock()
         task_sell.ensure_max_mode = Mock()
+        task_sell.read_cargo = Mock(return_value=(100, -100, 500))
         sell_frames = iter([sell_staged, sell_staged, sell_staged, sell_report, reward_frame, hub_frame])
         task_sell.device.screenshot.side_effect = lambda: setattr(task_sell.device, 'image', next(sell_frames))
         with patch('module.base.timer.time', side_effect=count(100, 0.5)):
@@ -1168,6 +1172,7 @@ class TestResonanceTrade(unittest.TestCase):
         task.interval_timer = {}
         task.enter_exchange = Mock()
         task.ensure_max_mode = Mock()
+        task.read_cargo = Mock(return_value=(100, -100, 500))
         frames = iter([roll1, roll2, settled, settled.copy(), sell_report, sell_stocked])
         task.device.screenshot.side_effect = lambda: setattr(task.device, 'image', next(frames))
         with patch('module.base.timer.time', side_effect=count(100, 0.3)):
@@ -1263,6 +1268,7 @@ class TestResonanceTrade(unittest.TestCase):
         t_sell.enter_exchange = Mock()
         t_sell.ensure_max_mode = Mock()
         t_sell.read_sell_total = Mock(return_value=1500000)
+        t_sell.read_cargo = Mock(return_value=(100, -100, 500))
         t_sell.read_fatigue = Mock(side_effect=[(870, 912), (902, 912), (902, 912)])
         t_sell.count_bargain_pips = Mock(side_effect=[8, 8, 7, 7, 7])
         t_sell.read_bargain_pct = Mock(side_effect=[0.0, 11.0, 11.0])
@@ -2369,3 +2375,88 @@ class TestResonanceTrade(unittest.TestCase):
             ))
         self.assertEqual(buy_dev.clicks.count('TRADE_BUY_CONFIRM'), 1)
         self.assertEqual(buy_dev.clicks.count('TRADE_BUY_REPORT'), 1)
+
+    def test_sell_all_same_frame_cargo_guard_and_first_entry_residual_selection(self):
+        from types import SimpleNamespace
+        from alasio.device.base import DeviceBase
+        from module.resonance import assets
+        from module.resonance.trade import PROFIT_OCR, ResonanceTrade
+
+        sell_base = load_image(assets.TRADE_SELL_CHECK.file)
+        sell_stocked = sell_base + load_image(assets.TRADE_SELL_ALL.file)
+        sell_stocked[150:260, 484:496] = (230, 190, 40)
+        sell_staged = sell_base + load_image(assets.TRADE_CANCEL_ALL.file) + load_image(assets.TRADE_SELL_CONFIRM.file)
+        sell_report = load_image(assets.TRADE_SELL_REPORT.file)
+
+        class _ReplayDevice(DeviceBase):
+            def __init__(self, initial, on_click=None):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self.set_image(initial.copy())
+                self.clicks = []
+                self._on_click = on_click
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                return self.image
+
+            def click(self, button, *args, **kwargs):
+                name = getattr(button, 'name', str(button))
+                self.clicks.append(name)
+                if self._on_click is not None:
+                    self._on_click(self, button, name)
+
+        def make_task(dev):
+            task = ResonanceTrade.__new__(ResonanceTrade)
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.wait_until_still = Mock(return_value=True)
+            task.handle_reward_popup = Mock(return_value=False)
+            return task
+
+        # 1) Same-frame confirm button with invalid cargo (None / unstaged 8/8) -> 0 confirm clicks
+        for label, bad_cargo in (('none', None), ('unstaged_8_of_8', (8, 0, 8))):
+            with self.subTest(bad_cargo=label):
+                dev = _ReplayDevice(
+                    sell_stocked,
+                    on_click=lambda d, b, n: d.set_image(sell_staged.copy()) if b is assets.TRADE_SELL_ALL else None,
+                )
+                task = make_task(dev)
+                task.read_cargo = Mock(return_value=bad_cargo)
+                with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                        patch('module.base.timer.time', side_effect=count(100, 1.0)):
+                    self.assertFalse(task.sell_all(raise_target=0, approve=lambda img: True))
+                self.assertEqual(dev.clicks.count('TRADE_SELL_CONFIRM'), 0)
+                self.assertEqual(task._last_sell_aborted['status'], 'reconfirm_cargo_unverified')
+
+        # 2) First entry already has residual selection (8-4/8): cancel succeeds -> restages -> sells once
+        def _click_cancel_ok(d, btn, name):
+            if btn is assets.TRADE_CANCEL_ALL:
+                d.set_image(sell_stocked.copy())
+            elif btn is assets.TRADE_SELL_ALL:
+                d.set_image(sell_staged.copy())
+            elif btn is assets.TRADE_SELL_CONFIRM:
+                d.set_image(sell_report.copy())
+            elif btn is assets.TRADE_SELL_REPORT:
+                d.set_image(sell_base.copy())
+
+        dev_ok = _ReplayDevice(sell_staged, on_click=_click_cancel_ok)
+        task_ok = make_task(dev_ok)
+        task_ok.read_cargo = Mock(return_value=(8, -8, 8))
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                patch('module.base.timer.time', side_effect=count(200, 1.0)):
+            self.assertTrue(task_ok.sell_all(raise_target=0, approve=lambda img: True))
+        self.assertEqual(dev_ok.clicks[:3], ['TRADE_CANCEL_ALL', 'TRADE_SELL_ALL', 'TRADE_SELL_CONFIRM'])
+        self.assertEqual(dev_ok.clicks.count('TRADE_SELL_REPORT'), 1)
+
+        # 3) First entry residual selection where cancel is stuck -> aborts with 0 confirm clicks
+        dev_stuck = _ReplayDevice(sell_staged)
+        task_stuck = make_task(dev_stuck)
+        task_stuck.read_cargo = Mock(return_value=(8, -4, 8))
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                patch('module.base.timer.time', side_effect=count(300, 1.0)):
+            self.assertFalse(task_stuck.sell_all(raise_target=0, approve=lambda img: True))
+        self.assertEqual(dev_stuck.clicks.count('TRADE_SELL_CONFIRM'), 0)
+        self.assertEqual(task_stuck._last_sell_aborted['status'], 'residual_selection')

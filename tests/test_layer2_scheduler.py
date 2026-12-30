@@ -1437,6 +1437,168 @@ class TestRecoveryPriorityAndActions:
             assert q.get_status()['halt_kind'] == 'shutdown'
             assert q.try_acquire('b', 'ChaoszeroArk', pid=os.getpid() + 1) == (False, 'halted')
 
+    def test_restart_device_shutdown_failure_with_concurrent_stop_halts_slot(self):
+        import threading
+        from alasio.base.scheduler.task_record import TaskRecord
+
+        cases = (
+            ('backend_stop_adb_online', 'backend', False, 'running', 'adb_still_online', True, False),
+            ('stop_event_adb_online', 'event', False, 'running', 'adb_still_online', True, False),
+            ('combined_adb_offline_manager_running', 'backend', True, 'running', 'manager_still_running', True, False),
+            ('confirmed_shutdown_start_failed', 'backend', True, 'stopped', 'stopped', False, True),
+        )
+        for label, stop_kind, adb_offline, manager_state, reason, expect_halt, expect_start in cases:
+            TaskRecord().clear()
+            try:
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    q = EmulatorQueue(
+                        config_path=os.path.join(tmpdir, 'q.json'),
+                        runtime_path=os.path.join(tmpdir, 'rt.json'),
+                        pid_alive_fn=lambda pid: True,
+                        now_fn=lambda: 1000.0,
+                        target_reader_fn=lambda name: {'serial': '127.0.0.1:16640' if name == 'a' else '127.0.0.1:16448'},
+                    )
+                    q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['a', 'b'], 'members': ['a', 'b']})
+                    q.close_idle_member_emulators = Mock(return_value=(True, ''))
+                    assert q.try_acquire('a', 'RestartDevice', pid=os.getpid()) == (True, 'acquired'), label
+                    assert q.try_acquire('b', 'ChaoszeroArk', pid=os.getpid() + 1) == (False, 'queued'), label
+
+                    stop_flag = threading.Event()
+                    fake_backend = Mock()
+                    fake_backend.scheduler_stopping = stop_flag
+
+                    sched = Scheduler('a')
+                    sched._emulator_queue = q
+                    sched.stop_event = threading.Event()
+                    sched.notify = Mock()
+                    sched.notify_warning = Mock()
+                    sched._send_scheduler_running = Mock()
+                    sched.skip_first_tasks.clear()
+                    sched._wait_restart_device_backoff = Mock(side_effect=AssertionError('must not sleep backoff when stopping'))
+
+                    task_obj = SimpleNamespace(TaskName='RestartDevice', NextRun=getnow() - timedelta(minutes=5))
+                    sched.config = Mock(
+                        Emulator=SimpleNamespace(Serial='127.0.0.1:16640'),
+                        EmulatorInfo=SimpleNamespace(Emulator='MuMuPlayer12', Name='MuMuPlayer-12.0-8', Path='E:/MuMu/MuMuNxMain.exe'),
+                        Error=SimpleNamespace(HandleError=True),
+                        _serial_yielded=False,
+                    )
+                    sched.config.get_next_task.return_value = ([task_obj], [], task_obj)
+
+                    dev = Mock(serial='127.0.0.1:16640')
+                    dev.is_emulator = True
+                    dev.emulator_instance_matches_config.return_value = True
+
+                    def _stop_and_signal(timeout=60):
+                        if stop_kind == 'backend':
+                            stop_flag.set()
+                        else:
+                            sched.stop_event.set()
+                        dev._last_shutdown_status = {
+                            'serial': '127.0.0.1:16640',
+                            'instance': 'MuMuPlayer-12.0-8',
+                            'request_sent': True,
+                            'manager_state': manager_state,
+                            'adb_offline': adb_offline,
+                            'stopped': expect_start,
+                            'reason': reason,
+                        }
+                        return expect_start
+
+                    dev.emulator_stop_and_wait.side_effect = _stop_and_signal
+                    dev.emulator_start.return_value = False
+                    sched.__dict__['device'] = dev
+
+                    with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                            patch('module.scheduler.scheduler.TaskState'):
+                        sched.run()
+
+                    if expect_start:
+                        dev.emulator_start.assert_called_once()
+                    else:
+                        dev.emulator_start.assert_not_called()
+                    sched._wait_restart_device_backoff.assert_not_called()
+                    assert sched._device_shutdown_unconfirmed is expect_halt, label
+                    assert q.is_halted() is expect_halt, label
+                    if expect_halt:
+                        assert q.get_status()['halt_kind'] == 'shutdown', label
+                        assert q.try_acquire('b', 'ChaoszeroArk', pid=os.getpid() + 1) == (False, 'halted'), label
+                    else:
+                        assert q.is_holding('a') is False, label
+                        assert q.try_acquire('b', 'ChaoszeroArk', pid=os.getpid() + 1) == (True, 'acquired'), label
+            finally:
+                TaskRecord().clear()
+
+    def test_restart_device_stop_during_backoff_wait_halts_slot(self):
+        import threading
+        from alasio.base.scheduler.task_record import TaskRecord
+
+        TaskRecord().clear()
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                q = EmulatorQueue(
+                    config_path=os.path.join(tmpdir, 'q.json'),
+                    runtime_path=os.path.join(tmpdir, 'rt.json'),
+                    pid_alive_fn=lambda pid: True,
+                    now_fn=lambda: 1000.0,
+                    target_reader_fn=lambda name: {'serial': '127.0.0.1:16640' if name == 'a' else '127.0.0.1:16448'},
+                )
+                q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['a', 'b'], 'members': ['a', 'b']})
+                q.close_idle_member_emulators = Mock(return_value=(True, ''))
+                assert q.try_acquire('a', 'RestartDevice', pid=os.getpid()) == (True, 'acquired')
+                assert q.try_acquire('b', 'ChaoszeroArk', pid=os.getpid() + 1) == (False, 'queued')
+
+                stop_flag = threading.Event()
+                fake_backend = Mock()
+                fake_backend.scheduler_stopping = stop_flag
+
+                sched = Scheduler('a')
+                sched._emulator_queue = q
+                sched.stop_event = threading.Event()
+                sched.notify = Mock()
+                sched.notify_warning = Mock()
+                sched._send_scheduler_running = Mock()
+                sched.skip_first_tasks.clear()
+
+                task_obj = SimpleNamespace(TaskName='RestartDevice', NextRun=getnow() - timedelta(minutes=5))
+                sched.config = Mock(
+                    Emulator=SimpleNamespace(Serial='127.0.0.1:16640'),
+                    EmulatorInfo=SimpleNamespace(Emulator='MuMuPlayer12', Name='MuMuPlayer-12.0-8', Path='E:/MuMu/MuMuNxMain.exe'),
+                    Error=SimpleNamespace(HandleError=True),
+                    _serial_yielded=False,
+                )
+                sched.config.get_next_task.return_value = ([task_obj], [], task_obj)
+
+                dev = Mock(serial='127.0.0.1:16640')
+                dev.is_emulator = True
+                dev.emulator_instance_matches_config.return_value = True
+                dev.emulator_stop_and_wait.return_value = False
+                dev._last_shutdown_status = {
+                    'serial': '127.0.0.1:16640',
+                    'instance': 'MuMuPlayer-12.0-8',
+                    'request_sent': True,
+                    'manager_state': 'running',
+                    'adb_offline': False,
+                    'stopped': False,
+                    'reason': 'adb_still_online',
+                }
+                sched.__dict__['device'] = dev
+
+                timer = threading.Timer(0.05, stop_flag.set)
+                timer.start()
+                try:
+                    with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend), \
+                            patch('module.scheduler.scheduler.TaskState'):
+                        sched.run()
+                finally:
+                    timer.cancel()
+
+                assert sched._device_shutdown_unconfirmed is True
+                assert q.is_halted() is True
+                assert q.try_acquire('b', 'ChaoszeroArk', pid=os.getpid() + 1) == (False, 'halted')
+        finally:
+            TaskRecord().clear()
+
     def test_restart_game_entry_verifies_launch_and_handles_maintenance(self):
         original = server.server
         try:

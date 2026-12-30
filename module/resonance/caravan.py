@@ -418,6 +418,12 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             max_frames = 2
         else:
             cargo_before = self.read_cargo()
+            if not is_valid_sell_cargo(cargo_before):
+                logger.warning(
+                    '跑商卖出利润复核中止(cargo_unverified): 货舱读数无效(%s), 初读=%s, 预计=%+d (%s -> %s), 禁止直接确认',
+                    cargo_before, initial_profit, expected, bought_city or '未知', city,
+                )
+                return dict(base_check, status='cargo_unverified', allow_confirm=False, cargo=cargo_before)
             return dict(base_check, status='direct', allow_confirm=True, cargo=cargo_before)
 
         base_check['trigger'] = trigger

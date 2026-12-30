@@ -118,8 +118,8 @@ class Device(Screenshot, Control, AppControl):
             if self.config.Emulator.ControlMethod == 'minitouch':
                 self.early_minitouch_init()
 
-    def _emulator_manager_state(self, instance) -> str:
-        """Query emulator manager stop status for diagnostics without failing shutdown flow."""
+    def _emulator_manager_state(self, instance, timeout: int = 10) -> str:
+        """Query emulator manager stop status: 'stopped', 'running', 'unknown', 'error', or 'unavailable'."""
         if instance is None:
             return 'unavailable'
         from module.device.platform.emulator_windows import Emulator
@@ -128,23 +128,32 @@ class Device(Screenshot, Control, AppControl):
         mumu_id = getattr(instance, 'MuMuPlayer12_id', None)
         if mumu_id is None:
             return 'unavailable'
-        probe = getattr(self, '_mumu_instance_is_stopped', None)
-        if not callable(probe):
-            return 'unavailable'
         emu = getattr(instance, 'emulator', None)
         path = getattr(emu, 'path', '') if emu is not None else ''
         if not isinstance(path, str) or not path.strip():
             return 'unavailable'
         try:
             console = Emulator.single_to_console(path)
-            return 'stopped' if probe(console, mumu_id) else 'running'
+            inst_dict = getattr(self, '__dict__', {})
+            if isinstance(inst_dict, dict) and '_mumu_instance_is_stopped' in inst_dict and '_mumu_instance_state' not in inst_dict:
+                probe = inst_dict['_mumu_instance_is_stopped']
+                if callable(probe):
+                    return 'stopped' if probe(console, mumu_id) else 'running'
+            state_probe = getattr(self, '_mumu_instance_state', None)
+            if callable(state_probe):
+                state = state_probe(console, mumu_id, timeout=timeout)
+                return state if state in ('stopped', 'running', 'unknown') else 'unknown'
+            probe = getattr(self, '_mumu_instance_is_stopped', None)
+            if callable(probe):
+                return 'stopped' if probe(console, mumu_id) else 'running'
+            return 'unavailable'
         except Exception as e:
             logger.warning(f'Failed to query emulator manager state: {e}')
             return 'error'
 
     def emulator_stop_and_wait(self, deadline=None, timeout=60):
         """
-        Stop the matching local emulator and wait for its ADB serial to go away.
+        Stop the matching local emulator and wait for both ADB serial and manager state to stop.
 
         Args:
             deadline (datetime): Stop waiting when this scheduler deadline is reached.
@@ -212,39 +221,105 @@ class Device(Screenshot, Control, AppControl):
             f'instance={instance_name}'
         )
 
+        def _probe_timeout(timer_obj, cap=10):
+            rem = cap
+            cur = timer_obj.current_time()
+            if isinstance(cur, (int, float)) and not isinstance(cur, bool):
+                rem = min(rem, max(1, int(timeout - cur)))
+            if deadline is not None:
+                rem_dl = (deadline - datetime.now()).total_seconds()
+                rem = min(rem, max(1, int(rem_dl)))
+            return max(1, int(rem))
+
         timer = Timer(timeout).start()
         interval = Timer(1).start()
+        last_adb_offline = False
+        unknown_manager_polls = 0
+        logged_manager_running = False
+        max_unknown_polls = 3
         while 1:
             if deadline is not None and datetime.now() >= deadline:
-                manager_state = self._emulator_manager_state(instance)
+                manager_state = self._emulator_manager_state(instance, timeout=2)
                 self._last_shutdown_status['manager_state'] = manager_state
+                self._last_shutdown_status['adb_offline'] = last_adb_offline
+                self._last_shutdown_status['stopped'] = False
                 self._last_shutdown_status['reason'] = 'deadline_reached'
                 logger.info(
                     f'Deadline reached while waiting emulator stop, continue '
                     f'(serial={self.serial}, instance={instance_name}, '
-                    f'manager_state={manager_state}, adb_offline=False)'
+                    f'manager_state={manager_state}, adb_offline={last_adb_offline})'
                 )
                 return False
 
             interval.wait()
             interval.reset()
             devices = self.list_device()
-            if not any(devices.select(serial=serial, status='device')
-                       for serial in {self.serial, instance.serial}):
-                manager_state = self._emulator_manager_state(instance)
+            adb_offline = not any(
+                devices.select(serial=serial, status='device')
+                for serial in {self.serial, instance.serial}
+            )
+            last_adb_offline = adb_offline
+            if adb_offline:
+                if deadline is not None and datetime.now() >= deadline:
+                    manager_state = self._emulator_manager_state(instance, timeout=2)
+                    self._last_shutdown_status['manager_state'] = manager_state
+                    self._last_shutdown_status['adb_offline'] = True
+                    self._last_shutdown_status['stopped'] = False
+                    self._last_shutdown_status['reason'] = 'deadline_reached'
+                    logger.info(
+                        f'Deadline reached while waiting emulator stop, continue '
+                        f'(serial={self.serial}, instance={instance_name}, '
+                        f'manager_state={manager_state}, adb_offline=True)'
+                    )
+                    return False
+                manager_state = self._emulator_manager_state(instance, timeout=_probe_timeout(timer))
                 self._last_shutdown_status['manager_state'] = manager_state
                 self._last_shutdown_status['adb_offline'] = True
-                self._last_shutdown_status['stopped'] = True
-                self._last_shutdown_status['reason'] = 'stopped'
-                logger.info(
-                    f'Emulator ADB offline confirmed '
-                    f'(serial={self.serial}, instance={instance_name}, '
-                    f'manager_state={manager_state}, elapsed={timer.current_time():.1f}s)'
+                if manager_state in ('stopped', 'unavailable'):
+                    unknown_manager_polls = 0
+                    self._last_shutdown_status['stopped'] = True
+                    self._last_shutdown_status['reason'] = 'stopped'
+                    logger.info(
+                        f'Emulator ADB offline confirmed '
+                        f'(serial={self.serial}, instance={instance_name}, '
+                        f'manager_state={manager_state}, elapsed={timer.current_time():.1f}s)'
+                    )
+                    logger.info('Emulator stopped')
+                    return True
+                if manager_state == 'running':
+                    unknown_manager_polls = 0
+                    self._last_shutdown_status['stopped'] = False
+                    self._last_shutdown_status['reason'] = 'manager_still_running'
+                    if not logged_manager_running:
+                        logger.warning(
+                            f'Emulator ADB is offline but manager still reports running '
+                            f'(serial={self.serial}, instance={instance_name}), continuing to wait'
+                        )
+                        logged_manager_running = True
+                    if timer.reached():
+                        logger.warning(
+                            f'Emulator manager still reports running after {timeout}s '
+                            f'(serial={self.serial}, instance={instance_name}, '
+                            f'manager_state=running, adb_offline=True)'
+                        )
+                        return False
+                    continue
+                unknown_manager_polls += 1
+                self._last_shutdown_status['stopped'] = False
+                self._last_shutdown_status['reason'] = 'manager_state_unknown'
+                logger.warning(
+                    f'Emulator ADB is offline but manager state is {manager_state} '
+                    f'({unknown_manager_polls}/{max_unknown_polls}, '
+                    f'serial={self.serial}, instance={instance_name})'
                 )
-                logger.info('Emulator stopped')
-                return True
+                if unknown_manager_polls >= max_unknown_polls or timer.reached():
+                    return False
+                continue
+
+            unknown_manager_polls = 0
+            logged_manager_running = False
             if timer.reached():
-                manager_state = self._emulator_manager_state(instance)
+                manager_state = self._emulator_manager_state(instance, timeout=_probe_timeout(timer, cap=5))
                 self._last_shutdown_status['manager_state'] = manager_state
                 self._last_shutdown_status['adb_offline'] = False
                 self._last_shutdown_status['stopped'] = False

@@ -3663,6 +3663,7 @@ class TestResonanceCaravan(unittest.TestCase):
             task.interval_timer = {}
             task.enter_exchange = Mock()
             task.ensure_max_mode = Mock()
+            task._stage_sell_all = Mock(return_value=True)
             task.wait_until_still = Mock(return_value=True)
             task._should_raise_sell = Mock(return_value=False)
             task.negotiate = Mock()
@@ -4847,5 +4848,64 @@ def test_caravan_sell_delayed_first_confirm_guard_and_disk_recovery(tmp_path):
                 rec_o.assert_not_called()
                 rec_restock_o.assert_not_called()
                 assert load_trade_state(str(sp_o)) == before_o
+
+        # P1-1: Direct-status profit check with invalid cargo (None / unstaged 8/8) aborts safely
+        for c_idx, bad_cargo in enumerate((None, (8, 0, 8))):
+            sp_c = tmp_path / f'trade_state_direct_bad_cargo_{c_idx}.json'
+            save_trade_state('A', 'B', expected_profit=500000, restock_used=2, path=str(sp_c))
+            before_c = load_trade_state(str(sp_c))
+            mem_c = dict(before_c)
+
+            def _click_bad(d, btn, name):
+                if btn is assets.TRADE_SELL_ALL:
+                    d.set_image(sell_with_confirm.copy())
+                elif btn is assets.TRADE_CANCEL_ALL:
+                    d.set_image(sell_stocked.copy())
+
+            dev_c = _DelayedCaravanDevice(None)
+            dev_c.click = Mock(side_effect=lambda btn, *a, **kw: (
+                dev_c.clicks.append((getattr(btn, 'name', str(btn)), dev_c.image.copy())),
+                _click_bad(dev_c, btn, getattr(btn, 'name', str(btn))),
+            ))
+            task_c = make_task(dev_c, sp_c)
+            task_c.read_cargo = Mock(return_value=bad_cargo)
+            with patch.object(PROFIT_OCR, 'ocr', return_value=['+500,000']), \
+                    patch('module.resonance.caravan.record_trade_profit') as rec_c, \
+                    patch('module.resonance.caravan.record_restock_usage') as rec_rc, \
+                    patch('module.base.timer.time', side_effect=count(1400 + c_idx * 50, 1.0)):
+                try:
+                    task_c._execute_one_leg('B', {}, {'roles': {}}, mem_c, opts)
+                    raise AssertionError(f'Expected TaskFailed for bad_cargo={bad_cargo}')
+                except TaskFailed:
+                    pass
+            assert count_clicks(dev_c, 'TRADE_SELL_CONFIRM') == 0
+            assert task_c._last_sell_aborted['status'] == 'cargo_unverified'
+            rec_c.assert_not_called()
+            rec_rc.assert_not_called()
+            assert load_trade_state(str(sp_c)) == before_c
+
+        # P1-1: First-entry residual selection stuck on TRADE_CANCEL_ALL aborts with TaskFailed & keeps leg
+        sp_res = tmp_path / 'trade_state_residual_stuck.json'
+        save_trade_state('A', 'B', expected_profit=500000, restock_used=2, path=str(sp_res))
+        before_res = load_trade_state(str(sp_res))
+        mem_res = dict(before_res)
+        dev_res = _DelayedCaravanDevice(None)
+        dev_res.set_image(f1_batch_change.copy())
+        task_res = make_task(dev_res, sp_res)
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+500,000']), \
+                patch('module.resonance.caravan.record_trade_profit') as rec_res, \
+                patch('module.resonance.caravan.record_restock_usage') as rec_rres, \
+                patch('module.base.timer.time', side_effect=count(1600, 1.0)):
+            try:
+                task_res._execute_one_leg('B', {}, {'roles': {}}, mem_res, opts)
+                raise AssertionError('Expected TaskFailed for stuck residual selection')
+            except TaskFailed:
+                pass
+        assert count_clicks(dev_res, 'TRADE_SELL_CONFIRM') == 0
+        assert task_res._last_sell_aborted['status'] == 'residual_selection'
+        task_res.config.task_delay.assert_called_once_with(minute=10)
+        rec_res.assert_not_called()
+        rec_rres.assert_not_called()
+        assert load_trade_state(str(sp_res)) == before_res
     finally:
         server.set_server(prev_server)

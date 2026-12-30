@@ -626,7 +626,7 @@ class ResonanceUI(UI):
         """Safely cancel the dispatch recall confirmation modal."""
         if self.appear(DISPATCH_RECALL_MODAL, offset=(5, 5), similarity=0.92):
             if self.appear_then_click(PRISON_WEEKLY_ACCEPT_CANCEL, offset=(5, 5), interval=2):
-                logger.info('雷索纳斯派遣召回确认弹窗已取消')
+                logger.info('雷索纳斯派遣召回确认弹窗已点击取消')
             return True
         return False
 

@@ -125,28 +125,38 @@ class PlatformWindows(PlatformBase, EmulatorManager):
         return None
 
     @classmethod
-    def _mumu_instance_is_stopped(cls, console: str, instance_id: int, timeout: int = 10) -> bool:
-        """Query `MuMuManager info -v <id>` and return True when the instance is stopped."""
+    def _mumu_instance_state(cls, console: str, instance_id: int, timeout: int = 10) -> str:
+        """Query `MuMuManager info -v <id>` and return 'stopped', 'running', or 'unknown'."""
         command = [console, 'info', '-v', str(instance_id)]
         try:
             result = subprocess.run(command, capture_output=True, timeout=timeout)
         except (subprocess.TimeoutExpired, OSError):
-            return False
+            return 'unknown'
         if result.returncode != 0:
-            return False
+            return 'unknown'
         stdout = result.stdout or b''
         output = stdout.decode('utf-8', errors='ignore').strip()
         if not output:
-            return False
+            return 'unknown'
         try:
             data = json.loads(output)
         except ValueError:
-            return False
+            return 'unknown'
         if isinstance(data, dict) and str(instance_id) in data and isinstance(data[str(instance_id)], dict):
             data = data[str(instance_id)]
         if isinstance(data, dict) and 'is_process_started' in data:
-            return data.get('is_process_started') is False and data.get('is_android_started', False) is False
-        return False
+            proc_started = data.get('is_process_started')
+            android_started = data.get('is_android_started', False)
+            if proc_started is False and android_started is False:
+                return 'stopped'
+            if proc_started is True or android_started is True:
+                return 'running'
+        return 'unknown'
+
+    @classmethod
+    def _mumu_instance_is_stopped(cls, console: str, instance_id: int, timeout: int = 10) -> bool:
+        """Query `MuMuManager info -v <id>` and return True when the instance is confirmed stopped."""
+        return cls._mumu_instance_state(console, instance_id, timeout=timeout) == 'stopped'
 
     @classmethod
     def _mumu_manager_api(cls, console: str, instance_id: int, action: str, timeout: int = 20) -> bool:

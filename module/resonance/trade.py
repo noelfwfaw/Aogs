@@ -844,11 +844,22 @@ class ResonanceTrade(ResonanceMapNav):
                         and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
                         and self.appear(assets.TRADE_SELL_CONFIRM, offset=OFFSET))):
             return 'wait'
-        if reuse_approved and approved_image is not None and self.device.image is approved_image:
-            return 'allow'
         cargo_before = check.get('cargo')
+        if not is_valid_sell_cargo(cargo_before):
+            return ('abort', 'reconfirm_cargo_unverified', {'reconfirm_cargo': cargo_before})
+        if reuse_approved and approved_image is not None and self.device.image is approved_image:
+            if approve is not None and check.get('profit') is None:
+                return (
+                    'abort', 'reconfirm_profit_unverified',
+                    {
+                        'reconfirm_cargo': cargo_before,
+                        'reconfirm_raw_profit': check.get('raw_profit'),
+                        'reconfirm_profit': check.get('profit'),
+                    },
+                )
+            return 'allow'
         cargo_now = self.read_cargo()
-        if not is_valid_sell_cargo(cargo_before) or not is_valid_sell_cargo(cargo_now):
+        if not is_valid_sell_cargo(cargo_now):
             return ('abort', 'reconfirm_cargo_unverified', {'reconfirm_cargo': cargo_now})
         if cargo_now != cargo_before:
             return ('abort', 'reconfirm_batch_changed', {'reconfirm_cargo': cargo_now})
@@ -892,11 +903,22 @@ class ResonanceTrade(ResonanceMapNav):
         strict_empty = (previous_abort is not None) or (isinstance(ctx, dict) and bool(ctx.get('has_pending_leg')))
         stage_clicks = 0
         empty_streak = 0
+        residual_cleared = False
         for _ in self.loop(timeout=12):
             if self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET):
-                if attempt > 0 and stage_clicks == 0:
-                    logger.warning('Resonance sell re-entry kept residual selection, aborting sell')
-                    return self._abort_sell_attempt(previous_abort_check, 'residual_selection', previous_abort)
+                if stage_clicks == 0:
+                    if attempt > 0 or residual_cleared:
+                        logger.warning('Resonance sell re-entry kept residual selection, aborting sell')
+                        return self._abort_sell_attempt(previous_abort_check, 'residual_selection', previous_abort)
+                    logger.warning('Resonance sell page opened with residual selection, cancelling before staging')
+                    if not self._cancel_staged_sell(timeout=4):
+                        logger.warning('Resonance sell residual selection cancel unverified, aborting sell')
+                        return self._abort_sell_attempt(
+                            previous_abort_check, 'residual_selection', previous_abort, cancel_verified=False,
+                        )
+                    residual_cleared = True
+                    self.interval_clear(assets.TRADE_SELL_ALL)
+                    continue
                 return True
             if self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET):
                 if stage_clicks == 0 and not self.has_sell_cargo():

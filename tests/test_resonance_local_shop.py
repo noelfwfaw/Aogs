@@ -278,6 +278,7 @@ class TestResonanceLocalShop(unittest.TestCase):
         task.enter_exchange = Mock()
         task.read_cargo = Mock(return_value=(300, 0, 400))
         task.ensure_max_mode = Mock()
+        task._stage_sell_all = Mock(return_value=True)
         task.interval_timer = {}
         task.appear = Mock(return_value=True)
         task.loop = Mock(return_value=iter((None,)))
@@ -325,6 +326,7 @@ class TestResonanceLocalShop(unittest.TestCase):
         task.enter_exchange = Mock()
         task.read_cargo = Mock(return_value=(300, 0, 400))
         task.ensure_max_mode = Mock()
+        task._stage_sell_all = Mock(return_value=True)
         task.interval_timer = {}
         task.appear = Mock(return_value=True)
         task.loop = Mock(return_value=iter((None,)))
@@ -801,5 +803,134 @@ def test_sweep_sell_delayed_first_confirm_guard_and_disk_recovery(tmp_path):
                     assert task_o._last_sell_aborted['status'] == exp_status, onnx_label
                     rec_o.assert_not_called()
                     assert local_shop.load_local_shop_state(cfg_onnx)['cargo'] == st['cargo']
+
+            # P1-1: Same-frame confirm with invalid cargo (None / 8/8) must block confirm and preserve state
+            if get_resonance_ocr().available():
+                f_confirm_none = make_frame(sell_with_confirm, None, '+150,000')
+                f_confirm_unstaged = make_frame(sell_with_confirm, '8/8', '+150,000')
+                f_confirm_full = make_frame(sell_with_confirm, '8-8/8', '+150,000')
+                f_confirm_partial = make_frame(sell_with_confirm, '8-4/8', '+150,000')
+                f_post_leftover = make_frame(sell_stocked, '4/8', None)
+
+                class _ImmediateSellDevice(DeviceBase):
+                    def __init__(self, initial, on_click=None):
+                        super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                        self.set_image(initial.copy())
+                        self.clicks = []
+                        self._on_click = on_click
+                        self.stuck_record_clear = Mock()
+                        self.stuck_record_add = Mock()
+
+                    def screenshot(self):
+                        return self.image
+
+                    def click(self, button, *args, **kwargs):
+                        name = getattr(button, 'name', str(button))
+                        self.clicks.append((name, self.image.copy()))
+                        if self._on_click is not None:
+                            self._on_click(self, button, name)
+
+                for label, staged_frame in (
+                    ('same_frame_cargo_none', f_confirm_none),
+                    ('same_frame_cargo_unstaged', f_confirm_unstaged),
+                ):
+                    cfg_bad = f'local_shop_{label}'
+                    st = {
+                        'week': week_str,
+                        'cities': all_cities,
+                        'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0},
+                    }
+                    local_shop.save_local_shop_state(cfg_bad, deepcopy(st))
+                    dev_b = _ImmediateSellDevice(
+                        sell_stocked,
+                        on_click=lambda d, b, n, sf=staged_frame: d.set_image(sf.copy()) if b is assets.TRADE_SELL_ALL else None,
+                    )
+                    task_b = make_task(dev_b, cfg_bad)
+                    with patch.object(local_shop, 'record_trade_profit') as rec_b, \
+                            patch('module.base.timer.time', side_effect=count(1400, 1.0)):
+                        task_b.run()
+                    assert count_clicks(dev_b, 'TRADE_SELL_CONFIRM') == 0, label
+                    assert task_b._last_sell_aborted['status'] == 'reconfirm_cargo_unverified', label
+                    rec_b.assert_not_called()
+                    assert local_shop.load_local_shop_state(cfg_bad)['cargo'] == st['cargo']
+
+                # First-entry residual selection (8-4/8): cancel succeeds -> re-stages 8-8/8 -> sells once
+                cfg_res_ok = 'local_shop_residual_ok'
+                st_res_ok = {
+                    'week': week_str,
+                    'cities': all_cities,
+                    'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0},
+                }
+                local_shop.save_local_shop_state(cfg_res_ok, deepcopy(st_res_ok))
+
+                def _click_res_ok(d, b, n):
+                    if b is assets.TRADE_CANCEL_ALL:
+                        d.set_image(sell_stocked.copy())
+                    elif b is assets.TRADE_SELL_ALL:
+                        d.set_image(f_confirm_full.copy())
+                    elif b is assets.TRADE_SELL_CONFIRM:
+                        d.set_image(sell_report.copy())
+                    elif b is assets.TRADE_SELL_REPORT:
+                        d.set_image(sell_stocked.copy())
+
+                dev_res_ok = _ImmediateSellDevice(f_confirm_partial, on_click=_click_res_ok)
+                task_res_ok = make_task(dev_res_ok, cfg_res_ok)
+                with patch.object(local_shop, 'record_trade_profit') as rec_ro, \
+                        patch('module.base.timer.time', side_effect=count(1500, 1.0)):
+                    task_res_ok.run()
+                assert [n for n, _ in dev_res_ok.clicks[:3]] == ['TRADE_CANCEL_ALL', 'TRADE_SELL_ALL', 'TRADE_SELL_CONFIRM']
+                rec_ro.assert_called_once_with(
+                    cfg_res_ok, 150000, from_city='贡露城', to_city='修格里城', restock_used=0,
+                )
+                assert 'cargo' not in local_shop.load_local_shop_state(cfg_res_ok)
+
+                # First-entry residual selection where cancel is stuck -> 0 confirms, preserves disk cargo
+                cfg_res_fail = 'local_shop_residual_fail'
+                st_res_fail = {
+                    'week': week_str,
+                    'cities': all_cities,
+                    'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0},
+                }
+                local_shop.save_local_shop_state(cfg_res_fail, deepcopy(st_res_fail))
+                dev_res_fail = _ImmediateSellDevice(f_confirm_partial)
+                task_res_fail = make_task(dev_res_fail, cfg_res_fail)
+                with patch.object(local_shop, 'record_trade_profit') as rec_rf, \
+                        patch('module.base.timer.time', side_effect=count(1600, 1.0)):
+                    task_res_fail.run()
+                assert count_clicks(dev_res_fail, 'TRADE_SELL_CONFIRM') == 0
+                assert task_res_fail._last_sell_aborted['status'] == 'residual_selection'
+                rec_rf.assert_not_called()
+                assert local_shop.load_local_shop_state(cfg_res_fail)['cargo'] == st_res_fail['cargo']
+
+                # Genuine partial sale (8-4/8) after active TRADE_SELL_ALL leaves 4/8 -> records once, preserves cargo
+                cfg_part = 'local_shop_partial_leftover'
+                st_part = {
+                    'week': week_str,
+                    'cities': all_cities,
+                    'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 2},
+                }
+                local_shop.save_local_shop_state(cfg_part, deepcopy(st_part))
+
+                def _click_part(d, b, n):
+                    if b is assets.TRADE_SELL_ALL:
+                        d.set_image(f_confirm_partial.copy())
+                    elif b is assets.TRADE_SELL_CONFIRM:
+                        d.set_image(sell_report.copy())
+                    elif b is assets.TRADE_SELL_REPORT:
+                        d.set_image(f_post_leftover.copy())
+
+                dev_part = _ImmediateSellDevice(sell_stocked, on_click=_click_part)
+                task_part = make_task(dev_part, cfg_part)
+                with patch.object(local_shop, 'record_trade_profit') as rec_p, \
+                        patch('module.base.timer.time', side_effect=count(1700, 1.0)):
+                    task_part.run()
+                assert count_clicks(dev_part, 'TRADE_SELL_CONFIRM') == 1
+                rec_p.assert_called_once_with(
+                    cfg_part, 150000, from_city='贡露城', to_city='修格里城', restock_used=2,
+                )
+                saved_part = local_shop.load_local_shop_state(cfg_part)
+                assert 'cargo' in saved_part
+                assert saved_part['cargo']['target_city'] == '修格里城'
+                assert saved_part['cargo']['restock_used'] == 0
     finally:
         server.set_server(prev_server)

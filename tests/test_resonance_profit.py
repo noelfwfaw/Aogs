@@ -435,6 +435,7 @@ class TestResonanceProfit(unittest.TestCase):
             task.interval_timer = {}
             task.enter_exchange = Mock()
             task.ensure_max_mode = Mock()
+            task._stage_sell_all = Mock(return_value=True)
             task.wait_until_still = Mock(return_value=True)
             task._should_raise_sell = Mock(return_value=False)
             task.negotiate = Mock()

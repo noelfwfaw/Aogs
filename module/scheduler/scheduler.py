@@ -327,14 +327,12 @@ class AogsScheduler(AlasioScheduler):
     def _wait_restart_device_backoff(self, seconds: float) -> None:
         if seconds <= 0:
             return
-        if self.stop_event is None:
-            from alasio.base.scheduler.scheduler import interruptable_sleep
-            interruptable_sleep(seconds)
-            return
         end = time.perf_counter() + seconds
         backend = BackendBridge()
         while True:
-            if backend.scheduler_stopping.is_set() or self.stop_event.is_set():
+            if backend.scheduler_stopping.is_set() or (
+                self.stop_event is not None and self.stop_event.is_set()
+            ):
                 raise SchedulerStop
             remaining = end - time.perf_counter()
             if remaining <= 0:
@@ -342,7 +340,7 @@ class AogsScheduler(AlasioScheduler):
             if backend.scheduler_stopping.wait(timeout=min(0.5, remaining)):
                 raise SchedulerStop
 
-    def _handle_restart_device_failure(self, exc: Exception) -> None:
+    def _record_restart_device_failure_state(self, exc: Exception) -> bool:
         device_alive = getattr(exc, 'device_alive', None)
         if device_alive is None:
             msg_lower = str(exc or '').lower()
@@ -353,6 +351,10 @@ class AogsScheduler(AlasioScheduler):
                 or 'adb' in msg_lower
             )
         self._device_shutdown_unconfirmed = bool(device_alive)
+        return self._device_shutdown_unconfirmed
+
+    def _handle_restart_device_failure(self, exc: Exception) -> None:
+        self._record_restart_device_failure_state(exc)
         self._restart_device_failures += 1
         backoff = self._restart_device_backoff_seconds(self._restart_device_failures)
         target = getnow() + timedelta(seconds=backoff)
@@ -967,7 +969,7 @@ class AogsScheduler(AlasioScheduler):
         backend.send_worker_state('scheduler-waiting')
         count = 0
         while 1:
-            if backend.scheduler_stopping.wait(timeout=0.5):
+            if (self.stop_event is not None and self.stop_event.is_set()) or backend.scheduler_stopping.wait(timeout=0.5):
                 logger.info('SchedulerStop: backend request scheduler-stopping')
                 if holding_slot:
                     if self._device_shutdown_unconfirmed:
@@ -1085,10 +1087,15 @@ class AogsScheduler(AlasioScheduler):
             self.notify(f'{e or "任务主动中止"}', task=self.task_label(task))
             return False
         except EmulatorNotRunningError as e:
+            if task == 'RestartDevice':
+                self._record_restart_device_failure_state(e)
             if BackendBridge().scheduler_stopping.is_set() or (
                 self.stop_event is not None and self.stop_event.is_set()
             ):
-                logger.info('SchedulerStop: stop requested during EmulatorNotRunningError')
+                logger.info(
+                    f'SchedulerStop: stop requested during EmulatorNotRunningError '
+                    f'(task={task}, device_shutdown_unconfirmed={self._device_shutdown_unconfirmed})'
+                )
                 raise SchedulerStop
             logger.warning(e)
             self.notify_warning(f'EmulatorNotRunningError: {e or "模拟器不在运行"}', task=self.task_label(task))
@@ -1184,7 +1191,9 @@ class AogsScheduler(AlasioScheduler):
 
     def _task_loop(self):
         backend = BackendBridge()
-        if backend.scheduler_stopping.is_set():
+        if backend.scheduler_stopping.is_set() or (
+            self.stop_event is not None and self.stop_event.is_set()
+        ):
             logger.info('SchedulerStop: backend request scheduler-stopping')
             raise SchedulerStop
         self.config.release()

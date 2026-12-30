@@ -235,6 +235,7 @@ class TestResonanceDispatch(unittest.TestCase):
             task.loop = frames
             with self.subTest(outcome=outcome), TemporaryDirectory() as tmp, \
                     patch('module.resonance.dispatch_stock.STOCK_PATH', Path(tmp) / 'stock.json'), \
+                    patch('module.resonance.dispatch.parse_card_remaining_minutes', return_value=None), \
                     patch('module.resonance.dispatch.Timer.reached', return_value=True):
                 self.assertTrue(save_dispatch_stock('claim', None, task._dispatch_stock))
                 if outcome == 'shared_popup_only':
@@ -664,7 +665,8 @@ class TestResonanceDispatch(unittest.TestCase):
 
         with TemporaryDirectory() as tmp, \
                 patch('module.resonance.dispatch_stock.STOCK_PATH', Path(tmp) / 'stock.json'), \
-                patch('module.resonance.dispatch.parse_card_remaining_minutes', return_value=23), \
+                patch('module.resonance.dispatch.parse_card_remaining_minutes', side_effect=[None, 23]), \
+                patch('module.resonance.dispatch.logger') as mock_log, \
                 patch('module.base.timer.time', side_effect=count(100, 3.0)):
             self.assertTrue(save_dispatch_stock('recall_test', None, task._dispatch_stock))
             status, mins = task._inspect_and_claim_card(0)
@@ -673,5 +675,103 @@ class TestResonanceDispatch(unittest.TestCase):
         self.assertEqual((status, mins), ('running', 23))
         clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in task.device.click.call_args_list]
         self.assertEqual(clicked, ['DISPATCH_CLAIM', 'PRISON_WEEKLY_ACCEPT_CANCEL'])
+        info_msgs = [c.args[0] for c in mock_log.info.call_args_list if c.args]
+        self.assertIn('雷索纳斯派遣召回确认弹窗已取消', info_msgs)
         self.assertEqual(record['stock'], initial)
         self.assertIs(record['uncertain'], False)
+
+    def test_active_card_with_readable_countdown_skips_claim_and_recall(self):
+        before = self._fixture('preview_drill')
+        task = _new_dispatch_task()
+        task._select_card = Mock(return_value=True)
+        task.device.image = before
+        with patch('module.base.timer.time', side_effect=count(100, 1.0)):
+            status, mins = task._inspect_and_claim_card(0)
+        self.assertEqual((status, mins), ('running', 23))
+        task.device.click.assert_not_called()
+
+    def test_dispatch_rereads_countdown_and_delays_retry_when_running_time_unknown(self):
+        from module.resonance.dispatch import CARD_XRANGES
+
+        base = self._fixture('preview_drill')
+        # Keep only slots 0 and 1 active; mask countdown OCR on slot 0 or both to simulate unreadable OCR.
+        def _blank_time(img, *slots):
+            out = img.copy()
+            for idx in slots:
+                cx1, _ = CARD_XRANGES[idx]
+                out[215:255, cx1 + 51:cx1 + 176] = 240
+            return out
+
+        recall_modal = self._fixture('recall_modal')
+
+        # 1) Only first frame after recall cancel is unreadable -> second frame reads 23 -> schedules minute=24
+        first_unreadable = _blank_time(base, 0)
+        task1 = _new_dispatch_task(task1='patrol', task2='none')
+        task1._select_card = Mock(return_value=True)
+        task1.device.image = first_unreadable
+        frames1 = iter([recall_modal, first_unreadable, base])
+        task1.device.screenshot.side_effect = lambda: setattr(task1.device, 'image', next(frames1))
+        with patch('module.base.timer.time', side_effect=count(100, 1.0)):
+            status1, mins1 = task1._inspect_and_claim_card(0)
+        self.assertEqual((status1, mins1), ('running', 23))
+
+        def _make_recall_flow_device(frame):
+            dev = Mock()
+            dev.image = frame
+
+            def _click(btn):
+                name = getattr(btn, 'name', str(btn))
+                if name == 'DISPATCH_CLAIM':
+                    dev.image = recall_modal
+                elif name == 'PRISON_WEEKLY_ACCEPT_CANCEL':
+                    dev.image = frame
+
+            dev.click.side_effect = _click
+            dev.screenshot.side_effect = lambda: None
+            return dev
+
+        # 2) Both running teams unreadable (even with teams=2/2) -> delays 10m retry, never logs no running teams
+        both_unreadable = _blank_time(base, 0, 1)
+        task2 = _new_dispatch_task(task1='patrol', task2='none')
+        task2.device = _make_recall_flow_device(both_unreadable)
+        task2._select_card = Mock(return_value=True)
+        with patch('module.resonance.dispatch.is_card_selected', return_value=True), \
+                patch('module.resonance.dispatch.logger') as mock_log2, \
+                patch('module.base.timer.time', side_effect=count(200, 2.0)):
+            task2.run()
+        task2.config.task_delay.assert_called_once_with(minute=10)
+        info2 = [c.args[0] for c in mock_log2.info.call_args_list if c.args]
+        self.assertFalse(any('当前无进行中队伍' in m for m in info2))
+
+        # 3) One running team readable (23), one running team unreadable -> delays 10m retry
+        one_unreadable = _blank_time(base, 1)
+        task3 = _new_dispatch_task(task1='patrol', task2='none')
+        task3.device = _make_recall_flow_device(one_unreadable)
+        task3._select_card = Mock(return_value=True)
+        with patch('module.resonance.dispatch.is_card_selected', return_value=True), \
+                patch('module.resonance.dispatch.logger') as mock_log3, \
+                patch('module.base.timer.time', side_effect=count(300, 2.0)):
+            task3.run()
+        task3.config.task_delay.assert_called_once_with(minute=10)
+        info3 = [c.args[0] for c in mock_log3.info.call_args_list if c.args]
+        self.assertFalse(any('当前无进行中队伍' in m for m in info3))
+
+    def test_recall_modal_cancel_stuck_raises_task_failed_instead_of_idle(self):
+        from module.exception import TaskFailed
+
+        recall_modal = self._fixture('recall_modal')
+        task = _new_dispatch_task()
+        task._select_card = Mock(return_value=True)
+        task.device.image = recall_modal
+        task.device.screenshot.side_effect = lambda: None
+        with patch('module.resonance.dispatch.logger') as mock_log, \
+                patch('module.resonance.resonance_ui.logger') as ui_log, \
+                patch('module.base.timer.time', side_effect=count(100, 3.0)):
+            with self.assertRaises(TaskFailed):
+                task._inspect_and_claim_card(0)
+        task.config.task_delay.assert_called_once_with(minute=5)
+        disp_info = [c.args[0] for c in mock_log.info.call_args_list if c.args]
+        ui_info = [c.args[0] for c in ui_log.info.call_args_list if c.args]
+        self.assertNotIn('雷索纳斯派遣召回确认弹窗已取消', disp_info)
+        self.assertNotIn('雷索纳斯派遣召回确认弹窗已取消', ui_info)
+        self.assertTrue(any('已点击取消' in m for m in ui_info))

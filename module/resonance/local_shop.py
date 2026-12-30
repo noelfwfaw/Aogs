@@ -28,6 +28,7 @@ from module.resonance.route import calc_direction_matrix
 from module.resonance import smart_state as _smart_state
 from module.resonance.smart_state import _read_json_dict, _write_json_dict
 from module.resonance.state_store import STATE_DIR, instance_state_path, load_section, save_section
+from module.resonance.trade import is_valid_sell_cargo
 
 _ORIG_READ_JSON_DICT = _read_json_dict
 _ORIG_WRITE_JSON_DICT = _write_json_dict
@@ -321,6 +322,24 @@ class ResonanceLocalShop(ResonanceProfile):
             record_trade_profit(self.config.config_name, approved_profit, from_city=state['cargo']['bought_city'],
                                 to_city=city, restock_used=state['cargo'].get('restock_used'))
             logger.info('扫货沿途卖出利润：+%s（%s）', approved_profit, city)
+            snapshot = getattr(self, '_last_sell_approval_snapshot', None)
+            snap_cargo = snapshot.get('cargo') if snapshot is not None else None
+            if is_valid_sell_cargo(snap_cargo) and snap_cargo[0] + snap_cargo[1] > 0:
+                if (getattr(self.device, 'image', None) is not None
+                        and self.appear(assets.TRADE_SELL_CHECK, offset=OFFSET)):
+                    post_cargo = self.read_cargo()
+                else:
+                    post_cargo = self.read_sweep_cargo(page_resonance_trade_sell)
+                if not (post_cargo is not None and post_cargo[2] > 0 and post_cargo[0] == 0 and post_cargo[1] == 0):
+                    if state['cargo'].get('restock_used'):
+                        state['cargo']['restock_used'] = 0
+                        save_local_shop_state(self.config.config_name, state)
+                    logger.warning(
+                        '%s 沿途部分卖出后货舱仍有余货（售前 %s，售后 %s），保留记录以便续卖',
+                        city, snap_cargo, post_cargo,
+                    )
+                    self.ui_goto_main()
+                    return False
         state.pop('cargo')
         save_local_shop_state(self.config.config_name, state)
         self.ui_goto_main()

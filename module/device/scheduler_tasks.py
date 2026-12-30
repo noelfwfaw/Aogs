@@ -179,7 +179,7 @@ class DeviceSchedulerTasks:
                 f'manager_state={manager_state} adb_offline={adb_offline}'
             )
             err = EmulatorNotRunningError('Failed to stop target device during RestartDevice')
-            err.device_alive = not adb_offline
+            err.device_alive = (not adb_offline) or (manager_state != 'stopped')
             err.restart_phase = 'shutdown'
             raise err
         logger.info(
