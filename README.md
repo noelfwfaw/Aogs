@@ -2,6 +2,20 @@
 
 <div align="center">
 
+[![8 款游戏](https://img.shields.io/badge/games-8-B65D40?labelColor=202E4B)](#games)
+[![94 项任务](https://img.shields.io/badge/tasks-94-B65D40?labelColor=202E4B)](docs/游戏功能说明/README.md)
+[![最新版本](https://img.shields.io/github/v/release/noelfwfaw/Aogs?labelColor=202E4B&color=A35470)](https://github.com/noelfwfaw/Aogs/releases/latest)
+[![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-A35470?labelColor=202E4B)](#license)
+![Windows](https://img.shields.io/badge/platform-Windows-665A94?labelColor=202E4B)
+![Android 模拟器](https://img.shields.io/badge/emulator-Android-4B6296?labelColor=202E4B&logo=android&logoColor=white)
+[![分辨率 1280×720](https://img.shields.io/badge/resolution-1280%C3%97720-336E91?labelColor=202E4B)](docs/游戏设置要求说明.md)
+<br>
+![Python 3.12](https://img.shields.io/badge/Python-3.12-B65D40?labelColor=202E4B&logo=python&logoColor=white)
+[![Alasio v2.0.10](https://img.shields.io/badge/Alasio-v2.0.10-A35470?labelColor=202E4B)](https://github.com/LmeSzinc/Alasio)
+![Electron + WebUI](https://img.shields.io/badge/UI-Electron%20%2B%20WebUI-665A94?labelColor=202E4B&logo=electron&logoColor=white)
+[![多实例串行调度](https://img.shields.io/badge/serial%20queue-multi--instance-4B6296?labelColor=202E4B)](#schedule)
+![OpenCV + ONNX OCR](https://img.shields.io/badge/vision-OpenCV%20%2B%20ONNX%20OCR-336E91?labelColor=202E4B&logo=opencv&logoColor=white)
+
 **一个模拟器，轮流跑完 8 款游戏的日常。**
 
 [**下载便携版**](https://github.com/noelfwfaw/Aogs/releases/latest) · [游戏一览](#games) · [排期与工具](#schedule) · [常见问题](#notes)
