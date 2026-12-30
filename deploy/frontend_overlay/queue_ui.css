@@ -2291,3 +2291,75 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 .dark .aogs-remote-msg-error {
   color: #fca5a5;
 }
+
+/* Inline Resonance Material Planner, Dispatch Stock & Winter Tower panels */
+.aogs-planner-inline-panel,
+.aogs-dispatch-inline-panel,
+.aogs-wt-inline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+  padding: 14px var(--card-spacing, 24px) 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.aogs-prison-profit-line {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.aogs-prison-subdetails {
+  margin-top: 8px;
+}
+
+.aogs-balance-help {
+  font-size: 12px;
+  line-height: 1.45;
+  margin-bottom: 4px;
+}
+
+.aogs-dispatch-uncertain {
+  font-size: 12px;
+  font-weight: 500;
+  color: #b45309;
+  margin-bottom: 4px;
+}
+
+.dark .aogs-dispatch-uncertain {
+  color: #fcd34d;
+}
+
+.aogs-dispatch-stock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.aogs-dispatch-stock-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--card));
+}
+
+.aogs-dispatch-stock-label {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.aogs-dispatch-stock-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.aogs-planner-recheck-btn {
+  align-self: center;
+  white-space: nowrap;
+}

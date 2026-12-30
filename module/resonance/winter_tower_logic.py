@@ -643,11 +643,28 @@ def _dedup_stairs(grid, image, tpls, crimson_biome):
     stairs_pts = [(r, c) for r in range(GRID_SIZE) for c in range(GRID_SIZE) if grid[r][c] == 'stairs']
     if len(stairs_pts) <= 1:
         return
+    samples = tpls.get('samples')
+    stairs_refs = stairs_norm = None
+    size = 0
+    if samples is not None:
+        refs, normalized, kinds, size = samples
+        mask = kinds == _TILE_KINDS.index('stairs')
+        if mask.any():
+            stairs_refs = refs[mask].astype(np.float32)
+            stairs_norm = normalized[mask]
     scored = []
     for r, c in stairs_pts:
         full = tile_crop(image, r, c)
         inner = full[12:-12, 12:-12]
-        scored.append((_tile_sim(inner, tpls['stairs']), r, c, full))
+        sim = _tile_sim(inner, tpls['stairs'])
+        if stairs_norm is not None:
+            sm = cv2.resize(full, (size, size), interpolation=cv2.INTER_AREA).reshape(1, -1)
+            sc = cv2.gemm(_normalize_tiles(sm), stairs_norm, 1, None, 0, flags=cv2.GEMM_2_T)[0]
+            errs = np.linalg.norm(sm.astype(np.float32) - stairs_refs, axis=1) / math.sqrt(sm.shape[1])
+            valid = sc[errs < 42]
+            if valid.size:
+                sim = max(sim, float(valid.max()))
+        scored.append((sim, r, c, full))
     scored.sort(reverse=True)
     for _, r, c, full in scored[1:]:
         grid[r][c] = _tile_wall_or_floor(full, crimson_biome=crimson_biome)
@@ -1455,25 +1472,42 @@ def _ur_match(crop, name, sizes):
                 for size in sizes if size <= min(crop.shape[:2])), default=0.)
 
 
+def _exchange_card_borders(image):
+    """Return sorted y coordinates of solid horizontal card borders inside the right-hand exchange viewport."""
+    if image is None or image.shape[0] < 568 or image.shape[1] < 1138:
+        return []
+    sub = image[161:568, 445:1138].astype(np.int16)
+    border = ((sub[:, :, 0] > 75) & ((sub[:, :, 0] - sub[:, :, 1]) > 18) & (sub[:, :, 2] > 50)).mean(axis=1) > 0.85
+    return [161 + int(y) for y in np.where(border)[0]]
+
+
 def find_exchange_row(image):
     """Require one active row with both the full Nero Shield name and its UR badge."""
     btns = _find_crimson_modal_buttons(image)
+    borders = _exchange_card_borders(image)
     prev_cy = None
     target = None
     for cy in btns:
-        # Crop strictly to the right of the left item icon (`x=515..860`) and below the previous button
-        # so icon pixels and adjacent row cards never corrupt item title OCR.
-        y_top = max(168, cy - 92, prev_cy + 28 if prev_cy else 0)
+        above = [b for b in borders if b < cy - 16]
+        below = [b for b in borders if b > cy + 16]
+        card_top = above[-1] if above else max(161, prev_cy + 28 if prev_cy is not None else 161)
+        card_bot = below[0] if below else min(568, cy + 24)
         prev_cy = cy
-        if cy - 10 - y_top < 24:
+        hdr_top = card_top + 2
+        hdr_bot = min(card_bot - 2, card_top + 84)
+        if hdr_bot - hdr_top < 24:
             continue
-        name = ocr_text_lines(image[y_top:cy - 10, 515:860], scale=2, stretch=True)
+        hdr_crop = image[hdr_top:hdr_bot, 515:860]
+        spans = _split_text_lines(hdr_crop, thr=78, min_h=6, max_h=36)
+        if len(spans) > 2 and spans[1][1] > 42:
+            hdr_crop = hdr_crop[:spans[1][1], :]
+        name = ocr_text_lines(hdr_crop, scale=2, stretch=True)
         text = re.sub(r'\s+', '', name).upper()
         if '尼禄之盾' not in text or 'UR' not in text:
             continue
         if target or any(k in text for k in ('熊', '戒', '武器', '头盔', '法杖', 'SSR', 'SR')):
             return None
-        icon = image[y_top:cy + 24, 320:515]
+        icon = image[card_top:card_bot, 320:515]
         if _ur_match(icon, '尼禄之盾', range(44, 97, 4)) < 0.78:
             return None
         target = (1017, cy)
@@ -1485,8 +1519,10 @@ def inspect_forge_modal(image):
     weapon = ocr_text_lines(image[208:242, 520:820], scale=2, stretch=True)
     btn = image[FORGE_BTN_BOX[1] + 4:FORGE_BTN_BOX[3] - 4, FORGE_BTN_BOX[0] + 10:FORGE_BTN_BOX[2] - 10]
     can_forge = float(btn[:, :, 0].mean()) > 110.0 and float(btn[:, :, 0].mean() - btn[:, :, 1].mean()) > 42.0
-    has_vorpal_name = any(k in weapon for k in ('沃帕尔', '沃柏尔', '帕尔之', '柏尔之'))
-    is_vorpal_ur = '勇剑' in weapon or (has_vorpal_name and 'UR' in weapon.upper())
+    has_vorpal_name = any(k in weapon for k in ('沃帕尔', '沃柏尔', '帕尔之', '柏尔之', '剑帕尔', '剑柏尔'))
+    is_vorpal_ur = any(k in weapon for k in ('勇剑', '剑帕尔', '剑柏尔')) or (
+        has_vorpal_name and ('UR' in weapon.upper() or 'U尺' in weapon.upper())
+    )
     is_vorpal_target = has_vorpal_name and not is_vorpal_ur
     return {
         'weapon': weapon,
@@ -2237,7 +2273,7 @@ def scan_magic_cards(image):
     return cards
 
 
-def pick_best_magic_card(cards, hp_ratio, enemy_is_tough=False, orb_count=1, just_broke=False):
+def pick_best_magic_card(cards, hp_ratio, enemy_is_tough=False, orb_count=1, just_broke=False, force_cast=False):
     """Rank available spell cards and return the best candidate dict or None."""
     if not cards:
         return None
@@ -2273,7 +2309,8 @@ def pick_best_magic_card(cards, hp_ratio, enemy_is_tough=False, orb_count=1, jus
     # allow heal/shield utility spells immediately, or cast during a 1.5x Break window / near-full orb tray (>= 8).
     is_utility = best_card.get('heal', 0) > 5 or best_card.get('shield', 0) > 30
     if (
-        enemy_is_tough
+        not force_cast
+        and enemy_is_tough
         and not is_utility
         and not just_broke
         and orb_count < 8
@@ -2281,7 +2318,7 @@ def pick_best_magic_card(cards, hp_ratio, enemy_is_tough=False, orb_count=1, jus
     ):
         return None
     # Outside a 1.5x Break window, conserve orbs unless we have a strong spell or a filling orb bag
-    if not just_broke and best_score < 25 and orb_count < 6 and not enemy_is_tough:
+    if not force_cast and not just_broke and best_score < 25 and orb_count < 6 and not enemy_is_tough:
         return None
     return best_card
 
@@ -2485,35 +2522,73 @@ def is_deferred_endgame_boss(encounter, hud, depth, deepest_depth=None):
     return False
 
 
+_BONFIRE_CORE_DEPTHS = (1, 3, 5, 8, 11, 15, 18, 20, 25, 26, 28)
+
+
+def _is_bonfire_warp_opt(opt):
+    return '传送' in opt or '送至' in opt or '至深度' in opt
+
+
 def _parse_warp_depth(opt):
-    """Parse target depth integer from bonfire warp text, fixing pixel-font confusions like `深度S` -> 5."""
-    if '传送' not in opt:
+    """Parse target depth integer (1..28) from bonfire warp text, fixing pixel-font confusions like `深度S` -> 5."""
+    if not _is_bonfire_warp_opt(opt):
         return None
-    tail = opt.split('深度', 1)[1] if '深度' in opt else opt.split('传送', 1)[1]
+    if '深度' in opt:
+        tail = opt.split('深度', 1)[1]
+    elif '送至' in opt:
+        tail = opt.split('送至', 1)[1]
+    else:
+        tail = opt.split('传送', 1)[1]
     fixed = tail.translate(str.maketrans({
         'S': '5', 's': '5', 'O': '0', 'o': '0', 'I': '1', 'l': '1', 'Z': '2', 'B': '8',
     }))
     m = re.search(r'(\d+)', fixed)
-    return int(m.group(1)) if m else None
+    if not m:
+        return None
+    digits = m.group(1)
+    while len(digits) > 1 and int(digits) > 28:
+        digits = digits[:-1]
+    val = int(digits)
+    return val if 1 <= val <= 28 else None
 
 
 def _infer_bonfire_depths(options):
-    """Parse bonfire warp options monotonically (fixes dropped digits like `深度11` -> `深度1` after `深度8`)."""
+    """Parse bonfire warp options monotonically within 1..28 using lookahead bounds."""
+    raw = [(i, _parse_warp_depth(opt)) for i, opt in enumerate(options) if _is_bonfire_warp_opt(opt)]
     parsed = []
     prev = 0
-    for i, opt in enumerate(options):
-        if '传送' not in opt:
-            continue
-        d = _parse_warp_depth(opt)
-        if d is None:
-            d = prev + 1
-        elif d <= prev:
-            cand = d
-            while cand <= prev:
-                cand += 10
-            d = cand
-        prev = d
-        parsed.append((i, d))
+    n = len(raw)
+    for k, (i, d) in enumerate(raw):
+        hi = 28 - (n - 1 - k)
+        for j in range(k + 1, n):
+            dj = raw[j][1]
+            if dj is not None and dj in _BONFIRE_CORE_DEPTHS and prev + (j - k) < dj <= 28:
+                hi = min(hi, dj - (j - k))
+        if d is not None and prev < d <= hi:
+            chosen = d
+        else:
+            chosen = None
+            if d is not None and d <= prev and d < 10:
+                for step in (10, 20):
+                    cand = d + step
+                    if prev < cand <= hi:
+                        chosen = cand
+                        break
+            if chosen is None and d in (1, 2):
+                prefix = str(d)
+                for bf in _BONFIRE_CORE_DEPTHS:
+                    if prev < bf <= hi and str(bf).startswith(prefix):
+                        chosen = bf
+                        break
+            if chosen is None:
+                for bf in _BONFIRE_CORE_DEPTHS:
+                    if prev < bf <= hi:
+                        chosen = bf
+                        break
+            if chosen is None:
+                chosen = min(hi, prev + 1)
+        prev = chosen
+        parsed.append((i, chosen))
     return parsed
 
 
@@ -2540,6 +2615,8 @@ def decide_floating_menu_action(
 
     # 1. Bonfire warp: warp to requested target (e.g. Depth 5 Mabel forge / Depth 1 key shop) or deeper floors
     warp_rows = _infer_bonfire_depths(options)
+    if warp_target_depth is not None and depth is not None and warp_target_depth == depth and warp_rows:
+        return ('leave', leave_idx)
     if warp_target_depth is not None and depth is not None and warp_target_depth != depth and warp_rows:
         for i, target_d in warp_rows:
             if target_d == warp_target_depth:
@@ -2692,7 +2769,7 @@ def decide_floating_menu_action(
         bool(encounter and encounter.get('is_locked')) and leave_idx > 0
         and ('门' in top or (len(top) <= 3 and any(k in top for k in ('开', '丹', '升', '井'))))
     )
-    if is_door_open or '打开宝箱' in top or ('宝箱' in top and leave_idx > 0):
+    if is_door_open or '打开宝箱' in top or '打开宝' in top or ('宝箱' in top and leave_idx > 0):
         key, count = key_requirement(top)
         if not key and is_door_open:
             key, count = key_requirement((encounter or {}).get('text', ''))
@@ -2912,6 +2989,11 @@ def choose_next_board_target(
         touch = dict(touch)
         touch.update(extra_boss_touch)
 
+    valid_portals = {
+        p for p in portals_mem
+        if p != player_pos and grid[p[0]][p[1]] not in WALKABLE
+    }
+
     def dist(pos):
         return touch.get(pos, 999)
 
@@ -2951,6 +3033,11 @@ def choose_next_board_target(
             if stairs:
                 p = min(stairs, key=dist)
                 return (p[0], p[1], 'stairs_backtrack')
+        if warp_target_depth > depth:
+            portals = [p for p in touch if p != player_pos and (grid[p[0]][p[1]] == 'portal_open' or p in valid_portals)]
+            if portals:
+                p = min(portals, key=dist)
+                return (p[0], p[1], 'portal_climb')
 
     # 1. Fast climb back after respawn or completed detour (`depth < deepest_depth`)
     # If we just died on the frontier floor (`depth == deepest_depth - 1` and `frontier_deaths >= 1`),
@@ -2973,7 +3060,7 @@ def choose_next_board_target(
         )
         if player_pos not in done and underfoot_is_bonfire:
             return (player_pos[0], player_pos[1], 'bonfire_warp_underfoot')
-        portals = [p for p in touch if grid[p[0]][p[1]] == 'portal_open' or p in portals_mem]
+        portals = [p for p in touch if p != player_pos and (grid[p[0]][p[1]] == 'portal_open' or p in valid_portals)]
         if portals:
             p = min(portals, key=dist)
             return (p[0], p[1], 'portal_climb')
@@ -2993,7 +3080,7 @@ def choose_next_board_target(
         return (p[0], p[1], 'bonfire_light')
 
     # 2b. On resume/respawn next to an already-lit bonfire not yet checked this session, warp straight to deepest bonfire
-    if warp_target_depth is None:
+    if warp_target_depth is None and (depth is None or depth < 28):
         lit_bf = [p for p in touch if grid[p[0]][p[1]] == 'bonfire_lit' and p not in done]
         if lit_bf:
             p = min(lit_bf, key=dist)
@@ -3017,7 +3104,7 @@ def choose_next_board_target(
         return k
 
     entities = [p for p in touch if grid[p[0]][p[1]] in INTERACTIVE
-                and p not in done and p not in stairs_mem and p not in portals_mem and p not in deferred
+                and p not in done and p not in stairs_mem and p not in valid_portals and p not in deferred
                 and p not in locked and p not in fountains and p not in toast_floors]
     levers = [p for p in touch if grid[p[0]][p[1]] == 'lever' and p not in done]
     goal = floor_mem.get('approach_goal')
@@ -3036,7 +3123,7 @@ def choose_next_board_target(
     if levers:
         return (*min(levers, key=dist), 'pull_lever')
 
-    portals = [p for p in touch if grid[p[0]][p[1]] == 'portal_open' or p in portals_mem]
+    portals = [p for p in touch if p != player_pos and (grid[p[0]][p[1]] == 'portal_open' or p in valid_portals)]
     gates = [p for p in entities if eff_kind(p) in ('door', 'chest')]
     if gates:
         p = max(gates, key=lambda pos: (unlocks(pos), eff_kind(pos) == 'door', -hint_idx(pos), -dist(pos)))
@@ -3119,7 +3206,7 @@ def choose_next_board_target(
                     nr, nc = er + dr * step, ec + dc * step
                     if 0 <= nr < GRID_SIZE and 0 <= nc < GRID_SIZE:
                         np_pos = (nr, nc)
-                        if np_pos in walls or np_pos in locked or (backtracking and np_pos in portals_mem):
+                        if np_pos in walls or np_pos in locked or (backtracking and np_pos in valid_portals):
                             break
                         kind = grid[nr][nc]
                         if kind in escape_targets and np_pos not in walk_dist and (np_pos not in done or kind in WALKABLE) and attempts.get(np_pos, 0) < 1:

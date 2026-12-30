@@ -335,66 +335,221 @@ class MaterialPlannerTest(unittest.TestCase):
                 tile = cv2.resize(hub[y - 9:y + 63, x - 9:x + 63], (96, 96))
                 self.assertEqual(reward_material(tile, templates), (key, True))
 
-    @unittest.skip('ALGS PyWebIO AlasGUI removed in Alasio')
-    def test_webui_progress_in_four_languages(self):
-        from module.webui import lang
-        from module.webui.app import AlasGUI
+    def test_queue_recheck_alasio_mod_and_api_status(self):
+        import json
+        from datetime import datetime, timedelta
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
 
-        progress = {
-            'day': DAY, 'active': 'StudyWick', 'status': 'Verify',
-            'materials': {'GoldPart': {'owned': 2}, 'StudyWick': {'owned': 167}},
-        }
-        for language in ('zh-CN', 'zh-TW', 'en-US', 'ja-JP'):
-            strings = lang._load(language)
-            with self.subTest(language=language), \
-                    patch('module.webui.app.t', side_effect=lambda key, **kw: strings[key].format(**kw)), \
-                    patch('module.webui.app.clear'), patch('module.webui.app.use_scope', return_value=nullcontext()), \
-                    patch('module.webui.app.put_text') as put_text, \
-                    patch('module.webui.app.put_table') as table:
-                AlasGUI._render_resonance_material_progress(
-                    None, 'GoldPart=2\nStudyWick=200\nDragonSpine=5', progress, DAY,
-                )
-                rows = table.call_args[0][0]
-                self.assertEqual(rows[0][2:], ['2', '2', strings[PROGRESS + 'Complete']])
-                self.assertEqual(rows[1][2:], ['167', '200', strings[PROGRESS + 'Verify']])
-                self.assertEqual(rows[2][2:], ['—', '5', strings[PROGRESS + 'Queued']])
-                put_text.assert_not_called()
-                AlasGUI._render_resonance_material_progress(None, 'GoldPart=2', progress, DAY, recheck='request')
-                put_text.assert_called_once_with(strings[PROGRESS + 'RecheckQueued'])
-                for material in material_plan.MATERIALS:
-                    self.assertIn(PROGRESS + material, strings)
+        import trio
+        from starlette.requests import Request
 
-    @unittest.skip('ALGS PyWebIO AlasGUI removed in Alasio')
-    def test_webui_recheck_button_queues_current_profile_in_four_languages(self):
-        from module.webui import app, lang
+        from deploy.patches import api_queue_and_games, api_resonance
 
         self.make_task()
-        gui = app.AlasGUI.__new__(app.AlasGUI)
-        gui.alas_name = 'test'
-        gui.alas_config = Mock()
-        gui.alas_config.read_file.side_effect = lambda _name: planner_config()
-        gui.task_handler = Mock()
-        for language in ('zh-CN', 'zh-TW', 'en-US', 'ja-JP'):
-            strings = lang._load(language)
-            with self.subTest(language=language), \
-                    patch.object(app, 't', side_effect=strings.__getitem__), \
-                    patch.object(app, 'put_button') as button, patch.object(app, 'put_scope'), \
-                    patch.object(app, 'put_collapse'), patch.object(app, 'put_table'), \
-                    patch.object(app, 'use_scope', return_value=nullcontext()), \
-                    patch.object(gui, '_render_resonance_material_progress'), \
-                    patch.object(app, 'toast') as toast:
-                previous = material_plan.pending_recheck('test', {})
-                gui._init_resonance_material_planner_card(planner_config())
-                args, kwargs = button.call_args
-                self.assertEqual(args, (strings[PROGRESS + 'Recheck'],))
-                kwargs['onclick']()
-                toast.assert_called_once_with(
-                    strings[PROGRESS + 'RecheckQueued'], duration=3, position='right', color='success',
-                )
-                self.assertNotEqual(material_plan.pending_recheck('test', {}), previous)
-                with patch.object(material_plan, 'queue_recheck', side_effect=OSError), patch.object(app, 'logger'):
-                    kwargs['onclick']()
-                self.assertEqual(toast.call_args[0], (strings[PROGRESS + 'RecheckError'],))
+        future_dt = datetime.now().replace(microsecond=0) + timedelta(hours=2)
+        past_dt = datetime.now().replace(microsecond=0) - timedelta(hours=1)
+
+        def _make_mod(enable, next_run, targets='GoldPart=2\nStudyWick=200'):
+            mod = MagicMock(spec=['config_read', 'config_batch_set'])
+            def _read(_cfg, ref):
+                group = ref.group[0]
+                if group == (material_plan.TASK, 'Scheduler'):
+                    return {material_plan.TASK: {'Scheduler': {'Enable': enable, 'NextRun': next_run}}}
+                if group == (material_plan.TASK, material_plan.TASK):
+                    return {material_plan.TASK: {material_plan.TASK: {'Targets': targets}}}
+                if group == ('ResonanceWinterTower', 'ResonanceWinterTower'):
+                    return {'ResonanceWinterTower': {'ResonanceWinterTower': {'DailyRuns': 2}}}
+                return {}
+            mod.config_read.side_effect = _read
+            mod.config_batch_set.return_value = (True, [SimpleNamespace(task=material_plan.TASK, error=None)])
+            return mod
+
+        # Enabled + future NextRun -> advances schedule via config_batch_set + _config_event
+        mod_future = _make_mod(True, future_dt)
+        with patch('alasio.backend.topic._config_event.on_config_event') as m_evt:
+            material_plan.queue_recheck('test', mod_future)
+            self.assertTrue(material_plan.pending_recheck('test', {}))
+            mod_future.config_batch_set.assert_called_once()
+            m_evt.assert_called_once()
+
+        # Disabled or already due -> sets token but does NOT call config_batch_set
+        for enable, dt in ((False, future_dt), (True, past_dt)):
+            mod_noop = _make_mod(enable, dt)
+            with patch('alasio.backend.topic._config_event.on_config_event') as m_evt:
+                material_plan.queue_recheck('test', mod_noop)
+                mod_noop.config_batch_set.assert_not_called()
+                m_evt.assert_not_called()
+
+        # api_resonance.read_resonance_status_sync includes catalog, recheck_pending,
+        # dispatch.uncertain, winter_tower daily_limit, and prison.today_prison
+        stale_stock = {'day': '2020-01-01', 'stock': {'drill': 1, 'enhance': 2, 'collect': 3, 'materialize': 4}}
+        wt_state = {'day': '2026-12-30', 'runs': 1, 'progress': {'depth': 5, 'difficulty': 'mengmei'}}
+        with patch('module.resonance.dispatch_stock.load_dispatch_stock', return_value=stale_stock), \
+                patch('module.resonance.winter_tower_state.load_winter_tower_state', return_value=wt_state), \
+                patch('module.resonance.winter_tower_state.winter_tower_day_key', return_value='2026-12-30'), \
+                patch('module.resonance.prison_state.format_prison_status', return_value={'has_data': True, 'weekly_orders': []}), \
+                patch('module.resonance.prison_state.format_raw_balance', return_value=[]), \
+                patch('module.resonance.profit_log.summarize_profit_history', return_value={'today_prison': 43210}):
+            payload = api_resonance.read_resonance_status_sync('test', _make_mod(True, future_dt))
+
+        mp = payload['material_planner']
+        self.assertEqual(len(mp['catalog']), 26)
+        self.assertEqual(len(mp['rows']), 2)
+        self.assertEqual(mp['rows'][0]['label_en'], 'Pure Gold Part')
+        self.assertEqual(mp['rows'][0]['stage'], 'Order')
+        self.assertTrue(mp['recheck_pending'])
+        self.assertTrue(payload['dispatch']['uncertain'])
+        self.assertIn('1/2', payload['winter_tower']['runs_line'])
+        self.assertEqual(payload['prison']['today_prison'], 43210)
+
+        # POST /api/aogs/resonance-material-recheck endpoint contract
+        def _req(body):
+            raw = json.dumps(body).encode('utf-8')
+            async def _recv():
+                return {'type': 'http.request', 'body': raw, 'more_body': False}
+            return Request({'type': 'http', 'method': 'POST', 'path': '/api/aogs/resonance-material-recheck',
+                            'headers': [(b'content-type', b'application/json')]}, receive=_recv)
+
+        async def _call_endpoint():
+            resp_bad = await api_resonance._aogs_resonance_material_recheck_endpoint(_req({}))
+            self.assertEqual(resp_bad.status_code, 400)
+            fake_mod = _make_mod(True, future_dt)
+            fake_scan = SimpleNamespace(data={'test': SimpleNamespace(mod='test')}, reinit=MagicMock())
+            fake_loader = SimpleNamespace(dict_mod={'test': fake_mod})
+            fake_preload = SimpleNamespace(wait=lambda _m: trio.lowlevel.checkpoint())
+            fake_queue = MagicMock()
+            async def _reinit(force=False):
+                fake_queue.called_force = force
+            fake_queue.reinit = _reinit
+            with patch('alasio.backend.topic.scan.ConfigScanSource', return_value=fake_scan), \
+                    patch('alasio.config.entry.loader.MOD_LOADER', fake_loader), \
+                    patch('alasio.config.entry.preload.MOD_PRELOAD', fake_preload), \
+                    patch('alasio.backend.topic.que.TaskQueueSource', return_value=fake_queue), \
+                    patch('alasio.backend.topic._config_event.on_config_event') as m_evt, \
+                    patch.object(api_queue_and_games, '_read_resonance_status_sync', return_value={'ok': True, 'config': 'test'}):
+                resp_ok = await api_resonance._aogs_resonance_material_recheck_endpoint(_req({'config': 'test'}))
+            self.assertEqual(resp_ok.status_code, 200)
+            self.assertTrue(fake_queue.called_force)
+            fake_mod.config_batch_set.assert_called_once()
+            m_evt.assert_called_once()
+
+        trio.run(_call_endpoint)
+
+    def test_webui_resonance_inline_panels_and_parity(self):
+        from tests.test_deploy_updater import _run_node_queue_ui_script
+
+        res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/config/demo');
+  await new Promise((r) => setImmediate(r));
+
+  const mkCard = (groupKey) => {
+    const wrapper = h.document.createElement('div');
+    wrapper.setAttribute('data-group-key', groupKey);
+    const card = h.document.createElement('div');
+    card.setAttribute('data-slot', 'card');
+    wrapper.appendChild(card);
+    h.document.body.appendChild(wrapper);
+    return card;
+  };
+  const plannerCard = mkCard('card-ResonanceMaterialPlanner-ResonanceMaterialPlanner');
+  const dispatchCard = mkCard('card-ResonanceDispatch-ResonanceDispatch');
+  const wtCard = mkCard('card-ResonanceWinterTower-ResonanceWinterTower');
+  const prisonCard = h.prisonCard;
+
+  const sampleTools = {
+    ok: true,
+    config: 'demo',
+    material_planner: {
+      day: '2026-12-30',
+      error: '',
+      invalid_line: null,
+      recheck_pending: false,
+      rows: [
+        { key: 'GoldPart', stage: 'Order', label: '纯金零件', label_en: 'Pure Gold Part', owned: 2, target: 2, status: 'Complete' },
+        { key: 'StudyWick', stage: 'Think', label: '笃学灯芯', label_en: 'Diligence Wick', owned: 10, target: 20, status: 'Fighting' },
+      ],
+      catalog: [
+        { key: 'GoldPart', stage: 'Order', name_zh: '纯金零件', name_en: 'Pure Gold Part' },
+        { key: 'StudyWick', stage: 'Think', name_zh: '笃学灯芯', name_en: 'Diligence Wick' },
+      ],
+    },
+    dispatch: { day: '2026-12-29', uncertain: true, stock: { drill: 1, enhance: 2, collect: 3, materialize: 4 }, updated_at: '10:00' },
+    winter_tower: { has_data: true, depth_text: '深度 5 · 蒙昧', action: '探索棋盘事件', stats_line: 'HP 100/100', runs_line: '今日 1/2 局', updated_text: '1分钟前' },
+    prison: {
+      has_data: true,
+      today_prison: 43210,
+      meta_line: '3/3',
+      updated_text: '刚刚',
+      active_workshops: [],
+      active_raw: [],
+      weekly_orders: [
+        { name: 'AcceptedOrder', progress_text: '1/2', stock: 1, status: '已接', accepted: true },
+        { name: 'CandidateOrder', progress_text: '0/3', stock: 0, status: '未接', accepted: false },
+      ],
+      daily_orders: [],
+    },
+    raw_balance: [
+      { item: '植物纤维', stock: 50, stock_time: '10:00', supply: 12, demand: 10, net: 2, status: 'Surplus', line_time: '09:50' },
+    ],
+  };
+
+  const calls = [];
+  h.setFetchHandler(async (url, opts) => {
+    calls.push({ url, method: (opts && opts.method) || 'GET' });
+    return { ok: true, status: 200, json: async () => sampleTools };
+  });
+
+  h.api.setState({
+    activeConfig: 'demo',
+    latestData: { config: 'demo', lang: 'zh-CN' },
+    toolsData: sampleTools,
+    lastResonanceFetchAt: Date.now(),
+    prisonStatusOpen: true,
+    rawBalanceOpen: true,
+    plannerCatalogOpen: true,
+  });
+  h.api.renderInlineMaterialPlannerPanel();
+  h.api.renderInlineDispatchPanel();
+  h.api.renderInlineWinterTowerPanel();
+  h.api.renderInlinePrisonPanels();
+
+  await h.api.triggerResonanceMaterialRecheck();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  const balanceDetails = prisonCard.querySelector('details[data-section="balance"]');
+  const rawHeaders = [];
+  const walk = (n) => {
+    if (!n) return;
+    if (n.tagName === 'TH') rawHeaders.push(n.textContent);
+    (n.children || []).forEach(walk);
+  };
+  walk(balanceDetails);
+
+  result.plannerText = plannerCard.textContent;
+  result.dispatchText = dispatchCard.textContent;
+  result.wtText = wtCard.textContent;
+  result.prisonText = prisonCard.textContent;
+  result.rawHeaderCount = rawHeaders.length;
+  result.recheckPosts = calls.filter((c) => c.url === '/api/aogs/resonance-material-recheck' && c.method === 'POST').length;
+""")
+        self.assertIn('特殊订单', res['plannerText'])
+        self.assertIn('纯金零件', res['plannerText'])
+        self.assertIn('已达标', res['plannerText'])
+        self.assertIn('尝试刷取', res['plannerText'])
+        self.assertIn('GoldPart', res['plannerText'])
+        self.assertIn('已排队重新检查库存', res['plannerText'])
+        self.assertEqual(res['recheckPosts'], 1)
+        self.assertIn('过期', res['dispatchText'])
+        self.assertIn('今日 1/2 局', res['wtText'])
+        self.assertIn('43,210', res['prisonText'])
+        self.assertIn('AcceptedOrder', res['prisonText'])
+        self.assertIn('未接周订单候选（1）', res['prisonText'])
+        self.assertIn('CandidateOrder', res['prisonText'])
+        self.assertIn('10:00', res['prisonText'])
+        self.assertIn('09:50', res['prisonText'])
+        self.assertEqual(res['rawHeaderCount'], 8)
 
     def test_scan_clicks_reward_then_closes_only_after_two_matching_reads(self):
         from module.resonance import assets

@@ -573,6 +573,7 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
     def _make_task(self):
         task = wt_mod.ResonanceWinterTower.__new__(wt_mod.ResonanceWinterTower)
         task.config = mock.MagicMock()
+        task.config.ResonanceWinterTower = mock.MagicMock()
         task.config.ResonanceWinterTower.UseClarityItem = 'none'
         task.config.ResonanceWinterTower.RestartNewRun = False
         task.device = mock.MagicMock()
@@ -767,7 +768,55 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
             state['combat']['watch_checked_empty'] = True
             state['combat']['want_watch'] = False
             task._handle_combat_turn(state)
+            self.assertEqual(task.device.click.call_args[0][0].name, 'WT_COMBAT_MAGIC')
+            state['combat']['last_no_spell_orbs'] = 4
+            task._handle_combat_turn(state)
             self.assertEqual(task.device.click.call_args[0][0].name, 'WT_COMBAT_DEFEND')
+
+    def test_zero_slash_casts_magic_through_mirror_shield_and_rejects_zero_magic(self):
+        one_orb_card = {
+            'row': 0, 'col': 0, 'cx': 188, 'cy': 202,
+            'thumbs': 0, 'heal': 0, 'shield': 0, 'atk': 20, 'combo': False, 'orb_cost': 1,
+        }
+        self.assertIsNone(wt.pick_best_magic_card([one_orb_card], hp_ratio=0.95, enemy_is_tough=True, orb_count=2, just_broke=False))
+        self.assertIs(
+            wt.pick_best_magic_card([one_orb_card], hp_ratio=0.95, enemy_is_tough=True, orb_count=2, just_broke=False, force_cast=True),
+            one_orb_card,
+        )
+
+        # Positive magic preview casts even when slash_dmg == 0.
+        task = self._make_task()
+        task.device.image = _blank_frame(20)
+        st = {'combat': dict(wt_mod._new_combat_ctx(), slash_dmg=0, last_orbs=2, turn_count=10, selected_card=one_orb_card)}
+        with mock.patch.object(wt_mod, 'scan_magic_cards', return_value=[one_orb_card]), \
+             mock.patch.object(wt_mod, 'read_magic_damage', return_value=1250):
+            task._handle_magic_modal(st)
+        self.assertEqual(task.device.click.call_args[0][0].name, 'WT_MAGIC_CAST')
+        self.assertEqual(st['combat']['last_no_spell_orbs'], -1)
+
+        # Zero magic preview (non-utility) closes codex and records last_no_spell_orbs so next turn falls back.
+        task2 = self._make_task()
+        task2.device.image = _blank_frame(20)
+        st2 = {'combat': dict(wt_mod._new_combat_ctx(), slash_dmg=0, last_orbs=2, turn_count=10, selected_card=one_orb_card)}
+        with mock.patch.object(wt_mod, 'scan_magic_cards', return_value=[one_orb_card]), \
+             mock.patch.object(wt_mod, 'read_magic_damage', return_value=0):
+            task2._handle_magic_modal(st2)
+        self.assertIs(task2.device.click.call_args[0][0], assets.WINTER_TOWER_MAGIC_MODAL)
+        self.assertEqual(st2['combat']['last_no_spell_orbs'], 2)
+
+        # Lethal warning survival (`try_dodge=True`) still overrides zero-slash magic.
+        task3 = self._make_task()
+        st3 = {'combat': dict(wt_mod._new_combat_ctx(), enemy_name='古王', enemy_hp=30000, watch_checked_empty=True, items_checked_empty=True, try_dodge=True), 'deepest_depth': 22}
+        with mock.patch.object(wt_mod, 'player_hp_ratio', return_value=0.10), \
+             mock.patch.object(wt_mod, 'enemy_hp_ratio', return_value=0.05), \
+             mock.patch.object(wt_mod, 'ocr_int', return_value=60), \
+             mock.patch.object(wt_mod, 'count_orbs', return_value=10), \
+             mock.patch.object(wt_mod, 'read_slash_damage', return_value=0), \
+             mock.patch.object(wt_mod, 'is_slash_disabled', return_value=False), \
+             mock.patch.object(wt_mod, 'is_break_active', return_value=False), \
+             mock.patch.object(wt_mod, 'is_mabel_body_targeted', return_value=False):
+            task3._handle_combat_turn(st3)
+        self.assertEqual(task3.device.click.call_args[0][0].name, 'WT_COMBAT_DODGE')
 
     def test_stuck_portal_clicks_are_bounded_even_with_fresh_ocr(self):
         task = self._make_task()
@@ -1261,7 +1310,8 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
             task._handle_combat_turn(state)
         self.assertEqual(task.device.click.call_args[0][0].name, 'WT_COMBAT_DODGE')
 
-        # Gu Wang (`古王`) at slash == 0 with watch checked empty uses 回避 instead of 防御
+        # Gu Wang (`古王`) at slash == 0 with watch checked empty casts Magic while orbs are available,
+        # and falls back to 回避 instead of 防御 once Magic is unavailable or deals 0 damage.
         task2 = self._make_task()
         cctx2 = wt_mod._new_combat_ctx()
         cctx2.update(enemy_name='古王', enemy_hp=30000, watch_checked_empty=True)
@@ -1275,7 +1325,10 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
              mock.patch.object(wt_mod, 'is_break_active', return_value=False), \
              mock.patch.object(wt_mod, 'is_mabel_body_targeted', return_value=False):
             task2._handle_combat_turn(state2)
-        self.assertEqual(task2.device.click.call_args[0][0].name, 'WT_COMBAT_DODGE')
+            self.assertEqual(task2.device.click.call_args[0][0].name, 'WT_COMBAT_MAGIC')
+            cctx2['last_no_spell_orbs'] = 2
+            task2._handle_combat_turn(state2)
+            self.assertEqual(task2.device.click.call_args[0][0].name, 'WT_COMBAT_DODGE')
 
     def test_mabel_body_guard_and_familiar_targeting(self):
         img = _blank_frame(20)
@@ -4529,6 +4582,72 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
                 self.assertFalse(state.get('has_nero_shield'))
                 self.assertFalse(state.get('nero_shield_done'))
 
+    def test_candy_exchange_nero_fixture_and_scroll_offsets(self):
+        from pathlib import Path
+        fixture = Path(__file__).resolve().parents[1] / 'dev_tools' / 'fixtures' / 'resonance' / 'winter_tower' / 'candy_exchange_nero.png'
+        img = wt.load_image(str(fixture))
+        modal = wt.detect_generic_pink_modal(img)
+        self.assertIsNotNone(modal)
+        self.assertIn('糖果兑换', wt.read_modal_title(img, modal))
+        self.assertEqual(wt.find_exchange_row(img), (1017, 439))
+
+        for dy in (-130, 50):
+            shifted = img.copy()
+            vp = img[161:568, 443:1141]
+            new_vp = np.full_like(vp, (28, 12, 20))
+            h = vp.shape[0]
+            if dy < 0:
+                new_vp[:h + dy] = vp[-dy:]
+            else:
+                new_vp[dy:] = vp[:h - dy]
+            shifted[161:568, 443:1141] = new_vp
+            self.assertEqual(wt.find_exchange_row(shifted), (1017, 439 + dy), dy)
+
+        gray = img.copy()
+        gray[419:459, 945:1088] = (70, 70, 70)
+        self.assertIsNone(wt.find_exchange_row(gray))
+
+    def test_candy_exchange_scrolls_past_five_and_stops_at_bottom(self):
+        task = self._make_task()
+        modal = {'right_btn_xy': (1077, 597)}
+        img = _blank_frame(20)
+
+        # 6 misses followed by a hit on frame 7 must scroll cleanly without tripping click_record limits.
+        state = {
+            'current_depth': 15, 'restored_floors': {15}, 'floors': {},
+            'want_nero_depth15': True, 'exchange_scrolls': 0, 'same_modal_clicks': 0,
+        }
+        seq = [None] * 6 + [(1017, 439)]
+        with mock.patch.object(wt_mod, 'find_exchange_row', side_effect=seq), \
+                mock.patch.object(task, '_save_run_memory', return_value=True):
+            for _ in range(7):
+                task._handle_candy_exchange(state, img, modal, '白鸦糖果兑换')
+        self.assertEqual(task.device.swipe.call_count, 6)
+        self.assertEqual(task.device.click_record_remove.call_count, 6)
+        for args, _ in task.device.click_record_remove.call_args_list:
+            self.assertEqual(args, ('WT_EXCHANGE_SCROLL',))
+        self.assertEqual([args[0].name for args, _ in task.device.click.call_args_list], ['WT_EXCHANGE_BUY'])
+        self.assertEqual(state['exchange_scrolls'], 0)
+        self.assertTrue(state['nero_exchange_submitted'])
+
+        # Bottom reached (`same_modal_clicks = 1` with no match) stops scrolling immediately and defers detour.
+        task.device.swipe.reset_mock()
+        task.device.click.reset_mock()
+        task.device.click_record_remove.reset_mock()
+        state2 = {
+            'current_depth': 15, 'deepest_depth': 21, 'restored_floors': {15}, 'floors': {},
+            'want_nero_depth15': True, 'exchange_scrolls': 6, 'same_modal_clicks': 1,
+        }
+        with mock.patch.object(wt_mod, 'find_exchange_row', return_value=None), \
+                mock.patch.object(task, '_defer_gear_detour', wraps=task._defer_gear_detour) as defer_mock, \
+                mock.patch.object(task, '_save_run_memory', return_value=True):
+            task._handle_candy_exchange(state2, img, modal, '白鸦糖果兑换')
+        task.device.swipe.assert_not_called()
+        self.assertEqual([args[0].name for args, _ in task.device.click.call_args_list], ['WT_EXCHANGE_LEAVE'])
+        defer_mock.assert_called_once_with(state2, 'want_nero_depth15')
+        self.assertFalse(state2['want_nero_depth15'])
+        self.assertEqual(state2['exchange_scrolls'], 0)
+
     def test_gear_detour_retry_requires_progress_and_resets_per_run(self):
         task = self._make_task()
         state = {'deepest_depth': 21, 'current_depth': 7, 'floors': {}, 'frontier_deaths': 0,
@@ -4547,9 +4666,411 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
         state.update(nero_exchange_submitted=True, pending_equip=('a', 'b'), no_backtrack_depths={21})
         wt_mod._reset_run_state(state)
         self.assertFalse(state['detour_retry_depths'])
+        self.assertFalse(state['detour_failed_goals'])
         self.assertFalse(state['no_backtrack_depths'])
         self.assertFalse(state['nero_exchange_submitted'])
         self.assertNotIn('pending_equip', state)
+
+    def test_crimson_stairs_classification_dedup_and_backtrack(self):
+        from pathlib import Path
+        wt._BOARD_TEMPLATES = None
+        tpls = wt.load_board_templates()
+        fx_dir = Path(__file__).resolve().parents[1] / 'dev_tools' / 'fixtures' / 'resonance' / 'winter_tower'
+        hud = {
+            'depth': 22, 'hp': 630, 'max_hp': 630, 'hp_ratio': 1.0,
+            'atk': 286, 'def': 175, 'soul': 3541, 'obs_soul': 1150, 'orbs': 0,
+            'keys': {'bronze': 3, 'blood': 4, 'master': 5},
+        }
+        for name in ('crimson_d22_stairs.png', 'crimson_d25_stairs.png'):
+            img = wt.load_image(str(fx_dir / name))
+            grid, _ = wt.classify_board(img, templates=tpls)
+            stairs = [(r, c) for r in range(8) for c in range(8) if grid[r][c] == 'stairs']
+            self.assertEqual(stairs, [(7, 3)], f'{name}: unexpected stairs {stairs}')
+            if name == 'crimson_d22_stairs.png':
+                dup_grid = [row[:] for row in grid]
+                dup_grid[4][4] = 'stairs'
+                wt._dedup_stairs(dup_grid, img, tpls, True)
+                self.assertEqual(dup_grid[7][3], 'stairs')
+                self.assertNotEqual(dup_grid[4][4], 'stairs')
+
+                bt_grid = [row[:] for row in grid]
+                bt_grid[7][2] = 'floor'
+                self.assertEqual(
+                    wt.choose_next_board_target(
+                        bt_grid, (6, 3), 22, 22, wt_mod._new_floor_mem(), hud, warp_target_depth=13,
+                    ),
+                    (7, 3, 'stairs_backtrack'),
+                )
+
+    def test_no_backtrack_floor_does_not_exhaust_detour_retry(self):
+        import tempfile
+        from pathlib import Path
+
+        hud_base = {
+            'hp': 750, 'max_hp': 750, 'hp_ratio': 1.0,
+            'atk': 290, 'def': 190, 'soul': 4000, 'obs_soul': 1150, 'orbs': 3,
+            'keys': {'bronze': 2, 'blood': 2, 'master': 2},
+        }
+        g_blocked = [['floor'] * 8 for _ in range(8)]
+        g_blocked[4][4] = 'player'
+        g_bf = [['floor'] * 8 for _ in range(8)]
+        g_bf[4][4] = 'player'
+        g_bf[4][5] = 'bonfire_lit'
+
+        # Case A: route-blocked intermediate floors advance retry depth without burning retry budget.
+        task = self._make_task()
+        task.device.image = _blank_frame(72)
+        task.device.click = lambda btn: None
+        task._report_progress = lambda *a, **kw: None
+        state = {
+            'current_depth': 11, 'deepest_depth': 21, 'frontier_deaths': 0,
+            'floors': {11: wt_mod._new_floor_mem(), 22: wt_mod._new_floor_mem(),
+                       23: wt_mod._new_floor_mem(), 25: wt_mod._new_floor_mem()},
+            'pending_target': None, 'last_player_pos': (4, 4), 'prev_board': None,
+            'still_frames': 2, 'stall': wt_mod.Timer(90).start(), 'no_target_streak': 0,
+            'combat': wt_mod._new_combat_ctx(), 'was_in_combat': False,
+            'has_vorpal': True, 'vorpal_ur': False, 'forge_depth': 13,
+            'want_forge_depth5': True, 'detour_retry_depths': {}, 'detour_failed_goals': set(),
+            'no_backtrack_depths': set(), 'npc_pos': {13: (0, 3)},
+        }
+        for depth, deepest, expect_retry in ((11, 21, 22), (22, 22, 23), (23, 23, 24)):
+            state.update(current_depth=depth, deepest_depth=deepest, pending_target=None,
+                         prev_board=None, still_frames=2, no_target_streak=0)
+            if depth in (22, 23):
+                state['want_forge_depth5'] = True
+            with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud_base, depth=depth)), \
+                 mock.patch.object(wt_mod, 'classify_board', return_value=(g_blocked, (4, 4))):
+                task._step_board_explore(state)
+            self.assertFalse(state['want_forge_depth5'])
+            self.assertIn(depth, state['no_backtrack_depths'])
+            self.assertEqual(state['detour_retry_depths']['want_forge_depth5'], expect_retry)
+            self.assertNotIn('want_forge_depth5', state['detour_failed_goals'])
+
+        state.update(current_depth=25, deepest_depth=25, pending_target=None,
+                     prev_board=None, still_frames=2, no_target_streak=0)
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud_base, depth=25)), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(g_bf, (4, 4))):
+            res = task._step_board_explore(state)
+        self.assertEqual(res, 'tapped')
+        self.assertTrue(state['want_forge_depth5'])
+        task._defer_gear_detour(state, 'want_forge_depth5')
+        self.assertEqual(state['detour_retry_depths']['want_forge_depth5'], 26)
+        self.assertIn('want_forge_depth5', state['detour_failed_goals'])
+        task._defer_gear_detour(state, 'want_forge_depth5')
+        self.assertIsNone(state['detour_retry_depths']['want_forge_depth5'])
+
+        # Case B: 1 real destination failure followed by no-backtrack floors still retries at Depth 25.
+        state_b = {
+            'current_depth': 21, 'deepest_depth': 21, 'frontier_deaths': 0,
+            'floors': {25: wt_mod._new_floor_mem()}, 'detour_retry_depths': {},
+            'detour_failed_goals': set(), 'no_backtrack_depths': set(),
+            'want_nero_depth15': True,
+        }
+        task._defer_gear_detour(state_b, 'want_nero_depth15')
+        self.assertEqual(state_b['detour_retry_depths']['want_nero_depth15'], 22)
+        self.assertIn('want_nero_depth15', state_b['detour_failed_goals'])
+        for d in (22, 23):
+            state_b.update(current_depth=d, deepest_depth=d, want_nero_depth15=True)
+            task._defer_gear_detour(state_b, 'want_nero_depth15', consume_retry=False)
+            self.assertEqual(state_b['detour_retry_depths']['want_nero_depth15'], d + 1)
+        state_b.update(current_depth=25, deepest_depth=25, pending_target=None,
+                       prev_board=None, still_frames=2, no_target_streak=0,
+                       stall=wt_mod.Timer(90).start(), combat=wt_mod._new_combat_ctx(),
+                       was_in_combat=False, last_player_pos=(4, 4),
+                       has_nero_shield=False, nero_shield_done=False, npc_pos={15: (0, 3)})
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud_base, depth=25)), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(g_bf, (4, 4))):
+            res_b = task._step_board_explore(state_b)
+        self.assertEqual(res_b, 'tapped')
+        self.assertTrue(state_b['want_nero_depth15'])
+        task._defer_gear_detour(state_b, 'want_nero_depth15')
+        self.assertIsNone(state_b['detour_retry_depths']['want_nero_depth15'])
+        task._defer_gear_detour(state_b, 'want_nero_depth15', consume_retry=False)
+        self.assertIsNone(state_b['detour_retry_depths']['want_nero_depth15'])
+
+        # Persistence round-trip + legacy fallback (no detour_failed_goals key).
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            g_save = [['floor'] * 8 for _ in range(8)]
+            g_save[0][0] = 'stairs'
+            g_save[0][7] = 'portal_open'
+            g_save[7][0] = 'wall'
+            g_save[7][1] = 'wall'
+            g_save[7][2] = 'wall'
+            g_save[7][3] = 'wall'
+            t_save = self._make_task()
+            t_save.config.config_name = 'wt_detour_failed_test'
+            fm16 = wt_mod._new_floor_mem()
+            fm16['layout'] = wt_mod.floor_layout_fingerprint(g_save)
+            fm16['done'].add((2, 2))
+            st_save = {
+                'current_depth': 16, 'deepest_depth': 22, 'floors': {16: fm16},
+                'last_hud': {'max_hp': 660, 'atk': 226, 'def': 162},
+                'detour_retry_depths': {'want_nero_depth15': 23, 'want_d7_boss': None},
+                'detour_failed_goals': {'want_nero_depth15', 'want_d7_boss'},
+            }
+            with mock.patch.object(wt_mod, 'WINTER_TOWER_STATE_DIR', tmp_path):
+                t_save._save_run_memory(st_save)
+                t_load = self._make_task()
+                t_load.config.config_name = 'wt_detour_failed_test'
+                st_load = {'current_depth': 16, 'deepest_depth': 16, 'floors': {}}
+                self.assertTrue(t_load._try_restore_floor_memory(st_load, 16, g_save, st_save['last_hud']))
+                self.assertEqual(st_load['detour_failed_goals'], {'want_nero_depth15', 'want_d7_boss'})
+
+                legacy_mem = dict(st_save['persisted_mem'])
+                legacy_mem['flags'] = dict(legacy_mem['flags'])
+                legacy_mem['flags'].pop('detour_failed_goals', None)
+                wt_mod.save_winter_tower_memory('wt_detour_failed_test', legacy_mem, state_dir=tmp_path)
+                st_legacy = {'current_depth': 16, 'deepest_depth': 16, 'floors': {}}
+                self.assertTrue(t_load._try_restore_floor_memory(st_legacy, 16, g_save, st_save['last_hud']))
+                self.assertEqual(st_legacy['detour_failed_goals'], {'want_d7_boss'})
+
+    def test_bonfire_warp_ocr_bounds_and_depth28_no_reopen(self):
+        # Real OCR menus from 2026-12-27_TEST.txt
+        menu1 = [
+            '传送至深度1蕊', '传送至深度3', '传送至深度S', '传送至深度8s',
+            '传送至深度11', '传送至深度1', '传送至深度18', '传送至深度20', '离开',
+        ]
+        self.assertEqual(
+            [d for _, d in wt._infer_bonfire_depths(menu1)],
+            [1, 3, 5, 8, 11, 15, 18, 20],
+        )
+        hud25 = {'hp': 720, 'max_hp': 720, 'hp_ratio': 1.0, 'atk': 262, 'def': 184, 'soul': 4612, 'keys': {}}
+        self.assertEqual(
+            wt.decide_floating_menu_action(menu1, {}, hud25, depth=25, deepest_depth=25),
+            ('leave', 8),
+        )
+
+        menu2 = [
+            '传送至深度1', '传送至深度3', '传送至深度S', '传送至深度8',
+            '传送至深度11蕊', '传送至深度1S', '传送至深度13', '传送至深度2S', '离开',
+        ]
+        self.assertEqual(
+            [d for _, d in wt._infer_bonfire_depths(menu2)],
+            [1, 3, 5, 8, 11, 15, 18, 25],
+        )
+        self.assertEqual(
+            wt.decide_floating_menu_action(menu2, {}, hud25, depth=20, deepest_depth=25),
+            ('click', 7),
+        )
+
+        menu3 = [
+            '传送至深度1恳', '传送至深度3', '传送至深度S', '传送至深度8',
+            '传送至深度1蕊', '传送至深度1S象', '传送至深度18', '传送至深度20', '传送至深度2S', '离开',
+        ]
+        self.assertEqual(
+            [d for _, d in wt._infer_bonfire_depths(menu3)],
+            [1, 3, 5, 8, 11, 15, 18, 20, 25],
+        )
+        self.assertEqual(wt._parse_warp_depth('传送至深度86'), 8)
+
+        # Depth 28 should not reopen an already-lit bonfire when warp_target_depth is None
+        g28 = [['floor'] * 8 for _ in range(8)]
+        g28[6][3] = 'player'
+        g28[7][3] = 'bonfire_lit'
+        g28[3][3] = 'boss'
+        hud28 = dict(hud25, depth=28)
+        target28 = wt.choose_next_board_target(g28, (6, 3), 28, 28, wt_mod._new_floor_mem(), hud28, warp_target_depth=None)
+        self.assertTrue(target28 is None or target28[2] != 'bonfire_warp')
+
+        # Lighting a bonfire with no active warp target updates cached tile kind and marks it done
+        # so update_floor_tiles does not wipe `done` when the bonfire transitions unlit -> lit.
+        task = self._make_task()
+        task.device.image = _blank_frame(20)
+        fm = wt_mod._new_floor_mem()
+        fm['tiles'][(7, 3)] = 'bonfire_unlit'
+        st = {
+            'current_depth': 28, 'deepest_depth': 28, 'frontier_deaths': 0, 'floors': {28: fm},
+            'last_hud': hud28, 'pending_target': (7, 3, 'bonfire_light', (6, 3)),
+            'free_train_checked': set(), 'stall': wt_mod.Timer(90).start(),
+        }
+        menu_light = {'rows': [(733, 630), (733, 670)], 'panel_box': (650, 590, 820, 690)}
+        with mock.patch.object(wt_mod, 'read_floating_menu_options', return_value=['点燃', '离开']), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={'name': '篝火', 'text': '篝火'}), \
+             mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud28):
+            task._handle_floating_menu(st, menu_light)
+        self.assertEqual(fm['tiles'][(7, 3)], 'bonfire_lit')
+        self.assertIn((7, 3), fm['done'])
+        self.assertTrue(wt.update_floor_tiles(fm, g28, (6, 3)))
+        self.assertIn((7, 3), fm['done'])
+        target5 = wt.choose_next_board_target(g28, (6, 3), 5, 5, fm, hud28, warp_target_depth=None)
+        self.assertTrue(target5 is None or target5[2] != 'bonfire_warp')
+
+    def test_detour_bonfire_stay_blood_corridor_and_ocr_garbles(self):
+        hud = {
+            'depth': 15, 'hp': 660, 'max_hp': 660, 'hp_ratio': 1.0,
+            'atk': 261, 'def': 189, 'soul': 4085, 'obs_soul': 1045, 'orbs': 3,
+            'keys': {'bronze': 2, 'blood': 2, 'master': 2},
+        }
+        # 1. Never warp away from active detour destination when stepping onto a lit bonfire.
+        m15 = [
+            '传送至深度1基', '传送至深度S', '传送至深度8', '传送至深度11',
+            '传送至深度13', '传送至深度18', '传送至深度20', '离开',
+        ]
+        self.assertEqual(
+            wt.decide_floating_menu_action(m15, {}, hud, depth=15, deepest_depth=21, warp_target_depth=15),
+            ('leave', 7),
+        )
+
+        # 2. Bonfire OCR prefix garbles (`砖送至深度1S`, `送至深度1`).
+        m20 = [
+            '传送至深度1', '传送至深度S', '传送至深度8&', '传送至深度11蕊',
+            '传送至深度13', '砖送至深度1S', '传送至深度18', '离开',
+        ]
+        self.assertEqual([d for _, d in wt._infer_bonfire_depths(m20)], [1, 5, 8, 11, 13, 15, 18])
+        self.assertEqual(
+            wt.decide_floating_menu_action(m20, {}, hud, depth=20, deepest_depth=21, warp_target_depth=15),
+            ('click', 5),
+        )
+        self.assertEqual(wt._parse_warp_depth('送至深度1'), 1)
+
+        # 3. Investigated bloodstain (`有字的血痕`) classified as `'entity'` becomes walkable+done on Depth 7 (4, 6).
+        task = self._make_task()
+        task.device.image = _blank_frame(20)
+        fm7 = wt_mod._new_floor_mem()
+        st7 = {
+            'current_depth': 7, 'deepest_depth': 21, 'frontier_deaths': 0,
+            'floors': {7: fm7}, 'last_hud': dict(hud, depth=7),
+            'pending_target': (4, 6, 'explore_entity', (5, 6)),
+            'free_train_checked': set(), 'stall': wt_mod.Timer(90).start(),
+            'want_d7_boss': True, 'd7_vault_unlocked': True,
+        }
+        menu_inv = {'rows': [(717, 383), (717, 423)], 'panel_box': (650, 340, 820, 440)}
+        with mock.patch.object(wt_mod, 'read_floating_menu_options', return_value=['调查', '离开']), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={'name': '育字的血痕', 'text': '石面上留着几行细小小的血字'}), \
+             mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud, depth=7)):
+            task._handle_floating_menu(st7, menu_inv)
+        self.assertEqual(st7['inspect_after_menu'], (7, (4, 6), 'blood'))
+
+        g7 = [['wall'] * 8 for _ in range(8)]
+        g7[5][6] = 'player'
+        g7[4][6] = 'entity'
+        g7[3][6] = 'door'
+        g7[2][6] = 'boss'
+        task.device.image = _blank_frame(72)
+        st7.update(pending_target=None, prev_board=None, still_frames=2, no_target_streak=0,
+                   last_player_pos=(5, 6), combat=wt_mod._new_combat_ctx(), was_in_combat=False)
+        clicks = []
+        task.device.click = lambda btn: clicks.append(btn.name)
+        task._report_progress = lambda *a, **kw: None
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud, depth=7)), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(g7, (5, 6))):
+            res = task._step_board_explore(st7)
+        self.assertEqual(res, 'tapped')
+        self.assertTrue(st7['want_d7_boss'])
+        self.assertIn((4, 6), fm7['walkable'])
+        self.assertIn((4, 6), fm7['done'])
+        self.assertNotIn((4, 6), fm7['skipped'])
+        self.assertEqual(clicks, ['WT_TILE_3_6'])
+
+        # 4. Bonfire `'卢燃'` OCR + White Crow `'白鸦糖'` fade-in title.
+        fm11 = wt_mod._new_floor_mem()
+        fm11['tiles'][(7, 3)] = 'bonfire_unlit'
+        st11 = {
+            'current_depth': 11, 'deepest_depth': 11, 'frontier_deaths': 0,
+            'floors': {11: fm11}, 'last_hud': dict(hud, depth=11),
+            'pending_target': (7, 3, 'bonfire_light', (6, 3)),
+            'free_train_checked': set(), 'stall': wt_mod.Timer(90).start(),
+        }
+        menu_lr = {'rows': [(733, 630), (733, 670)], 'panel_box': (650, 590, 820, 690)}
+        with mock.patch.object(wt_mod, 'read_floating_menu_options', return_value=['卢燃', '高开']), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={'name': '篝火', 'text': '篝火'}), \
+             mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud, depth=11)):
+            task._handle_floating_menu(st11, menu_lr)
+        self.assertEqual(fm11['tiles'][(7, 3)], 'bonfire_lit')
+        self.assertIn((7, 3), fm11['done'])
+
+        st15 = {
+            'current_depth': 15, 'restored_floors': {15}, 'exchange_scrolls': 0,
+            'nero_exchange_submitted': False, 'has_nero_shield': False,
+        }
+        ex_modal = {'right_btn_xy': (1080, 596)}
+        with mock.patch.object(wt_mod, 'find_exchange_row', return_value=(1017, 379)) as find_mock, \
+             mock.patch.object(task, '_save_run_memory', return_value=True):
+            task._handle_candy_exchange(st15, _blank_frame(20), ex_modal, '白鸦糖')
+        find_mock.assert_called_once()
+        self.assertTrue(st15['nero_exchange_submitted'])
+
+    def test_revisited_blood_entity_walkable_and_depth11_forge_fallback(self):
+        # 1. Revisited `育字的血痕` / `又是这里啊` on Depth 7 (4, 6) classified as `entity` with is_blood_tile=True
+        #    must become both `done` and `walkable` so Grimm walks through to (3, 6) instead of deferring Lord.
+        task = self._make_task()
+        task.device.image = _blank_frame(72)
+        clicks = []
+        task.device.click = lambda btn: clicks.append(btn.name)
+        task._report_progress = lambda *a, **kw: None
+        hud7 = {
+            'depth': 7, 'hp': 686, 'max_hp': 690, 'hp_ratio': 0.99,
+            'atk': 338, 'def': 214, 'soul': 6012, 'obs_soul': 837, 'orbs': 3,
+            'keys': {'bronze': 2, 'blood': 2, 'master': 2},
+        }
+        g7 = [['wall'] * 8 for _ in range(8)]
+        g7[5][6] = 'player'
+        g7[4][6] = 'entity'
+        g7[3][6] = 'door'
+        g7[2][6] = 'boss'
+        fm7 = wt_mod._new_floor_mem()
+        st7 = {
+            'current_depth': 7, 'deepest_depth': 26, 'frontier_deaths': 0,
+            'floors': {7: fm7}, 'pending_target': (4, 6, 'explore_entity', (5, 6)),
+            'last_player_pos': (5, 6), 'prev_board': None, 'still_frames': 2,
+            'stall': wt_mod.Timer(90).start(), 'no_target_streak': 0,
+            'combat': wt_mod._new_combat_ctx(), 'was_in_combat': False,
+            'want_d7_boss': True, 'd7_vault_unlocked': True,
+        }
+        enc_revisit = {'name': '育字的血痕', 'text': '育字的血痕 又是这里啊', 'is_enemy': False, 'is_depleted': False}
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud7), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(g7, (5, 6))), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value=enc_revisit), \
+             mock.patch.object(wt_mod, 'is_blood_tile', return_value=True):
+            res = task._step_board_explore(st7)
+        self.assertEqual(res, 'tapped')
+        self.assertTrue(st7['want_d7_boss'])
+        self.assertIn((4, 6), fm7['done'])
+        self.assertIn((4, 6), fm7['walkable'])
+        self.assertEqual(clicks, ['WT_TILE_3_6'])
+
+        # 2. Depth 5 -> Depth 13 -> Depth 11 White Bear forge fallback when 11 is in npc_pos.
+        g_empty = [['floor'] * 8 for _ in range(8)]
+        g_empty[6][3] = 'player'
+        g_empty[3][3] = 'bonfire_lit'
+        st_f = {
+            'current_depth': 5, 'deepest_depth': 25, 'frontier_deaths': 0,
+            'has_vorpal': True, 'vorpal_ur': False, 'want_forge_depth5': True,
+            'npc_pos': {5: (6, 3), 11: (3, 1), 13: (3, 3)},
+            'floors': {}, 'pending_target': None, 'last_player_pos': (6, 3),
+            'prev_board': None, 'still_frames': 2, 'stall': wt_mod.Timer(90).start(),
+            'no_target_streak': 0, 'combat': wt_mod._new_combat_ctx(), 'was_in_combat': False,
+        }
+        for d in (5, 13, 11):
+            fm_d = wt_mod._new_floor_mem()
+            fm_d['tiles'] = {(r, c): g_empty[r][c] for r in range(8) for c in range(8) if (r, c) != (6, 3)}
+            fm_d['done'].add((3, 3))
+            st_f['floors'][d] = fm_d
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud7, depth=5)), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(g_empty, (6, 3))):
+            task._step_board_explore(st_f)
+        self.assertTrue(st_f['forge_depth5_missing'])
+        self.assertEqual(st_f['forge_depth'], 13)
+        self.assertTrue(st_f['want_forge_depth5'])
+
+        st_f.update(current_depth=13, pending_target=None, prev_board=None, still_frames=2)
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud7, depth=13)), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(g_empty, (6, 3))):
+            task._step_board_explore(st_f)
+        self.assertEqual(st_f['forge_depth'], 11)
+        self.assertTrue(st_f['want_forge_depth5'])
+        self.assertFalse(st_f.get('forge_missing'))
+
+        st_f.update(current_depth=11, pending_target=None, prev_board=None, still_frames=2)
+        g_11 = [row[:] for row in g_empty]
+        g_11[3][1] = 'floor'
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud7, depth=11)), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(g_11, (6, 3))):
+            task._step_board_explore(st_f)
+        self.assertTrue(st_f['forge_depth11_missing'])
+        self.assertFalse(st_f['want_forge_depth5'])
+        self.assertTrue(st_f['forge_missing'])
 
     def test_vorpal_flag_persistence_nero_shield_and_depth7_ur_ring_detours(self):
         """Verify persisted has_vorpal + Depth 5/13 forge, Depth 21->15 Nero Shield candy filter, and Depth 21->7 UR ring boss."""
@@ -4860,6 +5381,519 @@ class TestWinterTowerTaskLoop(unittest.TestCase):
         top_dlg[166:170, 24:1256] = (185, 70, 115)
         self.assertTrue(wt.detect_top_dialog(top_dlg))
         self.assertFalse(wt.detect_top_dialog(_blank_frame(20)))
+
+    @mock.patch('module.base.timer.time', return_value=100.0)
+    def test_corpse_ocr_drop_and_delayed_loot_guard_prevent_premature_stall(self, clock):
+        # Depth 17 `卡尔的遗体` regression: OCR `['叟刮', '离开']` must still get the 3.5s delayed-loot wait
+        # and arm `loot_modal_guard` so locked board taps during the 7.3s reward animation before `学会·火焰新星`
+        # neither poison `attempts`/`taps` nor prematurely stall the floor.
+        task = self._make_task()
+        task.device.image = _blank_frame(72)
+        grid = [['wall'] * 8 for _ in range(8)]
+        grid[3][2] = 'player'
+        grid[4][2] = 'corpse'
+        grid[5][2] = 'floor'
+        grid[6][2] = 'pickup'
+        grid[7][7] = 'portal_closed'
+        fmem = wt_mod._new_floor_mem()
+        wt.update_floor_tiles(fmem, grid, (3, 2))
+        state = {
+            'current_depth': 17, 'deepest_depth': 17, 'frontier_deaths': 0,
+            'floors': {17: fmem}, 'restored_floors': {17},
+            'pending_target': (4, 2, 'explore_entity', (3, 2)),
+            'last_player_pos': (3, 2), 'still_frames': 2, 'prev_board': None,
+            'stall': wt_mod.Timer(90).start(), 'no_target_streak': 0,
+            'combat': wt_mod._new_combat_ctx(),
+        }
+        hud = {'depth': 17, 'hp': 660, 'max_hp': 660, 'hp_ratio': 1.0, 'atk': 199, 'def': 140,
+               'soul': 1455, 'obs_soul': 566, 'orbs': 5, 'keys': {'bronze': 3, 'blood': 4, 'master': 5}}
+        menu = {'x1': 580, 'y1': 350, 'x2': 720, 'y2': 440, 'rows': [(641, 380), (641, 425)], 'row_h': 44.0}
+        with mock.patch.object(wt_mod, 'read_floating_menu_options', return_value=['叟刮', '离开']), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={}), \
+             mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud):
+            wait_s = task._handle_floating_menu(state, menu)
+        self.assertEqual(wait_s, 3.5)
+        self.assertIsNotNone(state.get('loot_modal_guard'))
+        self.assertEqual(state['inspect_after_menu'], (17, (4, 2), True))
+
+        # Repeated unresponsive taps while input is locked (<10s) must return `confirm_done` without burning attempts/taps.
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={}), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(grid, (3, 2))):
+            for t_now in (103.6, 105.5, 107.4):
+                clock.return_value = t_now
+                state.update(prev_board=None, still_frames=2)
+                self.assertEqual(task._step_board_explore(state), 'tapped')
+                self.assertEqual(state['pending_target'][:2], (5, 2))
+                clock.return_value = t_now + 1.0
+                state.update(prev_board=None, still_frames=2)
+                self.assertEqual(task._step_board_explore(state), 'confirm_done')
+                self.assertEqual(fmem['attempts'], {})
+                self.assertEqual(fmem['taps'].get(((3, 2), (5, 2)), 0), 0)
+
+            # Once the 10s guard expires, unresponsive taps resume normal attempt accounting (strictly bounded).
+            clock.return_value = 110.5
+            state.update(prev_board=None, still_frames=2)
+            self.assertEqual(task._step_board_explore(state), 'tapped')
+            state.update(prev_board=None, still_frames=2)
+            self.assertEqual(task._step_board_explore(state), 'tapped')
+            self.assertEqual(fmem['attempts'].get((5, 2)), 1)
+
+        # Also guard the last-target `target is None` branch so a floor never exits before the delayed modal opens.
+        fmem2 = wt_mod._new_floor_mem()
+        g_done = [['wall'] * 8 for _ in range(8)]
+        g_done[3][2] = 'player'
+        g_done[3][3] = 'stairs'
+        wt.update_floor_tiles(fmem2, g_done, (3, 2))
+        fmem2['stairs'].add((3, 3))
+        fmem2['done'].add((3, 3))
+        clock.return_value = 200.0
+        st2 = {
+            'current_depth': 17, 'deepest_depth': 17, 'frontier_deaths': 0,
+            'floors': {17: fmem2}, 'restored_floors': {17},
+            'pending_target': None, 'last_player_pos': (3, 2),
+            'still_frames': 2, 'prev_board': None,
+            'stall': wt_mod.Timer(90).start(), 'no_target_streak': 5,
+            'empty_snapshot': (17, (3, 2)),
+            'loot_modal_guard': wt_mod.Timer(10).start(),
+            'combat': wt_mod._new_combat_ctx(),
+        }
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(g_done, (3, 2))):
+            clock.return_value = 207.0
+            self.assertEqual(task._step_board_explore(st2), 'confirm_done')
+            clock.return_value = 211.0
+            st2.update(prev_board=None, still_frames=2)
+            self.assertEqual(task._step_board_explore(st2), 'done')
+
+    def test_stale_portals_filtered_and_never_self_clicked(self):
+        from module.resonance import winter_tower_state as wts
+        grid = [['wall'] * 8 for _ in range(8)]
+        for r in range(1, 7):
+            grid[r][3] = 'floor'
+        grid[0][3] = 'portal_open'
+        grid[0][4] = 'entity'
+        grid[6][2] = 'bonfire_lit'
+        grid[7][3] = 'stairs'
+
+        raw = {
+            'layout': wts.floor_layout_fingerprint(grid),
+            'done': [], 'walls': [], 'walkable': [], 'stairs': [],
+            'portals': [[3, 3], [6, 2], [7, 3], [0, 3], [0, 4]],
+            'fountains': [], 'locked_doors': [], 'locked_chests': [],
+            'lock_keys': {}, 'fountain_prices': {}, 'fountain_leaves': {},
+        }
+        mem = wt_mod._new_floor_mem()
+        self.assertTrue(wts.deserialize_floor_memory(raw, grid, mem))
+        self.assertEqual(mem['portals'], {(0, 3), (0, 4)})
+
+        grid_play = [list(row) for row in grid]
+        grid_play[3][3] = 'player'
+        grid_play[3][4] = 'floor'
+        mem_dirty = wt_mod._new_floor_mem()
+        mem_dirty['portals'] = {(3, 3), (3, 4), (0, 3)}
+        mem_dirty['done'].add((6, 2))
+        hud = {'hp': 500, 'max_hp': 690, 'hp_ratio': 0.72, 'atk': 220, 'def': 150, 'soul': 1000, 'obs_soul': 100, 'keys': {}}
+        self.assertEqual(
+            wt.choose_next_board_target(grid_play, (3, 3), 20, 21, mem_dirty, hud, warp_target_depth=None),
+            (0, 3, 'portal_climb'),
+        )
+
+        # Transition portal recording: only 1-floor portal/explore transitions from non-walkable tiles qualify.
+        task = self._make_task()
+        task.device.image = _blank_frame(72)
+        task._save_run_memory = mock.MagicMock(return_value=True)
+        task._report_progress = mock.MagicMock()
+        g_next = [['floor'] * 8 for _ in range(8)]
+        g_next[6][3] = 'player'
+        cases = [
+            (20, 21, (3, 3, 'approach_target', (0, 3)), 'floor', False),
+            (11, 20, (7, 3, 'bonfire_warp', (7, 3)), 'bonfire_lit', False),
+            (20, 21, (0, 3, 'portal_climb', (0, 3)), 'floor', False),
+            (20, 21, (0, 3, 'portal_climb', (0, 3)), 'portal_open', True),
+        ]
+        for prev_d, next_d, pend, tile_kind, expect_saved in cases:
+            prev_fm = wt_mod._new_floor_mem()
+            ppos = (pend[0], pend[1])
+            prev_fm['tiles'][ppos] = tile_kind
+            st = {
+                'current_depth': prev_d, 'deepest_depth': next_d, 'frontier_deaths': 0,
+                'next_depth': next_d, 'floors': {prev_d: prev_fm}, 'restored_floors': {prev_d, next_d},
+                'pending_target': pend, 'last_player_pos': (3, 3),
+                'still_frames': 2, 'prev_board': None,
+                'stall': wt_mod.Timer(90).start(), 'combat': wt_mod._new_combat_ctx(),
+            }
+            with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud, depth=next_d)), \
+                 mock.patch.object(wt_mod, 'classify_board', return_value=(g_next, (6, 3))):
+                task._step_board_explore(st)
+            self.assertEqual(ppos in prev_fm['portals'], expect_saved, (prev_d, next_d, pend, tile_kind))
+
+        # Active exploration self-heals stale floor/bonfire portal entries while keeping real portals.
+        grid_heal = [list(row) for row in grid]
+        grid_heal[2][3] = 'player'
+        fm20 = wt_mod._new_floor_mem()
+        fm20['portals'] = {(3, 3), (6, 2), (0, 3)}
+        st_heal = {
+            'current_depth': 20, 'deepest_depth': 21, 'frontier_deaths': 0,
+            'floors': {20: fm20}, 'restored_floors': {20},
+            'pending_target': None, 'last_player_pos': (2, 3),
+            'still_frames': 2, 'prev_board': None,
+            'stall': wt_mod.Timer(90).start(), 'combat': wt_mod._new_combat_ctx(),
+        }
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud, depth=20)), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(grid_heal, (2, 3))):
+            task._step_board_explore(st_heal)
+        self.assertEqual(fm20['portals'], {(0, 3)})
+
+    def test_forge_detour_depth_priority_any_floor_and_upward_portal_climb(self):
+        task = self._make_task()
+        task.device.image = _blank_frame(72)
+        menu = {'x1': 400, 'y1': 80, 'x2': 580, 'y2': 260, 'rows': [(490, 100), (490, 140), (490, 180), (490, 220)]}
+        opts = ['交谈', '购买', '锻造', '离开']
+        hud = {'depth': 5, 'hp': 560, 'max_hp': 690, 'hp_ratio': 0.81, 'atk': 226, 'def': 157, 'soul': 2882, 'keys': {}}
+
+        def run_menu(st, depth):
+            st['current_depth'] = depth
+            st['menu_tries'] = 0
+            st['menu_refused'] = False
+            st['menu_dismiss_tries'] = 0
+            st['pending_target'] = (3, 1, 'explore_entity')
+            task.device.click.reset_mock()
+            with mock.patch.object(wt_mod, 'read_floating_menu_options', return_value=opts), \
+                 mock.patch.object(wt_mod, 'read_encounter_info', return_value={'name': '梅贝尔', 'text': ''}), \
+                 mock.patch.object(wt_mod, 'read_hud_stats', return_value=dict(hud, depth=depth)):
+                task._handle_floating_menu(st, menu)
+            return [args[0].name for args, _ in task.device.click.call_args_list]
+
+        # Depth 5 beats 11 and 13; 11 beats 13.
+        st1 = {'current_depth': 5, 'deepest_depth': 21, 'frontier_deaths': 0, 'floors': {},
+               'free_train_checked': set(), 'stall': wt_mod.Timer(90).start()}
+        run_menu(st1, 5)
+        self.assertEqual(st1['forge_depth'], 5)
+        run_menu(st1, 11)
+        self.assertEqual(st1['forge_depth'], 5)
+        run_menu(st1, 13)
+        self.assertEqual(st1['forge_depth'], 5)
+
+        st2 = {'current_depth': 11, 'deepest_depth': 21, 'frontier_deaths': 0, 'floors': {},
+               'free_train_checked': set(), 'stall': wt_mod.Timer(90).start(),
+               'has_vorpal': True, 'vorpal_ur': False, 'want_forge_depth5': True}
+        clicks = run_menu(st2, 11)
+        self.assertEqual(st2['forge_depth'], 11)
+        self.assertEqual(clicks, ['WT_MENU_ROW_2'])  # Clicked `锻造`, NOT leave!
+        run_menu(st2, 13)
+        self.assertEqual(st2['forge_depth'], 11)
+        run_menu(st2, 5)
+        self.assertEqual(st2['forge_depth'], 5)
+
+        # Even when forge_depth is fixed at 13, encountering `锻造` at Depth 11 with Vorpal + >=2871 souls clicks it.
+        st3 = {'current_depth': 11, 'deepest_depth': 21, 'frontier_deaths': 0, 'floors': {},
+               'free_train_checked': set(), 'stall': wt_mod.Timer(90).start(),
+               'has_vorpal': True, 'vorpal_ur': False, 'want_forge_depth5': True, 'forge_depth': 13}
+        self.assertEqual(run_menu(st3, 11), ['WT_MENU_ROW_2'])
+
+        # When warp_target_depth (13) > current depth (11) and bonfire is done, climb straight via open portal.
+        g11 = [['floor'] * 8 for _ in range(8)]
+        g11[3][1] = 'player'
+        g11[4][2] = 'entity'
+        g11[7][3] = 'bonfire_lit'
+        g11[0][2] = 'portal_open'
+        fm11 = wt_mod._new_floor_mem()
+        fm11['done'].add((7, 3))
+        self.assertEqual(
+            wt.choose_next_board_target(g11, (3, 1), 11, 21, fm11, hud, warp_target_depth=13),
+            (0, 2, 'portal_climb'),
+        )
+
+    @mock.patch('module.base.timer.time', return_value=100.0)
+    def test_equip_compare_clears_interrupted_tap_and_chains_loot_guard(self, clock):
+        import module.base.timer as timer_mod
+
+        now = [100.0]
+        clock.side_effect = lambda: now[0]
+        task = self._make_task()
+        task.device.image = _blank_frame(72)
+        fmem = wt_mod._new_floor_mem()
+        fmem['tiles'][(0, 6)] = 'floor'
+        fmem['attempts'][(0, 6)] = 1
+        fmem['taps'][((2, 6), (0, 6))] = 1
+        seen_state = {}
+        step = [0]
+
+        def appear_fn(btn, **kw):
+            if step[0] == 1:
+                return btn is assets.WINTER_TOWER_EQUIP_COMPARE
+            return btn is assets.WINTER_TOWER_BACK
+
+        task.appear = appear_fn
+        task._has_modal_or_dialog = lambda img: step[0] == 1
+
+        def fake_handle_eq(st, im):
+            seen_state['after_eq'] = (
+                st['pending_target'], dict(fmem['attempts']), dict(fmem['taps']),
+                st.get('loot_chain_left'), st.get('loot_modal_guard'),
+            )
+            step[0] = 2
+
+        task._handle_equip_compare = fake_handle_eq
+
+        def fake_loop(**kw):
+            for i in range(4):
+                if step[0] == 1:
+                    now[0] = 100.7
+                elif step[0] == 2:
+                    now[0] = 102.0
+                yield i
+
+        task.loop = fake_loop
+
+        def fake_explore(st):
+            seen_state['st'] = st
+            if step[0] == 0:
+                st['current_depth'] = 17
+                st['floors'][17] = fmem
+                st['pending_target'] = (0, 6, 'approach_target', (2, 6))
+                st['loot_modal_guard'] = wt_mod.Timer(10).start()
+                st['loot_chain_left'] = 2
+                step[0] = 1
+                now[0] = 100.4
+                return 'tapped'
+            return 'done'
+
+        orig_explore = task._step_board_explore
+        task._step_board_explore = fake_explore
+        with mock.patch.object(timer_mod, 'time', side_effect=lambda: now[0]), \
+             mock.patch.object(wt_mod, 'detect_combat_items_modal', return_value=None), \
+             mock.patch.object(wt_mod, 'has_ending_screen', return_value=False), \
+             mock.patch.object(wt_mod, 'detect_bottom_dialog', return_value=False), \
+             mock.patch.object(wt_mod, 'detect_top_dialog', return_value=False), \
+             mock.patch.object(wt_mod, 'has_story_skip_button', return_value=False), \
+             mock.patch.object(wt_mod, 'detect_generic_pink_modal', return_value=None), \
+             mock.patch.object(wt_mod, 'detect_floating_menu', return_value=None), \
+             mock.patch.object(wt_mod, 'combat_state', return_value=None), \
+             mock.patch.object(wt_mod, 'match_winter_tower_back', return_value=False):
+            res = task._run_tower_loop()
+
+        self.assertEqual(res, 'done')
+        pend, attempts, taps, chain_left, guard = seen_state['after_eq']
+        self.assertIsNone(pend)
+        self.assertEqual(attempts, {})
+        self.assertEqual(taps, {})
+        self.assertEqual(chain_left, 2)
+        self.assertIsNotNone(guard)
+        st = seen_state['st']
+        self.assertEqual(st.get('loot_chain_left'), 1)
+        self.assertIsNotNone(st.get('loot_modal_guard'))
+        self.assertAlmostEqual(st['loot_modal_guard'].limit, 4.5)
+
+        # Unresponsive tap inside the 4.5s chained guard returns `confirm_done` without burning attempts.
+        task._step_board_explore = orig_explore
+        grid = [['wall'] * 8 for _ in range(8)]
+        grid[2][6] = 'player'
+        grid[1][6] = 'corpse'
+        grid[0][6] = 'floor'
+        grid[0][7] = 'lever'
+        fmem['walkable'].update({(1, 6), (2, 6), (0, 6)})
+        fmem['done'].add((1, 6))
+        fmem['depleted_corpses'] = {(1, 6)}
+        hud = {'depth': 17, 'hp': 670, 'max_hp': 690, 'hp_ratio': 0.97, 'atk': 215, 'def': 161,
+               'soul': 1790, 'obs_soul': 1799, 'orbs': 1, 'keys': {'bronze': 2, 'blood': 5, 'master': 5}}
+        st.update(pending_target=(0, 6, 'approach_target', (2, 6)), last_player_pos=(2, 6),
+                  prev_board=None, still_frames=2, no_target_streak=0)
+        now[0] = 102.0
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={}), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(grid, (2, 6))):
+            self.assertEqual(task._step_board_explore(st), 'confirm_done')
+        self.assertEqual(fmem['attempts'].get((0, 6), 0), 0)
+        self.assertIsNotNone(st.get('loot_modal_guard'))
+
+        # Moving off `prev_pos` immediately clears both `loot_modal_guard` and `loot_chain_left`.
+        grid_moved = [row[:] for row in grid]
+        grid_moved[2][6] = 'floor'
+        grid_moved[0][6] = 'player'
+        st.update(pending_target=(0, 6, 'approach_target', (2, 6)), prev_board=None, still_frames=2)
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={}), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(grid_moved, (0, 6))):
+            task._step_board_explore(st)
+        self.assertNotIn('loot_modal_guard', st)
+        self.assertNotIn('loot_chain_left', st)
+
+    def test_intermediate_looted_corpse_corridor_probed_once_before_stall(self):
+        task = self._make_task()
+        task.device.image = _blank_frame(72)
+        grid = [['wall'] * 8 for _ in range(8)]
+        grid[3][6] = 'corpse'  # Unrelated corpse behind player; must never be probed.
+        grid[2][6] = 'player'
+        grid[1][6] = 'corpse'  # Looted Carl's corpse forming the only 1-tile corridor.
+        grid[0][6] = 'floor'
+        grid[0][7] = 'lever'
+        fmem = wt_mod._new_floor_mem()
+        wt.update_floor_tiles(fmem, grid, (2, 6))
+        fmem['done'].update({(1, 6), (3, 6)})
+        fmem['walkable'].update({(1, 6), (2, 6), (3, 6)})
+        fmem['depleted_corpses'] = {(1, 6), (3, 6)}
+        fmem['attempts'][(0, 6)] = 2
+        state = {
+            'current_depth': 17, 'deepest_depth': 17, 'frontier_deaths': 0,
+            'floors': {17: fmem}, 'restored_floors': {17},
+            'pending_target': None, 'last_player_pos': (2, 6),
+            'still_frames': 2, 'prev_board': None,
+            'stall': wt_mod.Timer(90).start(), 'no_target_streak': 0,
+            'combat': wt_mod._new_combat_ctx(),
+        }
+        hud = {'depth': 17, 'hp': 670, 'max_hp': 690, 'hp_ratio': 0.97, 'atk': 215, 'def': 161,
+               'soul': 1790, 'obs_soul': 1799, 'orbs': 1, 'keys': {'bronze': 2, 'blood': 5, 'master': 5}}
+        clicks = []
+        task.device.click.side_effect = lambda btn: clicks.append(btn.name)
+
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={}), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(grid, (2, 6))):
+            res1 = task._step_board_explore(state)
+            self.assertEqual(res1, 'tapped')
+            self.assertEqual(clicks, ['WT_TILE_1_6'])
+            self.assertIn((1, 6), fmem['probed_corpses'])
+            self.assertNotIn((3, 6), fmem['probed_corpses'])
+            self.assertNotIn((0, 6), fmem['attempts'])
+
+            # If `(0, 6)` fails twice again after `(1, 6)` was already probed, stall cleanly without probing `(3, 6)`.
+            fmem['attempts'][(0, 6)] = 2
+            state.update(pending_target=None, prev_board=None, still_frames=2)
+            res2 = task._step_board_explore(state)
+            self.assertEqual(res2, 'stalled')
+            self.assertNotIn((3, 6), fmem['probed_corpses'])
+
+    def test_forge_ur_ocr_draft_ring_two_frame_confirm_and_chest_open_ocr(self):
+        # 1. Final Vorpal UR forge OCR `'剑柏尔U尺'` -> is_vorpal_ur=True, is_vorpal_target=False
+        forge_img = _blank_frame(20)
+        with mock.patch.object(wt, 'ocr_text_lines', return_value='剑柏尔U尺'):
+            info = wt.inspect_forge_modal(forge_img)
+        self.assertTrue(info['is_vorpal_ur'])
+        self.assertFalse(info['is_vorpal_target'])
+
+        # 2. Depth 7 `>`之戒 normalized to `终稿之戒` + 2-frame ring confirmation sets has_draft_ring & saves memory
+        task = self._make_task()
+        task._save_run_memory = mock.Mock()
+        compare = _blank_frame(20)
+        st = {
+            'd7_boss_defeated': True,
+            'inspect_after_menu': (7, (2, 6), False),
+            'equip_same_tries': 0,
+            'ring_before': ((316, 183), np.zeros((27, 27, 3), dtype=np.uint8)),
+        }
+        new_ring_crop = np.full((27, 27, 3), 120, dtype=np.uint8)
+        with mock.patch.object(wt_mod, 'evaluate_equip_comparison', return_value=(True, '黄蜂戒指', '>`之戒')), \
+             mock.patch.object(wt_mod, 'equipped_slot_scores', return_value=[0.0, 0.0, 0.0, 0.0]):
+            task._handle_equip_compare(st, compare)
+        self.assertEqual(st['pending_equip'][1], '终稿之戒')
+        board = _blank_frame(20)
+        board[250:282, 166:220] = 0
+        ring_after = ((321, 186), new_ring_crop)
+        with mock.patch.object(wt_mod, 'equipped_slot_scores', return_value=[0.0, 0.0, 0.0, 0.0]), \
+             mock.patch.object(wt_mod, 'ordinary_ring_changed', return_value=True):
+            # Frame 1 schedules recheck; frame 2 confirms and persists has_draft_ring.
+            self.assertIs(task._confirm_equipment(st, board, retry=True, ring=ring_after), False)
+            self.assertFalse(st.get('has_draft_ring', False))
+            task._confirm_equipment(st, board, retry=True, ring=ring_after)
+        self.assertTrue(st.get('has_draft_ring'))
+        task._save_run_memory.assert_called_once_with(st)
+
+        # 3. Wooden chest OCR `['打开宝', '离开']` clicks row 0 and arms inspect_after_menu + loot_modal_guard
+        self.assertEqual(wt.decide_floating_menu_action(['打开宝', '离开'], {}, {'keys': {}}, 7, 7), ('click', 0))
+        task2 = self._make_task()
+        task2.device.image = _blank_frame(72)
+        fmem = wt_mod._new_floor_mem()
+        st2 = {
+            'current_depth': 7, 'deepest_depth': 7, 'frontier_deaths': 0,
+            'floors': {7: fmem}, 'restored_floors': {7},
+            'pending_target': (1, 7, 'explore_entity', (1, 6)),
+            'last_player_pos': (1, 6), 'stall': wt_mod.Timer(90).start(),
+            'free_train_checked': set(), 'combat': wt_mod._new_combat_ctx(),
+        }
+        menu = {'x1': 580, 'y1': 120, 'x2': 720, 'y2': 210, 'rows': [(641, 150), (641, 195)], 'row_h': 44.0}
+        hud = {'depth': 7, 'hp': 750, 'max_hp': 750, 'hp_ratio': 1.0, 'atk': 321, 'def': 186,
+               'soul': 207, 'obs_soul': 1297, 'orbs': 0, 'keys': {'bronze': 4, 'blood': 5, 'master': 0}}
+        with mock.patch.object(wt_mod, 'read_floating_menu_options', return_value=['打开宝', '离开']), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={'name': '木宝箱', 'text': ''}), \
+             mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud):
+            wait_s = task2._handle_floating_menu(st2, menu)
+        self.assertEqual(wait_s, 3.5)
+        self.assertEqual(st2.get('inspect_after_menu'), (7, (1, 7), False))
+        self.assertIsNotNone(st2.get('loot_modal_guard'))
+        self.assertEqual(task2.device.click.call_args[0][0].name, 'WT_MENU_ROW_0')
+
+    def test_destroy_obstacle_on_candle_tile_and_closed_portal_entity_recovery(self):
+        # 1. `破坏` menu sets inspect_after_menu tag `'destroy'`, arms loot_modal_guard, and waits 3.5s
+        task = self._make_task()
+        task.device.image = _blank_frame(72)
+        fmem = wt_mod._new_floor_mem()
+        st = {
+            'current_depth': 24, 'deepest_depth': 24, 'frontier_deaths': 0,
+            'floors': {24: fmem}, 'restored_floors': {24},
+            'pending_target': (6, 4, 'explore_entity', (6, 3)),
+            'last_player_pos': (6, 3), 'stall': wt_mod.Timer(90).start(),
+            'free_train_checked': set(), 'combat': wt_mod._new_combat_ctx(),
+            'still_frames': 2, 'prev_board': None, 'no_target_streak': 0,
+        }
+        menu = {'x1': 580, 'y1': 520, 'x2': 720, 'y2': 610, 'rows': [(641, 550), (641, 595)], 'row_h': 44.0}
+        hud = {'depth': 24, 'hp': 780, 'max_hp': 780, 'hp_ratio': 1.0, 'atk': 345, 'def': 202,
+               'soul': 1396, 'obs_soul': 2486, 'orbs': 0, 'keys': {'bronze': 4, 'blood': 4, 'master': 3}}
+        with mock.patch.object(wt_mod, 'read_floating_menu_options', return_value=['破坏', '离开']), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={'name': '肉块', 'text': '暗红的肉块'}), \
+             mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud):
+            wait_s = task._handle_floating_menu(st, menu)
+        self.assertEqual(wait_s, 3.5)
+        self.assertEqual(st.get('inspect_after_menu'), (24, (6, 4), 'destroy'))
+        self.assertIsNotNone(st.get('loot_modal_guard'))
+
+        # 2. Processing `'destroy'` when a decorative wall candle keeps (6, 4) classified as `'entity'`
+        #    marks (6, 4) done+walkable (NOT skipped, NOT depleted_corpses) and routes through it to (7, 4).
+        grid = [['wall'] * 8 for _ in range(8)]
+        grid[6][3] = 'player'
+        grid[6][4] = 'entity'
+        grid[7][4] = 'key'
+        grid[0][3] = 'portal_closed'
+        wt.update_floor_tiles(fmem, grid, (6, 3))
+        st.pop('loot_modal_guard', None)
+        st.update(pending_target=None, still_frames=2, prev_board=None)
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={}), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(grid, (6, 3))):
+            res = task._step_board_explore(st)
+        self.assertEqual(res, 'tapped')
+        self.assertIn((6, 4), fmem['done'])
+        self.assertIn((6, 4), fmem['walkable'])
+        self.assertNotIn((6, 4), fmem['skipped'])
+        self.assertNotIn((6, 4), fmem.get('depleted_corpses', set()))
+        self.assertEqual(st['pending_target'][:2], (7, 4))
+
+        # 3. With a closed portal, `skipped_recovery_done` retries an inspect_after_menu-skipped `'entity'`
+        #    even when `attempts` is empty instead of stalling immediately.
+        fmem2 = wt_mod._new_floor_mem()
+        grid2 = [['wall'] * 8 for _ in range(8)]
+        grid2[5][4] = 'player'
+        grid2[6][4] = 'entity'
+        grid2[0][3] = 'portal_closed'
+        wt.update_floor_tiles(fmem2, grid2, (5, 4))
+        fmem2['skipped'].add((6, 4))
+        st2 = {
+            'current_depth': 24, 'deepest_depth': 24, 'frontier_deaths': 0,
+            'floors': {24: fmem2}, 'restored_floors': {24},
+            'pending_target': None, 'last_player_pos': (5, 4),
+            'stall': wt_mod.Timer(90).start(), 'no_target_streak': 4,
+            'empty_snapshot': (24, (5, 4)),
+            'still_frames': 2, 'prev_board': None,
+            'combat': wt_mod._new_combat_ctx(),
+        }
+        with mock.patch.object(wt_mod, 'read_hud_stats', return_value=hud), \
+             mock.patch.object(wt_mod, 'read_encounter_info', return_value={}), \
+             mock.patch.object(wt_mod, 'classify_board', return_value=(grid2, (5, 4))):
+            res_rec = task._step_board_explore(st2)
+        self.assertEqual(res_rec, 'confirm_done')
+        self.assertTrue(fmem2['skipped_recovery_done'])
+        self.assertNotIn((6, 4), fmem2['skipped'])
 
 
 if __name__ == '__main__':

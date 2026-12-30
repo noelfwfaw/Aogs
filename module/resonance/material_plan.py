@@ -188,6 +188,40 @@ def queue_recheck(config_name, config_updater):
                     pass
         else:
             atomic_write(str(recheck_path(config_name)), token)
+        if callable(getattr(config_updater, 'config_batch_set', None)) and not hasattr(config_updater, 'read_file'):
+            from alasio.backend.topic import _config_event
+            from alasio.base.timer import getnow
+            from alasio.config.entry.mod_config import ConfigSetEvent
+            from alasio.config.entry.model import ModelConfigRef
+
+            data = config_updater.config_read(config_name, ModelConfigRef(task=[], group=[(TASK, 'Scheduler')]))
+            sched = ((data.get(TASK) or {}).get('Scheduler') or {})
+            if sched.get('Enable'):
+                next_run = sched.get('NextRun')
+                now = getnow()
+                should_advance = False
+                if isinstance(next_run, datetime):
+                    cmp_next = next_run.astimezone().replace(tzinfo=None) if next_run.tzinfo else next_run
+                    cmp_now = now.astimezone().replace(tzinfo=None) if now.tzinfo else now
+                    should_advance = cmp_next > cmp_now
+                elif isinstance(next_run, str) and next_run.strip():
+                    try:
+                        parsed = datetime.fromisoformat(next_run.strip())
+                        cmp_next = parsed.astimezone().replace(tzinfo=None) if parsed.tzinfo else parsed
+                        cmp_now = now.astimezone().replace(tzinfo=None) if now.tzinfo else now
+                        should_advance = cmp_next > cmp_now
+                    except ValueError:
+                        should_advance = False
+                if should_advance:
+                    ok, responses = config_updater.config_batch_set(
+                        config_name,
+                        [ConfigSetEvent(task=TASK, group='Scheduler', arg='NextRun', value=now)],
+                    )
+                    if not ok:
+                        raise RuntimeError('Failed to advance ResonanceMaterialPlanner schedule')
+                    if responses:
+                        _config_event.on_config_event(config_name, responses)
+            return
         config = config_updater.read_file(config_name)
         next_run = f'{TASK}.Scheduler.NextRun'
         now = datetime.now().replace(microsecond=0)

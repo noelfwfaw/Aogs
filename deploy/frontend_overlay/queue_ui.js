@@ -279,6 +279,52 @@
       tradeKindCaravan: '跑商',
       tradeKindPassenger: '客运',
       tradeKindPrison: '监狱',
+      prisonTodayProfit: (v) => `今日整顿中心收益：${v >= 0 ? '+' : ''}${Number(v).toLocaleString()}`,
+      prisonUnacceptedWeekly: (n) => `未接周订单候选（${n}）`,
+      balanceHelp: '单位：个/小时；基于上次识别的库存、产线速率与车间需求估算，可能存在延迟。',
+      balanceColStockTime: '库存更新时间',
+      balanceColLineTime: '产线更新时间',
+      plannerProgressTitle: '材料规划进度',
+      plannerCatalogTitle: '材料名对照表（26 种）',
+      plannerCatalogHelp: '在上方目标框中按每行「名称=数量」填写，支持英文键名、简体、繁体、英文或日文名。',
+      plannerRecheckBtn: '重新检查库存',
+      plannerRechecking: '正在排队…',
+      plannerRecheckQueued: '已排队重新检查库存，下次运行材料规划时生效。',
+      plannerEmpty: '尚未配置材料目标，或暂无进度记录。',
+      plannerInvalidLine: (ln) => `目标配置第 ${ln} 行格式无效`,
+      plannerColStage: '关卡',
+      plannerColMaterial: '材料',
+      plannerColOwned: '已有',
+      plannerColTarget: '目标',
+      plannerColStatus: '状态',
+      plannerColKey: '键名',
+      plannerStatusMap: {
+        Pending: '待处理',
+        Queued: '等待前项达标',
+        Complete: '已达标',
+        Scanning: '读取库存中',
+        Fighting: '尝试刷取',
+        NoAttempts: '今日奖励次数已用完',
+        NoClarity: '澄明度不足，等候次日日切',
+        Unavailable: '关卡未开放',
+        Interrupted: '本次中断，等候次日日切',
+        Verify: '已完成一场，次日核对库存',
+        Defeat: '作战失败，等候次日日切',
+      },
+      plannerStageMap: {
+        Order: '特殊订单',
+        Blade: '利刃行动',
+        Lantern: '挑灯看剑',
+        Material: '武器材质分析',
+        Knight: '骑士小说',
+        Think: '我思我在',
+        Report: '所知所闻',
+        Large: '“大的！”',
+        Total: '总体围剿',
+      },
+      dispatchStockTitle: '派遣材料库存',
+      dispatchUncertainHint: '库存可能已过期或待重新核对（非今日 05:00 后数据）',
+      winterTowerTitle: '冬之塔进度',
     },
     'en-US': {
       run: 'Run',
@@ -526,6 +572,52 @@
       tradeKindCaravan: 'Trade',
       tradeKindPassenger: 'Passenger',
       tradeKindPrison: 'Prison',
+      prisonTodayProfit: (v) => `Today's Reforming Center Profit: ${v >= 0 ? '+' : ''}${Number(v).toLocaleString()}`,
+      prisonUnacceptedWeekly: (n) => `Unaccepted Weekly Candidates (${n})`,
+      balanceHelp: 'Unit: items/hour. Estimated from last recognized stock, line rates, and workshop demand.',
+      balanceColStockTime: 'Stock Updated',
+      balanceColLineTime: 'Line Updated',
+      plannerProgressTitle: 'Material Planner Progress',
+      plannerCatalogTitle: 'Supported Materials Reference (26)',
+      plannerCatalogHelp: 'Enter one "name=target" per line above. Accepts key, zh-CN, zh-TW, en-US, or ja-JP names.',
+      plannerRecheckBtn: 'Recheck Inventory',
+      plannerRechecking: 'Queueing…',
+      plannerRecheckQueued: 'Inventory recheck queued for the next planner run.',
+      plannerEmpty: 'No material targets configured or no progress recorded yet.',
+      plannerInvalidLine: (ln) => `Invalid target format on line ${ln}`,
+      plannerColStage: 'Stage',
+      plannerColMaterial: 'Material',
+      plannerColOwned: 'Owned',
+      plannerColTarget: 'Target',
+      plannerColStatus: 'Status',
+      plannerColKey: 'Key',
+      plannerStatusMap: {
+        Pending: 'Pending',
+        Queued: 'Waiting for earlier targets',
+        Complete: 'Complete',
+        Scanning: 'Reading stock',
+        Fighting: 'Attempting stage',
+        NoAttempts: 'Daily reward attempts exhausted',
+        NoClarity: 'Insufficient clarity. Waiting for reset.',
+        Unavailable: 'Stage unavailable',
+        Interrupted: 'Interrupted. Waiting for reset.',
+        Verify: 'One battle cleared. Stock check after reset.',
+        Defeat: 'Battle lost. Waiting for reset.',
+      },
+      plannerStageMap: {
+        Order: 'Special Order',
+        Blade: 'Blade Operation',
+        Lantern: 'Lantern and Sword',
+        Material: 'Weapon Material Analysis',
+        Knight: "Knight's Tale",
+        Think: 'I Think, I Am',
+        Report: 'What We Know',
+        Large: 'The Big One!',
+        Total: 'Total Siege',
+      },
+      dispatchStockTitle: 'Dispatch Material Stock',
+      dispatchUncertainHint: 'Stock may be stale or uncertain (not updated since today 05:00)',
+      winterTowerTitle: 'Winter Tower Progress',
     },
   };
 
@@ -557,7 +649,15 @@
   let rogueRawPreviewOpen = false;
   let rogueSyncWatchTimer = null;
   let prisonStatusOpen = false;
+  let prisonCandidatesOpen = false;
   let rawBalanceOpen = false;
+  let plannerProgressOpen = true;
+  let plannerCatalogOpen = false;
+  let plannerRecheckBusy = false;
+  let plannerRecheckMsg = '';
+  let plannerRecheckError = '';
+  let dispatchStockOpen = true;
+  let winterTowerOpen = true;
   let marketCheckBusy = false;
   let marketCheckMsg = '';
   let marketCheckError = '';
@@ -1793,6 +1893,9 @@
       renderOverviewResonanceStatus();
       renderInlinePrisonPanels();
       renderInlineTradePanels();
+      renderInlineMaterialPlannerPanel();
+      renderInlineDispatchPanel();
+      renderInlineWinterTowerPanel();
     }
     try {
       const res = await fetch(`/api/aogs/resonance-status?config=${encodeURIComponent(cfg)}`, {
@@ -1817,6 +1920,9 @@
         renderOverviewResonanceStatus();
         renderInlinePrisonPanels();
         renderInlineTradePanels();
+        renderInlineMaterialPlannerPanel();
+        renderInlineDispatchPanel();
+        renderInlineWinterTowerPanel();
         if (modalOpen && activeModalTab === 'tools') renderModalContent();
       }
     }
@@ -3164,6 +3270,9 @@
     if (metaParts.length) {
       wrap.appendChild(el('div', 'aogs-q-muted aogs-prison-meta', metaParts.join(' · ')));
     }
+    if (typeof prison.today_prison === 'number' && !Number.isNaN(prison.today_prison) && typeof labels.prisonTodayProfit === 'function') {
+      wrap.appendChild(el('div', 'aogs-prison-profit-line', labels.prisonTodayProfit(prison.today_prison)));
+    }
 
     const appendTable = (title, headers, rows) => {
       if (!Array.isArray(rows) || !rows.length) return;
@@ -3196,11 +3305,44 @@
       [labels.prisonColRoom, labels.prisonColItem, labels.prisonColQty, labels.prisonColTier, labels.prisonColEta],
       (prison.active_raw || []).map((r) => [r.room, r.item, r.qty_text, r.speed_label, r.eta]),
     );
+    const allWeekly = Array.isArray(prison.weekly_orders) ? prison.weekly_orders : [];
+    const acceptedWeekly = allWeekly.filter((w) => w && w.accepted !== false);
+    const candidateWeekly = allWeekly.filter((w) => w && w.accepted === false);
     appendTable(
       labels.prisonWeeklyOrders,
       [labels.prisonColOrder, labels.prisonColProgress, labels.prisonColStock, labels.prisonColStatus],
-      (prison.weekly_orders || []).map((w) => [w.name, w.progress_text, String(w.stock ?? 0), w.status]),
+      acceptedWeekly.map((w) => [w.name, w.progress_text, String(w.stock ?? 0), w.status]),
     );
+    if (candidateWeekly.length > 0) {
+      const candDetails = document.createElement('details');
+      candDetails.className = 'aogs-prison-details aogs-prison-subdetails';
+      candDetails.dataset.section = 'candidates';
+      candDetails.open = prisonCandidatesOpen;
+      candDetails.addEventListener('toggle', () => {
+        prisonCandidatesOpen = candDetails.open;
+      });
+      const candTitle = typeof labels.prisonUnacceptedWeekly === 'function'
+        ? labels.prisonUnacceptedWeekly(candidateWeekly.length)
+        : `(${candidateWeekly.length})`;
+      candDetails.appendChild(el('summary', 'aogs-prison-summary', candTitle));
+      const tw = el('div', 'aogs-prison-table-wrap');
+      const table = el('table', 'aogs-prison-table');
+      const thead = document.createElement('thead');
+      const headTr = document.createElement('tr');
+      [labels.prisonColOrder, labels.prisonColProgress, labels.prisonColStock, labels.prisonColStatus].forEach((h) => headTr.appendChild(el('th', '', h)));
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+      const tbody = document.createElement('tbody');
+      candidateWeekly.forEach((w) => {
+        const tr = document.createElement('tr');
+        [w.name, w.progress_text, String(w.stock ?? 0), w.status].forEach((c) => tr.appendChild(el('td', '', c === null || c === undefined || c === '' ? '—' : String(c))));
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      tw.appendChild(table);
+      candDetails.appendChild(tw);
+      wrap.appendChild(candDetails);
+    }
     appendTable(
       labels.prisonDailyOrders,
       [labels.prisonColOrder, labels.prisonColQty, labels.prisonColStock, labels.prisonColStatus],
@@ -3221,6 +3363,9 @@
     }
 
     const statusMap = labels.balanceStatusMap || {};
+    if (labels.balanceHelp) {
+      wrap.appendChild(el('div', 'aogs-q-muted aogs-balance-help', labels.balanceHelp));
+    }
     const tw = el('div', 'aogs-prison-table-wrap');
     const table = el('table', 'aogs-prison-table');
     const thead = document.createElement('thead');
@@ -3228,10 +3373,12 @@
     [
       labels.balanceColItem,
       labels.balanceColStock,
+      labels.balanceColStockTime,
       labels.balanceColSupply,
       labels.balanceColDemand,
       labels.balanceColNet,
       labels.balanceColStatus,
+      labels.balanceColLineTime,
     ].forEach((h) => headTr.appendChild(el('th', '', h)));
     thead.appendChild(headTr);
     table.appendChild(thead);
@@ -3241,6 +3388,7 @@
       const tr = document.createElement('tr');
       tr.appendChild(el('td', '', row.item || '—'));
       tr.appendChild(el('td', '', row.stock === null || row.stock === undefined ? '—' : String(row.stock)));
+      tr.appendChild(el('td', '', row.stock_time ? String(row.stock_time) : '—'));
       tr.appendChild(el('td', '', formatRateVal(row.supply)));
       tr.appendChild(el('td', '', formatRateVal(row.demand)));
       tr.appendChild(el('td', '', formatSignedRate(row.net)));
@@ -3250,6 +3398,7 @@
       pill.dataset.status = stKey;
       stTd.appendChild(pill);
       tr.appendChild(stTd);
+      tr.appendChild(el('td', '', row.line_time ? String(row.line_time) : '—'));
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
@@ -3585,8 +3734,10 @@
 
     if (panel.dataset.sig !== sig) {
       const prevStatusDetails = panel.querySelector(':scope > details.aogs-prison-details[data-section="status"]');
+      const prevCandDetails = panel.querySelector('details.aogs-prison-subdetails[data-section="candidates"]');
       const prevBalanceDetails = panel.querySelector(':scope > details.aogs-prison-details[data-section="balance"]');
       if (prevStatusDetails) prisonStatusOpen = !!prevStatusDetails.open;
+      if (prevCandDetails) prisonCandidatesOpen = !!prevCandDetails.open;
       if (prevBalanceDetails) rawBalanceOpen = !!prevBalanceDetails.open;
       const snapshotScroll = (root) => {
         if (!root) return null;
@@ -3675,6 +3826,350 @@
     }
   }
 
+  async function triggerResonanceMaterialRecheck() {
+    const cfg = parseConfigName();
+    if (!cfg || plannerRecheckBusy) return;
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    plannerRecheckBusy = true;
+    plannerRecheckMsg = '';
+    plannerRecheckError = '';
+    renderInlineMaterialPlannerPanel();
+    try {
+      const res = await fetch('/api/aogs/resonance-material-recheck', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ config: cfg }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (cfg !== parseConfigName()) return;
+      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      toolsData = data.config ? data : Object.assign({ config: cfg }, data);
+      lastResonanceFetchAt = Date.now();
+      toolsStatusMsg = '';
+      plannerRecheckMsg = labels.plannerRecheckQueued;
+      renderOverviewResonanceStatus();
+    } catch (err) {
+      if (cfg !== parseConfigName()) return;
+      plannerRecheckError = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+    } finally {
+      plannerRecheckBusy = false;
+      renderInlineMaterialPlannerPanel();
+    }
+  }
+
+  function renderInlineMaterialPlannerPanel() {
+    const cfg = parseConfigName();
+    if (!cfg) return;
+    const host = document.querySelector('[data-group-key="card-ResonanceMaterialPlanner-ResonanceMaterialPlanner"] [data-slot="card"]');
+    if (!host) return;
+
+    let panel = host.querySelector(':scope > .aogs-planner-inline-panel');
+    if (!panel) {
+      panel = el('div', 'aogs-planner-inline-panel');
+      host.appendChild(panel);
+    } else if (panel.nextElementSibling !== null) {
+      host.appendChild(panel);
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const dataForCfg = toolsData && (!toolsData.config || toolsData.config === cfg) ? toolsData : null;
+    const dataSig = resonanceStatusSignature(dataForCfg);
+    const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${plannerRecheckBusy ? 1 : 0}|${plannerRecheckMsg}|${plannerRecheckError}|${toolsStatusMsg}|${dataSig}`;
+
+    if (panel.dataset.sig !== sig) {
+      const prevProg = panel.querySelector(':scope > details.aogs-prison-details[data-section="progress"]');
+      const prevCat = panel.querySelector(':scope > details.aogs-prison-details[data-section="catalog"]');
+      if (prevProg) plannerProgressOpen = !!prevProg.open;
+      if (prevCat) plannerCatalogOpen = !!prevCat.open;
+
+      panel.dataset.sig = sig;
+      panel.innerHTML = '';
+
+      const actions = el('div', 'aogs-prison-inline-actions');
+      const recheckBtn = el(
+        'button',
+        'aogs-q-primary-btn aogs-planner-recheck-btn',
+        plannerRecheckBusy ? labels.plannerRechecking : labels.plannerRecheckBtn,
+      );
+      recheckBtn.type = 'button';
+      recheckBtn.disabled = plannerRecheckBusy;
+      recheckBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        triggerResonanceMaterialRecheck();
+      });
+      actions.appendChild(recheckBtn);
+
+      const refreshBtn = el(
+        'button',
+        'aogs-q-action-btn aogs-ovr-refresh-btn',
+        toolsLoading ? labels.loading : labels.refreshBtn,
+      );
+      refreshBtn.type = 'button';
+      refreshBtn.disabled = toolsLoading;
+      refreshBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        loadResonanceStatus(true);
+      });
+      actions.appendChild(refreshBtn);
+
+      const planner = dataForCfg && dataForCfg.material_planner;
+      if (plannerRecheckMsg) {
+        actions.appendChild(el('span', 'aogs-remote-msg-ok', plannerRecheckMsg));
+      } else if (plannerRecheckError) {
+        actions.appendChild(el('span', 'aogs-remote-msg-error', plannerRecheckError));
+      } else if (planner && planner.recheck_pending) {
+        actions.appendChild(el('span', 'aogs-q-status-note', labels.plannerRecheckQueued));
+      } else if (toolsStatusMsg) {
+        actions.appendChild(el('span', 'aogs-q-status-note', toolsStatusMsg));
+      }
+      panel.appendChild(actions);
+
+      const progDetails = document.createElement('details');
+      progDetails.className = 'aogs-prison-details';
+      progDetails.dataset.section = 'progress';
+      progDetails.open = plannerProgressOpen;
+      progDetails.addEventListener('toggle', () => {
+        plannerProgressOpen = progDetails.open;
+      });
+      progDetails.appendChild(el('summary', 'aogs-prison-summary', labels.plannerProgressTitle));
+
+      const progBody = el('div', 'aogs-prison-details-body');
+      const statusMap = labels.plannerStatusMap || {};
+      const stageMap = labels.plannerStageMap || {};
+      if (!planner) {
+        progBody.appendChild(el('div', 'aogs-q-muted', toolsLoading ? labels.loading : labels.plannerEmpty));
+      } else if (planner.invalid_line) {
+        const msg = typeof labels.plannerInvalidLine === 'function'
+          ? labels.plannerInvalidLine(planner.invalid_line)
+          : (planner.error || String(planner.invalid_line));
+        progBody.appendChild(el('div', 'aogs-remote-msg-error', msg));
+      } else if (planner.error) {
+        progBody.appendChild(el('div', 'aogs-remote-msg-error', String(planner.error)));
+      } else if (Array.isArray(planner.rows) && planner.rows.length > 0) {
+        if (planner.day) {
+          progBody.appendChild(el('div', 'aogs-q-muted aogs-prison-meta', String(planner.day)));
+        }
+        const tw = el('div', 'aogs-prison-table-wrap');
+        const table = el('table', 'aogs-prison-table');
+        const thead = document.createElement('thead');
+        const headTr = document.createElement('tr');
+        [
+          labels.plannerColStage,
+          labels.plannerColMaterial,
+          labels.plannerColOwned,
+          labels.plannerColTarget,
+          labels.plannerColStatus,
+        ].forEach((h) => headTr.appendChild(el('th', '', h)));
+        thead.appendChild(headTr);
+        table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        planner.rows.forEach((row) => {
+          const tr = document.createElement('tr');
+          const stageTxt = stageMap[row.stage] || row.stage || '—';
+          const nameTxt = lang === 'en-US' ? (row.label_en || row.label || row.key) : (row.label || row.key);
+          const ownedTxt = row.owned === null || row.owned === undefined ? '?' : String(row.owned);
+          const stKey = row.status || 'Pending';
+          tr.appendChild(el('td', '', stageTxt));
+          tr.appendChild(el('td', '', nameTxt));
+          tr.appendChild(el('td', '', ownedTxt));
+          tr.appendChild(el('td', '', String(row.target ?? 0)));
+          const stTd = document.createElement('td');
+          const pill = el('span', 'aogs-balance-pill', statusMap[stKey] || stKey);
+          pill.dataset.status = stKey === 'Complete'
+            ? 'Surplus'
+            : (stKey === 'Defeat' || stKey === 'Unavailable' || stKey === 'NoClarity' || stKey === 'Interrupted')
+              ? 'Deficit'
+              : (stKey === 'Scanning' || stKey === 'Fighting' || stKey === 'Verify')
+                ? 'Balanced'
+                : 'Idle';
+          stTd.appendChild(pill);
+          tr.appendChild(stTd);
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        tw.appendChild(table);
+        progBody.appendChild(tw);
+      } else {
+        progBody.appendChild(el('div', 'aogs-q-muted', labels.plannerEmpty));
+      }
+      progDetails.appendChild(progBody);
+      panel.appendChild(progDetails);
+
+      const catDetails = document.createElement('details');
+      catDetails.className = 'aogs-prison-details';
+      catDetails.dataset.section = 'catalog';
+      catDetails.open = plannerCatalogOpen;
+      catDetails.addEventListener('toggle', () => {
+        plannerCatalogOpen = catDetails.open;
+      });
+      catDetails.appendChild(el('summary', 'aogs-prison-summary', labels.plannerCatalogTitle));
+      const catBody = el('div', 'aogs-prison-details-body');
+      if (labels.plannerCatalogHelp) {
+        catBody.appendChild(el('div', 'aogs-q-muted aogs-balance-help', labels.plannerCatalogHelp));
+      }
+      const catalog = planner && Array.isArray(planner.catalog) ? planner.catalog : [];
+      if (catalog.length > 0) {
+        const tw = el('div', 'aogs-prison-table-wrap');
+        const table = el('table', 'aogs-prison-table');
+        const thead = document.createElement('thead');
+        const headTr = document.createElement('tr');
+        [labels.plannerColStage, labels.plannerColMaterial, labels.plannerColKey].forEach((h) => headTr.appendChild(el('th', '', h)));
+        thead.appendChild(headTr);
+        table.appendChild(thead);
+        const tbody = document.createElement('tbody');
+        catalog.forEach((item) => {
+          const tr = document.createElement('tr');
+          const stageTxt = stageMap[item.stage] || item.stage || '—';
+          const nameTxt = lang === 'en-US' ? (item.name_en || item.name_zh || item.key) : (item.name_zh || item.name_en || item.key);
+          tr.appendChild(el('td', '', stageTxt));
+          tr.appendChild(el('td', '', nameTxt));
+          tr.appendChild(el('td', '', String(item.key || '')));
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        tw.appendChild(table);
+        catBody.appendChild(tw);
+      } else {
+        catBody.appendChild(el('div', 'aogs-q-muted', labels.toolsNoData));
+      }
+      catDetails.appendChild(catBody);
+      panel.appendChild(catDetails);
+    }
+
+    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+      loadResonanceStatus(false);
+    }
+  }
+
+  function renderInlineDispatchPanel() {
+    const cfg = parseConfigName();
+    if (!cfg) return;
+    const host = document.querySelector('[data-group-key="card-ResonanceDispatch-ResonanceDispatch"] [data-slot="card"]');
+    if (!host) return;
+
+    let panel = host.querySelector(':scope > .aogs-dispatch-inline-panel');
+    if (!panel) {
+      panel = el('div', 'aogs-dispatch-inline-panel');
+      host.appendChild(panel);
+    } else if (panel.nextElementSibling !== null) {
+      host.appendChild(panel);
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const dataForCfg = toolsData && (!toolsData.config || toolsData.config === cfg) ? toolsData : null;
+    const dataSig = resonanceStatusSignature(dataForCfg);
+    const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${dataSig}`;
+
+    if (panel.dataset.sig !== sig) {
+      const prev = panel.querySelector(':scope > details.aogs-prison-details[data-section="stock"]');
+      if (prev) dispatchStockOpen = !!prev.open;
+
+      panel.dataset.sig = sig;
+      panel.innerHTML = '';
+
+      const details = document.createElement('details');
+      details.className = 'aogs-prison-details';
+      details.dataset.section = 'stock';
+      details.open = dispatchStockOpen;
+      details.addEventListener('toggle', () => {
+        dispatchStockOpen = details.open;
+      });
+      details.appendChild(el('summary', 'aogs-prison-summary', labels.dispatchStockTitle));
+
+      const body = el('div', 'aogs-prison-details-body');
+      const dispatch = dataForCfg && dataForCfg.dispatch;
+      if (dispatch && dispatch.stock) {
+        if (dispatch.uncertain && labels.dispatchUncertainHint) {
+          body.appendChild(el('div', 'aogs-dispatch-uncertain', labels.dispatchUncertainHint));
+        }
+        const dMap = labels.dispatchLabels || {};
+        const grid = el('div', 'aogs-dispatch-stock-grid');
+        ['drill', 'enhance', 'collect', 'materialize'].forEach((k) => {
+          const item = el('div', 'aogs-dispatch-stock-item');
+          item.appendChild(el('span', 'aogs-dispatch-stock-label', dMap[k] || k));
+          const val = dispatch.stock[k];
+          item.appendChild(el('span', 'aogs-dispatch-stock-value', val === null || val === undefined ? '—' : String(val)));
+          grid.appendChild(item);
+        });
+        body.appendChild(grid);
+        const metaParts = [];
+        if (dispatch.day) metaParts.push(String(dispatch.day));
+        if (dispatch.updated_at) metaParts.push(String(dispatch.updated_at));
+        if (metaParts.length) {
+          body.appendChild(el('div', 'aogs-q-muted aogs-prison-meta', metaParts.join(' · ')));
+        }
+      } else {
+        body.appendChild(el('div', 'aogs-q-muted', toolsLoading ? labels.loading : labels.toolsNoData));
+      }
+      details.appendChild(body);
+      panel.appendChild(details);
+    }
+
+    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+      loadResonanceStatus(false);
+    }
+  }
+
+  function renderInlineWinterTowerPanel() {
+    const cfg = parseConfigName();
+    if (!cfg) return;
+    const host = document.querySelector('[data-group-key="card-ResonanceWinterTower-ResonanceWinterTower"] [data-slot="card"]');
+    if (!host) return;
+
+    let panel = host.querySelector(':scope > .aogs-wt-inline-panel');
+    if (!panel) {
+      panel = el('div', 'aogs-wt-inline-panel');
+      host.appendChild(panel);
+    } else if (panel.nextElementSibling !== null) {
+      host.appendChild(panel);
+    }
+
+    const lang = (latestData && latestData.lang) || detectLang();
+    const labels = getLabels(lang);
+    const dataForCfg = toolsData && (!toolsData.config || toolsData.config === cfg) ? toolsData : null;
+    const dataSig = resonanceStatusSignature(dataForCfg);
+    const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${dataSig}`;
+
+    if (panel.dataset.sig !== sig) {
+      const prev = panel.querySelector(':scope > details.aogs-prison-details[data-section="wt"]');
+      if (prev) winterTowerOpen = !!prev.open;
+
+      panel.dataset.sig = sig;
+      panel.innerHTML = '';
+
+      const details = document.createElement('details');
+      details.className = 'aogs-prison-details';
+      details.dataset.section = 'wt';
+      details.open = winterTowerOpen;
+      details.addEventListener('toggle', () => {
+        winterTowerOpen = details.open;
+      });
+      details.appendChild(el('summary', 'aogs-prison-summary', labels.winterTowerTitle));
+
+      const body = el('div', 'aogs-prison-details-body');
+      const wt = dataForCfg && dataForCfg.winter_tower;
+      if (wt && wt.has_data) {
+        if (wt.depth_text) body.appendChild(el('div', 'aogs-q-kv-text', wt.depth_text));
+        if (wt.action) body.appendChild(el('div', 'aogs-q-muted', wt.action));
+        if (wt.stats_line) body.appendChild(el('div', 'aogs-q-muted', wt.stats_line));
+        if (wt.runs_line) body.appendChild(el('div', 'aogs-q-kv-text', wt.runs_line));
+        if (wt.updated_text) body.appendChild(el('div', 'aogs-q-muted', wt.updated_text));
+      } else {
+        body.appendChild(el('div', 'aogs-q-muted', toolsLoading ? labels.loading : labels.toolsNoData));
+      }
+      details.appendChild(body);
+      panel.appendChild(details);
+    }
+
+    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+      loadResonanceStatus(false);
+    }
+  }
+
   function resonanceStatusSignature(data) {
     if (!data) return 'none';
     try {
@@ -3692,6 +4187,7 @@
             h: !!pr.has_data,
             u: pr.updated_text || '',
             ml: pr.meta_line || '',
+            tp: pr.today_prison ?? 0,
             ol: pr.overview_lines || [],
             aw: (pr.active_workshops || []).map((w) => [
               w.room || '',
@@ -3714,6 +4210,7 @@
               w.progress_text || '',
               w.stock ?? 0,
               w.status || '',
+              w.accepted === false ? 0 : 1,
             ]),
             do: (pr.daily_orders || []).map((d) => [
               d.name || '',
@@ -3723,7 +4220,7 @@
             ]),
           }
           : null,
-        rb: rb.map((r) => `${r.item}|${r.stock}|${r.supply}|${r.demand}|${r.net}|${r.status}`),
+        rb: rb.map((r) => `${r.item}|${r.stock}|${r.stock_time || ''}|${r.supply}|${r.demand}|${r.net}|${r.status}|${r.line_time || ''}`),
       });
     } catch {
       return String(Date.now());
@@ -3787,10 +4284,16 @@
     const plannerCard = el('div', 'aogs-ovr-card');
     plannerCard.appendChild(el('div', 'aogs-ovr-card-head', labels.toolsPlannerTitle));
     const planner = data && data.material_planner;
-    if (planner && Array.isArray(planner.rows) && planner.rows.length > 0) {
+    if (planner && planner.invalid_line && typeof labels.plannerInvalidLine === 'function') {
+      plannerCard.appendChild(el('div', 'aogs-remote-msg-error', labels.plannerInvalidLine(planner.invalid_line)));
+    } else if (planner && Array.isArray(planner.rows) && planner.rows.length > 0) {
+      const lang = (latestData && latestData.lang) || detectLang();
+      const statusMap = labels.plannerStatusMap || {};
       for (const row of planner.rows.slice(0, 6)) {
         const ownedTxt = row.owned === null || row.owned === undefined ? '?' : String(row.owned);
-        plannerCard.appendChild(el('div', 'aogs-q-kv-row', `${row.label}: ${ownedTxt} / ${row.target} (${row.status})`));
+        const nameTxt = lang === 'en-US' ? (row.label_en || row.label || row.key) : (row.label || row.key);
+        const stTxt = statusMap[row.status] || row.status;
+        plannerCard.appendChild(el('div', 'aogs-q-kv-row', `${nameTxt}: ${ownedTxt} / ${row.target} (${stTxt})`));
       }
     } else {
       plannerCard.appendChild(el('div', 'aogs-q-muted', (planner && planner.error) || labels.toolsNoData));
@@ -4381,6 +4884,9 @@
     marketCheckBusy = false;
     marketCheckMsg = '';
     marketCheckError = '';
+    plannerRecheckBusy = false;
+    plannerRecheckMsg = '';
+    plannerRecheckError = '';
     resonanceInFlightCfg = '';
     resonanceReqSeq += 1;
     toolStatusData = null;
@@ -4507,7 +5013,7 @@
       if (parseConfigName() && ((modalOpen && activeModalTab === 'tools') || document.querySelector('.aogs-tool-inline-bar, .aogs-tool-standalone-wrap'))) {
         loadToolStatus(true);
       }
-      if (parseConfigName() && document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel') && Date.now() - lastResonanceFetchAt >= 15000) {
+      if (parseConfigName() && document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel, .aogs-planner-inline-panel, .aogs-dispatch-inline-panel, .aogs-wt-inline-panel') && Date.now() - lastResonanceFetchAt >= 15000) {
         loadResonanceStatus(false);
       }
     }, interval);
@@ -4548,6 +5054,9 @@
     renderInlineRogueSelector();
     renderInlineTradePanels();
     renderInlinePrisonPanels();
+    renderInlineMaterialPlannerPanel();
+    renderInlineDispatchPanel();
+    renderInlineWinterTowerPanel();
     renderOverviewResonanceStatus();
   }
 
@@ -4567,7 +5076,7 @@
     if (!document.hidden) {
       if (parseConfigName()) {
         fetchQueue(true);
-        if (document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel')) loadResonanceStatus(false);
+        if (document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel, .aogs-planner-inline-panel, .aogs-dispatch-inline-panel, .aogs-wt-inline-panel')) loadResonanceStatus(false);
       } else {
         loadSerialQueue(true);
       }
@@ -4581,7 +5090,7 @@
       target &&
       target.closest &&
       target.closest(
-        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-header-remote-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-trade-inline-panel, .aogs-prison-inline-panel, .aogs-overview-resonance',
+        '.aogs-q-backdrop, .aogs-q-box, .aogs-header-serial-btn, .aogs-header-remote-btn, .aogs-tool-inline-bar, .aogs-tool-standalone-wrap, .aogs-nav-tool-btn, .aogs-rogue-inline-panel, .aogs-trade-inline-panel, .aogs-prison-inline-panel, .aogs-planner-inline-panel, .aogs-dispatch-inline-panel, .aogs-wt-inline-panel, .aogs-overview-resonance',
       )
     );
   }
@@ -4618,6 +5127,10 @@
       renderInlineTradePanels,
       triggerResonanceMarketCheck,
       renderInlinePrisonPanels,
+      renderInlineMaterialPlannerPanel,
+      triggerResonanceMaterialRecheck,
+      renderInlineDispatchPanel,
+      renderInlineWinterTowerPanel,
       renderInlineRogueSelector,
       loadRogueState,
       postRogueUpdate,
@@ -4647,7 +5160,12 @@
         if ('toolStatusData' in patch) toolStatusData = patch.toolStatusData;
         if ('lastResonanceFetchAt' in patch) lastResonanceFetchAt = patch.lastResonanceFetchAt;
         if ('prisonStatusOpen' in patch) prisonStatusOpen = patch.prisonStatusOpen;
+        if ('prisonCandidatesOpen' in patch) prisonCandidatesOpen = patch.prisonCandidatesOpen;
         if ('rawBalanceOpen' in patch) rawBalanceOpen = patch.rawBalanceOpen;
+        if ('plannerProgressOpen' in patch) plannerProgressOpen = patch.plannerProgressOpen;
+        if ('plannerCatalogOpen' in patch) plannerCatalogOpen = patch.plannerCatalogOpen;
+        if ('dispatchStockOpen' in patch) dispatchStockOpen = patch.dispatchStockOpen;
+        if ('winterTowerOpen' in patch) winterTowerOpen = patch.winterTowerOpen;
         if ('rogueStateData' in patch) rogueStateData = patch.rogueStateData;
         if ('rogueStateLoading' in patch) rogueStateLoading = patch.rogueStateLoading;
         if ('rogueStateBusy' in patch) rogueStateBusy = patch.rogueStateBusy;
@@ -4668,7 +5186,15 @@
           toolsLoading,
           toolStatusData,
           prisonStatusOpen,
+          prisonCandidatesOpen,
           rawBalanceOpen,
+          plannerProgressOpen,
+          plannerCatalogOpen,
+          plannerRecheckBusy,
+          plannerRecheckMsg,
+          plannerRecheckError,
+          dispatchStockOpen,
+          winterTowerOpen,
           rogueStateData,
           rogueStateLoading,
           rogueStateBusy,

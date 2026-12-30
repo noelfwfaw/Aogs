@@ -1422,7 +1422,7 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             if use_bento:
                 self._maybe_use_bento(player_cfg, state, use_rest_area=use_rest_area)
         if not state and (sold or getattr(self, '_yield_check_ready', False)):
-            from module.webui.emulator_queue import should_yield_emulator
+            from module.scheduler.emulator_queue import should_yield_emulator
             if should_yield_emulator(config_name):
                 logger.info('串行调度：有其他实例等待模拟器，本腿卸货完成后礼貌让出')
                 self.config._serial_yielded = True
