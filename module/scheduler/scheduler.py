@@ -88,6 +88,7 @@ class AogsScheduler(AlasioScheduler):
         self._session_claim_times = {}
         self._restart_device_failures = 0
         self._device_shutdown_unconfirmed = False
+        self._is_hoarding_task = True
 
     def create_config(self):
         return Config(self.config_name)
@@ -1223,6 +1224,72 @@ class AogsScheduler(AlasioScheduler):
         self.skip_first_tasks.clear()
         return True
 
+    def _get_hoarding_duration(self) -> timedelta:
+        """Read `Device.Optimization.TaskHoardingDuration` (minutes) as a non-negative timedelta."""
+        if getattr(self.config, 'is_template_config', False):
+            return timedelta(0)
+        raw = 0
+        try:
+            raw = self.config.cross_get('Device', 'Optimization', 'TaskHoardingDuration', 0)
+        except Exception:
+            raw = 0
+        if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+            fallback = getattr(getattr(self.config, 'Optimization', None), 'TaskHoardingDuration', 0)
+            raw = fallback if not isinstance(fallback, bool) and isinstance(fallback, (int, float, str)) else 0
+        try:
+            minutes = float(raw)
+        except (TypeError, ValueError):
+            minutes = 0.0
+        return timedelta(minutes=max(minutes, 0.0))
+
+    @staticmethod
+    def _to_aware_dt(value: datetime) -> datetime:
+        if value.tzinfo is not None:
+            return value
+        try:
+            return value.astimezone()
+        except (OSError, ValueError):
+            return value.replace(tzinfo=getnow().tzinfo)
+
+    def _apply_task_hoarding(self, pending_tasks, waiting_tasks, task):
+        """Apply ALGS-compatible task hoarding delay when entering or leaving idle wait."""
+        hoarding = self._get_hoarding_duration()
+        if hoarding <= timedelta(0):
+            return pending_tasks, waiting_tasks, task, task.NextRun, False
+
+        now = getnow()
+        pending_list = list(pending_tasks)
+        waiting_list = list(waiting_tasks)
+
+        if getattr(self, '_is_hoarding_task', True) and pending_list:
+            cutoff = now - hoarding
+            kept_pending = []
+            deferred = []
+            for item in pending_list:
+                if self._to_aware_dt(item.NextRun) < cutoff:
+                    kept_pending.append(item)
+                else:
+                    deferred.append(item)
+            if deferred:
+                pending_list = kept_pending
+                waiting_list = sorted(
+                    [*waiting_list, *deferred],
+                    key=lambda item: self._to_aware_dt(item.NextRun),
+                )
+
+        preferred = self.select_next_task(pending_list) if pending_list else None
+        if preferred is not None:
+            return pending_list, waiting_list, preferred, preferred.NextRun, False
+
+        self._is_hoarding_task = True
+        chosen = task
+        for candidate in waiting_list:
+            if not self.is_archived_task(getattr(candidate, 'TaskName', getattr(candidate, 'command', ''))):
+                chosen = candidate
+                break
+        wait_target = (self._to_aware_dt(chosen.NextRun) + hoarding).replace(microsecond=0)
+        return [], waiting_list, chosen, wait_target, True
+
     def _task_loop(self):
         backend = BackendBridge()
         if backend.scheduler_stopping.is_set() or (
@@ -1237,26 +1304,36 @@ class AogsScheduler(AlasioScheduler):
         except RequestHumanTakeover:
             raise SchedulerError
 
+        pending_tasks, waiting_tasks, task, wait_target, hoarded_wait = self._apply_task_hoarding(
+            pending_tasks, waiting_tasks, task
+        )
         self._last_pending_tasks = tuple(pending_tasks)
 
-        preferred = self.select_next_task(pending_tasks) if pending_tasks else None
-        if preferred is not None:
-            task = preferred
-        elif self.is_archived_task(task.TaskName):
-            for candidate in waiting_tasks:
-                if not self.is_archived_task(candidate.TaskName):
-                    task = candidate
-                    break
+        if not hoarded_wait:
+            preferred = self.select_next_task(pending_tasks) if pending_tasks else None
+            if preferred is not None:
+                task = preferred
+            elif self.is_archived_task(task.TaskName):
+                for candidate in waiting_tasks:
+                    if not self.is_archived_task(candidate.TaskName):
+                        task = candidate
+                        break
 
         if self._skip_first_tasks(pending_tasks=pending_tasks, next_task=task):
             return False
+
+        if not hoarded_wait and pending_tasks:
+            self._is_hoarding_task = False
 
         self.config.task = task.TaskName
         self.config.init_task()
         self.config.request_sweep()
 
-        reached = self._wait_future(task=task.TaskName, future=task.NextRun)
+        reached = self._wait_future(task=task.TaskName, future=wait_target)
         if not reached:
+            return False
+        if hoarded_wait:
+            self._is_hoarding_task = False
             return False
 
         if self._precheck_resonance_market(task.TaskName):

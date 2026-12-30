@@ -1,10 +1,13 @@
 import re
 
+import msgspec
+
 from alasio.config.entry.mod_entry import ModEntry
 from alasio.config_dev.gen_index import IndexGenerator
 from alasio.ext import env
 from alasio.ext.cache import cached_property
 from alasio.ext.deep import deep_get, deep_set
+from alasio.ext.file.jsonfile import NoIndent
 from alasio.logger import logger
 
 QUEUE_GAME_PREFIX = {
@@ -77,6 +80,30 @@ class Generator(IndexGenerator):
     def _generate_deploy_template(self, gitadd=None):
         """Keep Aogs's customized deploy.template.yaml instead of Alasio defaults."""
         return
+
+    @cached_property
+    def tasks_data(self):
+        """Rebind Device.EmulatorInfo to AogsEmulatorInfo so LDPlayer14 is accepted."""
+        out = super().tasks_data
+        device_task = out.get('Device')
+        if device_task is not None and 'EmulatorInfo' in device_task.groups:
+            groups = dict(device_task.groups)
+            groups['EmulatorInfo'] = msgspec.structs.replace(
+                groups['EmulatorInfo'], model='AogsEmulatorInfo'
+            )
+            out = dict(out)
+            out['Device'] = msgspec.structs.replace(device_task, groups=groups)
+        return out
+
+    @cached_property
+    def task_index_data(self):
+        """Point Device and global EmulatorInfo lookups to alas/alas_model.py:AogsEmulatorInfo."""
+        out = super().task_index_data
+        override = NoIndent({'file': 'alas/alas_model.py', 'cls': 'AogsEmulatorInfo', 'task': 'Device'})
+        for key in ('Device', '_global_bind'):
+            if key in out and 'group' in out[key] and 'EmulatorInfo' in out[key]['group']:
+                out[key]['group']['EmulatorInfo'] = override
+        return out
 
     @cached_property
     def queue_index_data(self):

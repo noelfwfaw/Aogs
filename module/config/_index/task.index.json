@@ -2,7 +2,7 @@
   "Device": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
-      "EmulatorInfo": {"file": "alasio/device_model.py", "cls": "EmulatorInfo", "task": "Device"},
+      "EmulatorInfo": {"file": "alas/alas_model.py", "cls": "AogsEmulatorInfo", "task": "Device"},
       "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"}
     },
@@ -656,7 +656,7 @@
   "_global_bind": {
     "group": {
       "Emulator": {"file": "alasio/device_model.py", "cls": "Emulator", "task": "Device"},
-      "EmulatorInfo": {"file": "alasio/device_model.py", "cls": "EmulatorInfo", "task": "Device"},
+      "EmulatorInfo": {"file": "alas/alas_model.py", "cls": "AogsEmulatorInfo", "task": "Device"},
       "Error": {"file": "alasio/device_model.py", "cls": "Error", "task": "Device"},
       "Optimization": {"file": "alasio/device_model.py", "cls": "Optimization", "task": "Device"},
       "Game": {"file": "alas/alas_model.py", "cls": "Game", "task": "Alas"},

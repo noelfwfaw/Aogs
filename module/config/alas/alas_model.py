@@ -33,6 +33,16 @@ class IdleOptimization(a.GroupBase):
     CloseEmulatorWhenEmpty: bool = False
 
 
+LITERAL_AogsEmulatorInfo_Emulator = t.Literal[
+    'auto', 'NoxPlayer', 'NoxPlayer64', 'BlueStacks4', 'BlueStacks5', 'BlueStacks4HyperV', 'BlueStacks5HyperV',
+    'LDPlayer3', 'LDPlayer4', 'LDPlayer9', 'LDPlayer14', 'MuMuPlayer', 'MuMuPlayerX', 'MuMuPlayer12', 'MEmuPlayer',
+]
+
+
+class AogsEmulatorInfo(a.EmulatorInfo):
+    Emulator: LITERAL_AogsEmulatorInfo_Emulator = 'auto'
+
+
 LITERAL_SchedulerU05_ServerUpdate = t.Literal['05:00']
 
 

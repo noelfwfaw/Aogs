@@ -80,6 +80,140 @@ def _resolve_group_ref(index, invalid, task, group):
     return None
 
 
+_CHAOSZERO_SIM_LEGACY_STAGES = (
+    ('TrainingGrowth', ('單元幣', '戰鬥員升級材料', '夥伴升級材料')),
+    ('TrainingMember', ('戰鬥員升階材料—決鬥家', '戰鬥員升階材料—先鋒', '戰鬥員升階材料—遊俠',
+                        '戰鬥員升階材料—獵人', '戰鬥員升階材料—心靈術士', '戰鬥員升階材料—控制師')),
+    ('TrainingPartner', ('夥伴升階材料—決鬥家', '夥伴升階材料—先鋒', '夥伴升階材料—遊俠',
+                         '夥伴升階材料—獵人', '夥伴升階材料—心靈術士', '夥伴升階材料—控制師')),
+    ('TrainingPotential', ('潛力材料—熱情', '潛力材料—秩序', '潛力材料—本能', '潛力材料—虛無', '潛力材料—正義')),
+    ('TrainingMemory', ('光輝與雪花', '進化與荊棘', '序曲與夢境', '夙願與君臨', '火焰與寶珠', '地位與事跡',
+                        '榮譽與權位', '循環與命運', '貪婪與執念', '跟聖甲蟲的約定', '屍體與工具')),
+)
+_CHAOSZERO_SIM_CHALLENGE_STAGES = ('嚎叫浪子', '面對的恐懼')
+
+
+def _get_group_model_fields(mod, group_ref, model_cache, fields_cache):
+    model_key = (group_ref.file, group_ref.cls)
+    if model_key not in model_cache:
+        model = mod.get_group_model(file=group_ref.file, cls=group_ref.cls)
+        model_cache[model_key] = model
+        fields_cache[model_key] = (
+            {f.name: f for f in msgspec.structs.fields(model)}
+            if model is not None else {}
+        )
+    return model_cache[model_key], fields_cache[model_key]
+
+
+def _set_validated_event(
+    mod,
+    index,
+    invalid,
+    model_cache,
+    fields_cache,
+    events_by_key,
+    errors,
+    raw_key,
+    task,
+    group,
+    arg,
+    value,
+):
+    group_ref = _resolve_group_ref(index, invalid, task, group)
+    if group_ref is None or getattr(group_ref, 'task', None) is None:
+        return False
+    model, fields = _get_group_model_fields(mod, group_ref, model_cache, fields_cache)
+    if model is None or arg not in fields:
+        return False
+    obj, err = convert_with_error({arg: value}, model)
+    if err is not NODEFAULT:
+        errors.append((raw_key, f'{group_ref.task}.{group}.{arg}', err.msg))
+        return False
+    events_by_key[(group_ref.task, group, arg)] = ConfigSetEvent(
+        task=group_ref.task,
+        group=group,
+        arg=arg,
+        value=getattr(obj, arg),
+    )
+    return True
+
+
+def _migrate_chaoszero_simulation(data, mod, index, invalid, model_cache, fields_cache, events_by_key, errors, warnings):
+    sim_task = data.get('ChaoszeroSimulation')
+    if not isinstance(sim_task, dict):
+        return
+    sim_old = sim_task.get('ChaoszeroSimulation')
+    if not isinstance(sim_old, dict):
+        return
+
+    try:
+        idx = int(sim_old.get('TrainingStage', 1))
+    except (TypeError, ValueError):
+        idx = 1
+
+    if 'TrainingTarget' not in sim_old and any(tab in sim_old for tab, _ in _CHAOSZERO_SIM_LEGACY_STAGES):
+        resolved_target = '不刷'
+        for tab, stages in _CHAOSZERO_SIM_LEGACY_STAGES:
+            tab_val = sim_old.get(tab)
+            if isinstance(tab_val, str) and tab_val in stages:
+                resolved_target = tab_val
+                break
+            if tab_val is True and 1 <= idx <= len(stages):
+                resolved_target = stages[idx - 1]
+                break
+        _set_validated_event(
+            mod, index, invalid, model_cache, fields_cache, events_by_key, errors,
+            raw_key='ChaoszeroSimulation.ChaoszeroSimulation.TrainingTarget',
+            task='ChaoszeroSimulation',
+            group='ChaoszeroSimulation',
+            arg='TrainingTarget',
+            value=resolved_target,
+        )
+
+    if 'TrainingChallenge' not in sim_old:
+        return
+    ch_val = sim_old.get('TrainingChallenge')
+    if isinstance(ch_val, str) and ch_val in _CHAOSZERO_SIM_CHALLENGE_STAGES:
+        migrated_dungeon = ch_val
+    elif ch_val is True and 1 <= idx <= len(_CHAOSZERO_SIM_CHALLENGE_STAGES):
+        migrated_dungeon = _CHAOSZERO_SIM_CHALLENGE_STAGES[idx - 1]
+    else:
+        migrated_dungeon = None
+
+    sim_enabled = bool((sim_task.get('Scheduler') or {}).get('Enable', False))
+    if not migrated_dungeon or not sim_enabled:
+        return
+
+    weekly_task = data.get('ChaoszeroWeekly')
+    weekly_task = weekly_task if isinstance(weekly_task, dict) else {}
+    weekly_enabled = bool((weekly_task.get('Scheduler') or {}).get('Enable', False))
+    weekly_dungeon = (weekly_task.get('ChaoszeroWeekly') or {}).get('Dungeon')
+    if weekly_enabled:
+        if weekly_dungeon and weekly_dungeon != migrated_dungeon:
+            warnings.append(
+                f'ChaoszeroSimulation.TrainingChallenge={migrated_dungeon!r} skipped '
+                f'because ChaoszeroWeekly is already enabled with Dungeon={weekly_dungeon!r}'
+            )
+        return
+
+    _set_validated_event(
+        mod, index, invalid, model_cache, fields_cache, events_by_key, errors,
+        raw_key='ChaoszeroSimulation.ChaoszeroSimulation.TrainingChallenge',
+        task='ChaoszeroWeekly',
+        group='Scheduler',
+        arg='Enable',
+        value=True,
+    )
+    _set_validated_event(
+        mod, index, invalid, model_cache, fields_cache, events_by_key, errors,
+        raw_key='ChaoszeroSimulation.ChaoszeroSimulation.TrainingChallenge',
+        task='ChaoszeroWeekly',
+        group='ChaoszeroWeekly',
+        arg='Dungeon',
+        value=migrated_dungeon,
+    )
+
+
 def _convert_legacy_value(raw_key, target_key, norm_group, norm_arg, value, field_info, warnings):
     """Convert one ALGS JSON value to match the target msgspec model field."""
     base_type = _unwrap_annotated(field_info.type)
@@ -189,16 +323,8 @@ def import_algs_json(json_path, config_name, mod_root=None):
                     skipped.append(raw_key)
                     continue
 
-                model_key = (group_ref.file, group_ref.cls)
-                if model_key not in model_cache:
-                    model = mod.get_group_model(file=group_ref.file, cls=group_ref.cls)
-                    model_cache[model_key] = model
-                    fields_cache[model_key] = (
-                        {f.name: f for f in msgspec.structs.fields(model)}
-                        if model is not None else {}
-                    )
-                model = model_cache[model_key]
-                field_info = fields_cache[model_key].get(norm_arg)
+                model, fields = _get_group_model_fields(mod, group_ref, model_cache, fields_cache)
+                field_info = fields.get(norm_arg)
                 if model is None or field_info is None:
                     skipped.append(raw_key)
                     continue
@@ -239,37 +365,18 @@ def import_algs_json(json_path, config_name, mod_root=None):
         derived_idle_close is not None
         and ('Alas', 'IdleOptimization', 'CloseEmulatorWhenEmpty') not in events_by_key
     ):
-        idle_ref = _resolve_group_ref(index, invalid, 'Alas', 'IdleOptimization')
-        if idle_ref is not None and getattr(idle_ref, 'task', None) is not None:
-            idle_model_key = (idle_ref.file, idle_ref.cls)
-            if idle_model_key not in model_cache:
-                idle_model = mod.get_group_model(file=idle_ref.file, cls=idle_ref.cls)
-                model_cache[idle_model_key] = idle_model
-                fields_cache[idle_model_key] = (
-                    {f.name: f for f in msgspec.structs.fields(idle_model)}
-                    if idle_model is not None else {}
-                )
-            idle_model = model_cache[idle_model_key]
-            idle_field = fields_cache[idle_model_key].get('CloseEmulatorWhenEmpty')
-            if idle_model is not None and idle_field is not None:
-                idle_obj, idle_err = convert_with_error(
-                    {'CloseEmulatorWhenEmpty': derived_idle_close}, idle_model
-                )
-                if idle_err is NODEFAULT:
-                    events_by_key[(idle_ref.task, 'IdleOptimization', 'CloseEmulatorWhenEmpty')] = (
-                        ConfigSetEvent(
-                            task=idle_ref.task,
-                            group='IdleOptimization',
-                            arg='CloseEmulatorWhenEmpty',
-                            value=getattr(idle_obj, 'CloseEmulatorWhenEmpty'),
-                        )
-                    )
-                else:
-                    errors.append((
-                        'Alas.Optimization.WhenTaskQueueEmpty',
-                        f'{idle_ref.task}.IdleOptimization.CloseEmulatorWhenEmpty',
-                        idle_err.msg,
-                    ))
+        _set_validated_event(
+            mod, index, invalid, model_cache, fields_cache, events_by_key, errors,
+            raw_key='Alas.Optimization.WhenTaskQueueEmpty',
+            task='Alas',
+            group='IdleOptimization',
+            arg='CloseEmulatorWhenEmpty',
+            value=derived_idle_close,
+        )
+
+    _migrate_chaoszero_simulation(
+        data, mod, index, invalid, model_cache, fields_cache, events_by_key, errors, warnings
+    )
 
     if errors:
         raise ConfigImportError(errors=errors, skipped=skipped, warnings=warnings)

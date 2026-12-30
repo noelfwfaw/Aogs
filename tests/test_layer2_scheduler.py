@@ -2096,3 +2096,107 @@ class TestResonanceOfflineMarketPrecheck:
             sched._run_task.assert_called_once_with('ResonanceTrade')
         finally:
             TaskRecord().clear()
+
+
+class TestTaskHoardingDuration:
+    def _setup_sqlite_scheduler(self, tmp_dir, *, hoarding_min, mail_next_run):
+        from alasio.config.table.base import AlasioConfigDB
+
+        name = 'hoard_test'
+        db_path = os.path.join(tmp_dir, f'{name}.db')
+        tomorrow = (getnow() + timedelta(days=1)).replace(microsecond=0)
+
+        with patch.object(AlasioConfigDB, 'config_file', staticmethod(lambda _n: db_path)):
+            sched = Scheduler(name)
+            with sched.config.batch_set():
+                sched.config.cross_set('Device', 'Optimization', 'TaskHoardingDuration', hoarding_min)
+                sched.config.cross_set('RestartDevice', 'Scheduler', 'NextRun', tomorrow)
+                sched.config.cross_set('RestartGame', 'Scheduler', 'NextRun', tomorrow)
+                sched.config.cross_set('CrosscoreMail', 'Scheduler', 'Enable', True)
+                sched.config.cross_set('CrosscoreMail', 'Scheduler', 'NextRun', mail_next_run)
+        return db_path, sched
+
+    def test_hoarding_zero_vs_30_minutes_on_future_and_recent_due_tasks(self):
+        from alasio.config.table.base import AlasioConfigDB
+        from alasio.db.conn import SQLITE_POOL
+
+        now = getnow().replace(microsecond=0)
+        cases = [
+            (0, now + timedelta(minutes=5), now + timedelta(minutes=5), False),
+            (30, now + timedelta(minutes=5), now + timedelta(minutes=35), True),
+            (0, now - timedelta(minutes=5), now - timedelta(minutes=5), False),
+            (30, now - timedelta(minutes=5), now + timedelta(minutes=25), True),
+        ]
+
+        for hoarding_min, mail_next_run, expected_future, expect_wait in cases:
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                db_path, sched = self._setup_sqlite_scheduler(
+                    tmp_dir, hoarding_min=hoarding_min, mail_next_run=mail_next_run
+                )
+                captured = {}
+
+                def _fake_wait(task, future):
+                    captured['task'] = task
+                    captured['future'] = future
+                    return not expect_wait
+
+                fake_backend = Mock()
+                fake_backend.scheduler_stopping.is_set.return_value = False
+                sched._wait_future = Mock(side_effect=_fake_wait)
+                sched._run_task = Mock(return_value=True)
+                sched._on_task_switch = Mock()
+                try:
+                    with patch.object(AlasioConfigDB, 'config_file', staticmethod(lambda _n: db_path)), \
+                            patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend):
+                        sched._task_loop()
+                finally:
+                    SQLITE_POOL.release_all()
+
+                assert captured['task'] == 'CrosscoreMail'
+                assert abs((captured['future'] - expected_future).total_seconds()) <= 5
+                if expect_wait:
+                    sched._run_task.assert_not_called()
+                    assert sched._is_hoarding_task is True
+                else:
+                    sched._run_task.assert_called_once_with('CrosscoreMail')
+                    if mail_next_run <= now:
+                        assert sched._is_hoarding_task is False
+
+    def test_hoarding_drains_accumulated_batch_after_first_due_task(self):
+        from alasio.config.table.base import AlasioConfigDB
+        from alasio.db.conn import SQLITE_POOL
+
+        now = getnow().replace(microsecond=0)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            db_path, sched = self._setup_sqlite_scheduler(
+                tmp_dir, hoarding_min=30, mail_next_run=now - timedelta(minutes=35)
+            )
+            fake_backend = Mock()
+            fake_backend.scheduler_stopping.is_set.return_value = False
+            sched._wait_future = Mock(return_value=True)
+            sched._run_task = Mock(return_value=True)
+            sched._on_task_switch = Mock()
+            try:
+                with patch.object(AlasioConfigDB, 'config_file', staticmethod(lambda _n: db_path)):
+                    # Add a second task only 5 minutes overdue (< 30m hoarding window)
+                    sched.config.cross_set('CrosscoreTask', 'Scheduler', 'Enable', True)
+                    sched.config.cross_set('CrosscoreTask', 'Scheduler', 'NextRun', now - timedelta(minutes=5))
+                    with patch('module.scheduler.scheduler.BackendBridge', return_value=fake_backend):
+                        # 1st loop: mail (-35m) passes cutoff, runs immediately, flips _is_hoarding_task False
+                        sched._task_loop()
+                        assert sched._run_task.call_args_list[-1].args == ('CrosscoreMail',)
+                        assert sched._is_hoarding_task is False
+
+                        # Push mail to tomorrow; task (-5m) must run immediately without hoarding wait
+                        sched.config.cross_set('CrosscoreMail', 'Scheduler', 'NextRun', now + timedelta(days=1))
+                        sched._task_loop()
+                        assert sched._run_task.call_args_list[-1].args == ('CrosscoreTask',)
+                        assert sched._is_hoarding_task is False
+
+                        # Push task to tomorrow; queue empty -> enters hoarding wait & resets flag True
+                        sched.config.cross_set('CrosscoreTask', 'Scheduler', 'NextRun', now + timedelta(days=1))
+                        sched._wait_future.return_value = False
+                        sched._task_loop()
+                        assert sched._is_hoarding_task is True
+            finally:
+                SQLITE_POOL.release_all()

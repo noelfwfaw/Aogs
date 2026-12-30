@@ -126,5 +126,51 @@
         "help": "When enabled, long idle waits in non-serial mode close both the game and the emulator (overriding 'When Task Queue is Empty' above); when disabled, follow the option above. Serial queue mode always manages emulators via serial rules"
       }
     }
+  },
+  "AogsEmulatorInfo": {
+    "Emulator": {
+      "zh-CN": {
+        "name": "模拟器类型",
+        "help": "",
+        "option_i18n": {
+          "auto": "自动检测",
+          "NoxPlayer": "夜神模拟器",
+          "NoxPlayer64": "夜神模拟器64位",
+          "BlueStacks4": "蓝叠模拟器4",
+          "BlueStacks5": "蓝叠模拟器5",
+          "BlueStacks4HyperV": "蓝叠模拟器4 Hyper-V",
+          "BlueStacks5HyperV": "蓝叠模拟器5 Hyper-V",
+          "LDPlayer3": "雷电模拟器3",
+          "LDPlayer4": "雷电模拟器4",
+          "LDPlayer9": "雷电模拟器9",
+          "LDPlayer14": "雷电模拟器14",
+          "MuMuPlayer": "MuMu模拟器",
+          "MuMuPlayerX": "MuMu模拟器X",
+          "MuMuPlayer12": "MuMu模拟器12",
+          "MEmuPlayer": "逍遥模拟器"
+        }
+      },
+      "en-US": {
+        "name": "Emulator Type",
+        "help": "",
+        "option_i18n": {
+          "auto": "Auto-detect",
+          "NoxPlayer": "Nox Player",
+          "NoxPlayer64": "Nox Player 64bit",
+          "BlueStacks4": "BlueStacks 4",
+          "BlueStacks5": "BlueStacks 5",
+          "BlueStacks4HyperV": "BlueStacks 4 Hyper-V",
+          "BlueStacks5HyperV": "BlueStacks 5 Hyper-V",
+          "LDPlayer3": "LD Player 3",
+          "LDPlayer4": "LD Player 4",
+          "LDPlayer9": "LD Player 9",
+          "LDPlayer14": "LD Player 14",
+          "MuMuPlayer": "MuMu Player",
+          "MuMuPlayerX": "MuMu Player X",
+          "MuMuPlayer12": "MuMu Player 12",
+          "MEmuPlayer": "MEmu Player"
+        }
+      }
+    }
   }
 }
