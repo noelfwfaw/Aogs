@@ -75,11 +75,6 @@ class HazeworldCore(a.GroupBase):
     SweepCount: int = 0
 
 
-class HazeworldSnowstorm(a.GroupBase):
-    Difficulty: LITERAL_HazeworldArmor_NiaiDifficulty = 'Hell'
-    SweepCount: int = 0
-
-
 LITERAL_HazeworldShop_Filter = t.Literal['全部', '自定义', '不买']
 
 

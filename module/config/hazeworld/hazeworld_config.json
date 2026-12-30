@@ -435,45 +435,6 @@
       }
     }
   },
-  "card-HazeworldSnowstorm-HazeworldSnowstorm": {
-    "_info": {"group": "HazeworldSnowstorm", "arg": "_info", "card": "card-HazeworldSnowstorm-HazeworldSnowstorm"},
-    "Scheduler": {
-      "Enable": {
-        "task": "HazeworldSnowstorm",
-        "group": "Scheduler",
-        "arg": "Enable",
-        "cls": "SchedulerU05",
-        "dt": "enable",
-        "value": false,
-        "option": ["true", "false"]
-      },
-      "NextRun": {
-        "task": "HazeworldSnowstorm",
-        "group": "Scheduler",
-        "arg": "NextRun",
-        "cls": "SchedulerU05",
-        "dt": "datetime",
-        "value": "2020-01-01T00:00:00Z"
-      }
-    },
-    "HazeworldSnowstorm": {
-      "Difficulty": {
-        "task": "HazeworldSnowstorm",
-        "group": "HazeworldSnowstorm",
-        "arg": "Difficulty",
-        "dt": "select",
-        "value": "Hell",
-        "option": ["Easy", "Normal", "Hard", "Nightmare", "Hell"]
-      },
-      "SweepCount": {
-        "task": "HazeworldSnowstorm",
-        "group": "HazeworldSnowstorm",
-        "arg": "SweepCount",
-        "dt": "input-int",
-        "value": 0
-      }
-    }
-  },
   "card-HazeworldShop-HazeworldShop": {
     "_info": {"group": "HazeworldShop", "arg": "_info", "card": "card-HazeworldShop-HazeworldShop"},
     "Scheduler": {

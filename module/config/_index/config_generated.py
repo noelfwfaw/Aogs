@@ -204,10 +204,6 @@ class ConfigGenerated(AlasioConfigBase):
     # Scheduler: "alas.SchedulerU05"
     HazeworldCore: "hazeworld.HazeworldCore"
 
-    # ----- HazeworldSnowstorm -----
-    # Scheduler: "alas.SchedulerU05"
-    HazeworldSnowstorm: "hazeworld.HazeworldSnowstorm"
-
     # ----- HazeworldShop -----
     # Scheduler: "alas.SchedulerU05"
     HazeworldShop: "hazeworld.HazeworldShop"

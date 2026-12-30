@@ -45,7 +45,7 @@ ARMOR_STAGE_OCR = Ocr(
     name='ARMOR_STAGE',
 )
 
-ARMOR_DEFER_TASKS = ('HazeworldCore', 'HazeworldSnowstorm')
+ARMOR_DEFER_TASKS = ('HazeworldCore',)
 STAMINA_MINUTES_PER_POINT = 6
 RETRY_MIN_MINUTES = 30
 RETRY_MAX_MINUTES = 240
@@ -115,9 +115,9 @@ class HazeworldArmor(HazeworldCore):
     """
     Sweep the weekly 「装甲进阶」 bosses according to per-boss count allocation.
 
-    Prioritized over `HazeworldCore` and `HazeworldSnowstorm`: when weekly runs
+    Prioritized over `HazeworldCore`: when weekly runs
     cannot finish due to low stamina, this task schedules an earlier retry and
-    pushes both lower-priority stamina tasks behind it.
+    pushes `HazeworldCore` behind it.
 
     Pages:
         in: page_main
@@ -229,7 +229,7 @@ class HazeworldArmor(HazeworldCore):
         return swept, remaining > 0, last_current, last_cost
 
     def armor_defer_lower_priority(self, retry_at):
-        """Push enabled `HazeworldCore` and `HazeworldSnowstorm` after `retry_at`."""
+        """Push enabled `HazeworldCore` after `retry_at`."""
         defer_to = retry_at + timedelta(minutes=DEFER_MARGIN_MINUTES)
         defer_cmp = _to_aware_local_datetime(defer_to)
         for task in ARMOR_DEFER_TASKS:

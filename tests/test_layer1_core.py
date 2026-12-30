@@ -865,7 +865,7 @@ class TestSharedServices:
         queue_index = json.loads(
             (REPO_ROOT / 'module' / 'config' / '_index' / 'queue.index.json').read_text(encoding='utf-8')
         )
-        assert len(queue_index) == 97
+        assert len(queue_index) == 96
         for task_name, langs in queue_index.items():
             for lang in ('zh-CN', 'en-US'):
                 label = langs.get(lang, '')

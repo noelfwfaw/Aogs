@@ -60,8 +60,10 @@ class TestSchedulerMroAndRegistry:
         assert sched.is_tool_task('CrosscoreStory')
         assert not sched.is_tool_task('HazeworldMail')
         assert sched.is_archived_task('Hazeworldevent')
+        assert sched.is_archived_task('HazeworldSnowstorm')
         assert not sched.is_archived_task('HazeworldMail')
         assert 'Hazeworldevent' in ARCHIVED_TASKS
+        assert 'HazeworldSnowstorm' in ARCHIVED_TASKS
         assert 'Starsavior2' in TOOL_TASKS
 
 

@@ -227,7 +227,7 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
         stamina-spending tasks schedule themselves further out: without the pull,
         stamina the room added would sit unused until the next scheduled run.
         Priority order: `HazeworldArmor` (while weekly runs remain) >
-        `HazeworldCore` > `HazeworldSnowstorm`.
+        `HazeworldCore`.
 
         Args:
             stamina (int or None): Stamina read on the room page. A reading
@@ -245,10 +245,8 @@ class HazeworldRoom(RoomExpedition, HazeworldUI):
             target = 'HazeworldArmor'
         elif self._core_farms_today():
             target = 'HazeworldCore'
-        elif self.config.cross_get('HazeworldSnowstorm', 'Scheduler', 'Enable', default=False):
-            target = 'HazeworldSnowstorm'
         else:
-            logger.info('HazeworldArmor, HazeworldCore and HazeworldSnowstorm are disabled, the pull skips it')
+            logger.info('HazeworldArmor and HazeworldCore are disabled, the pull skips it')
             return
         now = datetime.now()
         cutoff = _to_aware_local_datetime(now + timedelta(minutes=PULL_MARGIN))

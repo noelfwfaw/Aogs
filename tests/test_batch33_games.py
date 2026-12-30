@@ -13,7 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 HAZEWORLD_ACTIVE = (
     'HazeworldMail', 'HazeworldRoom', 'HazeworldSupport', 'HazeworldExercise',
-    'HazeworldFriend', 'HazeworldArmor', 'HazeworldCore', 'HazeworldSnowstorm',
+    'HazeworldFriend', 'HazeworldArmor', 'HazeworldCore',
     'HazeworldPass', 'HazeworldTask', 'HazeworldShop', 'HazeworldLogistics',
     'HazeworldHonor',
 )
@@ -56,9 +56,10 @@ class TestBatch33Integration:
         for name in HAZEWORLD_ACTIVE + LOSTSWORD_TASKS:
             assert name in all_tasks, f'Missing scheduled task {name}'
             assert callable(getattr(sched, name))
-        assert 'Hazeworldevent' not in all_tasks
-        assert callable(sched.Hazeworldevent)
-        assert sched.is_archived_task('Hazeworldevent')
+        for archived in ('Hazeworldevent', 'HazeworldSnowstorm'):
+            assert archived not in all_tasks
+            assert callable(getattr(sched, archived))
+            assert sched.is_archived_task(archived)
 
     def test_server_update_schedules(self):
         config_name = '_tmp_test_batch33'

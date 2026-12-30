@@ -54,7 +54,7 @@
       "hazeworld/hazeworld_i18n.json"
     ],
     "config": {
-      "task": ["HazeworldMail", "HazeworldRoom", "HazeworldExercise", "HazeworldFriend", "HazeworldTask", "HazeworldPass", "HazeworldSupport", "HazeworldArmor", "HazeworldCore", "HazeworldSnowstorm", "HazeworldShop", "HazeworldLogistics", "HazeworldHonor"],
+      "task": ["HazeworldMail", "HazeworldRoom", "HazeworldExercise", "HazeworldFriend", "HazeworldTask", "HazeworldPass", "HazeworldSupport", "HazeworldArmor", "HazeworldCore", "HazeworldShop", "HazeworldLogistics", "HazeworldHonor"],
       "group": []
     }
   },

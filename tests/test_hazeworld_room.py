@@ -137,7 +137,7 @@ class TestRoomPullCore(unittest.TestCase):
 
         room.config.task_delay.assert_not_called()
 
-    def test_snowstorm_is_pulled_when_core_disabled(self):
+    def test_archived_snowstorm_is_not_pulled_when_core_disabled(self):
         room = _make_room(enable=False)
         room._tasks['HazeworldSnowstorm'] = {
             'Scheduler': {
@@ -147,10 +147,9 @@ class TestRoomPullCore(unittest.TestCase):
         }
         room.room_pull_core(30)
 
-        room.config.task_delay.assert_called_once()
-        self.assertEqual(room.config.task_delay.call_args[1]['task'], 'HazeworldSnowstorm')
+        room.config.task_delay.assert_not_called()
 
-    def test_core_takes_priority_over_snowstorm_when_both_enabled(self):
+    def test_core_takes_priority_over_archived_snowstorm_when_both_enabled(self):
         room = _make_room(enable=True)
         room._tasks['HazeworldSnowstorm'] = {
             'Scheduler': {
@@ -163,7 +162,7 @@ class TestRoomPullCore(unittest.TestCase):
         room.config.task_delay.assert_called_once()
         self.assertEqual(room.config.task_delay.call_args[1]['task'], 'HazeworldCore')
 
-    def test_snowstorm_is_pulled_when_core_skips_today(self):
+    def test_archived_snowstorm_is_not_pulled_when_core_skips_today(self):
         from module.hazeworld.core import CORE_WEEKDAY_KEYS
 
         room = _make_room(enable=True)
@@ -177,8 +176,7 @@ class TestRoomPullCore(unittest.TestCase):
         }
         room.room_pull_core(30)
 
-        room.config.task_delay.assert_called_once()
-        self.assertEqual(room.config.task_delay.call_args[1]['task'], 'HazeworldSnowstorm')
+        room.config.task_delay.assert_not_called()
 
     def test_armor_takes_priority_over_core_and_snowstorm_when_pending(self):
         room = _make_room(enable=True)

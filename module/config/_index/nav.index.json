@@ -404,13 +404,6 @@
         "en-US": "Hazeworld: Core Material"
       }
     },
-    "card-HazeworldSnowstorm-HazeworldSnowstorm": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "苍雾风雪薄明",
-        "en-US": "Hazeworld: Snowstorm Event"
-      }
-    },
     "card-HazeworldShop-HazeworldShop": {
       "scheduler": true,
       "i18n": {

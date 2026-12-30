@@ -87,14 +87,14 @@ class HazeworldSnowstormTest(unittest.TestCase):
     def test_registration_page_graph_and_core_priority_ui_help(self):
         from module.config._index.mod_entry import MOD_ENTRY
         from module.config.config import Config
-        from module.config.deep import deep_get
-        from module.config.utils import read_file
         from module.main import Scheduler
+        from module.scheduler.constants import ARCHIVED_TASKS
 
         priority = [p.strip() for p in MOD_ENTRY.scheduler_priority.split('>')]
-        self.assertIn('HazeworldSnowstorm', priority)
-        self.assertLess(priority.index('HazeworldCore'), priority.index('HazeworldSnowstorm'))
+        self.assertNotIn('HazeworldSnowstorm', priority)
+        self.assertIn('HazeworldSnowstorm', ARCHIVED_TASKS)
         self.assertTrue(callable(getattr(Scheduler, 'HazeworldSnowstorm', None)))
+        self.assertNotIn('HazeworldSnowstorm', set(Config('template').get_all_tasks()))
 
         # Detail modal must precede trial list so its check wins over trial title.
         self.assertLess(
@@ -106,15 +106,6 @@ class HazeworldSnowstormTest(unittest.TestCase):
         self.assertIn(page_main, page_snow_hub.links)
         self.assertIn(page_snow_trial, page_snow_hub.links)
         self.assertIn(page_snow_task, page_snow_hub.links)
-
-        cfg = Config('template')
-        self.assertEqual(cfg.HazeworldSnowstorm.Difficulty, 'Hell')
-        self.assertEqual(cfg.HazeworldSnowstorm.SweepCount, 0)
-
-        zh = read_file('./module/config/hazeworld/hazeworld_i18n.json')
-        nav_zh = read_file('./module/config/_index/nav.index.json')
-        self.assertIn('风雪薄明', deep_get(nav_zh, 'hazeworld.card-HazeworldSnowstorm-HazeworldSnowstorm.i18n.zh-CN'))
-        self.assertIn('核心制造', deep_get(zh, 'HazeworldSnowstorm._info.zh-CN.help'))
 
     def test_real_snowstorm_screenshots_assets_and_ocr(self):
         shot_dir = 'screenshots/hazeworld/snowstorm'

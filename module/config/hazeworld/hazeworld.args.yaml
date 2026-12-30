@@ -88,13 +88,6 @@ HazeworldCore:
       option: [ 'None', Life, Attack, Armor, Critical, Burst ]
     SweepCount: 0
 
-HazeworldSnowstorm:
-  args:
-    Difficulty:
-      value: Hell
-      option: [ Easy, Normal, Hard, Nightmare, Hell ]
-    SweepCount: 0
-
 HazeworldShop:
   args:
     Filter:

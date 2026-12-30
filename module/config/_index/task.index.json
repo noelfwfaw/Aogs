@@ -274,13 +274,6 @@
     },
     "config": {"task": ["HazeworldCore"], "group": []}
   },
-  "HazeworldSnowstorm": {
-    "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldSnowstorm"},
-      "HazeworldSnowstorm": {"file": "hazeworld/hazeworld_model.py", "cls": "HazeworldSnowstorm", "task": "HazeworldSnowstorm"}
-    },
-    "config": {"task": ["HazeworldSnowstorm"], "group": []}
-  },
   "HazeworldShop": {
     "group": {
       "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU05", "task": "HazeworldShop"},

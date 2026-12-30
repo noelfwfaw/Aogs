@@ -61,13 +61,6 @@ HazeworldCore:
   displays:
     - [{ info: HazeworldCore }, Scheduler, HazeworldCore]
 
-HazeworldSnowstorm:
-  groups:
-    Scheduler: SchedulerU05
-    HazeworldSnowstorm:
-  displays:
-    - [{ info: HazeworldSnowstorm }, Scheduler, HazeworldSnowstorm]
-
 HazeworldShop:
   groups:
     Scheduler: SchedulerU05

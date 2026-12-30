@@ -137,7 +137,7 @@ class TestArmorScreenshotsAndRegistration(unittest.TestCase):
         priority = [p.strip() for p in MOD_ENTRY.scheduler_priority.split('>')]
         self.assertIn('HazeworldArmor', priority)
         self.assertLess(priority.index('HazeworldArmor'), priority.index('HazeworldCore'))
-        self.assertLess(priority.index('HazeworldArmor'), priority.index('HazeworldSnowstorm'))
+        self.assertNotIn('HazeworldSnowstorm', priority)
         self.assertTrue(callable(getattr(Scheduler, 'HazeworldArmor', None)))
 
         # page_armor must precede page_core because both render CORE_BTN_SWEEP.
@@ -233,10 +233,9 @@ class TestHazeworldArmorRun(unittest.TestCase):
         expected_retry = fixed_now + dt.timedelta(minutes=107)
         expected_defer = expected_retry + dt.timedelta(minutes=armor_mod.DEFER_MARGIN_MINUTES)
         calls = task.config.task_delay.call_args_list
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 2)
         self.assertEqual(calls[0][1], {'target': expected_retry})
         self.assertEqual(calls[1][1], {'target': expected_defer, 'task': 'HazeworldCore'})
-        self.assertEqual(calls[2][1], {'target': expected_defer, 'task': 'HazeworldSnowstorm'})
 
     def test_disabled_or_already_later_tasks_are_not_deferred(self):
         far_future = dt.datetime(2026, 12, 4, 17, 0)

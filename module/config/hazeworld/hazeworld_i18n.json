@@ -247,11 +247,11 @@
     "_info": {
       "zh-CN": {
         "name": "苍雾装甲进阶",
-        "help": "每周最多可领取 5 次奖励（三个 Boss 共享总额）。按「逆爱 → 索贝克 → 利维坦」顺序执行，仅对已通关（带扫荡按钮）的难度进行扫荡；如体力不足未清完本周次数，会自动重试并顺延「核心制造」与「风雪薄明」。"
+        "help": "每周最多可领取 5 次奖励（三个 Boss 共享总额）。按「逆爱 → 索贝克 → 利维坦」顺序执行，仅对已通关（带扫荡按钮）的难度进行扫荡；如体力不足未清完本周次数，会自动重试并顺延「核心制造」。"
       },
       "en-US": {
         "name": "Hazeworld: Armor Advancement",
-        "help": "Weekly shared limit of 5 reward claims across all 3 bosses. Executes in order Niai -> Sobek -> Leviathan (sweep-only). If stamina runs short, reschedules itself and defers HazeworldCore & HazeworldSnowstorm."
+        "help": "Weekly shared limit of 5 reward claims across all 3 bosses. Executes in order Niai -> Sobek -> Leviathan (sweep-only). If stamina runs short, reschedules itself and defers HazeworldCore."
       }
     },
     "NiaiCount": {
@@ -585,52 +585,6 @@
           "0 presses \"MAX\" and spends every bit of stamina, a positive number sweeps exactly that many runs. A count the stamina cannot pay for is reduced to what it pays for, and a run without a single run worth of stamina is skipped.",
           "The stage is whatever the game has selected, pick it in game first, the script does not change it"
         ]
-      }
-    }
-  },
-  "HazeworldSnowstorm": {
-    "_info": {
-      "zh-CN": {
-        "name": "苍雾风雪薄明",
-        "help": "与「核心制造」共用指挥室体力拉起及半天一轮（12 小时）排期；同时开启「核心制造」时优先执行核心制造。"
-      },
-      "en-US": {
-        "name": "Hazeworld: Snowstorm Event",
-        "help": "Shares the 12-hour schedule and Command Room stamina pull with HazeworldCore; HazeworldCore has higher priority when both are enabled."
-      }
-    },
-    "Difficulty": {
-      "zh-CN": {
-        "name": "扫荡难度",
-        "help": "选择「废墟上的方阵」中要扫荡的已通关难度（仅支持扫荡，不负责开荒）",
-        "option_i18n": {
-          "Easy": "简单 (LV50)",
-          "Normal": "普通 (LV55)",
-          "Hard": "困难 (LV65)",
-          "Nightmare": "噩梦 (LV70)",
-          "Hell": "地狱 (LV90)"
-        }
-      },
-      "en-US": {
-        "name": "Sweep difficulty",
-        "help": "Cleared difficulty to sweep in 「废墟上的方阵」 (sweep-only, does not clear locked stages)",
-        "option_i18n": {
-          "Easy": "Easy (LV50)",
-          "Normal": "Normal (LV55)",
-          "Hard": "Hard (LV65)",
-          "Nightmare": "Nightmare (LV70)",
-          "Hell": "Hell (LV90)"
-        }
-      }
-    },
-    "SweepCount": {
-      "zh-CN": {
-        "name": "扫荡次数",
-        "help": "0 表示点「MAX」把体力一次花完；正数则按指定次数扫荡（超出当前体力时自动按可扫上限处理，体力不足 1 次时跳过扫荡仍去领预案笔记）"
-      },
-      "en-US": {
-        "name": "Sweep count",
-        "help": "0 presses \"MAX\" to spend all stamina; positive integer caps runs to that count (still claims 「预案笔记」 if stamina < 1 run)"
       }
     }
   },
