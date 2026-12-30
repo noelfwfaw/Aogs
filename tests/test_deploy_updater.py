@@ -716,6 +716,73 @@ def test_alasio_patch_config_rename_unicode_case_only_and_pool_size_one(tmp_path
         _reset_alasio_scan_state(old_root, pool_size=old_pool_size)
 
 
+def test_alasio_patch_config_rename_migrates_instance_state(tmp_path):
+    import hashlib
+    import json
+    import os
+
+    from alasio.config.table.key import AlasioKeyTable
+    from alasio.config.table.scan import ScanTable
+    from alasio.db.conn import SQLITE_POOL
+    from alasio.ext import env
+    from alasio.ext.path import PathStr
+    from deploy.alasio_patches import install_alasio_patches
+    from module.config.utils import filepath_config
+
+    old_root = env.PROJECT_ROOT
+    old_pool_size = SQLITE_POOL.pool_size
+    try:
+        _reset_alasio_scan_state(PathStr.new(str(tmp_path)), pool_size=1)
+        install_alasio_patches()
+        AlasioKeyTable('aogs').mod_set('aogs')
+        AlasioKeyTable('bar').mod_set('aogs')
+
+        state_dir = tmp_path / 'config' / 'state'
+        boss_dir = state_dir / 'lostsword_boss'
+        boss_dir.mkdir(parents=True, exist_ok=True)
+        (state_dir / 'resonance_aogs.json').write_text(
+            json.dumps({'profit_log': {'days': {'2026-12-30': 123}}, 'prison': {'ok': True}}, ensure_ascii=False),
+            encoding='utf-8',
+        )
+        (state_dir / 'resonance_trade_state_aogs.json').write_text(
+            json.dumps({'target_city': '岚心城'}, ensure_ascii=False),
+            encoding='utf-8',
+        )
+        old_boss_key = hashlib.sha256(
+            os.path.normcase(os.path.normpath(filepath_config('aogs'))).encode('utf-8')
+        ).hexdigest()
+        new_boss_key = hashlib.sha256(
+            os.path.normcase(os.path.normpath(filepath_config('唢呐'))).encode('utf-8')
+        ).hexdigest()
+        (boss_dir / f'{old_boss_key}.json').write_text('{"day": "2026-12-30"}', encoding='utf-8')
+        (state_dir / 'emulator_queue.json').write_text(
+            json.dumps({'order': ['aogs', '交错'], 'members': ['aogs']}, ensure_ascii=False),
+            encoding='utf-8',
+        )
+        (state_dir / 'resonance_bar.json').write_text('{"profile": {"maxLot": 900}}', encoding='utf-8')
+
+        ScanTable().config_rename('aogs', '唢呐')
+
+        assert not (state_dir / 'resonance_aogs.json').exists()
+        moved = json.loads((state_dir / 'resonance_唢呐.json').read_text(encoding='utf-8'))
+        assert moved['profit_log']['days']['2026-12-30'] == 123
+        assert moved['prison'] == {'ok': True}
+        assert not (state_dir / 'resonance_trade_state_aogs.json').exists()
+        assert (state_dir / 'resonance_trade_state_唢呐.json').is_file()
+        assert not (boss_dir / f'{old_boss_key}.json').exists()
+        assert (boss_dir / f'{new_boss_key}.json').is_file()
+        queue_data = json.loads((state_dir / 'emulator_queue.json').read_text(encoding='utf-8'))
+        assert queue_data['order'] == ['唢呐', '交错']
+        assert queue_data['members'] == ['唢呐']
+
+        if os.name == 'nt':
+            ScanTable().config_rename('bar', 'Bar')
+            assert 'resonance_Bar.json' in os.listdir(state_dir)
+            assert json.loads((state_dir / 'resonance_Bar.json').read_text(encoding='utf-8'))['profile']['maxLot'] == 900
+    finally:
+        _reset_alasio_scan_state(old_root, pool_size=old_pool_size)
+
+
 def test_alasio_patch_config_rename_and_del_reject_active_worker(tmp_path):
     import time
 

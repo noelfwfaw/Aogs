@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import stat
 import time
+from pathlib import Path
 
 from deploy.patches import state as patch_state
 
@@ -156,6 +159,66 @@ def _delete_file_bounded(file_path, retry_delays=None) -> bool:
     return False
 
 
+def _rename_instance_runtime_state(old_name: str, new_name: str, state_dir) -> None:
+    """Best-effort migration of per-instance files in `config/state/` when a config is renamed."""
+    from alasio.ext.path.atomic import atomic_write
+    from alasio.logger import logger
+
+    try:
+        state_path = Path(state_dir)
+        if not state_path.exists():
+            return
+        migrated = []
+
+        from module.resonance.state_store import rename_resonance_state
+
+        migrated.extend(rename_resonance_state(old_name, new_name, state_dir=state_path))
+
+        from module.config.utils import filepath_config
+
+        old_key = hashlib.sha256(
+            os.path.normcase(os.path.normpath(filepath_config(old_name))).encode('utf-8')
+        ).hexdigest()
+        new_key = hashlib.sha256(
+            os.path.normcase(os.path.normpath(filepath_config(new_name))).encode('utf-8')
+        ).hexdigest()
+        if old_key != new_key:
+            boss_dir = state_path / 'lostsword_boss'
+            old_boss = boss_dir / f'{old_key}.json'
+            if old_boss.exists():
+                new_boss = boss_dir / f'{new_key}.json'
+                os.replace(old_boss, new_boss)
+                migrated.append(f'lostsword_boss/{new_boss.name}')
+
+        queue_file = state_path / 'emulator_queue.json'
+        if queue_file.exists():
+            data = json.loads(queue_file.read_text(encoding='utf-8'))
+            if isinstance(data, dict):
+                changed = False
+                for field in ('order', 'members'):
+                    val = data.get(field)
+                    if not isinstance(val, list):
+                        continue
+                    updated = []
+                    seen = set()
+                    for item in val:
+                        name = new_name if item == old_name else item
+                        if name not in seen:
+                            seen.add(name)
+                            updated.append(name)
+                    if updated != val:
+                        data[field] = updated
+                        changed = True
+                if changed:
+                    atomic_write(str(queue_file), json.dumps(data, ensure_ascii=False, indent=2))
+                    migrated.append('emulator_queue.json')
+
+        if migrated:
+            logger.info(f'[AlasioPatch] Migrated runtime state for "{old_name}" -> "{new_name}": {migrated}')
+    except Exception as e:
+        logger.warning(f'[AlasioPatch] Failed to migrate runtime state for "{old_name}" -> "{new_name}": {e}')
+
+
 def _patched_config_rename(self, old_name, new_name):
     from alasio.backend.reactive.event import RpcValueError
     from alasio.config.table.base import AlasioConfigDB
@@ -212,6 +275,7 @@ def _patched_config_rename(self, old_name, new_name):
             self.update_row(row, updates='name', _cursor_=c)
             c.commit()
 
+    _rename_instance_runtime_state(old_name, new_name, Path(old_file).parent / 'state')
     _clear_stopped_worker_state(old_name)
 
 

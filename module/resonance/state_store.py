@@ -232,3 +232,65 @@ def migrate_resonance_state(config_name, *, state_dir=None, remove_legacy=True, 
         if changed:
             _write_dict(path, store)
     return migrated
+
+
+def _move_state_file(old_path, new_path):
+    """Rename `old_path` to `new_path`, handling Windows case-only renames safely."""
+    same_file = new_path.exists() and os.path.samefile(old_path, new_path)
+    if same_file:
+        os.rename(old_path, new_path)
+        return
+    os.replace(old_path, new_path)
+    lock_file = old_path.with_suffix(old_path.suffix + '.lock')
+    if lock_file.exists():
+        try:
+            lock_file.unlink()
+        except OSError:
+            pass
+
+
+def rename_resonance_state(old_name, new_name, *, state_dir=None):
+    """Rename consolidated and legacy Resonance state files from `old_name` to `new_name`."""
+    base = Path(state_dir) if state_dir is not None else STATE_DIR
+    old_stem = instance_stem(old_name)
+    new_stem = instance_stem(new_name)
+    if not base.exists() or old_stem == new_stem:
+        return []
+
+    renamed = []
+    old_path = instance_state_path(old_name, state_dir=base)
+    new_path = instance_state_path(new_name, state_dir=base)
+    if old_path.exists():
+        _move_state_file(old_path, new_path)
+        renamed.append(new_path.name)
+
+    for _, pattern in _SINGLE_LEGACY_SECTIONS:
+        legacy_old = base / pattern.format(stem=old_stem)
+        if legacy_old.exists():
+            legacy_new = base / pattern.format(stem=new_stem)
+            _move_state_file(legacy_old, legacy_new)
+            renamed.append(legacy_new.name)
+
+    recheck_old = base / f'resonance_material_planner_{old_stem}.recheck'
+    if recheck_old.exists():
+        recheck_new = base / f'resonance_material_planner_{new_stem}.recheck'
+        _move_state_file(recheck_old, recheck_new)
+        renamed.append(recheck_new.name)
+
+    old_raw = str(old_name or 'default').strip() or 'default'
+    new_raw = str(new_name or 'default').strip() or new_stem
+    for _, filename in _SHARED_LEGACY_SECTIONS:
+        shared_path = base / filename
+        if not shared_path.exists():
+            continue
+        shared = _read_dict(shared_path)
+        lookup_key = old_raw if old_raw in shared else (old_stem if old_stem in shared else None)
+        if lookup_key is None or lookup_key == new_raw:
+            continue
+        value = shared.pop(lookup_key)
+        if new_raw not in shared:
+            shared[new_raw] = value
+        _write_dict(shared_path, shared)
+        renamed.append(filename)
+
+    return renamed
