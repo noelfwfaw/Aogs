@@ -82,17 +82,13 @@ class BrowndustHuntTest(unittest.TestCase):
         self.assertEqual(hunt.hunt_press.call_args_list, [call(HUNT_TIMES_PLUS1)] * 19)
         self.assertEqual(hunt.device.click_record_clear.call_count, 3)
 
-    def test_template_config_cave_defaults_total_20(self):
-        cfg = Config('template')
-        values = [
-            cfg.BrowndustHunt.CaveFire,
-            cfg.BrowndustHunt.CaveWater,
-            cfg.BrowndustHunt.CaveWind,
-            cfg.BrowndustHunt.CaveLight,
-            cfg.BrowndustHunt.CaveDark,
-        ]
-        self.assertEqual(values, [4, 4, 4, 4, 4])
-        self.assertEqual(sum(values), 20)
+    def test_legacy_hunt_and_summon_are_archived(self):
+        from module.scheduler.constants import ARCHIVED_TASKS
+
+        all_tasks = set(Config('template').get_all_tasks())
+        for task_name in ('BrowndustHunt', 'BrowndustSummon'):
+            self.assertIn(task_name, ARCHIVED_TASKS)
+            self.assertNotIn(task_name, all_tasks)
 
 
 if __name__ == '__main__':

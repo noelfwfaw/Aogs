@@ -1,22 +1,9 @@
-BrowndustSummon:
-  groups:
-    Scheduler: SchedulerU08
-    BrowndustSummon:
-  displays:
-    - [{ info: BrowndustSummon }, Scheduler, BrowndustSummon]
-
-BrowndustHunt:
-  groups:
-    Scheduler: SchedulerU08
-    BrowndustHunt:
-  displays:
-    - [{ info: BrowndustHunt }, Scheduler, BrowndustHunt]
-
 BrowndustManager:
   groups:
     Scheduler: SchedulerU08
+    BrowndustManager:
   displays:
-    - [{ info: BrowndustManager }, Scheduler]
+    - [{ info: BrowndustManager }, Scheduler, BrowndustManager]
 
 BrowndustMail:
   groups:

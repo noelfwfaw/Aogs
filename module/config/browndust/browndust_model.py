@@ -8,14 +8,17 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
-class BrowndustSummon(a.GroupBase):
-    Draw: bool = True
+LITERAL_BrowndustManager_HuntFieldDifficulty = t.Literal['Normal', 'Hard', 'VeryHard']
 
 
-class BrowndustHunt(a.GroupBase):
+class BrowndustManager(a.GroupBase):
+    HuntFieldDifficulty: LITERAL_BrowndustManager_HuntFieldDifficulty = 'Normal'
     HuntField: int = 5
+    HuntCoinDifficulty: LITERAL_BrowndustManager_HuntFieldDifficulty = 'Normal'
     HuntCoin: int = 5
+    HuntSlimeDifficulty: LITERAL_BrowndustManager_HuntFieldDifficulty = 'VeryHard'
     HuntSlime: int = 5
+    CaveDifficulty: LITERAL_BrowndustManager_HuntFieldDifficulty = 'Hard'
     CaveFire: int = 4
     CaveWater: int = 4
     CaveWind: int = 4

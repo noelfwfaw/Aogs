@@ -3,7 +3,7 @@
 <div align="center">
 
 [![8 款游戏](https://img.shields.io/badge/games-8-B65D40?labelColor=202E4B)](#games)
-[![94 项任务](https://img.shields.io/badge/tasks-94-B65D40?labelColor=202E4B)](docs/游戏功能说明/README.md)
+[![92 项任务](https://img.shields.io/badge/tasks-92-B65D40?labelColor=202E4B)](docs/游戏功能说明/README.md)
 [![最新版本](https://img.shields.io/github/v/release/noelfwfaw/Aogs?labelColor=202E4B&color=A35470)](https://github.com/noelfwfaw/Aogs/releases/latest)
 [![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-A35470?labelColor=202E4B)](#license)
 ![Windows](https://img.shields.io/badge/platform-Windows-665A94?labelColor=202E4B)
@@ -57,13 +57,13 @@ Aogs 在 Windows 上通过 Android 模拟器操作游戏。勾选任务后，Aog
 
 ## 支持的游戏
 
-**8 款游戏 · 94 项可排期任务 · 2 个手动工具**。点击游戏名查看准备条件、任务选项和单项排期，或浏览[全部游戏攻略](docs/游戏功能说明/README.md)。
+**8 款游戏 · 92 项可排期任务 · 2 个手动工具**。点击游戏名查看准备条件、任务选项和单项排期，或浏览[全部游戏攻略](docs/游戏功能说明/README.md)。
 
 | 游戏 | 区服 | 任务数 | 常用功能 |
 |:---|:---|---:|:---|
 | [苍雾世界](docs/游戏功能说明/苍雾世界.md) | B 服 | 12 | 收派远征、演习、装甲进阶、核心制造、周商店 |
 | [失落之剑](docs/游戏功能说明/失落之剑.md) | 国际服、亚服 | 23 | 推主线、走迷宫、挑战世界领主、阿瓦隆公会战 |
-| [棕色尘埃2](docs/游戏功能说明/棕色尘埃2.md) | 国际服 | 8 | 免费抽抽乐、快速狩猎、每日结算、活动商店 |
+| [棕色尘埃2](docs/游戏功能说明/棕色尘埃2.md) | 国际服 | 6 | 每日结算（含免费抽抽乐与快速狩猎）、邮箱、日常任务、活动商店 |
 | [卡厄思梦境](docs/游戏功能说明/卡厄思梦境.md) | 国际服、亚服 | 9 | 方舟都市、战斗训练、次元黄昏、肉鸽刷档 |
 | [交错战线](docs/游戏功能说明/交错战线.md) | 官服 | 11 | 每日探索、模拟军演、碎星虚影、基地换班 |
 | [嘟嘟脸恶作剧](docs/游戏功能说明/嘟嘟脸恶作剧.md) | B 服 | 13 | 娃娃怪、主题剧院、克隆工厂、速成班、巅峰对决 |
@@ -87,7 +87,7 @@ Aogs 在 Windows 上通过 Android 模拟器操作游戏。勾选任务后，Aog
 | 时间 | 游戏 | 到点做什么 |
 |:---|:---|:---|
 | `05:00` | 苍雾世界、嘟嘟脸恶作剧 | 先收苍雾邮件、给好友点赞，再切到嘟嘟领邮件 |
-| `08:00` | 棕色尘埃2 | 免费抽抽乐，领取每日结算 |
+| `08:00` | 棕色尘埃2 | 每日结算（含免费抽抽乐、快速狩猎与餐馆/餐厅） |
 | `18:00` | 嘟嘟脸恶作剧 | 再查一次邮箱，领取白天收到的附件 |
 | `23:00` | 失落之剑 | 领取挂机宝藏，完成每日免费召唤 |
 

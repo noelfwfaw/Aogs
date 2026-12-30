@@ -64,6 +64,8 @@ class TestSchedulerMroAndRegistry:
         assert not sched.is_archived_task('HazeworldMail')
         assert 'Hazeworldevent' in ARCHIVED_TASKS
         assert 'HazeworldSnowstorm' in ARCHIVED_TASKS
+        assert 'BrowndustSummon' in ARCHIVED_TASKS
+        assert 'BrowndustHunt' in ARCHIVED_TASKS
         assert 'Starsavior2' in TOOL_TASKS
 
 

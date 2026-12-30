@@ -23,4 +23,4 @@ GAME_REGISTRY = {
 TOOL_TASKS = frozenset(('Starsavior2', 'CrosscoreStory'))
 
 # Archived tasks kept in code/assets but skipped by the scheduler.
-ARCHIVED_TASKS = frozenset(('Hazeworldevent', 'HazeworldSnowstorm'))
+ARCHIVED_TASKS = frozenset(('Hazeworldevent', 'HazeworldSnowstorm', 'BrowndustSummon', 'BrowndustHunt'))

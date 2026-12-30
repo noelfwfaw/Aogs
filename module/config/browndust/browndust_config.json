@@ -1,115 +1,4 @@
 {
-  "card-BrowndustSummon-BrowndustSummon": {
-    "_info": {"group": "BrowndustSummon", "arg": "_info", "card": "card-BrowndustSummon-BrowndustSummon"},
-    "Scheduler": {
-      "Enable": {
-        "task": "BrowndustSummon",
-        "group": "Scheduler",
-        "arg": "Enable",
-        "cls": "SchedulerU08",
-        "dt": "enable",
-        "value": false,
-        "option": ["true", "false"]
-      },
-      "NextRun": {
-        "task": "BrowndustSummon",
-        "group": "Scheduler",
-        "arg": "NextRun",
-        "cls": "SchedulerU08",
-        "dt": "datetime",
-        "value": "2020-01-01T00:00:00Z"
-      }
-    },
-    "BrowndustSummon": {
-      "Draw": {
-        "task": "BrowndustSummon",
-        "group": "BrowndustSummon",
-        "arg": "Draw",
-        "dt": "checkbox",
-        "value": true
-      }
-    }
-  },
-  "card-BrowndustHunt-BrowndustHunt": {
-    "_info": {"group": "BrowndustHunt", "arg": "_info", "card": "card-BrowndustHunt-BrowndustHunt"},
-    "Scheduler": {
-      "Enable": {
-        "task": "BrowndustHunt",
-        "group": "Scheduler",
-        "arg": "Enable",
-        "cls": "SchedulerU08",
-        "dt": "enable",
-        "value": false,
-        "option": ["true", "false"]
-      },
-      "NextRun": {
-        "task": "BrowndustHunt",
-        "group": "Scheduler",
-        "arg": "NextRun",
-        "cls": "SchedulerU08",
-        "dt": "datetime",
-        "value": "2020-01-01T00:00:00Z"
-      }
-    },
-    "BrowndustHunt": {
-      "HuntField": {
-        "task": "BrowndustHunt",
-        "group": "BrowndustHunt",
-        "arg": "HuntField",
-        "dt": "input-int",
-        "value": 5
-      },
-      "HuntCoin": {
-        "task": "BrowndustHunt",
-        "group": "BrowndustHunt",
-        "arg": "HuntCoin",
-        "dt": "input-int",
-        "value": 5
-      },
-      "HuntSlime": {
-        "task": "BrowndustHunt",
-        "group": "BrowndustHunt",
-        "arg": "HuntSlime",
-        "dt": "input-int",
-        "value": 5
-      },
-      "CaveFire": {
-        "task": "BrowndustHunt",
-        "group": "BrowndustHunt",
-        "arg": "CaveFire",
-        "dt": "input-int",
-        "value": 4
-      },
-      "CaveWater": {
-        "task": "BrowndustHunt",
-        "group": "BrowndustHunt",
-        "arg": "CaveWater",
-        "dt": "input-int",
-        "value": 4
-      },
-      "CaveWind": {
-        "task": "BrowndustHunt",
-        "group": "BrowndustHunt",
-        "arg": "CaveWind",
-        "dt": "input-int",
-        "value": 4
-      },
-      "CaveLight": {
-        "task": "BrowndustHunt",
-        "group": "BrowndustHunt",
-        "arg": "CaveLight",
-        "dt": "input-int",
-        "value": 4
-      },
-      "CaveDark": {
-        "task": "BrowndustHunt",
-        "group": "BrowndustHunt",
-        "arg": "CaveDark",
-        "dt": "input-int",
-        "value": 4
-      }
-    }
-  },
   "card-BrowndustManager-BrowndustManager": {
     "_info": {"group": "BrowndustManager", "arg": "_info", "card": "card-BrowndustManager-BrowndustManager"},
     "Scheduler": {
@@ -129,6 +18,96 @@
         "cls": "SchedulerU08",
         "dt": "datetime",
         "value": "2020-01-01T00:00:00Z"
+      }
+    },
+    "BrowndustManager": {
+      "HuntFieldDifficulty": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "HuntFieldDifficulty",
+        "dt": "select",
+        "value": "Normal",
+        "option": ["Normal", "Hard", "VeryHard"]
+      },
+      "HuntField": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "HuntField",
+        "dt": "input-int",
+        "value": 5
+      },
+      "HuntCoinDifficulty": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "HuntCoinDifficulty",
+        "dt": "select",
+        "value": "Normal",
+        "option": ["Normal", "Hard", "VeryHard"]
+      },
+      "HuntCoin": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "HuntCoin",
+        "dt": "input-int",
+        "value": 5
+      },
+      "HuntSlimeDifficulty": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "HuntSlimeDifficulty",
+        "dt": "select",
+        "value": "VeryHard",
+        "option": ["Normal", "Hard", "VeryHard"]
+      },
+      "HuntSlime": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "HuntSlime",
+        "dt": "input-int",
+        "value": 5
+      },
+      "CaveDifficulty": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "CaveDifficulty",
+        "dt": "select",
+        "value": "Hard",
+        "option": ["Normal", "Hard", "VeryHard"]
+      },
+      "CaveFire": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "CaveFire",
+        "dt": "input-int",
+        "value": 4
+      },
+      "CaveWater": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "CaveWater",
+        "dt": "input-int",
+        "value": 4
+      },
+      "CaveWind": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "CaveWind",
+        "dt": "input-int",
+        "value": 4
+      },
+      "CaveLight": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "CaveLight",
+        "dt": "input-int",
+        "value": 4
+      },
+      "CaveDark": {
+        "task": "BrowndustManager",
+        "group": "BrowndustManager",
+        "arg": "CaveDark",
+        "dt": "input-int",
+        "value": 4
       }
     }
   },

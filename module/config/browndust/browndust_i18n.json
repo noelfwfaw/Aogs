@@ -1,59 +1,123 @@
 {
-  "BrowndustSummon": {
+  "BrowndustManager": {
     "_info": {
-      "zh-CN": {"name": "棕尘免费抽抽乐", "help": ""},
-      "en-US": {"name": "Brown Dust: Daily Free Gacha", "help": ""}
-    },
-    "Draw": {
       "zh-CN": {
-        "name": "抽取两个分类的免费次数",
-        "help": "关闭后不抽卡，任务仍然排期"
+        "name": "棕尘每日结算",
+        "help": "已合并免费抽抽乐、快速狩猎与原经营管理。先设好狩猎场、哥布林遗迹、史莱姆王国的难度与次数执行第一次「一键进行」（同时完成免费抽抽乐、餐馆营业额、格鲁菲餐厅与玩法/任务奖励结算），再按圣石洞穴五种属性循环单独执行「一键进行」。所选难度未解锁时会自动降级到已解锁的最高难度；三项体力合计上限 15 次，五种圣石洞穴火把合计上限 20 次。"
       },
       "en-US": {
-        "name": "Take both free pulls",
-        "help": "When off, nothing is pulled, the task is still scheduled"
+        "name": "Brown Dust: Daily Settlement",
+        "help": "Combines daily free gacha, quick hunt, and management into one task. First configures Field, Goblin, and Slime difficulties and run counts for the first 「一键进行」 (which also claims free gacha, restaurant revenue, Glupy Diner, and mode/quest rewards), then loops through each configured Sacred Stone Cave element separately. Falls back to the highest unlocked difficulty if the chosen one is locked. Caps: 15 shared stamina runs, 20 shared torch cave runs."
       }
-    }
-  },
-  "BrowndustHunt": {
-    "_info": {
+    },
+    "HuntFieldDifficulty": {
       "zh-CN": {
-        "name": "棕尘快速狩猎",
-        "help": "两组各自的每日上限不同，见各项说明"
+        "name": "狩猎场难度",
+        "help": "选择狩猎场的难度；若所选难度尚未解锁，会自动降级到已解锁的最高难度",
+        "option_i18n": {
+          "Normal": "普通",
+          "Hard": "困难",
+          "VeryHard": "极难"
+        }
       },
       "en-US": {
-        "name": "Brown Dust: Quick Hunt",
-        "help": "The two groups have separate daily caps, see each entry"
+        "name": "Hunting Field difficulty",
+        "help": "Difficulty for the Hunting Field; automatically falls back to the highest unlocked tier",
+        "option_i18n": {
+          "Normal": "Normal",
+          "Hard": "Hard",
+          "VeryHard": "Very Hard"
+        }
       }
     },
     "HuntField": {
       "zh-CN": {
         "name": "狩猎场次数",
-        "help": "每天在狩猎场打几次，0 = 不打。狩猎场、金币、史莱姆共用一条体力，三者合计不能超过 15 次"
+        "help": "每天在狩猎场打几次，0 = 不打。狩猎场、哥布林遗迹、史莱姆王国共用一条体力，三者合计不能超过 15 次"
       },
       "en-US": {
         "name": "Hunting Field runs",
-        "help": "Runs per day in 狩猎场, 0 = skip. The field, coin and slime areas share one stamina bar, so the three together cannot exceed 15"
+        "help": "Runs per day in the Hunting Field, 0 = skip. Field, Goblin, and Slime share stamina (max 15 total)"
+      }
+    },
+    "HuntCoinDifficulty": {
+      "zh-CN": {
+        "name": "哥布林遗迹难度",
+        "help": "选择哥布林遗迹的难度；若所选难度尚未解锁，会自动降级到已解锁的最高难度",
+        "option_i18n": {
+          "Normal": "普通",
+          "Hard": "困难",
+          "VeryHard": "极难"
+        }
+      },
+      "en-US": {
+        "name": "Goblin Ruins difficulty",
+        "help": "Difficulty for Goblin Ruins; automatically falls back to the highest unlocked tier",
+        "option_i18n": {
+          "Normal": "Normal",
+          "Hard": "Hard",
+          "VeryHard": "Very Hard"
+        }
       }
     },
     "HuntCoin": {
       "zh-CN": {
-        "name": "金币次数",
-        "help": "每天在金币区打几次，0 = 不打。和狩猎场、史莱姆共用体力，合计不能超过 15 次"
+        "name": "哥布林遗迹次数",
+        "help": "每天在哥布林遗迹打几次，0 = 不打。和狩猎场、史莱姆王国共用体力，合计不能超过 15 次"
       },
       "en-US": {
-        "name": "Coin Area runs",
-        "help": "Runs per day in the coin area, 0 = skip. Shares stamina with the field and slime areas, 15 in total"
+        "name": "Goblin Ruins runs",
+        "help": "Runs per day in Goblin Ruins, 0 = skip. Field, Goblin, and Slime share stamina (max 15 total)"
+      }
+    },
+    "HuntSlimeDifficulty": {
+      "zh-CN": {
+        "name": "史莱姆王国难度",
+        "help": "选择史莱姆王国的难度；若所选难度尚未解锁，会自动降级到已解锁的最高难度",
+        "option_i18n": {
+          "Normal": "普通",
+          "Hard": "困难",
+          "VeryHard": "极难"
+        }
+      },
+      "en-US": {
+        "name": "Slime Kingdom difficulty",
+        "help": "Difficulty for Slime Kingdom; automatically falls back to the highest unlocked tier",
+        "option_i18n": {
+          "Normal": "Normal",
+          "Hard": "Hard",
+          "VeryHard": "Very Hard"
+        }
       }
     },
     "HuntSlime": {
       "zh-CN": {
-        "name": "史莱姆次数",
-        "help": "每天在史莱姆区打几次，0 = 不打。和狩猎场、金币共用体力，合计不能超过 15 次"
+        "name": "史莱姆王国次数",
+        "help": "每天在史莱姆王国打几次，0 = 不打。和狩猎场、哥布林遗迹共用体力，合计不能超过 15 次"
       },
       "en-US": {
-        "name": "Slime Area runs",
-        "help": "Runs per day in the slime area, 0 = skip. Shares stamina with the field and coin areas, 15 in total"
+        "name": "Slime Kingdom runs",
+        "help": "Runs per day in Slime Kingdom, 0 = skip. Field, Goblin, and Slime share stamina (max 15 total)"
+      }
+    },
+    "CaveDifficulty": {
+      "zh-CN": {
+        "name": "圣石洞穴难度",
+        "help": "选择圣石洞穴的难度（五种属性共用此难度）；若尚未解锁，会自动降级到已解锁的最高难度",
+        "option_i18n": {
+          "Normal": "普通",
+          "Hard": "困难",
+          "VeryHard": "极难"
+        }
+      },
+      "en-US": {
+        "name": "Sacred Stone Cave difficulty",
+        "help": "Difficulty shared by all five Sacred Stone Caves; falls back to the highest unlocked tier",
+        "option_i18n": {
+          "Normal": "Normal",
+          "Hard": "Hard",
+          "VeryHard": "Very Hard"
+        }
       }
     },
     "CaveFire": {
@@ -63,7 +127,7 @@
       },
       "en-US": {
         "name": "Fire Cave runs",
-        "help": "Sacred stone cave, fire. 0 = skip. The five caves share the torch, 20 in total"
+        "help": "Sacred Stone Cave (Fire), 0 = skip. Five caves share torches (max 20 total)"
       }
     },
     "CaveWater": {
@@ -73,7 +137,7 @@
       },
       "en-US": {
         "name": "Water Cave runs",
-        "help": "Sacred stone cave, water. 0 = skip. The five caves share the torch, 20 in total"
+        "help": "Sacred Stone Cave (Water), 0 = skip. Five caves share torches (max 20 total)"
       }
     },
     "CaveWind": {
@@ -83,7 +147,7 @@
       },
       "en-US": {
         "name": "Wind Cave runs",
-        "help": "Sacred stone cave, wind. 0 = skip. The five caves share the torch, 20 in total"
+        "help": "Sacred Stone Cave (Wind), 0 = skip. Five caves share torches (max 20 total)"
       }
     },
     "CaveLight": {
@@ -93,7 +157,7 @@
       },
       "en-US": {
         "name": "Light Cave runs",
-        "help": "Sacred stone cave, light. 0 = skip. The five caves share the torch, 20 in total"
+        "help": "Sacred Stone Cave (Light), 0 = skip. Five caves share torches (max 20 total)"
       }
     },
     "CaveDark": {
@@ -103,7 +167,7 @@
       },
       "en-US": {
         "name": "Dark Cave runs",
-        "help": "Sacred stone cave, dark. 0 = skip. The five caves share the torch, 20 in total"
+        "help": "Sacred Stone Cave (Dark), 0 = skip. Five caves share torches (max 20 total)"
       }
     }
   },
@@ -174,18 +238,6 @@
           "max": "To the limit",
           "one": "One only"
         }
-      }
-    }
-  },
-  "BrowndustManager": {
-    "_info": {
-      "zh-CN": {
-        "name": "棕尘经营管理",
-        "help": "进入「每日結算」页点「一鍵進行」领取当日结算与累计奖励，按钮变灰即结束"
-      },
-      "en-US": {
-        "name": "Brown Dust: Management",
-        "help": "Enter the 「每日結算」 page and press 「一鍵進行」 to claim the daily settlement and accumulated rewards; stop when the button turns grey"
       }
     }
   },

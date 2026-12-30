@@ -19,7 +19,7 @@
       "browndust/browndust_i18n.json"
     ],
     "config": {
-      "task": ["BrowndustSummon", "BrowndustHunt", "BrowndustManager", "BrowndustMail", "BrowndustTask", "BrowndustEvent", "BrowndustPass", "BrowndustRedeem"],
+      "task": ["BrowndustManager", "BrowndustMail", "BrowndustTask", "BrowndustEvent", "BrowndustPass", "BrowndustRedeem"],
       "group": []
     }
   },

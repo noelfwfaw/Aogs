@@ -1,12 +1,20 @@
-BrowndustSummon:
+BrowndustManager:
   args:
-    Draw: true
-
-BrowndustHunt:
-  args:
+    HuntFieldDifficulty:
+      value: Normal
+      option: [ Normal, Hard, VeryHard ]
     HuntField: 5
+    HuntCoinDifficulty:
+      value: Normal
+      option: [ Normal, Hard, VeryHard ]
     HuntCoin: 5
+    HuntSlimeDifficulty:
+      value: VeryHard
+      option: [ Normal, Hard, VeryHard ]
     HuntSlime: 5
+    CaveDifficulty:
+      value: Hard
+      option: [ Normal, Hard, VeryHard ]
     CaveFire: 4
     CaveWater: 4
     CaveWind: 4
@@ -27,8 +35,6 @@ BrowndustEvent:
     BuyAmount:
       value: max
       option: [ max, one ]
-
-BrowndustManager:
 
 BrowndustMail:
 

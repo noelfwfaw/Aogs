@@ -865,7 +865,7 @@ class TestSharedServices:
         queue_index = json.loads(
             (REPO_ROOT / 'module' / 'config' / '_index' / 'queue.index.json').read_text(encoding='utf-8')
         )
-        assert len(queue_index) == 96
+        assert len(queue_index) == 94
         for task_name, langs in queue_index.items():
             for lang in ('zh-CN', 'en-US'):
                 label = langs.get(lang, '')
@@ -886,6 +886,7 @@ class TestSharedServices:
         assert queue_index['HazeworldMail']['zh-CN'] == '苍雾·邮件'
         assert queue_index['LostswordTreasure']['zh-CN'] == '失落·宝藏探索'
         assert queue_index['ResonanceTrade']['zh-CN'] == '雷索·跑商'
+        assert queue_index['BrowndustManager']['zh-CN'] == '棕尘·每日结算'
         assert queue_index['ResonanceLocalShop']['zh-CN'] == '雷索·本地黑月商店'
 
 

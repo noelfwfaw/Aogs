@@ -12,8 +12,8 @@ from module.scheduler.scheduler import AogsScheduler
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 BROWNDUST_TASKS = (
-    'BrowndustSummon', 'BrowndustHunt', 'BrowndustManager', 'BrowndustMail',
-    'BrowndustTask', 'BrowndustEvent', 'BrowndustPass', 'BrowndustRedeem',
+    'BrowndustManager', 'BrowndustMail', 'BrowndustTask',
+    'BrowndustEvent', 'BrowndustPass', 'BrowndustRedeem',
 )
 CROSSCORE_SCHEDULED = (
     'CrosscoreMain', 'CrosscoreRedeem', 'CrosscoreMail', 'CrosscoreTask',
@@ -45,7 +45,8 @@ class TestBatch32Integration:
         cfg = Config('template')
         assert cfg.BrowndustEvent_BattleMode == 'Normal'
         assert cfg.BrowndustEvent_Times == 3
-        assert cfg.BrowndustHunt.HuntField == 5
+        assert cfg.BrowndustManager.HuntField == 5
+        assert cfg.BrowndustManager.CaveDifficulty == 'Hard'
         assert cfg.CrosscoreBase_Team1Hours == 15.5
         assert cfg.CrosscoreEvent.Mode == '困难模式'
         assert cfg.CrosscoreChip.Rarity == '3星'
@@ -59,6 +60,10 @@ class TestBatch32Integration:
         for name in BROWNDUST_TASKS + CROSSCORE_SCHEDULED + TRICKCAL_0518 + TRICKCAL_05:
             assert name in all_tasks, f'Missing scheduled task {name}'
             assert callable(getattr(sched, name))
+        for archived in ('BrowndustSummon', 'BrowndustHunt'):
+            assert archived not in all_tasks
+            assert callable(getattr(sched, archived))
+            assert sched.is_archived_task(archived)
         assert 'CrosscoreStory' not in all_tasks
         assert callable(sched.CrosscoreStory)
         assert sched.is_tool_task('CrosscoreStory')

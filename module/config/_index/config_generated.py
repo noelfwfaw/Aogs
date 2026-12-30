@@ -48,16 +48,9 @@ class ConfigGenerated(AlasioConfigBase):
     """
     ========== nav: browndust ==========
     """
-    # ----- BrowndustSummon -----
-    # Scheduler: "alas.SchedulerU08"
-    BrowndustSummon: "browndust.BrowndustSummon"
-
-    # ----- BrowndustHunt -----
-    # Scheduler: "alas.SchedulerU08"
-    BrowndustHunt: "browndust.BrowndustHunt"
-
     # ----- BrowndustManager -----
     # Scheduler: "alas.SchedulerU08"
+    BrowndustManager: "browndust.BrowndustManager"
 
     # ----- BrowndustMail -----
     # Scheduler: "alas.SchedulerU08"

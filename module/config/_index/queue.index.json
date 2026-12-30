@@ -7,17 +7,9 @@
     "zh-CN": "重启游戏",
     "en-US": "Restart Game"
   },
-  "BrowndustSummon": {
-    "zh-CN": "棕尘·免费抽抽乐",
-    "en-US": "Brown Dust: Daily Free Gacha"
-  },
-  "BrowndustHunt": {
-    "zh-CN": "棕尘·快速狩猎",
-    "en-US": "Brown Dust: Quick Hunt"
-  },
   "BrowndustManager": {
-    "zh-CN": "棕尘·经营管理",
-    "en-US": "Brown Dust: Management"
+    "zh-CN": "棕尘·每日结算",
+    "en-US": "Brown Dust: Daily Settlement"
   },
   "BrowndustMail": {
     "zh-CN": "棕尘·邮箱领取",

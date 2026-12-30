@@ -28,23 +28,10 @@
     },
     "config": {"task": ["Alas"], "group": []}
   },
-  "BrowndustSummon": {
-    "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustSummon"},
-      "BrowndustSummon": {"file": "browndust/browndust_model.py", "cls": "BrowndustSummon", "task": "BrowndustSummon"}
-    },
-    "config": {"task": ["BrowndustSummon"], "group": []}
-  },
-  "BrowndustHunt": {
-    "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustHunt"},
-      "BrowndustHunt": {"file": "browndust/browndust_model.py", "cls": "BrowndustHunt", "task": "BrowndustHunt"}
-    },
-    "config": {"task": ["BrowndustHunt"], "group": []}
-  },
   "BrowndustManager": {
     "group": {
-      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustManager"}
+      "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU08", "task": "BrowndustManager"},
+      "BrowndustManager": {"file": "browndust/browndust_model.py", "cls": "BrowndustManager", "task": "BrowndustManager"}
     },
     "config": {"task": ["BrowndustManager"], "group": []}
   },
