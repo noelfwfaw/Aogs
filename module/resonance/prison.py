@@ -628,10 +628,24 @@ def _update_remaining_page_hints(remaining, cards, page_idx):
                 break
 
 
-def _new_staff_metrics(workshop_index=None, role=''):
+_STAFF_INFO_ONLY_REASONS = frozenset({'cache_reused', 'already_satisfied'})
+
+
+def _new_staff_metrics(workshop_index=None, role='', target=None):
     return {
         'workshop': (workshop_index + 1) if isinstance(workshop_index, int) else None,
         'role': role,
+        'target': target,
+        'effective_target': None,
+        'locked_seats': 0,
+        'entry_state': 'pending',
+        'entry_labels': [],
+        'leader_status': 'skipped',
+        'apply_status': 'skipped',
+        'apply_verified': None,
+        'exit_status': 'skipped',
+        'exit_verified': None,
+        'unfilled_reason': '',
         't0': time.monotonic(),
         'read_grid_s': 0.0,
         'rewind_drags': 0,
@@ -3506,6 +3520,8 @@ class ResonancePrison(ResonanceProfile):
         """Only a readable scan from the top to a stationary bottom proves absence."""
         m = getattr(self, '_staff_metrics', None)
         self._last_scan_readable = False
+        if target is None:
+            self._last_scan_incomplete_reason = ''
         # Reopening a seat can preserve the previous scroll position.
         complete = self._picker_at_top()
         if not complete:
@@ -3535,6 +3551,7 @@ class ResonancePrison(ResonanceProfile):
                     m['rescans'] += 1
                 if not self._rewind_picker_top(steps=6):
                     self._last_picker_page = None
+                    self._last_scan_incomplete_reason = 'scan_unsettled'
                     _record_staff_reason(m, 'scan_unsettled')
                     return [], None, False, []
             complete = self._picker_at_top()
@@ -3560,15 +3577,23 @@ class ResonancePrison(ResonanceProfile):
             if page_idx == 5 or not hasattr(self.device, 'swipe'):
                 self._last_picker_page = page_idx
                 self._last_scan_readable = all_readable
+                if target is None:
+                    self._last_scan_incomplete_reason = 'scan_page_limit' if page_idx == 5 else 'scan_no_swipe'
                 return list(pool.values()), page_idx, False, cards
             moved = self._timed_scroll_picker(rewind=False)
             if moved is None:
                 self._last_picker_page = None
+                if target is None:
+                    self._last_scan_incomplete_reason = 'scan_unsettled'
                 _record_staff_reason(m, 'scan_unsettled')
                 return [], None, False, []
             if not moved:
                 self._last_picker_page = page_idx
                 self._last_scan_readable = all_readable
+                if target is None and not complete:
+                    self._last_scan_incomplete_reason = (
+                        'scan_unreadable' if not all_readable else 'scan_not_at_top'
+                    )
                 return list(pool.values()), page_idx, complete, cards
 
     def _rewind_picker_top(self, steps=4):
@@ -3664,28 +3689,105 @@ class ResonancePrison(ResonanceProfile):
         match = re.search(r'(\d+)$', WORKERS.ocr(self.device.image).strip())
         return int(match.group(1)) if match else None
 
-    def workshop_edit_button(self):
+    def _inspect_workshop_edit_entry(self):
+        """Classify workshop action bar into editable / intentional skip / missing edit button."""
         image = self.device.image
         boxes = [(x, 671, x + 76, 710) for x in (905, 1000, 1095, 1190)]
         labels = WORKSHOP_ACTIONS.ocr([image[y0:y1, x0:x1] for x0, y0, x1, y1 in boxes], direct_ocr=True)
-        if any(key in label.replace(' ', '') for label in labels for key in ('领取', '取', '绒', '取消', '加速', '速', '全部加')):
-            return None
-        for label, (x, _, _, _) in zip(labels, boxes):
-            cleaned = label.replace(' ', '')
-            if any(key in cleaned for key in ('车间', '编辑', '车编', '编', '辑')):
-                return prison_button('PRISON_WORKSHOP_EDIT', (x + 12, 610, x + 64, 661))
+        cleaned_labels = [str(label or '').replace(' ', '') for label in labels]
+
+        # Check '取消' under producing before '取' under claimable so '取消' is never misclassified.
+        producing_keys = ('取消', '加速', '速', '全部加', '生产中')
+        claimable_keys = ('领取', '领', '取', '绒')
+        edit_keys = ('车间', '编辑', '车编', '编', '辑')
+
+        has_producing = False
+        has_claimable = False
+        edit_button = None
+        for cleaned, (x, _, _, _) in zip(cleaned_labels, boxes):
+            if any(key in cleaned for key in producing_keys):
+                has_producing = True
+                continue
+            if any(key in cleaned for key in claimable_keys):
+                has_claimable = True
+                continue
+            if edit_button is None and any(key in cleaned for key in edit_keys):
+                edit_button = prison_button('PRISON_WORKSHOP_EDIT', (x + 12, 610, x + 64, 661))
+
+        if has_claimable:
+            return {
+                'state': 'skip_claimable',
+                'button': None,
+                'labels': cleaned_labels,
+                'edit_visible': edit_button is not None,
+            }
+        if has_producing:
+            return {
+                'state': 'skip_producing',
+                'button': None,
+                'labels': cleaned_labels,
+                'edit_visible': edit_button is not None,
+            }
+        if edit_button is not None:
+            return {
+                'state': 'editable',
+                'button': edit_button,
+                'labels': cleaned_labels,
+                'edit_visible': True,
+            }
         if self.appear(assets.PRISON_WORKSHOP_EDIT, offset=OFFSET):
-            return assets.PRISON_WORKSHOP_EDIT
-        return None
+            return {
+                'state': 'editable',
+                'button': assets.PRISON_WORKSHOP_EDIT,
+                'labels': cleaned_labels,
+                'edit_visible': True,
+            }
+        return {
+            'state': 'edit_button_not_found',
+            'button': None,
+            'labels': cleaned_labels,
+            'edit_visible': False,
+        }
+
+    def workshop_edit_button(self):
+        entry = self._inspect_workshop_edit_entry()
+        self._last_workshop_entry = entry
+        return entry['button']
 
     def _open_workshop_editor(self):
-        button = self.workshop_edit_button()
-        if button is not None and (
+        self._last_workshop_entry = None
+        if (
                 self.appear(assets.PRISON_WORKSHOP, offset=OFFSET)
                 or self.appear(assets.PRISON_WORKSHOP_ACTIVE, offset=OFFSET)
         ):
+            button = self.workshop_edit_button()
+            entry = getattr(self, '_last_workshop_entry', None)
+            if button is None:
+                if not isinstance(entry, dict) or not entry.get('state'):
+                    self._last_workshop_entry = {
+                        'state': 'edit_button_not_found',
+                        'button': None,
+                        'labels': [],
+                        'edit_visible': False,
+                    }
+                return False
             self.device.click(button)
-            return self.wait_until_appear(assets.PRISON_EDITOR, offset=OFFSET, timeout=6, skip_first_screenshot=False)
+            entered = bool(
+                self.wait_until_appear(assets.PRISON_EDITOR, offset=OFFSET, timeout=6, skip_first_screenshot=False)
+            )
+            self._last_workshop_entry = {
+                'state': 'entered' if entered else 'editor_enter_timeout',
+                'button': button,
+                'labels': list(entry.get('labels') or ()) if isinstance(entry, dict) else [],
+                'edit_visible': True,
+            }
+            return entered
+        self._last_workshop_entry = {
+            'state': 'page_mismatch',
+            'button': None,
+            'labels': [],
+            'edit_visible': False,
+        }
         return False
 
     def _read_editor_detail(self):
@@ -3955,6 +4057,7 @@ class ResonancePrison(ResonanceProfile):
     def _init_workshop_candidates(self, role, used):
         """Load candidate pool via live-validated same-round cache or fresh top-to-bottom scan."""
         m = getattr(self, '_staff_metrics', None)
+        self._last_scan_incomplete_reason = ''
         cache = self._get_usable_round_cache(role, metrics=m)
         if cache is not None:
             at_top = self._picker_at_top()
@@ -3966,10 +4069,12 @@ class ResonancePrison(ResonanceProfile):
                 remaining = [_strip_candidate_coords(c) for c in cache['candidates']]
                 _update_remaining_page_hints(remaining, live_cards, cur_page)
                 self._last_picker_page = cur_page
+                cache_complete = bool(cache.get('complete', False))
+                self._last_scan_incomplete_reason = '' if cache_complete else 'cache_scan_incomplete'
                 if m is not None:
                     m['cache_hits'] += 1
                     _record_staff_reason(m, 'cache_reused')
-                return remaining, cur_page, bool(cache.get('complete', False)), live_cards, True
+                return remaining, cur_page, cache_complete, live_cards, True
             self._invalidate_picker_round_cache(reason=reason, metrics=m)
 
         pool, scan_scrolled, complete, scan_cards = self._scan_picker_candidates(role_char=role)
@@ -4087,6 +4192,7 @@ class ResonancePrison(ResonanceProfile):
             if not self._commit_picked_seat(pos, picked, grid, kept, remaining, used, m):
                 complete = False
                 cache_clean = False
+                _record_staff_reason(m, 'commit_unmatched')
         return self._finish_workshop_fill(
             grid, remaining, target, role, opened, scan_scrolled,
             placed, complete, used, cache_clean, evicted_any, m,
@@ -4147,20 +4253,68 @@ class ResonancePrison(ResonanceProfile):
             and not final_viol['lazy_cells']
             and not final_viol['removable']
         )
+        scan_reason = getattr(self, '_last_scan_incomplete_reason', '')
+        if not arranged_ok:
+            if scan_scrolled is None:
+                unfilled = 'scan_unsettled'
+            elif len(grid) < target:
+                fill_err = next(
+                    (r for r in (metrics.get('reasons') if metrics is not None else ())
+                     if r in ('open_picker_failed', 'picker_back_failed', 'confirm_failed',
+                              'candidate_miss', 'commit_unmatched', 'scan_unsettled')),
+                    '',
+                )
+                if scan_reason:
+                    unfilled = scan_reason
+                elif fill_err:
+                    unfilled = fill_err
+                elif not remaining:
+                    unfilled = 'no_safe_candidates'
+                else:
+                    unfilled = 'seats_unfilled'
+            elif final_viol['lazy_cells']:
+                unfilled = 'lazy_remaining'
+            elif final_viol['removable']:
+                unfilled = 'violations_remaining'
+            else:
+                unfilled = scan_reason or 'incomplete_fill'
+            if metrics is not None:
+                metrics['unfilled_reason'] = unfilled
+                _record_staff_reason(metrics, unfilled)
+        elif len(grid) < target and metrics is not None and not metrics.get('unfilled_reason'):
+            metrics['unfilled_reason'] = 'exhausted_mfg' if not remaining else 'no_safe_candidates'
         return bool(placed), arranged_ok
 
     def _finish_staff_metrics(self, metrics, grid, outcome):
         metrics['total_s'] = time.monotonic() - metrics['t0']
         metrics['seated_total'] = len(grid)
         metrics['outcome'] = outcome
+        if outcome in ('incomplete', 'aborted'):
+            if not any(r not in _STAFF_INFO_ONLY_REASONS for r in metrics['reasons']):
+                _record_staff_reason(metrics, 'unknown')
+        if metrics['reasons']:
+            reasons = ','.join(metrics['reasons'])
+        elif outcome == 'ok':
+            reasons = 'ok'
+        elif outcome == 'skipped':
+            reasons = 'skipped'
+        else:
+            reasons = 'unknown'
+        metrics['reason_summary'] = reasons
         self._last_staff_metrics = dict(metrics)
         self._staff_metrics = None
         ws_label = f' {metrics["workshop"]}' if metrics['workshop'] is not None else ''
-        reasons = ','.join(metrics['reasons']) if metrics['reasons'] else 'ok'
+        target_str = str(metrics['effective_target']) if metrics['effective_target'] is not None else '-'
+        unfilled_str = metrics['unfilled_reason'] or '-'
         logger.info(
-            '车间%s编组统计（%s）：结果=%s，在岗=%d（保留=%d，新派=%d），回顶=%d次/%.2fs，下翻=%d次/%.2fs，'
+            '车间%s编组统计（%s）：结果=%s，在岗=%d/%s（保留=%d，新派=%d，锁位=%d），'
+            '入口=%s，组长=%s，应用=%s，退出=%s，未满=%s，'
+            '回顶=%d次/%.2fs，下翻=%d次/%.2fs，'
             '扫描=%d页（重扫=%d，复用=%d，失效=%d），选人=%d次，验收=%.2fs，总耗时=%.2fs，原因=%s',
-            ws_label, metrics['role'] or '-', outcome, len(grid), metrics['kept_seats'], metrics['picked'],
+            ws_label, metrics['role'] or '-', outcome,
+            len(grid), target_str, metrics['kept_seats'], metrics['picked'], metrics['locked_seats'],
+            metrics['entry_state'], metrics['leader_status'], metrics['apply_status'], metrics['exit_status'],
+            unfilled_str,
             metrics['rewind_drags'], metrics['rewind_s'],
             metrics['scroll_down_drags'], metrics['scroll_down_s'],
             metrics['page_scans'], metrics['rescans'], metrics['cache_hits'], metrics['cache_invalidations'],
@@ -4168,25 +4322,34 @@ class ResonancePrison(ResonanceProfile):
         )
 
     def _exit_workshop_editor(self, complete, metrics):
+        discarded = False
         if self.appear(assets.PRISON_EDITOR, offset=OFFSET) or self._unlock_area_modal(self.device.image):
             if self.appear(assets.PRISON_EDITOR, offset=OFFSET):
                 self.interval_clear(assets.OP_BACK)
                 self.appear_then_click(assets.OP_BACK, offset=(20, 20), interval=1.5)
             for _ in self.loop(skip_first=False, timeout=4):
                 if self.ui_page_appear(page_resonance_prison_workshop, offset=OFFSET):
+                    if metrics is not None:
+                        metrics['exit_verified'] = not discarded
+                        metrics['exit_status'] = 'discarded' if discarded else 'ok'
                     return complete
                 if self._unlock_area_modal(self.device.image):
                     complete = False
+                    discarded = True
                     _record_staff_reason(metrics, 'editor_discarded')
                     self._invalidate_picker_round_cache(reason='editor_discarded', metrics=metrics)
                     self.device.click(prison_button('PRISON_UNLOCK_CANCEL', (200, 535, 440, 580)))
                 elif self._unsaved_editor_modal(self.device.image):
                     complete = False
+                    discarded = True
                     _record_staff_reason(metrics, 'editor_discarded')
                     self._invalidate_picker_round_cache(reason='editor_discarded', metrics=metrics)
                     self.device.click(prison_button('PRISON_EDITOR_DISCARD', (200, 468, 430, 502)))
                 elif self.appear(assets.PRISON_EDITOR, offset=OFFSET):
                     self.appear_then_click(assets.OP_BACK, offset=(20, 20), interval=1.5)
+        if metrics is not None:
+            metrics['exit_verified'] = False
+            metrics['exit_status'] = 'failed'
         _record_staff_reason(metrics, 'exit_editor_failed')
         self.ui_ensure(page_resonance_prison_workshop, skip_first_screenshot=False)
         return False
@@ -4208,7 +4371,14 @@ class ResonancePrison(ResonanceProfile):
                 logger.info('未分配可用囚犯已耗尽且车间组长已就绪，跳过扫描与重排')
                 return {}, top_leader, False, False
             grid, top_leader = self._read_workshop_grid_timed(metrics)
-            metrics['kept_seats'] = len(grid)
+            locked_cells = getattr(self, '_editor_locked_cells', set())
+            effective_target = min(target, 18 - len(locked_cells))
+            if metrics is not None:
+                metrics['locked_seats'] = len(locked_cells)
+                metrics['effective_target'] = effective_target
+                metrics['kept_seats'] = len(grid)
+                if len(grid) < effective_target:
+                    metrics['unfilled_reason'] = 'exhausted_mfg'
             return grid, top_leader, False, True
 
         grid, top_leader = self._read_workshop_grid_timed(metrics)
@@ -4217,7 +4387,10 @@ class ResonancePrison(ResonanceProfile):
         violations = grid_violations(grid)
         removable = set(violations['removable']) if rearrange else set()
         kept_cells = {pos: cell for pos, cell in grid.items() if pos not in removable}
-        metrics['kept_seats'] = len(kept_cells)
+        if metrics is not None:
+            metrics['locked_seats'] = len(locked_cells)
+            metrics['effective_target'] = effective_target
+            metrics['kept_seats'] = len(kept_cells)
 
         slots_to_fill = [
             (r, c, (r, c) in grid)
@@ -4236,6 +4409,8 @@ class ResonancePrison(ResonanceProfile):
             effective_target, workshop_role, leader_pref,
         )
         if not self._open_seat_picker(first_r, first_c, occupied=first_occ):
+            if metrics is not None:
+                metrics['unfilled_reason'] = 'open_picker_failed'
             _record_staff_reason(metrics, 'open_picker_failed')
             return grid, top_leader, False, False
         changed, complete = self._fill_workshop_seats(
@@ -4245,14 +4420,34 @@ class ResonancePrison(ResonanceProfile):
         return grid, top_leader, changed, complete
 
     def staff_and_arrange_workshop(self, target=18, workshop_role='剪'):
-        metrics = _new_staff_metrics(getattr(self, '_staff_workshop_index', None), workshop_role)
+        metrics = _new_staff_metrics(getattr(self, '_staff_workshop_index', None), workshop_role, target=target)
         self._staff_metrics = metrics
         grid = {}
         outcome = 'aborted'
         try:
+            self._last_workshop_entry = None
             if not self._open_workshop_editor():
-                _record_staff_reason(metrics, 'editor_open_failed')
+                entry = getattr(self, '_last_workshop_entry', None)
+                entry_state = entry.get('state') if isinstance(entry, dict) else None
+                if isinstance(entry, dict):
+                    metrics['entry_labels'] = list(entry.get('labels') or ())
+                if entry_state in ('skip_producing', 'skip_claimable'):
+                    metrics['entry_state'] = entry_state
+                    _record_staff_reason(metrics, entry_state)
+                    outcome = 'skipped'
+                elif entry_state in ('edit_button_not_found', 'page_mismatch', 'editor_enter_timeout'):
+                    metrics['entry_state'] = entry_state
+                    _record_staff_reason(metrics, entry_state)
+                    outcome = 'aborted'
+                else:
+                    metrics['entry_state'] = 'editor_open_failed'
+                    _record_staff_reason(metrics, 'editor_open_failed')
+                    outcome = 'aborted'
                 return False
+            entry = getattr(self, '_last_workshop_entry', None)
+            metrics['entry_state'] = entry.get('state', 'entered') if isinstance(entry, dict) else 'entered'
+            if isinstance(entry, dict):
+                metrics['entry_labels'] = list(entry.get('labels') or ())
             leader_pref, rearrange = self._workshop_staff_options()
             grid, top_leader, changed, complete = self._staff_workshop_body(
                 target, workshop_role, leader_pref, rearrange, metrics,
@@ -4260,8 +4455,17 @@ class ResonancePrison(ResonanceProfile):
             t_leader = time.monotonic()
             leader_changed = self.ensure_workshop_leader(grid, top_leader, preference=leader_pref)
             metrics['verify_s'] += time.monotonic() - t_leader
-            if leader_changed is None:
+            if leader_changed is True:
+                metrics['leader_status'] = 'set'
+            elif leader_changed is None:
+                metrics['leader_status'] = 'failed'
                 _record_staff_reason(metrics, 'leader_failed')
+            elif leader_pref == 'none':
+                metrics['leader_status'] = 'disabled'
+            elif not grid:
+                metrics['leader_status'] = 'empty'
+            else:
+                metrics['leader_status'] = 'ok'
             complete = complete and leader_changed is not None
             changed = changed or leader_changed
             if changed:
@@ -4269,17 +4473,23 @@ class ResonancePrison(ResonanceProfile):
                 self.interval_clear(assets.PRISON_TEAM_APPLY)
                 if (self.appear_then_click(assets.PRISON_TEAM_APPLY, offset=OFFSET, interval=2)
                         and self.wait_until_still((435, 326, 841, 391), timeout=3, skip_first_screenshot=False)):
+                    metrics['apply_status'] = 'ok'
+                    metrics['apply_verified'] = True
                     logger.info('车间编组调整已应用（在岗 %d 人）', len(grid))
                 else:
                     complete = False
+                    metrics['apply_status'] = 'failed'
+                    metrics['apply_verified'] = False
                     _record_staff_reason(metrics, 'apply_failed')
                     self._invalidate_picker_round_cache(reason='apply_failed', metrics=metrics)
                 metrics['verify_s'] += time.monotonic() - t_apply
             result = self._exit_workshop_editor(complete, metrics)
-            outcome = (
-                'ok' if result
-                else ('skipped' if not changed and 'exhausted_skip' in metrics['reasons'] else 'incomplete')
-            )
+            if result:
+                outcome = 'ok'
+            elif not changed and 'exhausted_skip' in metrics['reasons'] and metrics.get('exit_verified') is not False:
+                outcome = 'skipped'
+            else:
+                outcome = 'incomplete'
             return result
         finally:
             self._finish_staff_metrics(metrics, grid, outcome)

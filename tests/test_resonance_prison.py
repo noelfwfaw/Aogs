@@ -8322,3 +8322,275 @@ class TestResonancePrison(unittest.TestCase):
         self.assertEqual(task._last_staff_metrics['outcome'], 'aborted')
         self.assertIn('editor_open_failed', task._last_staff_metrics['reasons'])
         self.assertTrue(any('原因=editor_open_failed' in msg for msg in messages))
+
+    def test_workshop_entry_classification_and_anti_misclick(self):
+        import numpy as np
+        from module.resonance import assets, prison
+
+        def make_entry_task(on_workshop=True, edit_template=False, editor_appears=True):
+            task = prison.ResonancePrison.__new__(prison.ResonancePrison)
+            task.config = SimpleNamespace(ResonancePrison=SimpleNamespace(RearrangeWorkshop=True, LeaderRole='none'))
+            task.device = SimpleNamespace(
+                image=np.zeros((720, 1280, 3), dtype=np.uint8),
+                click=Mock(),
+                click_record_clear=Mock(),
+            )
+            task._staff_workshop_index = 0
+            task._picker_exhausted_mfg = False
+            task._picker_no_good_traits = False
+            task._picker_round_cache = None
+            task._last_picker_page = None
+            task.interval_clear = Mock()
+            task.appear_then_click = Mock(return_value=True)
+            task.wait_until_still = Mock(return_value=True)
+            task.ui_page_appear = lambda page, **kw: page is prison.page_resonance_prison_workshop
+            task.ui_ensure = Mock()
+            task.loop = lambda **kw: [None]
+            task.read_workshop_grid = Mock(return_value=(
+                {(r, c): {'id': f'000{r}{c}', 'trait': '细致', 'busy': False, 'job': '', 'rate': 8, 'days': 20}
+                 for r in range(3) for c in range(6)},
+                '',
+            ))
+
+            def fake_appear(btn, **kw):
+                if btn is assets.PRISON_WORKSHOP:
+                    return on_workshop
+                if btn is assets.PRISON_WORKSHOP_ACTIVE:
+                    return False
+                if btn is assets.PRISON_WORKSHOP_EDIT:
+                    return edit_template
+                if btn is assets.PRISON_EDITOR:
+                    return editor_appears
+                return False
+
+            task.appear = fake_appear
+            task.wait_until_appear = Mock(return_value=editor_appears)
+            return task
+
+        # 1. Producing / acceleratable OCR variants coexisting with '车间编辑' -> intentional skip (0 clicks, never editor_open_failed)
+        for labels in (
+            ['', '车间编辑', '生产', '全部加速'],
+            ['', '车间编辑', '生产', '全部速'],
+            ['', '车间编辑', '生产', '全部加'],
+            ['', '车编', '生产', '取消'],
+            ['', '编辑加速', '生产', ''],
+        ):
+            with self.subTest(producing_labels=labels):
+                # Even if PRISON_WORKSHOP_EDIT template were matched, anti-misclick guard must refuse to click.
+                task = make_entry_task(on_workshop=True, edit_template=True, editor_appears=True)
+                messages = []
+                with patch.object(prison.WORKSHOP_ACTIONS, 'ocr', return_value=labels), \
+                        patch.object(prison.logger, 'info',
+                                     side_effect=lambda fmt, *args: messages.append(fmt % args if args else str(fmt))):
+                    self.assertFalse(task.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+                task.device.click.assert_not_called()
+                m = task._last_staff_metrics
+                self.assertEqual(m['outcome'], 'skipped')
+                self.assertEqual(m['entry_state'], 'skip_producing')
+                self.assertEqual(m['reasons'], ['skip_producing'])
+                self.assertNotIn('editor_open_failed', m['reasons'])
+                self.assertTrue(any('结果=skipped' in msg and '入口=skip_producing' in msg and '原因=skip_producing' in msg
+                                    for msg in messages))
+
+        # 2. Claimable OCR variants coexisting with '车间编辑' -> intentional skip (0 clicks)
+        for labels in (
+            ['', '车间编辑', '生产', '全部领取'],
+            ['', '车编', '生产', '绒'],
+            ['瓣i', '', '领取'],
+            ['', '编辑领取', '生产', ''],
+        ):
+            with self.subTest(claimable_labels=labels):
+                task = make_entry_task(on_workshop=True, edit_template=True, editor_appears=True)
+                with patch.object(prison.WORKSHOP_ACTIONS, 'ocr', return_value=labels):
+                    self.assertFalse(task.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+                task.device.click.assert_not_called()
+                m = task._last_staff_metrics
+                self.assertEqual(m['outcome'], 'skipped')
+                self.assertEqual(m['entry_state'], 'skip_claimable')
+                self.assertEqual(m['reasons'], ['skip_claimable'])
+
+        # 3. Editable workshop (OCR label or template fallback) -> clicks exact edit button and enters editor
+        for labels, edit_tpl, expected_x0 in (
+            (['', '', '车间编辑', '生产'], False, 1107),
+            (['查看', '车间编辑', '生产', ''], False, 1012),
+            (['', '', '', ''], True, assets.PRISON_WORKSHOP_EDIT.area[0]),
+        ):
+            with self.subTest(editable_labels=labels, edit_tpl=edit_tpl):
+                task = make_entry_task(on_workshop=True, edit_template=edit_tpl, editor_appears=True)
+                with patch.object(prison.WORKSHOP_ACTIONS, 'ocr', return_value=labels):
+                    self.assertTrue(task.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+                task.device.click.assert_called_once()
+                clicked_btn = task.device.click.call_args[0][0]
+                self.assertEqual(clicked_btn.area[0], expected_x0)
+                self.assertEqual(task._last_staff_metrics['entry_state'], 'entered')
+                self.assertEqual(task._last_staff_metrics['outcome'], 'ok')
+
+        # 4. Edit button not found -> aborted / edit_button_not_found (0 clicks)
+        for labels in (['车', 'i', '', '颁'], ['', '', '生产', '']):
+            with self.subTest(missing_labels=labels):
+                task = make_entry_task(on_workshop=True, edit_template=False, editor_appears=True)
+                with patch.object(prison.WORKSHOP_ACTIONS, 'ocr', return_value=labels):
+                    self.assertFalse(task.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+                task.device.click.assert_not_called()
+                self.assertEqual(task._last_staff_metrics['outcome'], 'aborted')
+                self.assertEqual(task._last_staff_metrics['entry_state'], 'edit_button_not_found')
+                self.assertEqual(task._last_staff_metrics['reasons'], ['edit_button_not_found'])
+
+        # 5. Page mismatch -> aborted / page_mismatch (0 clicks even if OCR would read editable labels)
+        task_pm = make_entry_task(on_workshop=False, edit_template=True, editor_appears=True)
+        with patch.object(prison.WORKSHOP_ACTIONS, 'ocr', return_value=['', '', '车间编辑', '生产']):
+            self.assertFalse(task_pm.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+        task_pm.device.click.assert_not_called()
+        self.assertEqual(task_pm._last_staff_metrics['outcome'], 'aborted')
+        self.assertEqual(task_pm._last_staff_metrics['entry_state'], 'page_mismatch')
+        self.assertEqual(task_pm._last_staff_metrics['reasons'], ['page_mismatch'])
+
+        # 6. Click did not enter editor -> aborted / editor_enter_timeout (1 click)
+        task_to = make_entry_task(on_workshop=True, edit_template=False, editor_appears=False)
+        with patch.object(prison.WORKSHOP_ACTIONS, 'ocr', return_value=['', '', '车间编辑', '生产']):
+            self.assertFalse(task_to.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+        task_to.device.click.assert_called_once()
+        self.assertEqual(task_to._last_staff_metrics['outcome'], 'aborted')
+        self.assertEqual(task_to._last_staff_metrics['entry_state'], 'editor_enter_timeout')
+        self.assertEqual(task_to._last_staff_metrics['reasons'], ['editor_enter_timeout'])
+
+    def test_workshop_incomplete_staffing_telemetry_records_details_and_never_logs_ok(self):
+        from module.resonance import prison
+
+        # 1. Workshop 5 scenario: 2 locked seats (effective_target=16), 4 kept, 11 newly assigned -> 15/16 applied,
+        #    scan capped at 6 pages -> incomplete with explicit scan_page_limit reason (never 'ok').
+        #    Put 11 good candidates across pages 0..5 plus extra pages beyond the 6-page cap so scroll continues at page 5.
+        roster = [
+            {'id': f'0005{i:02d}', 'trait': '细致' if i % 2 == 0 else '热情', 'role': '剪裁',
+             'days': 25 - i, 'rate': 8, 'job': '包工头' if i == 0 else ''}
+            for i in range(11)
+        ] + [
+            {'id': f'0006{i:02d}', 'trait': '懒惰', 'role': '剪裁', 'days': 10, 'rate': 5, 'job': ''}
+            for i in range(3)
+        ]
+        # page_size=2 -> 14 entries = 7 pages (indices 0..6), so initial scan hits page_idx == 5 cap with 11 valid candidates.
+        task, state = self._make_simulated_picker_task(roster, page_size=2, preserve_scroll_on_reopen=True)
+        task._staff_workshop_index = 4
+        task.config.ResonancePrison.LeaderRole = 'auto'
+        kept_grid = {
+            (0, 0): {'id': '990001', 'trait': '细致', 'role': '剪裁', 'days': 30, 'rate': 8, 'job': '', 'busy': False},
+            (0, 4): {'id': '990002', 'trait': '热情', 'role': '剪裁', 'days': 30, 'rate': 7, 'job': '', 'busy': False},
+            (1, 1): {'id': '990003', 'trait': '幽默', 'role': '剪裁', 'days': 30, 'rate': 6, 'job': '', 'busy': False},
+            (2, 0): {'id': '990004', 'trait': '细致', 'role': '剪裁', 'days': 30, 'rate': 8, 'job': '', 'busy': False},
+        }
+        locked_cells = {(2, 4), (2, 5)}
+
+        def read_ws5():
+            task._editor_locked_cells = set(locked_cells)
+            return kept_grid, ''
+
+        task.read_workshop_grid = read_ws5
+        task.ensure_workshop_leader = Mock(return_value=True)
+        messages = []
+        with patch.object(prison.logger, 'info',
+                          side_effect=lambda fmt, *args: messages.append(fmt % args if args else str(fmt))):
+            ok = task.staff_and_arrange_workshop(target=18, workshop_role='剪')
+        self.assertFalse(ok)
+        self.assertEqual(state['stale_clicks'], [])
+        m = task._last_staff_metrics
+        self.assertEqual(m['outcome'], 'incomplete')
+        self.assertEqual(m['effective_target'], 16)
+        self.assertEqual(m['locked_seats'], 2)
+        self.assertEqual(m['kept_seats'], 4)
+        self.assertEqual(m['picked'], 11)
+        self.assertEqual(m['seated_total'], 15)
+        self.assertEqual(m['leader_status'], 'set')
+        self.assertEqual(m['apply_status'], 'ok')
+        self.assertTrue(m['apply_verified'])
+        self.assertEqual(m['exit_status'], 'ok')
+        self.assertTrue(m['exit_verified'])
+        self.assertEqual(m['unfilled_reason'], 'scan_page_limit')
+        self.assertIn('scan_page_limit', m['reasons'])
+        self.assertNotEqual(m['reason_summary'], 'ok')
+        telemetry = [msg for msg in messages if '编组统计' in msg]
+        self.assertEqual(len(telemetry), 1)
+        for token in ('结果=incomplete', '在岗=15/16', '锁位=2', '组长=set', '应用=ok', '退出=ok',
+                      '未满=scan_page_limit', '原因=scan_page_limit'):
+            self.assertIn(token, telemetry[0])
+        self.assertNotIn('原因=ok', telemetry[0])
+
+        # 2. Unreadable picker page during scan -> incomplete with explicit scan_unreadable reason
+        task_unr, _ = self._make_simulated_picker_task(roster[:2], page_size=2, preserve_scroll_on_reopen=True)
+        task_unr.read_workshop_grid = Mock(return_value=({}, ''))
+        orig_page = task_unr._workshop_picker_page.side_effect
+        task_unr._workshop_picker_page = Mock(side_effect=lambda role, page_idx, used: (orig_page(role, page_idx, used)[0], False))
+        self.assertFalse(task_unr.staff_and_arrange_workshop(target=6, workshop_role='剪'))
+        m_unr = task_unr._last_staff_metrics
+        self.assertEqual(m_unr['outcome'], 'incomplete')
+        self.assertEqual(m_unr['unfilled_reason'], 'scan_unreadable')
+        self.assertIn('scan_unreadable', m_unr['reasons'])
+        self.assertNotEqual(m_unr['reason_summary'], 'ok')
+
+        # 3. Missing reason safety net: incomplete with empty reasons -> marked 'unknown' (never 'ok')
+        task_unk, _ = self._make_simulated_picker_task([], page_size=2)
+        grid_partial = {(0, 0): {'id': '990010', 'trait': '细致', 'busy': False}}
+        task_unk._staff_workshop_body = Mock(return_value=(grid_partial, '', True, False))
+        task_unk.ensure_workshop_leader = Mock(return_value=False)
+        messages.clear()
+        with patch.object(prison.logger, 'info',
+                          side_effect=lambda fmt, *args: messages.append(fmt % args if args else str(fmt))):
+            self.assertFalse(task_unk.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+        m_unk = task_unk._last_staff_metrics
+        self.assertEqual(m_unk['outcome'], 'incomplete')
+        self.assertEqual(m_unk['reasons'], ['unknown'])
+        self.assertEqual(m_unk['reason_summary'], 'unknown')
+        self.assertTrue(any('结果=incomplete' in msg and '原因=unknown' in msg for msg in messages))
+        self.assertFalse(any('原因=ok' in msg for msg in messages))
+
+        # 4. Incomplete with only informational 'cache_reused' still appends 'unknown'
+        task_info, _ = self._make_simulated_picker_task([], page_size=2)
+
+        def body_info_only(target, role, leader_pref, rearrange, metrics):
+            prison._record_staff_reason(metrics, 'cache_reused')
+            return dict(grid_partial), '', True, False
+
+        task_info._staff_workshop_body = body_info_only
+        task_info.ensure_workshop_leader = Mock(return_value=False)
+        self.assertFalse(task_info.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+        self.assertEqual(task_info._last_staff_metrics['outcome'], 'incomplete')
+        self.assertEqual(task_info._last_staff_metrics['reasons'], ['cache_reused', 'unknown'])
+        self.assertEqual(task_info._last_staff_metrics['reason_summary'], 'cache_reused,unknown')
+
+        # 5. Leader / apply / exit verification failure fields recorded cleanly
+        for mode in ('leader', 'apply', 'exit_discard', 'exit_fail'):
+            with self.subTest(failure_mode=mode):
+                t_fail, _ = self._make_simulated_picker_task([], page_size=2)
+                t_fail._staff_workshop_body = Mock(return_value=(dict(grid_partial), '', True, True))
+                t_fail.config.ResonancePrison.LeaderRole = 'auto'
+                if mode == 'leader':
+                    t_fail.ensure_workshop_leader = Mock(return_value=None)
+                else:
+                    t_fail.ensure_workshop_leader = Mock(return_value=True)
+                if mode == 'apply':
+                    t_fail.appear_then_click = Mock(side_effect=lambda btn, **kw: btn.name != 'PRISON_TEAM_APPLY')
+                elif mode == 'exit_discard':
+                    t_fail._unlock_area_modal = Mock(return_value=False)
+                    t_fail._unsaved_editor_modal = Mock(side_effect=[True, False])
+                    t_fail.ui_page_appear = Mock(side_effect=[False, True])
+                    t_fail.loop = lambda **kw: [None, None]
+                elif mode == 'exit_fail':
+                    t_fail.ui_page_appear = Mock(return_value=False)
+                self.assertFalse(t_fail.staff_and_arrange_workshop(target=18, workshop_role='剪'))
+                mf = t_fail._last_staff_metrics
+                self.assertEqual(mf['outcome'], 'incomplete')
+                self.assertNotEqual(mf['reason_summary'], 'ok')
+                if mode == 'leader':
+                    self.assertEqual(mf['leader_status'], 'failed')
+                    self.assertIn('leader_failed', mf['reasons'])
+                elif mode == 'apply':
+                    self.assertEqual(mf['apply_status'], 'failed')
+                    self.assertFalse(mf['apply_verified'])
+                    self.assertIn('apply_failed', mf['reasons'])
+                elif mode == 'exit_discard':
+                    self.assertEqual(mf['exit_status'], 'discarded')
+                    self.assertFalse(mf['exit_verified'])
+                    self.assertIn('editor_discarded', mf['reasons'])
+                elif mode == 'exit_fail':
+                    self.assertEqual(mf['exit_status'], 'failed')
+                    self.assertFalse(mf['exit_verified'])
+                    self.assertIn('exit_editor_failed', mf['reasons'])
