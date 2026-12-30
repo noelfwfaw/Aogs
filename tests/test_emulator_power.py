@@ -739,5 +739,151 @@ class BlueStacksControlTest(unittest.TestCase):
         self.assertIsNone(re.search(pattern, cmdline.replace(instance.name, 'PieX64x')))
 
 
+class EmulatorInfoSyncHooksTest(unittest.TestCase):
+    def test_resolve_emulator_info_for_serial(self):
+        from module.device.platform.platform_base import resolve_emulator_info_for_serial
+
+        mumu9 = SimpleNamespace(
+            serial='127.0.0.1:16672',
+            type='MuMuPlayer12',
+            name='MuMuPlayer-12.0-9',
+            path='C:/MuMu/MuMuNxMain.exe',
+            MuMuPlayer12_id=9,
+        )
+        mumu10 = SimpleNamespace(
+            serial='127.0.0.1:16704',
+            type='MuMuPlayer12',
+            name='MuMuPlayer-12.0-10',
+            path='C:/MuMu/MuMuNxMain.exe',
+            MuMuPlayer12_id=10,
+        )
+        bs0 = SimpleNamespace(
+            serial='127.0.0.1:5555',
+            type='BlueStacks5',
+            name='Nougat64',
+            path='C:/BlueStacks/HD-Player.exe',
+        )
+        instances = [mumu9, mumu10, bs0]
+
+        self.assertEqual(
+            resolve_emulator_info_for_serial('127.0.0.1:16672', instances=instances),
+            {'Emulator': 'MuMuPlayer12', 'Name': 'MuMuPlayer-12.0-9', 'Path': 'C:/MuMu/MuMuNxMain.exe'},
+        )
+        # MuMu12 loopback ±2 port drift
+        self.assertEqual(
+            resolve_emulator_info_for_serial('127.0.0.1:16673', instances=instances),
+            {'Emulator': 'MuMuPlayer12', 'Name': 'MuMuPlayer-12.0-9', 'Path': 'C:/MuMu/MuMuNxMain.exe'},
+        )
+        # emulator-5554 redirects to 127.0.0.1:5555
+        self.assertEqual(
+            resolve_emulator_info_for_serial('emulator-5554', instances=instances),
+            {'Emulator': 'BlueStacks5', 'Name': 'Nougat64', 'Path': 'C:/BlueStacks/HD-Player.exe'},
+        )
+        # auto, empty, unmatched, ambiguous -> None
+        self.assertIsNone(resolve_emulator_info_for_serial('auto', instances=instances))
+        self.assertIsNone(resolve_emulator_info_for_serial('', instances=instances))
+        self.assertIsNone(resolve_emulator_info_for_serial('127.0.0.1:16999', instances=instances))
+        dup_a = SimpleNamespace(serial='127.0.0.1:7555', type='MuMuPlayer12', name='A', path='C:/a.exe')
+        dup_b = SimpleNamespace(serial='127.0.0.1:7555', type='MuMuPlayer12', name='B', path='C:/b.exe')
+        self.assertIsNone(resolve_emulator_info_for_serial('127.0.0.1:7555', instances=[dup_a, dup_b]))
+
+    def test_mod_loader_config_hooks_sync_and_reset_emulator_info(self):
+        from alasio.config.entry.loader import ModLoader
+        from alasio.config.entry.model import ConfigSetEvent
+        from deploy.patches.config_hooks import install_config_hooks
+
+        install_config_hooks()
+        self.assertFalse(install_config_hooks())
+
+        resolved_mumu9 = {
+            'Emulator': 'MuMuPlayer12',
+            'Name': 'MuMuPlayer-12.0-9',
+            'Path': 'C:/MuMu/MuMuNxMain.exe',
+        }
+        reset_events = [
+            ConfigSetEvent(task='Device', group='EmulatorInfo', arg='Emulator', value='auto'),
+            ConfigSetEvent(task='Device', group='EmulatorInfo', arg='Name', value=''),
+            ConfigSetEvent(task='Device', group='EmulatorInfo', arg='Path', value=''),
+        ]
+
+        mod = Mock()
+        mod.config_set.return_value = (
+            True,
+            [ConfigSetEvent(task='Device', group='Emulator', arg='Serial', value='127.0.0.1:16672')],
+        )
+        mod.config_batch_set.side_effect = lambda cfg, events, post_edit=True: (True, list(events))
+        mod.config_group_reset.return_value = list(reset_events)
+        mod.config_reset.return_value = ConfigSetEvent(task='Device', group='Emulator', arg='Serial', value='auto')
+
+        loader = ModLoader.__new__(ModLoader)
+        loader.dict_mod = {'aogs': mod}
+
+        # 1) gui_config_set Serial -> matched instance refills EmulatorInfo
+        with patch('module.device.platform.platform_base.resolve_emulator_info_for_serial',
+                   return_value=resolved_mumu9):
+            ok, resps = loader.gui_config_set('aogs', 'cfg', 'Device', 'Emulator', 'Serial', '127.0.0.1:16672')
+        self.assertTrue(ok)
+        self.assertEqual(len(resps), 4)
+        self.assertEqual(
+            {(r.group, r.arg): r.value for r in resps if r.group == 'EmulatorInfo'},
+            {('EmulatorInfo', k): v for k, v in resolved_mumu9.items()},
+        )
+        mod.config_batch_set.assert_called_once()
+
+        # 2) gui_config_set Serial -> 'auto' / unmatched resets EmulatorInfo
+        mod.config_batch_set.reset_mock()
+        mod.config_group_reset.reset_mock()
+        mod.config_set.return_value = (
+            True,
+            [ConfigSetEvent(task='Device', group='Emulator', arg='Serial', value='auto')],
+        )
+        with patch('module.device.platform.platform_base.resolve_emulator_info_for_serial', return_value=None):
+            ok, resps = loader.gui_config_set('aogs', 'cfg', 'Device', 'Emulator', 'Serial', 'auto')
+        self.assertTrue(ok)
+        self.assertEqual(len(resps), 4)
+        mod.config_group_reset.assert_called_once()
+
+        # 3) gui_config_batch_set with Serial only refills EmulatorInfo; explicit EmulatorInfo is preserved
+        mod.config_batch_set.reset_mock()
+        with patch('module.device.platform.platform_base.resolve_emulator_info_for_serial',
+                   return_value=resolved_mumu9):
+            ok, resps = loader.gui_config_batch_set(
+                'aogs', 'cfg',
+                [ConfigSetEvent(task='Device', group='Emulator', arg='Serial', value='127.0.0.1:16672')],
+            )
+        self.assertTrue(ok)
+        self.assertEqual(len(resps), 4)
+        self.assertEqual(mod.config_batch_set.call_count, 2)
+
+        mod.config_batch_set.reset_mock()
+        with patch('module.device.platform.platform_base.resolve_emulator_info_for_serial',
+                   return_value=resolved_mumu9) as mock_res:
+            ok, resps = loader.gui_config_batch_set(
+                'aogs', 'cfg',
+                [
+                    ConfigSetEvent(task='Device', group='Emulator', arg='Serial', value='127.0.0.1:16672'),
+                    ConfigSetEvent(task='Device', group='EmulatorInfo', arg='Name', value='CustomName'),
+                ],
+            )
+        self.assertTrue(ok)
+        self.assertEqual(len(resps), 2)
+        mock_res.assert_not_called()
+
+        # 4) gui_config_reset Serial and gui_config_group_reset Emulator also reset EmulatorInfo
+        mod.config_group_reset.reset_mock()
+        with patch('module.device.platform.platform_base.resolve_emulator_info_for_serial', return_value=None), \
+                patch('alasio.backend.topic.config._config_event.on_config_event') as mock_bcast:
+            resp = loader.gui_config_reset('aogs', 'cfg', 'Device', 'Emulator', 'Serial')
+        self.assertIsNotNone(resp)
+        mod.config_group_reset.assert_called_once()
+        mock_bcast.assert_called_once_with('cfg', reset_events)
+
+        mod.config_group_reset.reset_mock()
+        with patch('module.device.platform.platform_base.resolve_emulator_info_for_serial', return_value=None):
+            resps = loader.gui_config_group_reset('aogs', 'cfg', 'Device', 'Emulator')
+        self.assertEqual(len(resps), 6)
+        self.assertEqual(mod.config_group_reset.call_count, 2)
+
+
 if __name__ == '__main__':
     unittest.main()

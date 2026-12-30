@@ -381,6 +381,18 @@ class ResonanceTrade(ResonanceMapNav):
         cargo = parse_cargo_text(raw, known_max=known_max)
         if cargo is not None and cargo[2] > 0:
             self._last_max_cargo = cargo[2]
+            loaded, delta, cap = cargo
+            if image.ndim >= 2 and image.shape[0] >= 720 and image.shape[1] >= 1280:
+                if delta > 0 and loaded > 0 and delta <= loaded:
+                    if (assets.TRADE_SELL_CHECK.match(image, offset=OFFSET)
+                            and not assets.TRADE_BUY_CHECK.match(image, offset=OFFSET)):
+                        logger.info('卖出页货舱符号纠偏: %s -> (%d, %d, %d)', raw, loaded, -delta, cap)
+                        cargo = (loaded, -delta, cap)
+                elif delta < 0 and loaded >= 0 and (loaded - delta) <= cap:
+                    if (assets.TRADE_BUY_CHECK.match(image, offset=OFFSET)
+                            and not assets.TRADE_SELL_CHECK.match(image, offset=OFFSET)):
+                        logger.info('买入页货舱符号纠偏: %s -> (%d, %d, %d)', raw, loaded, -delta, cap)
+                        cargo = (loaded, -delta, cap)
         return cargo
 
     @cached_on_screenshot

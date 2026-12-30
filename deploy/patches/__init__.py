@@ -7,6 +7,7 @@ def install_alasio_patches() -> bool:
     """Idempotently patch Alasio's ``ScanTable`` and mount Aogs's queue UI overlay."""
     from alasio.logger import logger
 
+    from deploy.patches.config_hooks import install_config_hooks
     from deploy.patches.overlay import _install_frontend_overlay_patches
     from deploy.patches.scan_table import install_scan_table_patches
     from deploy.patches.serial_hooks import _install_worker_serial_hooks
@@ -14,6 +15,10 @@ def install_alasio_patches() -> bool:
     changed = False
     if install_scan_table_patches():
         logger.info('[AlasioPatch] Installed ScanTable config_rename/config_del patches')
+        changed = True
+
+    if install_config_hooks():
+        logger.info('[AlasioPatch] Installed ModLoader Device.EmulatorInfo sync hooks')
         changed = True
 
     if _install_worker_serial_hooks():

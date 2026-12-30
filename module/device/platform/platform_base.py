@@ -59,6 +59,67 @@ def serial_to_id(serial: str):
         return None
 
 
+def resolve_emulator_info_for_serial(
+        serial: str,
+        instances: t.Optional[t.Iterable[EmulatorInstanceBase]] = None,
+) -> t.Optional[dict]:
+    """Resolve unique local emulator identity (`Emulator`, `Name`, `Path`) for one ADB serial.
+
+    Returns None when serial is empty/`auto`, non-Windows (unless `instances` is supplied),
+    no instance matches, or multiple instances match ambiguously.
+    """
+    serial_str = str(serial or '').strip()
+    if not serial_str or serial_str.lower() == 'auto':
+        return None
+    port_serial, _ = get_serial_pair(serial_str)
+    search_serial = port_serial or serial_str
+
+    if instances is None:
+        if sys.platform != 'win32':
+            return None
+        try:
+            from module.device.platform.emulator_windows import EmulatorManager
+            instances = EmulatorManager().all_emulator_instances
+        except Exception as e:
+            logger.warning(f'Failed to scan emulator instances for serial "{serial_str}": {e}')
+            return None
+
+    grid = SelectedGrids(list(instances))
+    if not grid:
+        return None
+
+    instance = None
+    select = grid.select(serial=search_serial)
+    if select.count == 1:
+        instance = select[0]
+    elif select.count == 0:
+        instance_id = serial_to_id(search_serial)
+        if instance_id is not None:
+            mumu_matches = [
+                inst for inst in grid
+                if getattr(inst, 'MuMuPlayer12_id', None) == instance_id
+            ]
+            if len(mumu_matches) == 1 and PlatformBase._serial_matches_instance(search_serial, mumu_matches[0]):
+                instance = mumu_matches[0]
+    else:
+        instance_id = serial_to_id(search_serial)
+        if instance_id is not None:
+            mumu_matches = [
+                inst for inst in grid
+                if getattr(inst, 'MuMuPlayer12_id', None) == instance_id
+            ]
+            if len(mumu_matches) == 1:
+                instance = mumu_matches[0]
+
+    if instance is None:
+        return None
+    return {
+        'Emulator': str(getattr(instance, 'type', '') or 'auto'),
+        'Name': str(getattr(instance, 'name', '') or ''),
+        'Path': str(getattr(instance, 'path', '') or ''),
+    }
+
+
 class PlatformBase(Connection, EmulatorManagerBase):
     """
     Base interface of a platform, platform can be various operating system or phone clouds.

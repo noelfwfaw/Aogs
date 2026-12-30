@@ -80,6 +80,7 @@ _EXPECTED_PATCH_FILES = (
     '__init__.py',
     'state.py',
     'scan_table.py',
+    'config_hooks.py',
     'serial_hooks.py',
     'updater.py',
     'api_serial_queue.py',
@@ -183,6 +184,15 @@ def test_patch_installation_and_idempotency_contract():
 
     assert getattr(ScanTable.config_rename, '_aogs_patched', False) is True
     assert getattr(ScanTable.config_del, '_aogs_patched', False) is True
+
+    from alasio.config.entry.loader import ModLoader
+    for method_name in (
+        'gui_config_set',
+        'gui_config_batch_set',
+        'gui_config_group_reset',
+        'gui_config_reset',
+    ):
+        assert getattr(getattr(ModLoader, method_name), '_aogs_config_hooks_patched', False) is True
 
     assert getattr(app_mod.lifespan, '_aogs_serial_patched', False) is True
     for method_name in (

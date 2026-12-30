@@ -2460,3 +2460,37 @@ class TestResonanceTrade(unittest.TestCase):
             self.assertFalse(task_stuck.sell_all(raise_target=0, approve=lambda img: True))
         self.assertEqual(dev_stuck.clicks.count('TRADE_SELL_CONFIRM'), 0)
         self.assertEqual(task_stuck._last_sell_aborted['status'], 'residual_selection')
+
+    def test_compute_cargo_corrects_sign_by_active_trade_tab(self):
+        from module.resonance import assets
+        from module.resonance.trade import CARGO_OCR, ResonanceTrade, _is_valid_buy_cargo, is_valid_sell_cargo
+
+        sell_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        sell_tpl = load_image(assets.TRADE_SELL_CHECK.file)
+        sell_frame = np.where(sell_tpl > 0, sell_tpl, sell_frame)
+
+        buy_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        buy_tpl = load_image(assets.TRADE_BUY_CHECK.file)
+        buy_frame = np.where(buy_tpl > 0, buy_tpl, buy_frame)
+
+        blank_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        task = ResonanceTrade.__new__(ResonanceTrade)
+        with patch.object(CARGO_OCR, 'ocr', return_value=['338+324/1100']):
+            cargo = task._compute_cargo(sell_frame)
+        self.assertEqual(cargo, (338, -324, 1100))
+        self.assertTrue(is_valid_sell_cargo(cargo))
+
+        with patch.object(CARGO_OCR, 'ocr', return_value=['100+324/1100']):
+            invalid = task._compute_cargo(sell_frame)
+        self.assertEqual(invalid, (100, 324, 1100))
+        self.assertFalse(is_valid_sell_cargo(invalid))
+
+        with patch.object(CARGO_OCR, 'ocr', return_value=['108-226/994']):
+            buy_cargo = task._compute_cargo(buy_frame)
+        self.assertEqual(buy_cargo, (108, 226, 994))
+        self.assertTrue(_is_valid_buy_cargo(buy_cargo))
+
+        with patch.object(CARGO_OCR, 'ocr', return_value=['338+324/1100']):
+            unchanged = task._compute_cargo(blank_frame)
+        self.assertEqual(unchanged, (338, 324, 1100))
