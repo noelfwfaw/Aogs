@@ -2204,3 +2204,168 @@ class TestResonanceTrade(unittest.TestCase):
             ))
         self.assertEqual(buy_dev.clicks.count('TRADE_BUY_CONFIRM'), 2)
         self.assertEqual(buy_dev.clicks.count('TRADE_BUY_REPORT'), 1)
+
+    def test_sell_all_delayed_first_confirm_guard_matrix_and_immutable_snapshot(self):
+        from types import MappingProxyType, SimpleNamespace
+        from alasio.device.base import DeviceBase
+        from module.resonance import assets
+        from module.resonance.trade import PROFIT_OCR, ResonanceTrade
+
+        sell_base = load_image(assets.TRADE_SELL_CHECK.file)
+        sell_stocked = sell_base + load_image(assets.TRADE_SELL_ALL.file)
+        sell_stocked[150:260, 484:496] = (230, 190, 40)
+        sell_no_confirm = sell_base + load_image(assets.TRADE_CANCEL_ALL.file)
+        sell_with_confirm = sell_no_confirm + load_image(assets.TRADE_SELL_CONFIRM.file)
+        sell_report = load_image(assets.TRADE_SELL_REPORT.file)
+
+        class _DelayedDevice(DeviceBase):
+            def __init__(self, initial, delayed_frame, confirm_hits_needed=1):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self.set_image(initial.copy())
+                self.clicks = []
+                self._staged = False
+                self._shots_after_stage = 0
+                self._delayed_frame = delayed_frame
+                self._confirm_hits_needed = confirm_hits_needed
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                if self._staged:
+                    self._shots_after_stage += 1
+                    if self._shots_after_stage == 2 and self._delayed_frame is not None:
+                        self.set_image(self._delayed_frame.copy())
+                return self.image
+
+            def click(self, button, *args, **kwargs):
+                name = getattr(button, 'name', str(button))
+                self.clicks.append(name)
+                if button is assets.TRADE_SELL_ALL:
+                    self._staged = True
+                    self._shots_after_stage = 0
+                    self.set_image(sell_no_confirm.copy())
+                elif button is assets.TRADE_SELL_CONFIRM:
+                    if self.clicks.count('TRADE_SELL_CONFIRM') >= self._confirm_hits_needed:
+                        self._staged = False
+                        self.set_image(sell_report.copy())
+                elif button is assets.TRADE_SELL_REPORT:
+                    self._staged = False
+                    self.set_image(sell_stocked.copy())
+
+        def make_trade_task(dev):
+            task = ResonanceTrade.__new__(ResonanceTrade)
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.wait_until_still = Mock(return_value=True)
+            task.handle_reward_popup = Mock(return_value=False)
+            return task
+
+        # 1-4) Delayed first click: loss, same-qty price change, batch change, OCR unknown (profit/cargo) -> 0 confirm clicks
+        for label, cargo_seq, ocr_seq, exp_status in (
+            ('delayed_loss', [(8, -8, 8), (8, -8, 8)], [['+150,000'], ['-75,000']], 'reconfirm_profit_changed'),
+            ('same_qty_price_changed', [(8, -8, 8), (8, -8, 8)], [['+150,000'], ['+75,000']], 'reconfirm_profit_changed'),
+            ('batch_changed', [(8, -8, 8), (8, -4, 8)], [['+150,000'], ['-75,000']], 'reconfirm_batch_changed'),
+            ('ocr_profit_unknown', [(8, -8, 8), (8, -8, 8)], [['+150,000'], ['']], 'reconfirm_profit_unverified'),
+            ('ocr_cargo_unknown', [(8, -8, 8), None], [['+150,000'], ['+150,000']], 'reconfirm_cargo_unverified'),
+        ):
+            with self.subTest(case=label):
+                dev = _DelayedDevice(sell_stocked, sell_with_confirm)
+                task = make_trade_task(dev)
+                task.read_cargo = Mock(side_effect=cargo_seq)
+                # Closure intentionally attempts to overwrite external state if re-invoked with new price
+                closure_state = {'profit': None, 'calls': 0}
+
+                def stateful_approve(img):
+                    closure_state['calls'] += 1
+                    val = task._read_sell_profit(img, use_cache=True)
+                    closure_state['profit'] = val
+                    return val is not None and val > 0
+
+                with patch.object(PROFIT_OCR, 'ocr', side_effect=ocr_seq), \
+                        patch('module.base.timer.time', side_effect=count(100, 1.0)):
+                    self.assertFalse(task.sell_all(raise_target=0, approve=stateful_approve))
+                self.assertEqual(dev.clicks.count('TRADE_SELL_CONFIRM'), 0)
+                self.assertEqual(task._last_sell_aborted['status'], exp_status)
+                self.assertIsInstance(task._last_sell_approval_snapshot, MappingProxyType)
+                self.assertEqual(task._last_sell_approval_snapshot['profit'], 150000)
+                self.assertEqual(task._last_sell_approval_snapshot['cargo'], (8, -8, 8))
+                with self.assertRaises(TypeError):
+                    task._last_sell_approval_snapshot['profit'] = -75000
+                # Stateful closure was NOT re-invoked on changed profit/batch/OCR failure, preserving original profit
+                self.assertEqual(closure_state['calls'], 1)
+                self.assertEqual(closure_state['profit'], 150000)
+
+        # 5) Delayed first click with unchanged original price -> succeeds with 1 confirm click
+        dev_ok = _DelayedDevice(sell_stocked, sell_with_confirm)
+        task_ok = make_trade_task(dev_ok)
+        task_ok.read_cargo = Mock(return_value=(8, -8, 8))
+        with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+150,000'], ['+150,000']]), \
+                patch('module.base.timer.time', side_effect=count(200, 1.0)):
+            self.assertTrue(task_ok.sell_all(raise_target=0))
+        self.assertEqual(dev_ok.clicks.count('TRADE_SELL_CONFIRM'), 1)
+        self.assertEqual(dev_ok.clicks.count('TRADE_SELL_REPORT'), 1)
+        self.assertIsNone(task_ok._last_sell_aborted)
+
+        # 6) Report arriving first before confirm button appears -> 0 confirm clicks, dismisses report cleanly
+        dev_rep = _DelayedDevice(sell_stocked, sell_report)
+        task_rep = make_trade_task(dev_rep)
+        task_rep.read_cargo = Mock(return_value=(8, -8, 8))
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                patch('module.base.timer.time', side_effect=count(300, 1.0)):
+            self.assertTrue(task_rep.sell_all(raise_target=0))
+        self.assertEqual(dev_rep.clicks.count('TRADE_SELL_CONFIRM'), 0)
+        self.assertEqual(dev_rep.clicks.count('TRADE_SELL_REPORT'), 1)
+
+        # 7) Retry limit preserved (max_confirm_clicks=3) even after delayed first confirm succeeds
+        from module.exception import GameStuckError
+        dev_lim = _DelayedDevice(sell_stocked, sell_with_confirm, confirm_hits_needed=99)
+        task_lim = make_trade_task(dev_lim)
+        task_lim.read_cargo = Mock(return_value=(8, -8, 8))
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+150,000']), \
+                patch('module.base.timer.time', side_effect=count(400, 1.0)):
+            with self.assertRaises(GameStuckError):
+                task_lim.sell_all(raise_target=0)
+        self.assertEqual(dev_lim.clicks.count('TRADE_SELL_CONFIRM'), 3)
+
+        # 8) Buy flow with delayed buy confirm button remains unaffected
+        buy_base = load_image(assets.TRADE_BUY_CHECK.file)
+        buy_no_confirm = buy_base + load_image(assets.TRADE_CANCEL_ALL.file)
+        buy_with_confirm = buy_no_confirm + load_image(assets.TRADE_BUY_CONFIRM.file)
+        buy_report = load_image(assets.TRADE_BUY_REPORT.file)
+
+        class _DelayedBuyDevice(DeviceBase):
+            def __init__(self):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self.set_image(buy_no_confirm.copy())
+                self.clicks = []
+                self.shots = 0
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                self.shots += 1
+                if self.shots == 1 and self.clicks.count('TRADE_BUY_CONFIRM') == 0:
+                    self.set_image(buy_with_confirm.copy())
+                return self.image
+
+            def click(self, button, *args, **kwargs):
+                name = getattr(button, 'name', str(button))
+                self.clicks.append(name)
+                if button is assets.TRADE_BUY_CONFIRM:
+                    self.set_image(buy_report.copy())
+                elif button is assets.TRADE_BUY_REPORT:
+                    self.set_image(buy_base.copy())
+
+        buy_dev = _DelayedBuyDevice()
+        buy_task = make_trade_task(buy_dev)
+        buy_task.cargo_remaining = Mock(return_value=50)
+        buy_task._select_buy_targets = Mock()
+        buy_task.read_cargo = Mock(side_effect=AssertionError('buy_plan must not invoke sell confirm guard'))
+        with patch('module.base.timer.time', side_effect=count(500, 1.0)):
+            self.assertTrue(buy_task.buy_plan(
+                {'restock': 0, 'combinations': [{'name': '明前龙井', 'buy_lot': 5, 'available_lot': 10}]},
+            ))
+        self.assertEqual(buy_dev.clicks.count('TRADE_BUY_CONFIRM'), 1)
+        self.assertEqual(buy_dev.clicks.count('TRADE_BUY_REPORT'), 1)

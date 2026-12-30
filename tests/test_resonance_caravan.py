@@ -4615,3 +4615,237 @@ class TestResonanceCaravan(unittest.TestCase):
             rec_restock.assert_not_called()
             self.assertEqual(mem, before)
             self.assertEqual(load_trade_state(sp), before)
+
+
+def test_caravan_sell_delayed_first_confirm_guard_and_disk_recovery(tmp_path):
+    """Caravan sell path guards delayed first confirm with 0 clicks on change/unknown and preserves temp disk state."""
+    from itertools import count
+    from types import MappingProxyType, SimpleNamespace
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    from alasio.device.base import DeviceBase
+    from module.base.utils import load_image
+    from module.config import server
+    from module.exception import TaskFailed
+    from module.resonance import assets
+    from module.resonance.caravan import PROFIT_OCR, ResonanceCaravan
+    from module.resonance.ocr import get_resonance_ocr
+    from module.resonance.trade import CARGO_AREA
+    from module.resonance.trade_state import load_trade_state, save_trade_state
+
+    prev_server = server.server
+    server.set_server('resonance')
+    try:
+        def _combine(*buttons):
+            acc = np.zeros_like(load_image(buttons[0].file), dtype=np.int16)
+            for b in buttons:
+                acc += load_image(b.file).astype(np.int16)
+            return np.clip(acc, 0, 255).astype(np.uint8)
+
+        sell_blank = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_SELL_ALL)
+        sell_stocked = sell_blank.copy()
+        sell_stocked[150:400, 484:496] = (230, 190, 40)
+        sell_no_confirm = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_CANCEL_ALL)
+        sell_with_confirm = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_CANCEL_ALL, assets.TRADE_SELL_CONFIRM)
+        sell_report = load_image(assets.TRADE_SELL_REPORT.file)
+
+        font_path = next(
+            (p for p in ('C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf')
+             if os.path.exists(p)),
+            None,
+        )
+        profit_font = ImageFont.truetype(font_path, 26) if font_path else ImageFont.load_default()
+        cargo_font = ImageFont.truetype(font_path, 20) if font_path else ImageFont.load_default()
+
+        def make_frame(base, cargo_text, profit_text, profit_color=(245, 245, 245)):
+            pil = Image.fromarray(base.copy())
+            draw = ImageDraw.Draw(pil)
+            if cargo_text is not None:
+                draw.rectangle(CARGO_AREA, fill=(24, 24, 28))
+                draw.text((CARGO_AREA[0] + 6, CARGO_AREA[1] + 4), cargo_text, fill=(245, 245, 245), font=cargo_font)
+            if profit_text is not None:
+                draw.rectangle((1050, 534, 1255, 566), fill=(24, 24, 28))
+                draw.text((1062, 535), profit_text, fill=profit_color, font=profit_font)
+            return np.array(pil)
+
+        f0_no_confirm = make_frame(sell_no_confirm, '8-8/8', '+500,000')
+        f1_loss = make_frame(sell_with_confirm, '8-8/8', '75,000', profit_color=(240, 60, 60))
+        f1_price_change = make_frame(sell_with_confirm, '8-8/8', '+320,000')
+        f1_batch_change = make_frame(sell_with_confirm, '8-4/8', '75,000', profit_color=(240, 60, 60))
+        f1_ocr_unknown = make_frame(sell_with_confirm, '8-8/8', None)
+        f1_unchanged = make_frame(sell_with_confirm, '8-8/8', '+500,000')
+
+        class _DelayedCaravanDevice(DeviceBase):
+            def __init__(self, delayed_frame):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self.set_image(sell_stocked.copy())
+                self.clicks = []
+                self._staged = False
+                self._shots_after_stage = 0
+                self._delayed_frame = delayed_frame
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                if self._staged:
+                    self._shots_after_stage += 1
+                    if self._shots_after_stage == 2 and self._delayed_frame is not None:
+                        self.set_image(self._delayed_frame.copy())
+                return self.image
+
+            def click(self, button, *args, **kwargs):
+                name = getattr(button, 'name', str(button))
+                self.clicks.append((name, self.image.copy()))
+                if button is assets.TRADE_SELL_ALL:
+                    self._staged = True
+                    self._shots_after_stage = 0
+                    self.set_image(f0_no_confirm.copy())
+                elif button is assets.TRADE_SELL_CONFIRM:
+                    self._staged = False
+                    self.set_image(sell_report.copy())
+                elif button is assets.TRADE_SELL_REPORT:
+                    self._staged = False
+                    self.set_image(sell_blank.copy())
+
+        def make_task(dev, state_path):
+            task = ResonanceCaravan.__new__(ResonanceCaravan)
+            task.config = SimpleNamespace(config_name='TEST_DELAY', task_delay=Mock())
+            task.device = dev
+            task.interval_timer = {}
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.wait_until_still = Mock(return_value=True)
+            task._should_raise_sell = Mock(return_value=False)
+            task.negotiate = Mock()
+            task.observe_trade_fatigue = Mock(return_value=None)
+            task.ui_goto_main = Mock()
+            task.ui_current = None
+            task.handle_reward_popup = Mock(return_value=False)
+            task._trade_state_file = Mock(return_value=str(state_path))
+            return task
+
+        def count_clicks(dev, btn_name):
+            return sum(1 for n, _ in dev.clicks if n == btn_name)
+
+        opts = ('profit_per_fatigue', 0, 0, False, False, 'none', False, False, False, {}, 'auto', None, False,
+                ('all', False, 30), {'products_by_city': {}})
+
+        # 1-4) Failure matrix: 0 confirm clicks, no ledger, no restock burn, temp disk state preserved, next run recovers
+        for idx, (label, delayed_frame, cargo_seq, ocr_seq, exp_status) in enumerate((
+            ('delayed_loss', f1_loss, [(8, -8, 8), (8, -8, 8)], [['+500,000'], ['-75,000']], 'reconfirm_profit_changed'),
+            ('same_qty_price_changed', f1_price_change, [(8, -8, 8), (8, -8, 8)], [['+500,000'], ['+320,000']], 'reconfirm_profit_changed'),
+            ('batch_changed', f1_batch_change, [(8, -8, 8), (8, -4, 8)], [['+500,000'], ['-75,000']], 'reconfirm_batch_changed'),
+            ('ocr_profit_unknown', f1_ocr_unknown, [(8, -8, 8), (8, -8, 8)], [['+500,000'], ['']], 'reconfirm_profit_unverified'),
+            ('ocr_cargo_unknown', f1_ocr_unknown, [(8, -8, 8), None], [['+500,000'], ['+500,000']], 'reconfirm_cargo_unverified'),
+        )):
+            sp = tmp_path / f'trade_state_{idx}.json'
+            save_trade_state('A', 'B', expected_profit=500000, restock_used=2, path=str(sp))
+            before = load_trade_state(str(sp))
+            assert before['restock_used'] == 2
+            mem = dict(before)
+
+            dev = _DelayedCaravanDevice(delayed_frame)
+            task = make_task(dev, sp)
+            task.read_cargo = Mock(side_effect=cargo_seq)
+            with patch.object(PROFIT_OCR, 'ocr', side_effect=ocr_seq), \
+                    patch('module.resonance.caravan.record_trade_profit') as rec, \
+                    patch('module.resonance.caravan.record_restock_usage') as rec_restock, \
+                    patch('module.base.timer.time', side_effect=count(100 + idx * 50, 1.0)):
+                try:
+                    task._execute_one_leg('B', {}, {'roles': {}}, mem, opts)
+                    raise AssertionError(f'Expected TaskFailed for {label}')
+                except TaskFailed:
+                    pass
+
+            assert count_clicks(dev, 'TRADE_SELL_CONFIRM') == 0, label
+            assert task._last_sell_aborted['status'] == exp_status, label
+            assert isinstance(task._last_sell_approval_snapshot, MappingProxyType)
+            assert task._last_sell_approval_snapshot['profit'] == 500000
+            rec.assert_not_called()
+            rec_restock.assert_not_called()
+            task.ui_goto_main.assert_called_once()
+            task.config.task_delay.assert_called_once_with(minute=10)
+            assert mem == before, label
+            reloaded = load_trade_state(str(sp))
+            assert reloaded == before, label
+            assert reloaded['restock_used'] == 2
+
+            # 5) Recovery run from intact temp disk state with unchanged delayed frame settles once
+            dev_rec = _DelayedCaravanDevice(f1_unchanged)
+            task_rec = make_task(dev_rec, sp)
+            task_rec.read_cargo = Mock(return_value=(8, -8, 8))
+            task_rec._read_current_fatigue = Mock(return_value=None)
+            task_rec._delay_unreadable_fatigue = Mock()
+            rec_mem = dict(reloaded)
+            with patch.object(PROFIT_OCR, 'ocr', side_effect=[['+500,000'], ['+500,000']]), \
+                    patch('module.resonance.caravan.record_trade_profit') as rec2, \
+                    patch('module.resonance.caravan.record_restock_usage') as rec_restock2, \
+                    patch('module.resonance.caravan.maybe_buy_aquarium'), \
+                    patch('module.webui.emulator_queue.should_yield_emulator', return_value=False), \
+                    patch('module.base.timer.time', side_effect=count(500 + idx * 50, 1.0)):
+                task_rec._execute_one_leg('B', {}, {'roles': {}}, rec_mem, opts)
+
+            assert count_clicks(dev_rec, 'TRADE_SELL_CONFIRM') == 1, label
+            assert count_clicks(dev_rec, 'TRADE_SELL_REPORT') == 1, label
+            rec2.assert_called_once()
+            assert rec2.call_args[0][1] == 500000
+            assert rec2.call_args[1]['restock_used'] == 2
+            rec_restock2.assert_not_called()
+            assert rec_mem == {}
+            assert load_trade_state(str(sp)) == {}
+
+        # 6) Report arriving first before confirm button appears: 0 confirm clicks, records once, clears temp disk state
+        sp_rep = tmp_path / 'trade_state_report_first.json'
+        save_trade_state('A', 'B', expected_profit=500000, restock_used=2, path=str(sp_rep))
+        rep_mem = load_trade_state(str(sp_rep))
+        dev_rep = _DelayedCaravanDevice(sell_report)
+        task_rep = make_task(dev_rep, sp_rep)
+        task_rep.read_cargo = Mock(return_value=(8, -8, 8))
+        task_rep._read_current_fatigue = Mock(return_value=None)
+        task_rep._delay_unreadable_fatigue = Mock()
+        with patch.object(PROFIT_OCR, 'ocr', return_value=['+500,000']), \
+                patch('module.resonance.caravan.record_trade_profit') as rec_rep, \
+                patch('module.resonance.caravan.record_restock_usage') as rec_restock_rep, \
+                patch('module.resonance.caravan.maybe_buy_aquarium'), \
+                patch('module.webui.emulator_queue.should_yield_emulator', return_value=False), \
+                patch('module.base.timer.time', side_effect=count(900, 1.0)):
+            task_rep._execute_one_leg('B', {}, {'roles': {}}, rep_mem, opts)
+
+        assert count_clicks(dev_rep, 'TRADE_SELL_CONFIRM') == 0
+        assert count_clicks(dev_rep, 'TRADE_SELL_REPORT') == 1
+        rec_rep.assert_called_once()
+        assert rec_rep.call_args[0][1] == 500000
+        assert rec_rep.call_args[1]['restock_used'] == 2
+        rec_restock_rep.assert_not_called()
+        assert rep_mem == {}
+        assert load_trade_state(str(sp_rep)) == {}
+
+        # Real ONNX OCR end-to-end check on caravan delayed loss / batch shift / OCR unknown
+        if get_resonance_ocr().available():
+            for o_idx, (o_label, delayed_frame, exp_status) in enumerate((
+                ('onnx_delayed_loss', f1_loss, 'reconfirm_profit_changed'),
+                ('onnx_delayed_price_change', f1_price_change, 'reconfirm_profit_changed'),
+                ('onnx_delayed_batch_change', f1_batch_change, 'reconfirm_batch_changed'),
+                ('onnx_delayed_ocr_unknown', f1_ocr_unknown, 'reconfirm_profit_unverified'),
+            )):
+                sp_o = tmp_path / f'trade_state_onnx_{o_idx}.json'
+                save_trade_state('A', 'B', expected_profit=500000, restock_used=3, path=str(sp_o))
+                before_o = load_trade_state(str(sp_o))
+                mem_o = dict(before_o)
+                dev_o = _DelayedCaravanDevice(delayed_frame)
+                task_o = make_task(dev_o, sp_o)
+                with patch('module.resonance.caravan.record_trade_profit') as rec_o, \
+                        patch('module.resonance.caravan.record_restock_usage') as rec_restock_o, \
+                        patch('module.base.timer.time', side_effect=count(1100 + o_idx * 50, 1.0)):
+                    try:
+                        task_o._execute_one_leg('B', {}, {'roles': {}}, mem_o, opts)
+                        raise AssertionError(f'Expected TaskFailed for {o_label}')
+                    except TaskFailed:
+                        pass
+                assert count_clicks(dev_o, 'TRADE_SELL_CONFIRM') == 0, o_label
+                assert task_o._last_sell_aborted['status'] == exp_status, o_label
+                rec_o.assert_not_called()
+                rec_restock_o.assert_not_called()
+                assert load_trade_state(str(sp_o)) == before_o
+    finally:
+        server.set_server(prev_server)

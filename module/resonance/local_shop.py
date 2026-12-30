@@ -285,19 +285,19 @@ class ResonanceLocalShop(ResonanceProfile):
         if cargo is None:
             return False
         if cargo[0]:
-            profit = None
+            approved_snapshot = None
             last_seen = None
 
             def approve(image):
-                nonlocal profit, last_seen
+                nonlocal approved_snapshot, last_seen
                 current = self._read_sell_profit(image, use_cache=True)
                 last_seen = current
-                if profit is None:
+                if approved_snapshot is None:
                     if current is None or current <= 0:
                         return False
-                    profit = current
+                    approved_snapshot = (current,)
                     return True
-                return current is not None and current > 0 and current == profit
+                return current is not None and current > 0 and current == approved_snapshot[0]
 
             self._last_sell_profit_read = None
             self._pending_sell_profit_ctx = {
@@ -311,12 +311,16 @@ class ResonanceLocalShop(ResonanceProfile):
             finally:
                 self._pending_sell_profit_ctx = None
             if not sold:
-                logger.warning('%s 无法确认沿途货物可盈利卖出，保留货物稍后重试（利润 %s）', city,
-                               profit if profit is not None else last_seen)
+                approved_profit = approved_snapshot[0] if approved_snapshot is not None else None
+                logger.warning(
+                    '%s 无法确认沿途货物可盈利卖出，保留货物稍后重试（初审利润 %s，最新 %s）',
+                    city, approved_profit, last_seen,
+                )
                 return False
-            record_trade_profit(self.config.config_name, profit, from_city=state['cargo']['bought_city'], to_city=city,
-                                restock_used=state['cargo'].get('restock_used'))
-            logger.info('扫货沿途卖出利润：+%s（%s）', profit, city)
+            approved_profit = approved_snapshot[0]
+            record_trade_profit(self.config.config_name, approved_profit, from_city=state['cargo']['bought_city'],
+                                to_city=city, restock_used=state['cargo'].get('restock_used'))
+            logger.info('扫货沿途卖出利润：+%s（%s）', approved_profit, city)
         state.pop('cargo')
         save_local_shop_state(self.config.config_name, state)
         self.ui_goto_main()

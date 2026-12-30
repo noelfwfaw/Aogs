@@ -591,3 +591,215 @@ class TestResonanceLocalShop(unittest.TestCase):
         )
         save.assert_called_once()
         self.assertNotIn('cargo', state)
+
+
+def test_sweep_sell_delayed_first_confirm_guard_and_disk_recovery(tmp_path):
+    """Delayed first sell confirm must re-verify on frame change with 0 clicks on reject/unknown and preserve disk state."""
+    from itertools import count
+    from types import MappingProxyType, SimpleNamespace
+    from PIL import ImageDraw, ImageFont
+    from alasio.device.base import DeviceBase
+    from module.base.utils import load_image
+    from module.resonance import assets, local_shop, state_store
+    from module.resonance.ocr import get_resonance_ocr
+    from module.resonance.trade import CARGO_AREA
+
+    prev_server = server.server
+    server.set_server('resonance')
+    try:
+        def _combine(*buttons):
+            acc = np.zeros_like(load_image(buttons[0].file), dtype=np.int16)
+            for b in buttons:
+                acc += load_image(b.file).astype(np.int16)
+            return np.clip(acc, 0, 255).astype(np.uint8)
+
+        sell_stocked = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_SELL_ALL)
+        sell_stocked[150:400, 484:496] = (230, 190, 40)
+        sell_no_confirm = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_CANCEL_ALL)
+        sell_with_confirm = _combine(assets.TRADE_SELL_CHECK, assets.TRADE_CANCEL_ALL, assets.TRADE_SELL_CONFIRM)
+        sell_report = load_image(assets.TRADE_SELL_REPORT.file)
+
+        font_path = next(
+            (p for p in ('C:/Windows/Fonts/arial.ttf', 'C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/simhei.ttf')
+             if os.path.exists(p)),
+            None,
+        )
+        profit_font = ImageFont.truetype(font_path, 26) if font_path else ImageFont.load_default()
+        cargo_font = ImageFont.truetype(font_path, 20) if font_path else ImageFont.load_default()
+
+        def make_frame(base, cargo_text, profit_text, profit_color=(245, 245, 245)):
+            pil = Image.fromarray(base.copy())
+            draw = ImageDraw.Draw(pil)
+            if cargo_text is not None:
+                draw.rectangle(CARGO_AREA, fill=(24, 24, 28))
+                draw.text((CARGO_AREA[0] + 6, CARGO_AREA[1] + 4), cargo_text, fill=(245, 245, 245), font=cargo_font)
+            if profit_text is not None:
+                draw.rectangle((1050, 534, 1255, 566), fill=(24, 24, 28))
+                draw.text((1062, 535), profit_text, fill=profit_color, font=profit_font)
+            return np.array(pil)
+
+        class _DelayedSweepDevice(DeviceBase):
+            def __init__(self, initial, delayed_frame, settle_on_confirm=True):
+                super().__init__(SimpleNamespace(Error=SimpleNamespace(ScreenshotLength=5)))
+                self.set_image(initial.copy())
+                self.clicks = []
+                self.staged_shots = 0
+                self._staged = False
+                self._delayed_frame = delayed_frame
+                self._settle_on_confirm = settle_on_confirm
+                self.stuck_record_clear = Mock()
+                self.stuck_record_add = Mock()
+
+            def screenshot(self):
+                if self._staged:
+                    self.staged_shots += 1
+                    if self.staged_shots == 2 and self._delayed_frame is not None:
+                        self.set_image(self._delayed_frame.copy())
+                return self.image
+
+            def click(self, button, *args, **kwargs):
+                name = getattr(button, 'name', str(button))
+                self.clicks.append((name, self.image.copy()))
+                if button is assets.TRADE_SELL_ALL:
+                    self._staged = True
+                    self.staged_shots = 0
+                    self.set_image(f0_no_confirm.copy())
+                elif button is assets.TRADE_SELL_CONFIRM and self._settle_on_confirm:
+                    self._staged = False
+                    self.set_image(sell_report.copy())
+                elif button is assets.TRADE_SELL_REPORT:
+                    self._staged = False
+                    self.set_image(sell_stocked.copy())
+
+        def make_task(dev, cfg_name):
+            task = local_shop.ResonanceLocalShop.__new__(local_shop.ResonanceLocalShop)
+            task.config = Mock(config_name=cfg_name, ResonanceLocalShop=Mock(Rescan=False))
+            task.device = dev
+            task.interval_timer = {}
+            task.get_current_city = Mock(return_value='修格里城')
+            task.ui_goto_main = Mock()
+            task.open_local_shop = Mock()
+            task.buy_local_stock = Mock(return_value=True)
+            task.enter_exchange = Mock()
+            task.ensure_max_mode = Mock()
+            task.wait_until_still = Mock(return_value=True)
+            task.handle_reward_popup = Mock(return_value=False)
+            task.read_sweep_cargo = Mock(return_value=(8, 0, 8))
+            return task
+
+        def count_clicks(dev, btn_name):
+            return sum(1 for n, _ in dev.clicks if n == btn_name)
+
+        f0_no_confirm = make_frame(sell_no_confirm, '8-8/8', '+150,000')
+        f1_loss = make_frame(sell_with_confirm, '8-8/8', '75,000', profit_color=(240, 60, 60))
+        f1_price_change = make_frame(sell_with_confirm, '8-8/8', '+75,000')
+        f1_batch_change = make_frame(sell_with_confirm, '8-4/8', '75,000', profit_color=(240, 60, 60))
+        f1_ocr_unknown = make_frame(sell_with_confirm, '8-8/8', None)
+        f1_unchanged = make_frame(sell_with_confirm, '8-8/8', '+150,000')
+
+        # 1-4) Mocked deterministic cases (0 confirm clicks, no ledger, temp disk preserved)
+        cases = (
+            ('delayed_loss', f1_loss, [(8, -8, 8), (8, -8, 8)], [150000, -75000], 'reconfirm_profit_changed'),
+            ('same_qty_price_changed', f1_price_change, [(8, -8, 8), (8, -8, 8)], [150000, 75000], 'reconfirm_profit_changed'),
+            ('batch_changed', f1_batch_change, [(8, -8, 8), (8, -4, 8)], [150000, -75000], 'reconfirm_batch_changed'),
+            ('ocr_profit_unknown', f1_ocr_unknown, [(8, -8, 8), (8, -8, 8)], [150000, None], 'reconfirm_profit_unverified'),
+            ('ocr_cargo_unknown', f1_ocr_unknown, [(8, -8, 8), None], [150000, 150000], 'reconfirm_cargo_unverified'),
+        )
+        week_str = local_shop.week_reset().date().isoformat()
+        all_cities = sorted(local_shop.CITIES)
+
+        with patch.object(state_store, 'STATE_DIR', tmp_path), \
+                patch.object(local_shop, 'STATE_DIR', tmp_path), \
+                patch('module.resonance.passenger_state.passenger_state', return_value={}):
+            for idx, (label, delayed_frame, cargo_seq, profit_seq, exp_status) in enumerate(cases):
+                cfg_name = f'local_shop_delay_{idx}'
+                initial_state = {
+                    'week': week_str,
+                    'cities': all_cities,
+                    'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0},
+                }
+                local_shop.save_local_shop_state(cfg_name, deepcopy(initial_state))
+                assert local_shop.load_local_shop_state(cfg_name) == initial_state
+
+                dev = _DelayedSweepDevice(sell_stocked, delayed_frame)
+                task = make_task(dev, cfg_name)
+                task.read_cargo = Mock(side_effect=cargo_seq)
+                with patch.object(local_shop, 'read_sell_profit', side_effect=profit_seq), \
+                        patch.object(local_shop, 'record_trade_profit') as rec, \
+                        patch('module.base.timer.time', side_effect=count(100 + idx * 50, 1.0)):
+                    task.run()
+
+                assert count_clicks(dev, 'TRADE_SELL_CONFIRM') == 0, label
+                assert task._last_sell_aborted['status'] == exp_status, label
+                assert isinstance(task._last_sell_approval_snapshot, MappingProxyType)
+                assert task._last_sell_approval_snapshot['profit'] == 150000
+                rec.assert_not_called()
+                task.ui_goto_main.assert_called()
+                assert task.config.task_delay.call_args[1]['minute'] == 30
+                reloaded = local_shop.load_local_shop_state(cfg_name)
+                assert reloaded['cargo'] == initial_state['cargo'], label
+
+                # Next recovery run on unchanged delayed frame succeeds and records once
+                dev_rec = _DelayedSweepDevice(sell_stocked, f1_unchanged)
+                task_rec = make_task(dev_rec, cfg_name)
+                task_rec.read_cargo = Mock(return_value=(8, -8, 8))
+                with patch.object(local_shop, 'read_sell_profit', side_effect=[150000, 150000]), \
+                        patch.object(local_shop, 'record_trade_profit') as rec2, \
+                        patch('module.base.timer.time', side_effect=count(500 + idx * 50, 1.0)):
+                    task_rec.run()
+
+                assert count_clicks(dev_rec, 'TRADE_SELL_CONFIRM') == 1, label
+                assert count_clicks(dev_rec, 'TRADE_SELL_REPORT') == 1, label
+                rec2.assert_called_once_with(
+                    cfg_name, 150000, from_city='贡露城', to_city='修格里城', restock_used=0,
+                )
+                assert 'cargo' not in local_shop.load_local_shop_state(cfg_name), label
+
+            # 6) Report arriving first before confirm button is ever clicked: 0 confirm clicks, records once
+            cfg_report = 'local_shop_report_first'
+            initial_report = {
+                'week': week_str,
+                'cities': all_cities,
+                'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0},
+            }
+            local_shop.save_local_shop_state(cfg_report, deepcopy(initial_report))
+            dev_rep = _DelayedSweepDevice(sell_stocked, sell_report)
+            task_rep = make_task(dev_rep, cfg_report)
+            task_rep.read_cargo = Mock(return_value=(8, -8, 8))
+            with patch.object(local_shop, 'read_sell_profit', return_value=150000), \
+                    patch.object(local_shop, 'record_trade_profit') as rec_rep, \
+                    patch('module.base.timer.time', side_effect=count(900, 1.0)):
+                task_rep.run()
+            assert count_clicks(dev_rep, 'TRADE_SELL_CONFIRM') == 0
+            assert count_clicks(dev_rep, 'TRADE_SELL_REPORT') == 1
+            rec_rep.assert_called_once_with(
+                cfg_report, 150000, from_city='贡露城', to_city='修格里城', restock_used=0,
+            )
+            assert 'cargo' not in local_shop.load_local_shop_state(cfg_report)
+
+            # Real ONNX OCR verification on delayed loss (8-8/8 +150,000 -> 8-8/8 red -75,000) & batch shift
+            if get_resonance_ocr().available():
+                for onnx_label, delayed_frame, exp_status in (
+                    ('onnx_delayed_loss', f1_loss, 'reconfirm_profit_changed'),
+                    ('onnx_delayed_same_qty_price', f1_price_change, 'reconfirm_profit_changed'),
+                    ('onnx_delayed_batch_change', f1_batch_change, 'reconfirm_batch_changed'),
+                    ('onnx_delayed_ocr_unknown', f1_ocr_unknown, 'reconfirm_profit_unverified'),
+                ):
+                    cfg_onnx = f'local_shop_{onnx_label}'
+                    st = {
+                        'week': week_str,
+                        'cities': all_cities,
+                        'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0},
+                    }
+                    local_shop.save_local_shop_state(cfg_onnx, deepcopy(st))
+                    dev_o = _DelayedSweepDevice(sell_stocked, delayed_frame)
+                    task_o = make_task(dev_o, cfg_onnx)
+                    with patch.object(local_shop, 'record_trade_profit') as rec_o, \
+                            patch('module.base.timer.time', side_effect=count(1100, 1.0)):
+                        task_o.run()
+                    assert count_clicks(dev_o, 'TRADE_SELL_CONFIRM') == 0, onnx_label
+                    assert task_o._last_sell_aborted['status'] == exp_status, onnx_label
+                    rec_o.assert_not_called()
+                    assert local_shop.load_local_shop_state(cfg_onnx)['cargo'] == st['cargo']
+    finally:
+        server.set_server(prev_server)

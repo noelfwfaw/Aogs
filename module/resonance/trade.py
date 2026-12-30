@@ -1,6 +1,7 @@
 """Exchange buying and selling for 雷索纳斯 (Resonance Solstice)."""
 
 import re
+from types import MappingProxyType
 
 import cv2
 import numpy as np
@@ -138,6 +139,22 @@ def has_only_unsellable_sell_cards(image):
         if not any(tok in card_text for tok in UNSELLABLE_CARD_TOKENS):
             return False
     return True
+
+
+def _freeze_sell_approval_snapshot(check):
+    """Return an immutable approval snapshot for sell confirmation guards."""
+    if not isinstance(check, dict):
+        return MappingProxyType({'cargo': None, 'raw_profit': None, 'profit': None, 'currency_rate': 1})
+    cargo = check.get('cargo')
+    if isinstance(cargo, list):
+        cargo = tuple(cargo)
+    frozen = {
+        k: (tuple(v) if k == 'samples' and isinstance(v, list) else v)
+        for k, v in check.items()
+    }
+    frozen['cargo'] = cargo
+    frozen['currency_rate'] = check.get('currency_rate', 1) or 1
+    return MappingProxyType(frozen)
 
 
 def _scale_sell_profit(raw_profit, currency_rate):
@@ -669,14 +686,27 @@ class ResonanceTrade(ResonanceMapNav):
         report_similarity = 0.82
         confirm_clicks = 0
         confirm_timer = Timer(2)
-        for _ in self.loop(timeout=15):
+        for frame_index, _ in enumerate(self.loop(timeout=15)):
             if self.appear(report_btn, offset=OFFSET, similarity=report_similarity):
                 break
             if confirm_clicks == 0:
-                if self.appear(page_check, offset=OFFSET) and self.appear(confirm_btn, offset=OFFSET):
-                    self.device.click(confirm_btn)
-                    confirm_clicks += 1
-                    confirm_timer.reset()
+                if reconfirm_guard is None:
+                    if self.appear(page_check, offset=OFFSET) and self.appear(confirm_btn, offset=OFFSET):
+                        self.device.click(confirm_btn)
+                        confirm_clicks += 1
+                        confirm_timer.reset()
+                        continue
+                else:
+                    verdict = reconfirm_guard(reuse_approved=(frame_index == 0))
+                    if verdict == 'report':
+                        break
+                    if verdict == 'allow':
+                        self.device.click(confirm_btn)  # alas-lint: allow - guarded by reconfirm_guard() verifying page, cancel, confirm, batch, and profit
+                        confirm_clicks += 1
+                        confirm_timer.reset()
+                        continue
+                    if isinstance(verdict, tuple) and verdict[0] == 'abort':
+                        return verdict
                     continue
             elif confirm_timer.reached():
                 if reconfirm_guard is None:
@@ -692,7 +722,7 @@ class ResonanceTrade(ResonanceMapNav):
                     self.device.screenshot()
                     if self.appear(report_btn, offset=OFFSET, similarity=report_similarity):
                         break
-                    verdict = reconfirm_guard()
+                    verdict = reconfirm_guard(reuse_approved=False)
                     if verdict == 'report':
                         break
                     if verdict == 'allow':
@@ -804,8 +834,8 @@ class ResonanceTrade(ResonanceMapNav):
             'currency_rate': rate,
         }
 
-    def _verify_sell_reconfirm(self, check, approve=None):
-        """Re-check report, page, cargo batch, profit, and approval before retrying sell confirm."""
+    def _verify_sell_reconfirm(self, check, approve=None, approved_image=None, reuse_approved=False):
+        """Verify report, page, cargo batch, profit, and approval before clicking sell confirm."""
         if self.appear(assets.TRADE_SELL_REPORT, offset=OFFSET, similarity=0.82):
             return 'report'
         if (self.device.image is None
@@ -814,6 +844,8 @@ class ResonanceTrade(ResonanceMapNav):
                         and self.appear(assets.TRADE_CANCEL_ALL, offset=OFFSET)
                         and self.appear(assets.TRADE_SELL_CONFIRM, offset=OFFSET))):
             return 'wait'
+        if reuse_approved and approved_image is not None and self.device.image is approved_image:
+            return 'allow'
         cargo_before = check.get('cargo')
         cargo_now = self.read_cargo()
         if not is_valid_sell_cargo(cargo_before) or not is_valid_sell_cargo(cargo_now):
@@ -942,6 +974,7 @@ class ResonanceTrade(ResonanceMapNav):
         """Enter exchange sell tab, stage all cargo, optionally raise price, and sell."""
         self._last_sell_image = None
         self._last_sell_profit_check = None
+        self._last_sell_approval_snapshot = None
         self._last_sell_aborted = None
         self._last_sell_profit_read = None
         negotiated = False
@@ -960,7 +993,8 @@ class ResonanceTrade(ResonanceMapNav):
                 stable = self.wait_until_still(SELL_SUMMARY_AREA, timeout=2.0, threshold=0.25, skip_first_screenshot=False)
                 negotiated = True
             self._last_sell_profit_read = None
-            if approve is not None and (not stable or not approve(self.device.image)):
+            approved_by_callback_image = self.device.image
+            if approve is not None and (not stable or not approve(approved_by_callback_image)):
                 self._last_sell_profit_read = None
                 self._cancel_staged_sell(timeout=4)
                 return False
@@ -994,12 +1028,21 @@ class ResonanceTrade(ResonanceMapNav):
                 return False
             if previous_abort is not None and isinstance(check, dict):
                 check = dict(check, reverified=True, previous_abort=previous_abort)
-            self._last_sell_profit_check = check
-            reconfirm_check = (
+            self._last_sell_profit_check = dict(check) if isinstance(check, dict) else check
+            reconfirm_base = (
                 check if isinstance(check, dict)
                 else self._build_sell_reconfirm_check(self._last_sell_image)
             )
-            guard = lambda: self._verify_sell_reconfirm(reconfirm_check, approve=approve)
+            snapshot = _freeze_sell_approval_snapshot(reconfirm_base)
+            self._last_sell_approval_snapshot = snapshot
+            approved_image = (
+                self._last_sell_image
+                if approve is None or self._last_sell_image is approved_by_callback_image
+                else None
+            )
+            guard = lambda reuse_approved=False: self._verify_sell_reconfirm(
+                snapshot, approve=approve, approved_image=approved_image, reuse_approved=reuse_approved,
+            )
             confirm_res = self._confirm_and_dismiss_report(
                 assets.TRADE_SELL_CHECK, assets.TRADE_SELL_CONFIRM, assets.TRADE_SELL_REPORT,
                 reconfirm_guard=guard, max_confirm_clicks=3,
@@ -1008,7 +1051,7 @@ class ResonanceTrade(ResonanceMapNav):
                 reason = confirm_res[1]
                 extra = confirm_res[2] if len(confirm_res) > 2 and isinstance(confirm_res[2], dict) else {}
                 logger.warning('Resonance sell re-confirm aborted (%s), refusing confirm', reason)
-                return self._abort_sell_attempt(reconfirm_check, reason, **extra)
+                return self._abort_sell_attempt(snapshot, reason, **extra)
             return True
 
     def scroll_buy_list(self, direction):
