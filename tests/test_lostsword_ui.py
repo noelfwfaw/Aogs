@@ -265,6 +265,39 @@ class LostswordBootTest(unittest.TestCase):
             task.device.app_start.assert_not_called()
             task.handle_app_boot.assert_called_once_with()
 
+    def test_maintenance_clears_stale_frame_on_exit(self):
+        task = self._boot_task(load_image(BOOT_MAINTENANCE.file), [], 1)
+        task.config = MagicMock()
+        task.config.SCHEDULER_PRIORITY = 'LostswordTreasure'
+        task.config.batch_set.side_effect = nullcontext
+        task.config.cross_get.return_value = False
+        task.config.task_stop.side_effect = TaskEnd('maintenance')
+
+        with self.assertRaises(TaskEnd):
+            task.handle_app_boot()
+
+        self.assertIsNone(task.device.image)
+        task.device._on_new_screenshot.assert_called_once_with()
+
+    def test_download_with_game_foreground_never_relaunches_but_launcher_crash_does(self):
+        package = to_package('lostsword')
+        download = load_image(FIXTURES / 'boot_download_confirm.png')
+        blank = np.zeros_like(download)
+        title = load_image(LOGIN_CHECK.file)
+        lobby = load_image(MAIN_BTN_BATTLE.file)
+
+        # Normal download with game package in foreground survives > BOOT_TIMEOUT without relaunch.
+        task = self._boot_task(download, [blank, blank, blank, blank, title, lobby], seconds_per_frame=110)
+        task.device.app_current.return_value = package
+        self.assertTrue(task.handle_app_boot())
+        task.device.app_start.assert_not_called()
+
+        # Crash to launcher during download: 3 consecutive launcher confirmations relaunch and recover.
+        crash_task = self._boot_task(download, [blank, blank, blank, blank, title, lobby], seconds_per_frame=15)
+        crash_task.device.app_current.side_effect = ['app.lawnchair', 'app.lawnchair', 'app.lawnchair', package]
+        self.assertTrue(crash_task.handle_app_boot())
+        crash_task.device.app_start.assert_called_once_with()
+
 
 class LostswordRewardPopupTest(unittest.TestCase):
     def setUp(self):

@@ -151,20 +151,55 @@ class DeviceSchedulerTasks:
             except Exception as e:
                 logger.warning(f'RestartDevice release_resource warning: {e}')
 
+        serial = getattr(self.device, 'serial', '')
+        logger.info(f'RestartDevice phase=shutdown_request serial={serial} timeout=60s')
         if hasattr(self.device, 'emulator_stop_and_wait'):
             stopped = self.device.emulator_stop_and_wait(timeout=60)
         elif hasattr(self.device, 'emulator_stop'):
             stopped = self.device.emulator_stop()
         else:
             stopped = False
+
+        shutdown_status = getattr(self.device, '_last_shutdown_status', None)
+        if isinstance(shutdown_status, dict):
+            manager_state = shutdown_status.get('manager_state', 'unavailable')
+            adb_offline = bool(shutdown_status.get('adb_offline', bool(stopped)))
+            shutdown_reason = shutdown_status.get('reason', '')
+        else:
+            manager_state = 'unavailable'
+            adb_offline = bool(stopped)
+            shutdown_reason = ''
+        logger.info(
+            f'RestartDevice phase=manager_state serial={serial} '
+            f'manager_state={manager_state} stopped={bool(stopped)} reason={shutdown_reason or "ok"}'
+        )
         if stopped is False:
-            raise EmulatorNotRunningError('Failed to stop target device during RestartDevice')
+            logger.warning(
+                f'RestartDevice phase=shutdown_failed serial={serial} '
+                f'manager_state={manager_state} adb_offline={adb_offline}'
+            )
+            err = EmulatorNotRunningError('Failed to stop target device during RestartDevice')
+            err.device_alive = not adb_offline
+            err.restart_phase = 'shutdown'
+            raise err
+        logger.info(
+            f'RestartDevice phase=adb_offline serial={serial} '
+            f'manager_state={manager_state} adb_offline={adb_offline}'
+        )
 
         if not hasattr(self.device, 'emulator_start'):
-            raise EmulatorNotRunningError('Target device does not support emulator_start')
+            err = EmulatorNotRunningError('Target device does not support emulator_start')
+            err.device_alive = False
+            err.restart_phase = 'start'
+            raise err
         started = self.device.emulator_start()
         if started is False:
-            raise EmulatorNotRunningError('Failed to start target device during RestartDevice')
+            logger.warning(f'RestartDevice phase=start_failed serial={serial}')
+            err = EmulatorNotRunningError('Failed to start target device during RestartDevice')
+            err.device_alive = False
+            err.restart_phase = 'start'
+            raise err
+        logger.info(f'RestartDevice phase=emulator_started serial={serial}')
 
         del_cached_property(self.device, 'adb')
         del_cached_property(self.device, 'u2')
@@ -177,15 +212,27 @@ class DeviceSchedulerTasks:
         if hasattr(self.device, '_on_new_screenshot'):
             self.device._on_new_screenshot()
 
-        if hasattr(self.device, 'adb_reconnect'):
-            self.device.adb_reconnect()
-        elif hasattr(self.device, 'adb_connect'):
-            self.device.adb_connect()
+        try:
+            if hasattr(self.device, 'adb_reconnect'):
+                self.device.adb_reconnect()
+            elif hasattr(self.device, 'adb_connect'):
+                self.device.adb_connect()
+        except Exception as e:
+            logger.warning(f'RestartDevice phase=reconnect_failed serial={serial} error={e}')
+            err = EmulatorNotRunningError(f'Device reconnect failed during RestartDevice: {e}')
+            err.device_alive = True
+            err.restart_phase = 'reconnect'
+            raise err from e
 
         if hasattr(self.device, 'adb_shell'):
             pong = str(self.device.adb_shell(['echo', 'pong']) or '').strip()
             if 'pong' not in pong:
-                raise EmulatorNotRunningError(f'Device reconnect verification failed: {pong!r}')
+                logger.warning(f'RestartDevice phase=reconnect_failed serial={serial} pong={pong!r}')
+                err = EmulatorNotRunningError(f'Device reconnect verification failed: {pong!r}')
+                err.device_alive = True
+                err.restart_phase = 'reconnect'
+                raise err
+        logger.info(f'RestartDevice phase=reconnected serial={serial} pong=ok')
 
         if hasattr(self.device, 'stuck_record_clear'):
             self.device.stuck_record_clear()
@@ -193,6 +240,7 @@ class DeviceSchedulerTasks:
             self.device.click_record_clear()
 
         self.config.task_delay(server_update=True, task='RestartDevice')
+        logger.info(f'RestartDevice phase=completed serial={serial} next_run=server_update')
 
     @alasio_task('RestartGame')
     def restart_game(self):

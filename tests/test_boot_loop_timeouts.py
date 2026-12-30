@@ -412,6 +412,164 @@ class TestLostswordBootTimeouts:
                 assert dev.screenshot_calls == len(frame_states)
                 ui.tap_asset.assert_called_once_with(BOOT_DOWNLOAD_DIALOG)
 
+    def test_single_launcher_sample_does_not_relaunch_or_judge_crash(self):
+        with _with_server('lostsword'):
+            from module.config.server import to_package
+            from module.lostsword.lostsword_ui import BOOT_FOREGROUND_SAMPLE_INTERVAL
+            from module.lostsword.page import page_main
+
+            pkg = to_package('lostsword')
+            # Sample 1: launcher (1/3); sample 2: back to game; frame 3: page_main.
+            with PatchTime(ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=BOOT_FOREGROUND_SAMPLE_INTERVAL + 1,
+                    frames=(_blank_frame(), _blank_frame(), _blank_frame()),
+                )
+                dev.app_current = Mock(side_effect=['app.lawnchair', pkg])
+                dev.app_start = Mock()
+                ui = self._make_ui(dev)
+                ui.ui_page_appear = Mock(
+                    side_effect=lambda page, **kw: page is page_main and dev.screenshot_calls == 3
+                )
+
+                assert ui.handle_app_boot(skip_first_screenshot=False) is True
+                dev.app_start.assert_not_called()
+                assert dev.app_current.call_count == 2
+
+    def test_store_redirect_and_normal_loading_never_trigger_launcher_relaunch(self):
+        with _with_server('lostsword'):
+            from module.config.server import to_package
+            from module.lostsword.lostsword_ui import BOOT_FOREGROUND_SAMPLE_INTERVAL, PLAY_STORE
+            from module.lostsword.page import page_main
+
+            pkg = to_package('lostsword')
+            # Repeated Play Store / Play Games / game foreground samples must not trigger relaunch.
+            samples = [PLAY_STORE, PLAY_STORE, PLAY_STORE, 'com.google.android.gms', pkg]
+            with PatchTime(ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=BOOT_FOREGROUND_SAMPLE_INTERVAL + 1,
+                    frames=tuple(_blank_frame() for _ in range(len(samples) + 1)),
+                )
+                dev.app_current = Mock(side_effect=samples)
+                dev.app_start = Mock()
+                ui = self._make_ui(dev)
+                ui.ui_page_appear = Mock(
+                    side_effect=lambda page, **kw: page is page_main and dev.screenshot_calls == len(samples) + 1
+                )
+
+                with patch('module.lostsword.lostsword_ui.logger') as mock_log:
+                    assert ui.handle_app_boot(skip_first_screenshot=False) is True
+                dev.app_start.assert_not_called()
+                info_msgs = [str(c.args[0]) for c in mock_log.info.call_args_list if c.args]
+                assert any('reason=store_redirect' in m and PLAY_STORE in m for m in info_msgs)
+
+    def test_consecutive_launcher_confirmations_relaunch_and_recover(self):
+        with _with_server('lostsword'):
+            from module.config.server import to_package
+            from module.lostsword.lostsword_ui import (
+                BOOT_FOREGROUND_SAMPLE_INTERVAL,
+                BOOT_LAUNCHER_CONFIRM_COUNT,
+            )
+            from module.lostsword.page import page_main
+
+            pkg = to_package('lostsword')
+            # 3 consecutive launcher confirmations -> bounded relaunch #1 -> clears stale frame -> game loads -> main.
+            samples = ['app.lawnchair'] * BOOT_LAUNCHER_CONFIRM_COUNT + [pkg]
+            with PatchTime(ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=BOOT_FOREGROUND_SAMPLE_INTERVAL + 1,
+                    frames=tuple(_blank_frame() for _ in range(len(samples) + 1)),
+                )
+                dev.app_current = Mock(side_effect=samples)
+                relaunch_epochs = []
+
+                def fake_app_start():
+                    relaunch_epochs.append(dev._screenshot_epoch)
+
+                dev.app_start = Mock(side_effect=fake_app_start)
+                ui = self._make_ui(dev)
+                ui.ui_page_appear = Mock(
+                    side_effect=lambda page, **kw: page is page_main and dev.screenshot_calls == len(samples) + 1
+                )
+
+                with patch('module.lostsword.lostsword_ui.logger') as mock_log:
+                    assert ui.handle_app_boot(skip_first_screenshot=False) is True
+
+                dev.app_start.assert_called_once_with()
+                # _clear_stale_frame() advances _screenshot_epoch right after relaunch.
+                assert len(relaunch_epochs) == 1
+                assert dev._screenshot_epoch > relaunch_epochs[0]
+                warn_msgs = [str(c.args[0]) for c in mock_log.warning.call_args_list if c.args]
+                assert any(
+                    'app.lawnchair' in m and 'reason=persistent_launcher' in m and 'retry=1/2' in m
+                    for m in warn_msgs
+                )
+
+    def test_persistent_launcher_exhausts_bounded_relaunch_and_clears_stale_frame(self):
+        with _with_server('lostsword'):
+            from module.lostsword.lostsword_ui import (
+                BOOT_FOREGROUND_SAMPLE_INTERVAL,
+                BOOT_LAUNCHER_CONFIRM_COUNT,
+                BOOT_MAX_RELAUNCH,
+            )
+
+            total_samples = BOOT_LAUNCHER_CONFIRM_COUNT * (BOOT_MAX_RELAUNCH + 1)
+            with PatchTime(ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=BOOT_FOREGROUND_SAMPLE_INTERVAL + 1,
+                    frames=tuple(_blank_frame() for _ in range(total_samples + 2)),
+                )
+                dev.app_current = Mock(return_value='app.lawnchair')
+                dev.app_start = Mock()
+                ui = self._make_ui(dev)
+
+                with patch('module.lostsword.lostsword_ui.logger') as mock_log:
+                    with pytest.raises(GameStuckError, match=r'launcher \(app\.lawnchair\) after 2 relaunches'):
+                        ui.handle_app_boot(skip_first_screenshot=False)
+
+                assert dev.app_start.call_count == BOOT_MAX_RELAUNCH
+                assert dev.screenshot_calls == total_samples
+                # Stale frame must be cleared on abnormal exit.
+                assert dev.image is None
+                assert dev.has_cached_image is False
+                warn_msgs = [str(c.args[0]) for c in mock_log.warning.call_args_list if c.args]
+                assert any(
+                    'app.lawnchair' in m
+                    and 'reason=persistent_launcher_relaunch_exhausted' in m
+                    and f'retries={BOOT_MAX_RELAUNCH}/{BOOT_MAX_RELAUNCH}' in m
+                    for m in warn_msgs
+                )
+
+    def test_valid_progress_resets_launcher_confirmation_streak(self):
+        with _with_server('lostsword'):
+            from module.lostsword.assets import LOGIN_CHECK
+            from module.lostsword.lostsword_ui import BOOT_FOREGROUND_SAMPLE_INTERVAL
+            from module.lostsword.page import page_main
+
+            # 2 launcher samples, then LOGIN_CHECK progress resets streak, then 2 launcher samples, then main.
+            with PatchTime(ANCHOR) as pt, patch('module.base.timer.time', side_effect=lambda: time.time()):
+                dev = _TimeAdvancingReplayDevice(
+                    pt,
+                    step_seconds=BOOT_FOREGROUND_SAMPLE_INTERVAL + 1,
+                    frames=tuple(_blank_frame() for _ in range(6)),
+                )
+                dev.app_current = Mock(return_value='app.lawnchair')
+                dev.app_start = Mock()
+                ui = self._make_ui(dev)
+                ui.appear_then_click = Mock(
+                    side_effect=lambda btn, **kw: btn is LOGIN_CHECK and dev.screenshot_calls == 3
+                )
+                ui.ui_page_appear = Mock(
+                    side_effect=lambda page, **kw: page is page_main and dev.screenshot_calls == 6
+                )
+
+                assert ui.handle_app_boot(skip_first_screenshot=False) is True
+                dev.app_start.assert_not_called()
+
 
 class TestTrickcalBootTimeouts:
     def _make_ui(self, dev):

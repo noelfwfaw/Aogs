@@ -28,12 +28,65 @@ from module.ui.ui import UI
 # enough: five minutes is three times the loading time, and short enough that a
 # maintenance window (the client sits on its notice for hours) is reported quickly.
 BOOT_TIMEOUT = 300
+BOOT_FOREGROUND_SAMPLE_INTERVAL = 10
+BOOT_LAUNCHER_CONFIRM_COUNT = 3
+BOOT_MAX_RELAUNCH = 2
 LOSTSWORD_STORE_TIMEOUT = 1800
 LOSTSWORD_DOWNLOAD_TIMEOUT = 7200
 LOSTSWORD_DOWNLOAD_DIALOG_TIMEOUT = 60
 PLAY_STORE = 'com.android.vending'
+STORE_PACKAGES = frozenset((
+    PLAY_STORE,
+    'com.google.android.packageinstaller',
+    'com.android.packageinstaller',
+))
+LAUNCHER_PACKAGES = frozenset((
+    'app.lawnchair',
+    'com.android.launcher',
+    'com.android.launcher2',
+    'com.android.launcher3',
+    'com.google.android.apps.nexuslauncher',
+    'com.mumu.launcher',
+    'com.netease.mumu.launcher',
+    'com.nemu.launcher',
+    'com.android.flysilkworm',
+    'com.bignox.launcher',
+    'com.nox.launcher',
+    'com.bluestacks.home',
+    'com.bluestacks.launcher',
+    'com.uncube.launcher3',
+    'com.microvirt.launcher',
+    'com.microvirt.launcher2',
+    'com.miui.home',
+    'com.huawei.android.launcher',
+    'com.sec.android.app.launcher',
+    'com.oppo.launcher',
+    'com.bbk.launcher2',
+))
 PLAY_UPDATE = ('//*[@text="更新" or @text="Update"]/ancestor-or-self::*'
                '[@package="com.android.vending" and @clickable="true"][1][@enabled="true"]')
+
+
+def _classify_boot_foreground(package, target_package):
+    """Classify the sampled foreground package during Lostsword boot."""
+    if not isinstance(package, str):
+        return 'unknown'
+    pkg = package.strip()
+    if not pkg:
+        return 'unknown'
+    if target_package and pkg == target_package:
+        return 'game'
+    pkg_lower = pkg.lower()
+    if pkg in STORE_PACKAGES or pkg_lower in STORE_PACKAGES:
+        return 'store'
+    if (
+        pkg_lower in LAUNCHER_PACKAGES
+        or 'launcher' in pkg_lower
+        or 'lawnchair' in pkg_lower
+        or pkg_lower.endswith('.home')
+    ):
+        return 'launcher'
+    return 'other'
 
 
 class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
@@ -243,6 +296,33 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
                     self.config.task_delay(task=name, target=target)
         self.config.task_stop('失落之剑维护中，30 分钟后重试，继续其他游戏')
 
+    def _sample_boot_foreground(self, target_package):
+        """Sample foreground package safely without letting transient errors look like a launcher crash."""
+        app_current = getattr(self.device, 'app_current', None)
+        if not callable(app_current):
+            return '', 'unknown'
+        try:
+            raw = app_current()
+        except Exception as e:
+            logger.warning(f'Lostsword boot foreground sample failed: {e}')
+            return '', 'unknown'
+        if not isinstance(raw, str):
+            return '', 'unknown'
+        pkg = raw.strip()
+        return pkg, _classify_boot_foreground(pkg, target_package)
+
+    def _clear_stale_frame(self):
+        """Drop any cached screenshot so callers never inspect a stale boot/launcher frame."""
+        if self.device is None:
+            return
+        if hasattr(self.device, 'image'):
+            self.device.image = None
+        if hasattr(self.device, '_image_time'):
+            self.device._image_time = 0.
+        on_new = getattr(self.device, '_on_new_screenshot', None)
+        if callable(on_new):
+            on_new()
+
     def handle_app_boot(self, skip_first_screenshot=True):
         """
         Walk through the boot screens.
@@ -278,129 +358,241 @@ class LostswordUI(BattleNav, LobbyHide, EventPassPopup, OfferPopup, SignIn, UI):
             GameStuckError: If the game does not reach page_main in time.
         """
         logger.hr('App boot', level=2)
+        target_package = to_package('lostsword')
         timeout = Timer(BOOT_TIMEOUT, count=3).start()
         presto_confirmed = Timer(5, count=3)
         download = Timer(LOSTSWORD_DOWNLOAD_TIMEOUT)
         download_dialog = Timer(LOSTSWORD_DOWNLOAD_DIALOG_TIMEOUT, count=3)
         download_tap = Timer(5)
         download_report = Timer(60)
+        foreground_sample = Timer(BOOT_FOREGROUND_SAMPLE_INTERVAL).start()
         updated = False
+        launcher_confirmations = 0
+        relaunch_count = 0
+        last_foreground = ''
+        last_state = 'loading'
+        reached_main = False
 
-        for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
-            # The client spends its first two minutes on the loading screen and
-            # then a while on 「正在登录平台」, with nothing to press in between.
-            # `Device` reads "nothing clicked for 60 seconds" as a hang and only
-            # `LOGIN_CHECK` of this loop is on its short list of exceptions, so
-            # a cold start that took its time died at 180 seconds on its own
-            # watchdog - the screen still said 33.33% (1/3) of the login. The
-            # wait is legitimate, say so (hard rule 13); `BOOT_TIMEOUT` below is
-            # what actually decides when the game has had enough.
-            self.device.stuck_record_clear()
+        try:
+            for _ in self.loop_state(skip_first=self._skip_first_cached(skip_first_screenshot)):
+                # The client spends its first two minutes on the loading screen and
+                # then a while on 「正在登录平台」, with nothing to press in between.
+                # `Device` reads "nothing clicked for 60 seconds" as a hang and only
+                # `LOGIN_CHECK` of this loop is on its short list of exceptions, so
+                # a cold start that took its time died at 180 seconds on its own
+                # watchdog - the screen still said 33.33% (1/3) of the login. The
+                # wait is legitimate, say so (hard rule 13); `BOOT_TIMEOUT` below is
+                # what actually decides when the game has had enough.
+                self.device.stuck_record_clear()
 
-            self.handle_maintenance()
-            if self.appear(BOOT_UPDATE_NOTICE, offset=(20, 20)):
-                if updated:
-                    raise RequestHumanTakeover('Google Play 更新后仍提示版本过旧，请检查商店版本')
-                version = self._client_version()
-                if not version or self.device.app_current() != to_package('lostsword'):
-                    raise RequestHumanTakeover('无法核实失落之剑客户端版本或前台应用')
-                logger.info('Client update notice, open Google Play')
-                self.tap_asset(BOOT_UPDATE_NOTICE)
-                self._update_client(version)
-                updated = True
-                download.clear()
+                self.handle_maintenance()
+                if self.appear(BOOT_UPDATE_NOTICE, offset=(20, 20)):
+                    if updated:
+                        raise RequestHumanTakeover('Google Play 更新后仍提示版本过旧，请检查商店版本')
+                    version = self._client_version()
+                    if not version or self.device.app_current() != target_package:
+                        raise RequestHumanTakeover('无法核实失落之剑客户端版本或前台应用')
+                    logger.info('Client update notice, open Google Play')
+                    last_state = 'store_redirect'
+                    launcher_confirmations = 0
+                    self.tap_asset(BOOT_UPDATE_NOTICE)
+                    self._update_client(version)
+                    updated = True
+                    download.clear()
+                    download_dialog.clear()
+                    foreground_sample.reset()
+                    timeout.reset()
+                    continue
+
+                if self.appear(BOOT_DOWNLOAD_DIALOG, offset=(20, 20)):
+                    last_state = 'download'
+                    launcher_confirmations = 0
+                    foreground_sample.reset()
+                    if download_dialog.started() and download_dialog.reached():
+                        raise GameStuckError('Resource download dialog did not close during Lostsword boot')
+                    if not download_dialog.started():
+                        download_dialog.start()
+                    if download_tap.reached():
+                        logger.info('Resource download dialog, press 确认')
+                        self.tap_asset(BOOT_DOWNLOAD_DIALOG)
+                        download_tap.reset()
+                        if not download.started():
+                            download.start()
+                            download_report.reset()
+                    continue
                 download_dialog.clear()
-                timeout.reset()
-                continue
 
-            if self.appear(BOOT_DOWNLOAD_DIALOG, offset=(20, 20)):
-                if download_dialog.started() and download_dialog.reached():
-                    raise GameStuckError('Resource download dialog did not close during Lostsword boot')
-                if not download_dialog.started():
-                    download_dialog.start()
-                if download_tap.reached():
-                    logger.info('Resource download dialog, press 确认')
-                    self.tap_asset(BOOT_DOWNLOAD_DIALOG)
-                    download_tap.reset()
-                    if not download.started():
-                        download.start()
-                        download_report.reset()
-                continue
-            download_dialog.clear()
+                if self.appear(BOOT_PRESTO_ERROR, offset=(8, 8)):
+                    last_state = 'presto_error'
+                    launcher_confirmations = 0
+                    foreground_sample.reset()
+                    if download.started():
+                        download.clear()
+                        timeout.reset()
+                    if timeout.reached() or (presto_confirmed.started() and presto_confirmed.reached()):
+                        raise GameStuckError('PRESTO_INITIALIZE_FAILED during Lostsword boot')
+                    if not presto_confirmed.started() and self.appear(BOOT_PRESTO_CONFIRM, offset=(8, 8)):
+                        logger.info('Dismiss PRESTO_INITIALIZE_FAILED during boot')
+                        self.tap_asset(BOOT_PRESTO_CONFIRM)
+                        presto_confirmed.start()
+                    continue
 
-            if self.appear(BOOT_PRESTO_ERROR, offset=(8, 8)):
+                # End
+                if self.ui_page_appear(page_main):
+                    reached_main = True
+                    logger.info(
+                        f'Game is at page_main '
+                        f'(package={target_package}, retries={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                    )
+                    return True
+
+                progressed = False
+                if self.appear_then_click(LOGIN_CHECK, offset=(20, 20), interval=3):
+                    logger.info('Title screen, tap to start')
+                    progressed = True
+                    if download.started():
+                        download.clear()
+                        timeout.reset()
+
+                # 点掉标题屏以后，第一天会先播登录奖励、再把签到面板顶上来，
+                # 那个面板挡住大厅，不留这一支就只能等着超时。
+                elif self.handle_sign_in():
+                    progressed = True
+                    if download.started():
+                        download.clear()
+                        timeout.reset()
+
+                # 礼包卡也是"盖住大厅"的一种，它按自己的节奏弹，冷启动撞上就
+                # 一样进不了大厅。启动循环不经过 `ui_additional()`，得单独挂一次。
+                elif self.handle_offer_popup():
+                    progressed = True
+                    if download.started():
+                        download.clear()
+                        timeout.reset()
+
+                # 活动期的签到通行证弹窗（万圣节那版）同上。它关掉后会先弹
+                # 「已获得道具」再把带勾的面板弹回来，所以下面还要有一支
+                # reward popup，舞步才能一圈圈走完。
+                elif self.handle_event_pass():
+                    progressed = True
+                    if download.started():
+                        download.clear()
+                        timeout.reset()
+
+                # 「已获得道具」是所有领奖的公共弹窗（登录奖励、通行证 ✕、
+                # 各任务的领取都弹它），点一下就过。boot 循环里原本没有它 ——
+                # 没有任务会在 boot 中途领奖，直到通行证的 ✕ 打破了这个假设。
+                elif self.appear(REWARD_POPUP_TITLE, offset=30, interval=2):
+                    logger.info('Reward popup during boot, dismiss it')
+                    progressed = True
+                    if download.started():
+                        download.clear()
+                        timeout.reset()
+                    self.device.click(REWARD_POPUP_CLOSE)
+
+                # 影院模式（V1.610.1 闲置/登录完就藏 UI）：冷启动落到它上面就是
+                # 300 秒白等，点画面 → 眼睛 → UI 回来。
+                elif self.handle_lobby_hide():
+                    progressed = True
+                    if download.started():
+                        download.clear()
+                        timeout.reset()
+
+                if progressed:
+                    launcher_confirmations = 0
+                    last_state = 'loading'
+                    foreground_sample.reset()
+                elif foreground_sample.reached_and_reset():
+                    pkg, kind = self._sample_boot_foreground(target_package)
+                    if kind == 'game':
+                        last_foreground = pkg
+                        last_state = 'download' if download.started() else 'loading'
+                        if launcher_confirmations:
+                            logger.info(
+                                f'Lostsword boot foreground returned to game '
+                                f'(package={pkg}, state={last_state}, retries={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                            )
+                        launcher_confirmations = 0
+                    elif kind == 'store':
+                        last_foreground = pkg
+                        last_state = 'store_redirect'
+                        launcher_confirmations = 0
+                        logger.info(
+                            f'Lostsword boot foreground is store redirect '
+                            f'(package={pkg}, reason=store_redirect, retries={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                        )
+                    elif kind == 'other':
+                        last_foreground = pkg
+                        last_state = 'other_foreground'
+                        launcher_confirmations = 0
+                        logger.info(
+                            f'Lostsword boot foreground is non-launcher package '
+                            f'(package={pkg}, reason=other_foreground, retries={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                        )
+                    elif kind == 'launcher':
+                        last_foreground = pkg
+                        last_state = 'launcher'
+                        launcher_confirmations += 1
+                        logger.warning(
+                            f'Lostsword boot foreground on launcher '
+                            f'({launcher_confirmations}/{BOOT_LAUNCHER_CONFIRM_COUNT}, '
+                            f'package={pkg}, reason=launcher_foreground, '
+                            f'retries={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                        )
+                        if launcher_confirmations >= BOOT_LAUNCHER_CONFIRM_COUNT:
+                            if relaunch_count < BOOT_MAX_RELAUNCH:
+                                relaunch_count += 1
+                                launcher_confirmations = 0
+                                reason = (
+                                    'persistent_launcher_during_download'
+                                    if download.started()
+                                    else 'persistent_launcher'
+                                )
+                                logger.warning(
+                                    f'Lostsword boot relaunching app '
+                                    f'(package={pkg}, reason={reason}, '
+                                    f'retry={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                                )
+                                if download.started():
+                                    download.clear()
+                                    download_dialog.clear()
+                                self.device.app_start()
+                                self._clear_stale_frame()
+                                foreground_sample.reset()
+                                continue
+                            reason = 'persistent_launcher_relaunch_exhausted'
+                            logger.warning(
+                                f'Lostsword boot aborted on persistent launcher '
+                                f'(package={pkg}, reason={reason}, '
+                                f'retries={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                            )
+                            raise GameStuckError(
+                                f'Game stayed on launcher ({pkg}) after '
+                                f'{relaunch_count} relaunches during boot'
+                            )
+
                 if download.started():
-                    download.clear()
-                    timeout.reset()
-                if timeout.reached() or (presto_confirmed.started() and presto_confirmed.reached()):
-                    raise GameStuckError('PRESTO_INITIALIZE_FAILED during Lostsword boot')
-                if not presto_confirmed.started() and self.appear(BOOT_PRESTO_CONFIRM, offset=(8, 8)):
-                    logger.info('Dismiss PRESTO_INITIALIZE_FAILED during boot')
-                    self.tap_asset(BOOT_PRESTO_CONFIRM)
-                    presto_confirmed.start()
-                continue
+                    if download.reached():
+                        logger.warning(
+                            f'Wait resource download timeout '
+                            f'(package={last_foreground or target_package}, '
+                            f'reason=download_timeout, retries={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                        )
+                        raise GameStuckError('失落之剑 资源下载超时')
+                    if download_report.reached_and_reset():
+                        logger.info(f'失落之剑 资源下载中，已等待 {int(download.current_time())} 秒')
+                    continue
 
-            # End
-            if self.ui_page_appear(page_main):
-                logger.info('Game is at page_main')
-                return True
-
-            if self.appear_then_click(LOGIN_CHECK, offset=(20, 20), interval=3):
-                logger.info('Title screen, tap to start')
-                if download.started():
-                    download.clear()
-                    timeout.reset()
-
-            # 点掉标题屏以后，第一天会先播登录奖励、再把签到面板顶上来，
-            # 那个面板挡住大厅，不留这一支就只能等着超时。
-            elif self.handle_sign_in():
-                if download.started():
-                    download.clear()
-                    timeout.reset()
-
-            # 礼包卡也是"盖住大厅"的一种，它按自己的节奏弹，冷启动撞上就
-            # 一样进不了大厅。启动循环不经过 `ui_additional()`，得单独挂一次。
-            elif self.handle_offer_popup():
-                if download.started():
-                    download.clear()
-                    timeout.reset()
-
-            # 活动期的签到通行证弹窗（万圣节那版）同上。它关掉后会先弹
-            # 「已获得道具」再把带勾的面板弹回来，所以下面还要有一支
-            # reward popup，舞步才能一圈圈走完。
-            elif self.handle_event_pass():
-                if download.started():
-                    download.clear()
-                    timeout.reset()
-
-            # 「已获得道具」是所有领奖的公共弹窗（登录奖励、通行证 ✕、
-            # 各任务的领取都弹它），点一下就过。boot 循环里原本没有它 ——
-            # 没有任务会在 boot 中途领奖，直到通行证的 ✕ 打破了这个假设。
-            elif self.appear(REWARD_POPUP_TITLE, offset=30, interval=2):
-                logger.info('Reward popup during boot, dismiss it')
-                if download.started():
-                    download.clear()
-                    timeout.reset()
-                self.device.click(REWARD_POPUP_CLOSE)
-
-            # 影院模式（V1.610.1 闲置/登录完就藏 UI）：冷启动落到它上面就是
-            # 300 秒白等，点画面 → 眼睛 → UI 回来。
-            elif self.handle_lobby_hide():
-                if download.started():
-                    download.clear()
-                    timeout.reset()
-
-            if download.started():
-                if download.reached():
-                    logger.warning('Wait resource download timeout')
-                    raise GameStuckError('失落之剑 资源下载超时')
-                if download_report.reached_and_reset():
-                    logger.info(f'失落之剑 资源下载中，已等待 {int(download.current_time())} 秒')
-                continue
-
-            if timeout.reached():
-                logger.warning('Wait game boot timeout')
-                raise GameStuckError('Game did not reach page_main after launch')
+                if timeout.reached():
+                    logger.warning(
+                        f'Wait game boot timeout '
+                        f'(state={last_state}, package={last_foreground or target_package}, '
+                        f'reason=boot_timeout, retries={relaunch_count}/{BOOT_MAX_RELAUNCH})'
+                    )
+                    raise GameStuckError('Game did not reach page_main after launch')
+        finally:
+            if not reached_main:
+                self._clear_stale_frame()
 
     def handle_session_claim(self):
         """

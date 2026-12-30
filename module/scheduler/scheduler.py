@@ -61,6 +61,8 @@ class AogsScheduler(AlasioScheduler):
     tool_tasks = TOOL_TASKS
     archived_tasks = ARCHIVED_TASKS
     RESTART_TASKS = frozenset(('Restart', 'RestartDevice', 'RestartGame'))
+    RESTART_DEVICE_BACKOFF_BASE = 15
+    RESTART_DEVICE_BACKOFF_MAX = 60
 
     stop_event: threading.Event = None
     session_claim_time: datetime = None
@@ -84,6 +86,8 @@ class AogsScheduler(AlasioScheduler):
         self._last_pending_tasks = ()
         self._session_ran_task = False
         self._session_claim_times = {}
+        self._restart_device_failures = 0
+        self._device_shutdown_unconfirmed = False
 
     def create_config(self):
         return Config(self.config_name)
@@ -292,10 +296,80 @@ class AogsScheduler(AlasioScheduler):
     def _fail_serial_instance(self, reason):
         try:
             queue = self._serial_queue()
+            if (
+                self._device_shutdown_unconfirmed
+                and self._is_serial_enabled()
+                and queue.is_holding(self.config_name)
+            ):
+                logger.warning(
+                    f'Device shutdown unconfirmed for `{self.config_name}`, '
+                    f'halting serial queue instead of releasing slot while device may still be alive'
+                )
+                queue.halt(
+                    self.config_name,
+                    kind='shutdown',
+                    reason=f'模拟器停机未确认，已暂停串行调度以避免多开：{reason}',
+                )
+                return
             if self._in_loop or queue.is_holding(self.config_name):
                 queue.fail(self.config_name, reason)
         except Exception as e:
             logger.warning(f'Serial queue failure handling failed: {e}')
+
+    def _restart_device_backoff_seconds(self, failures: int) -> int:
+        if failures <= 0:
+            return 0
+        return min(
+            self.RESTART_DEVICE_BACKOFF_BASE * (2 ** (failures - 1)),
+            self.RESTART_DEVICE_BACKOFF_MAX,
+        )
+
+    def _wait_restart_device_backoff(self, seconds: float) -> None:
+        if seconds <= 0:
+            return
+        if self.stop_event is None:
+            from alasio.base.scheduler.scheduler import interruptable_sleep
+            interruptable_sleep(seconds)
+            return
+        end = time.perf_counter() + seconds
+        backend = BackendBridge()
+        while True:
+            if backend.scheduler_stopping.is_set() or self.stop_event.is_set():
+                raise SchedulerStop
+            remaining = end - time.perf_counter()
+            if remaining <= 0:
+                return
+            if backend.scheduler_stopping.wait(timeout=min(0.5, remaining)):
+                raise SchedulerStop
+
+    def _handle_restart_device_failure(self, exc: Exception) -> None:
+        device_alive = getattr(exc, 'device_alive', None)
+        if device_alive is None:
+            msg_lower = str(exc or '').lower()
+            device_alive = (
+                has_cached_property(self, 'device')
+                or 'stop' in msg_lower
+                or 'reconnect' in msg_lower
+                or 'adb' in msg_lower
+            )
+        self._device_shutdown_unconfirmed = bool(device_alive)
+        self._restart_device_failures += 1
+        backoff = self._restart_device_backoff_seconds(self._restart_device_failures)
+        target = getnow() + timedelta(seconds=backoff)
+        try:
+            self.config.task_delay(target=target, task='RestartDevice')
+        except Exception as delay_err:
+            logger.warning(f'Failed to delay RestartDevice after failure: {delay_err}')
+        phase = getattr(exc, 'restart_phase', 'unknown')
+        logger.warning(
+            f'RestartDevice consecutive failure '
+            f'{self._restart_device_failures}/{TaskRecord.MAX_FAILURES} '
+            f'(phase={phase}, device_alive={self._device_shutdown_unconfirmed}): '
+            f'backoff={backoff}s, next_run={target}'
+        )
+        handle_error = getattr(getattr(self.config, 'Error', None), 'HandleError', True)
+        if self._restart_device_failures < TaskRecord.MAX_FAILURES and handle_error:
+            self._wait_restart_device_backoff(backoff)
 
     # ==================== Notifications ====================
 
@@ -568,8 +642,19 @@ class AogsScheduler(AlasioScheduler):
             if self._is_serial_enabled():
                 queue = self._serial_queue()
                 if queue.is_holding(self.config_name) and not queue.is_halted():
-                    self._release_emulator_slot(yielded=self._yielded_last_task)
-                    self._yielded_last_task = False
+                    if self._device_shutdown_unconfirmed:
+                        logger.warning(
+                            f'Scheduler exit with unconfirmed device shutdown for `{self.config_name}`, '
+                            f'halting serial queue instead of releasing slot'
+                        )
+                        queue.halt(
+                            self.config_name,
+                            kind='shutdown',
+                            reason='调度退出时模拟器停机未确认，已暂停串行调度以避免多开',
+                        )
+                    else:
+                        self._release_emulator_slot(yielded=self._yielded_last_task)
+                        self._yielded_last_task = False
                 else:
                     queue.cancel_wait(self.config_name)
             self._release_device_lease()
@@ -803,6 +888,11 @@ class AogsScheduler(AlasioScheduler):
             logger.warning(f'Unexpected error during idle emulator shutdown: {e}')
             close_failed = True
 
+        if close_attempted and not close_failed:
+            self._device_shutdown_unconfirmed = False
+        elif close_failed:
+            self._device_shutdown_unconfirmed = True
+
         if reserved:
             if shared_aborted or (close_attempted and not close_failed) or emulator_not_running:
                 self._release_emulator_slot(yielded=self._yielded_last_task)
@@ -880,7 +970,14 @@ class AogsScheduler(AlasioScheduler):
             if backend.scheduler_stopping.wait(timeout=0.5):
                 logger.info('SchedulerStop: backend request scheduler-stopping')
                 if holding_slot:
-                    self._release_emulator_slot()
+                    if self._device_shutdown_unconfirmed:
+                        self._serial_queue().halt(
+                            self.config_name,
+                            kind='shutdown',
+                            reason='等待期间收到停止信号且模拟器停机未确认，已暂停串行调度以避免多开',
+                        )
+                    else:
+                        self._release_emulator_slot()
                 raise SchedulerStop
             count += 1
             if getnow() > future:
@@ -960,10 +1057,14 @@ class AogsScheduler(AlasioScheduler):
 
             self.config._serial_yielded = False
             func()
-            if task in ('Restart', 'RestartGame'):
+            if task == 'RestartDevice':
+                self._restart_device_failures = 0
+                self._device_shutdown_unconfirmed = False
+            elif task in ('Restart', 'RestartGame'):
                 self.game_in_foreground = True
             elif not is_lifecycle and self.task_game(task) is not None:
                 self._session_ran_task = True
+                logger.info(f'Business task succeeded: task={task}, game={self.task_game(task)}')
             self._yielded_last_task = bool(getattr(self.config, '_serial_yielded', False))
             return True
         except (TaskStop, TaskEnd) as e:
@@ -991,7 +1092,9 @@ class AogsScheduler(AlasioScheduler):
                 raise SchedulerStop
             logger.warning(e)
             self.notify_warning(f'EmulatorNotRunningError: {e or "模拟器不在运行"}', task=self.task_label(task))
-            if task != 'RestartDevice':
+            if task == 'RestartDevice':
+                self._handle_restart_device_failure(e)
+            else:
                 self.config.task_call('RestartDevice')
             return False
         except GameNotRunningError as e:

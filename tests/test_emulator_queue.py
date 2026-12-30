@@ -588,3 +588,24 @@ class SharedEmulatorProtectionTest(unittest.TestCase):
         self.assertEqual(self.queue.acquire_device_lease('b', self.targets['b'], 'TaskB', pid=102), (False, 'closing'))
         self.queue.release_device_lease('a')
         self.assertEqual(self.queue.acquire_device_lease('b', self.targets['b'], 'TaskB', pid=102), (True, 'acquired'))
+
+    def test_device_alive_shutdown_failure_blocks_waiter_until_safe_release(self):
+        self.targets = {
+            'a': {'serial': '127.0.0.1:16640', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-8', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+            'b': {'serial': '127.0.0.1:16448', 'emulator': 'MuMuPlayer12', 'name': 'MuMuPlayer-12.0-2', 'path': 'E:/MuMu/MuMuNxMain.exe'},
+        }
+        self.queue.save_config({'enabled': True, 'max_emulators': 1, 'order': ['a', 'b'], 'members': ['a', 'b']})
+        self.assertEqual(self.queue.try_acquire('a', 'RestartDevice', pid=101), (True, 'acquired'))
+        self.assertEqual(self.queue.try_acquire('b', 'ChaoszeroArk', pid=102), (False, 'queued'))
+
+        # While device is still alive during shutdown failure, halting protects against releasing the slot.
+        self.queue.halt('a', kind='shutdown', reason='adb still online after 60s')
+        self.assertTrue(self.queue.is_halted())
+        self.assertEqual(self.queue.try_acquire('b', 'ChaoszeroArk', pid=102), (False, 'halted'))
+
+        # After safe recovery/resume and confirmed shutdown release, waiting instance advances cleanly.
+        self.queue.resume()
+        self.assertEqual(self.queue.try_acquire('a', 'LostswordTreasure', pid=101), (True, 'acquired'))
+        self.assertEqual(self.queue.try_acquire('b', 'ChaoszeroArk', pid=102), (False, 'queued'))
+        self.queue.release('a')
+        self.assertEqual(self.queue.try_acquire('b', 'ChaoszeroArk', pid=102), (True, 'acquired'))
