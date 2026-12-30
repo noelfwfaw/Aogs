@@ -59,6 +59,9 @@ LostswordAffection:
     Name6:
       dt: input
       value: ''
+    Name7:
+      dt: input
+      value: ''
 
 LostswordTask:
   args:

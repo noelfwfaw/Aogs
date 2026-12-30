@@ -5,15 +5,15 @@ Layout:
     主界面 --底栏「角色」--> 角色页面（5 列网格，卡片底部写名字）
     角色页面 --角色卡--> 角色详情页
     角色详情页 --左下「羁绊延续」--> 好感页面
-        右上角是今天全服共用的对话次数（6/6）
+        右上角是今天全服共用的对话次数（7/7）
         右下「对话」下面是这个角色今天的次数（0/1 可谈，1/1 已完成）
     好感页面 --「对话」--> 对话页面（立绘 + 台词，右下有一个继续箭头）
         点四五次后弹出两条选项，随便选一条
         再点几下就结束，回到好感页面，「对话」变成「对话完成」
     好感页面 --右上 X--> 角色详情页 --右上 X--> 角色页面
 
-Six talks a day, shared by every character. The names come from the task config
-(`Name1` .. `Name6`); each one is found on the character grid by OCR.
+Seven talks a day, shared by every character. The names come from the task config
+(`Name1` .. `Name7`); each one is found on the character grid by OCR.
 """
 from alasio.base.scheduler.task_entry import alasio_task
 
@@ -68,7 +68,7 @@ class LostswordAffection(AffectionGrid, LostswordUI):
         logger.info(f'Talked to {talked} character(s)')
 
         self.ui_goto_main()
-        # Six talks a day, one pass is enough to spend them.
+        # Seven talks a day, one pass is enough to spend them.
         self.config.task_delay(server_update=True)
 
     def affection_open_card(self, x, y, timeout=8, tries=2):

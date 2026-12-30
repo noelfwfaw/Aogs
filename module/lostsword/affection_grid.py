@@ -99,13 +99,13 @@ class AffectionGrid:
 
     def affection_names(self):
         """
-        Read the six names from the task config.
+        Read the seven names from the task config.
 
         Returns:
             list: Configured names, empty entries dropped.
         """
         names = []
-        for i in range(1, 7):
+        for i in range(1, 8):
             value = getattr(self.config.LostswordAffection, f'Name{i}', '')
             value = str(value).strip() if value else ''
             # The OCR drops everything that is not a Chinese character, and so

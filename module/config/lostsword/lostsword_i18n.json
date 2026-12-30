@@ -251,6 +251,16 @@
         "name": "Character 6",
         "help": "The name written under the card on the character page"
       }
+    },
+    "Name7": {
+      "zh-CN": {
+        "name": "角色 7",
+        "help": "填角色名，即角色页卡片下方写的那个"
+      },
+      "en-US": {
+        "name": "Character 7",
+        "help": "The name written under the card on the character page"
+      }
     }
   },
   "LostswordTask": {

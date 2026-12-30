@@ -41,6 +41,28 @@ class LostswordAffectionTest(unittest.TestCase):
         self.assertTrue(task.affection_open(timeout=-1))
         self.assertEqual(task.affection_wait_panel.call_count, 3)
 
+    def test_affection_names_reads_seven_slots(self):
+        from module.config.lostsword.lostsword_model import LostswordAffection as AffectionModel
+
+        task = self._make_task()
+        task.config = SimpleNamespace(
+            LostswordAffection=SimpleNamespace(
+                Name1='角色一',
+                Name2='迪安·凯特',
+                Name3='',
+                Name4='角色四',
+                Name5='角色五',
+                Name6='角色六',
+                Name7='角色七',
+            )
+        )
+        self.assertEqual(
+            task.affection_names(),
+            ['角色一', '迪安凯特', '角色四', '角色五', '角色六', '角色七'],
+        )
+        self.assertIn('Name7', AffectionModel.__struct_fields__)
+        self.assertEqual(AffectionModel().Name7, '')
+
 
 if __name__ == '__main__':
     unittest.main()

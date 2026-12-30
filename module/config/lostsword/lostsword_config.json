@@ -537,6 +537,13 @@
         "arg": "Name6",
         "dt": "input",
         "value": ""
+      },
+      "Name7": {
+        "task": "LostswordAffection",
+        "group": "LostswordAffection",
+        "arg": "Name7",
+        "dt": "input",
+        "value": ""
       }
     }
   },

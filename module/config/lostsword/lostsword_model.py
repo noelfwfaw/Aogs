@@ -45,6 +45,7 @@ class LostswordAffection(a.GroupBase):
     Name4: str = ''
     Name5: str = ''
     Name6: str = ''
+    Name7: str = ''
 
 
 class LostswordTask(a.GroupBase):
