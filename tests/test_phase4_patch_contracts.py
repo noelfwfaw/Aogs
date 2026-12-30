@@ -80,6 +80,7 @@ _EXPECTED_PATCH_FILES = (
     'state.py',
     'scan_table.py',
     'serial_hooks.py',
+    'updater.py',
     'api_serial_queue.py',
     'api_queue_and_games.py',
     'api_tools.py',
@@ -195,6 +196,28 @@ def test_patch_installation_and_idempotency_contract():
 
     assert getattr(frontend_mod.FrontendSite._prepare, '_aogs_overlay_patched', False) is True
     assert getattr(app_mod.create_app, '_aogs_overlay_patched', False) is True
+
+    from alasio.backend.app.restart.restart_step import RestartStep
+    from alasio.backend.app.restart.resume_file import ResumeFiles
+    from alasio.backend.app.restart.update_check import ModUpdateCheck
+    from deploy.patches import updater as updater_patch
+    from module.scheduler.emulator_queue import EmulatorQueue
+
+    assert updater_patch.install_update_recovery_hooks() is False
+    for obj in (
+        WorkerManager.restart_begin,
+        WorkerManager._cancel_or_keep_resume,
+        WorkerManager.restart_cancel,
+        WorkerManager.worker_resume,
+        ResumeFiles._write_and_announce,
+        ResumeFiles.read,
+        RestartStep.read_resume_intent,
+        RestartStep.update_mod_repo,
+        ModUpdateCheck._request_check,
+        EmulatorQueue.try_acquire,
+        EmulatorQueue.get_status,
+    ):
+        assert getattr(obj, '_aogs_update_recovery_patched', False) is True
 
     callables = _collect_upstream_callables()
     for label in (

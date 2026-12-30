@@ -412,6 +412,8 @@
   let latestDataAt = 0;
   let latestSig = '';
   let inFlight = false;
+  let queueInFlightCfg = '';
+  let queueReqSeq = 0;
   let lastFetchAt = 0;
   let modalOpen = false;
   let modalBackdrop = null;
@@ -435,8 +437,12 @@
   let toolsData = null;
   let toolsStatusMsg = '';
   let toolsLoading = false;
+  let resonanceInFlightCfg = '';
+  let resonanceReqSeq = 0;
   let toolStatusData = null;
   let toolStatusLoading = false;
+  let toolStatusInFlightCfg = '';
+  let toolStatusReqSeq = 0;
   let toolActionPending = false;
   let toolActionMsg = '';
   let lastToolFetchAt = 0;
@@ -445,6 +451,7 @@
   let remoteData = null;
   let remoteLoading = false;
   let remoteBusy = false;
+  let remoteReqSeq = 0;
   let remoteStatusMsg = '';
   let remoteErrorMsg = '';
   let remoteDraft = null;
@@ -623,6 +630,7 @@
     const lang = data.lang || detectLang();
     const labels = getLabels(lang);
     const box = el('div', 'aogs-q-box');
+    box.dataset.config = data.config || '';
     box.addEventListener('click', (e) => e.stopPropagation());
     box.addEventListener('keydown', (e) => e.stopPropagation());
 
@@ -966,9 +974,10 @@
   }
 
   async function loadRemoteStatus(silent) {
-    if (remoteLoading) return;
+    if (remoteLoading && silent) return;
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
+    const reqSeq = ++remoteReqSeq;
     remoteLoading = true;
     remoteLastPollAt = Date.now();
     if (!silent) {
@@ -981,24 +990,31 @@
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
+      if (reqSeq !== remoteReqSeq) return;
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
       remoteData = data;
       syncRemoteDraftFromData(data, false);
       renderHeaderRemoteButton();
-      if (modalOpen && activeModalTab === 'remote') renderModalContent();
+      if (modalOpen && activeModalTab === 'remote' && !(silent && remoteDraftDirty)) {
+        renderModalContent();
+      }
     } catch (err) {
+      if (reqSeq !== remoteReqSeq) return;
       if (!silent) {
         remoteErrorMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
       }
     } finally {
-      remoteLoading = false;
-      if (modalOpen && activeModalTab === 'remote' && !silent) renderModalContent();
+      if (reqSeq === remoteReqSeq) {
+        remoteLoading = false;
+        if (modalOpen && activeModalTab === 'remote' && !silent) renderModalContent();
+      }
     }
   }
 
   async function postRemoteAction(url, bodyObj, successMsg, isConfigSave) {
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
+    const reqSeq = ++remoteReqSeq;
     remoteBusy = true;
     remoteStatusMsg = '';
     remoteErrorMsg = '';
@@ -1011,6 +1027,7 @@
         body: JSON.stringify(bodyObj || {}),
       });
       const data = await res.json().catch(() => ({}));
+      if (reqSeq !== remoteReqSeq) return;
       if (data && typeof data.state === 'number') {
         remoteData = data;
         renderHeaderRemoteButton();
@@ -1022,10 +1039,13 @@
       }
       remoteStatusMsg = data.message || successMsg || '';
     } catch (err) {
+      if (reqSeq !== remoteReqSeq) return;
       remoteErrorMsg = `${labels.saveFailed}${err && err.message ? err.message : err}`;
     } finally {
-      remoteBusy = false;
-      if (modalOpen && activeModalTab === 'remote') renderModalContent();
+      if (reqSeq === remoteReqSeq) {
+        remoteBusy = false;
+        if (modalOpen && activeModalTab === 'remote') renderModalContent();
+      }
     }
   }
 
@@ -1374,15 +1394,19 @@
         body: JSON.stringify({ config: cfg, game: gameNs, start: true }),
       });
       const data = await res.json().catch(() => ({}));
+      if (cfg !== parseConfigName()) return;
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
       const count = Array.isArray(data.triggered) ? data.triggered.length : 0;
       runGameStatus = labels.runGameTriggered(count, !!data.worker_started);
       fetchQueue(true);
     } catch (err) {
+      if (cfg !== parseConfigName()) return;
       runGameStatus = `${labels.saveFailed}${err && err.message ? err.message : err}`;
     } finally {
-      runGamePending = false;
-      renderModalContent();
+      if (cfg === parseConfigName()) {
+        runGamePending = false;
+        renderModalContent();
+      }
     }
   }
 
@@ -1474,12 +1498,15 @@
 
   async function loadResonanceStatus(force) {
     const cfg = parseConfigName();
-    if (!cfg || toolsLoading) return;
+    if (!cfg) return;
+    if (toolsLoading && resonanceInFlightCfg === cfg && !force) return;
     const now = Date.now();
     if (!force && toolsData && toolsData.config === cfg && now - lastResonanceFetchAt < 5000) return;
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
+    const reqSeq = ++resonanceReqSeq;
     toolsLoading = true;
+    resonanceInFlightCfg = cfg;
     lastResonanceFetchAt = now;
     if (force) {
       toolsStatusMsg = '';
@@ -1492,19 +1519,24 @@
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
+      if (reqSeq !== resonanceReqSeq || cfg !== parseConfigName()) return;
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      if (cfg !== parseConfigName()) return;
+      if (data.config && data.config !== cfg) return;
       toolsData = data.config ? data : Object.assign({ config: cfg }, data);
       toolsStatusMsg = '';
     } catch (err) {
-      if (force || !toolsData) {
+      if (reqSeq !== resonanceReqSeq || cfg !== parseConfigName()) return;
+      if (force || !toolsData || toolsData.config !== cfg) {
         toolsStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
       }
     } finally {
-      toolsLoading = false;
-      renderOverviewResonanceStatus();
-      renderInlinePrisonPanels();
-      if (modalOpen && activeModalTab === 'tools') renderModalContent();
+      if (reqSeq === resonanceReqSeq) {
+        toolsLoading = false;
+        resonanceInFlightCfg = '';
+        renderOverviewResonanceStatus();
+        renderInlinePrisonPanels();
+        if (modalOpen && activeModalTab === 'tools') renderModalContent();
+      }
     }
   }
 
@@ -1914,11 +1946,14 @@
 
   async function loadToolStatus(silent) {
     const cfg = parseConfigName();
-    if (!cfg || toolStatusLoading) return;
+    if (!cfg) return;
+    if (toolStatusLoading && toolStatusInFlightCfg === cfg) return;
     const now = Date.now();
-    if (silent && now - lastToolFetchAt < 1000) return;
+    if (silent && toolStatusData && toolStatusData.config === cfg && now - lastToolFetchAt < 1000) return;
     const lang = (latestData && latestData.lang) || detectLang();
+    const reqSeq = ++toolStatusReqSeq;
     toolStatusLoading = true;
+    toolStatusInFlightCfg = cfg;
     lastToolFetchAt = now;
     try {
       const res = await fetch(
@@ -1926,8 +1961,9 @@
         { credentials: 'same-origin', cache: 'no-store' },
       );
       const data = await res.json().catch(() => ({}));
+      if (reqSeq !== toolStatusReqSeq || cfg !== parseConfigName()) return;
       if (!res.ok || !data.ok) return;
-      if (data.config !== parseConfigName()) return;
+      if (data.config && data.config !== cfg) return;
       toolStatusData = data;
       renderInlineToolBars();
       renderCrosscoreToolCard();
@@ -1935,7 +1971,10 @@
     } catch {
       // Keep UI usable when backend is temporarily unreachable.
     } finally {
-      toolStatusLoading = false;
+      if (reqSeq === toolStatusReqSeq) {
+        toolStatusLoading = false;
+        toolStatusInFlightCfg = '';
+      }
     }
   }
 
@@ -1944,6 +1983,7 @@
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
     if (!cfg || !toolKey || toolActionPending) return;
+    const reqSeq = ++toolStatusReqSeq;
     toolActionPending = true;
     toolActionMsg = labels.toolsStarting;
     renderInlineToolBars();
@@ -1957,18 +1997,22 @@
         body: JSON.stringify({ config: cfg, tool: toolKey, lang }),
       });
       const data = await res.json().catch(() => ({}));
+      if (reqSeq !== toolStatusReqSeq || cfg !== parseConfigName()) return;
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
       toolStatusData = data;
       const entry = getToolEntry(toolKey, cfg, lang);
       toolActionMsg = labels.toolsStartedMsg(entry.name || toolKey);
       fetchQueue(true);
     } catch (err) {
+      if (reqSeq !== toolStatusReqSeq || cfg !== parseConfigName()) return;
       toolActionMsg = `${labels.saveFailed}${err && err.message ? err.message : err}`;
     } finally {
-      toolActionPending = false;
-      renderInlineToolBars();
-      renderCrosscoreToolCard();
-      if (modalOpen && activeModalTab === 'tools') renderModalContent();
+      if (reqSeq === toolStatusReqSeq && cfg === parseConfigName()) {
+        toolActionPending = false;
+        renderInlineToolBars();
+        renderCrosscoreToolCard();
+        if (modalOpen && activeModalTab === 'tools') renderModalContent();
+      }
     }
   }
 
@@ -1977,6 +2021,7 @@
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
     if (!cfg || toolActionPending) return;
+    const reqSeq = ++toolStatusReqSeq;
     toolActionPending = true;
     toolActionMsg = labels.toolsStopping;
     renderInlineToolBars();
@@ -1990,18 +2035,22 @@
         body: JSON.stringify({ config: cfg, tool: toolKey || '', lang }),
       });
       const data = await res.json().catch(() => ({}));
+      if (reqSeq !== toolStatusReqSeq || cfg !== parseConfigName()) return;
       if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
       toolStatusData = data;
       const entry = getToolEntry(toolKey, cfg, lang);
       toolActionMsg = labels.toolsStoppedMsg(entry.name || toolKey);
       fetchQueue(true);
     } catch (err) {
+      if (reqSeq !== toolStatusReqSeq || cfg !== parseConfigName()) return;
       toolActionMsg = `${labels.saveFailed}${err && err.message ? err.message : err}`;
     } finally {
-      toolActionPending = false;
-      renderInlineToolBars();
-      renderCrosscoreToolCard();
-      if (modalOpen && activeModalTab === 'tools') renderModalContent();
+      if (reqSeq === toolStatusReqSeq && cfg === parseConfigName()) {
+        toolActionPending = false;
+        renderInlineToolBars();
+        renderCrosscoreToolCard();
+        if (modalOpen && activeModalTab === 'tools') renderModalContent();
+      }
     }
   }
 
@@ -2517,7 +2566,7 @@
       restoreScroll(balanceDetails, prevBalanceScroll);
     }
 
-    if (!dataForCfg && !toolsLoading) {
+    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
       loadResonanceStatus(false);
     }
   }
@@ -2761,7 +2810,7 @@
       wrap.scrollLeft = prevWrapScrollLeft;
     }
 
-    if (!dataForCfg && !toolsLoading) {
+    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
       loadResonanceStatus(false);
     }
   }
@@ -2943,7 +2992,7 @@
     }
     if (activeModalTab === 'tools') {
       renderToolsPanel(body, labels);
-      body.scrollTop = 0;
+      body.scrollTop = prevScrollTop;
       return;
     }
 
@@ -3216,9 +3265,19 @@
     latestData = null;
     latestDataAt = 0;
     latestSig = '';
+    inFlight = false;
+    queueInFlightCfg = '';
+    queueReqSeq += 1;
+    pendingForceRefresh = false;
     toolsData = null;
     toolsStatusMsg = '';
+    toolsLoading = false;
+    resonanceInFlightCfg = '';
+    resonanceReqSeq += 1;
     toolStatusData = null;
+    toolStatusLoading = false;
+    toolStatusInFlightCfg = '';
+    toolStatusReqSeq += 1;
     toolActionPending = false;
     toolActionMsg = '';
     lastToolFetchAt = 0;
@@ -3227,6 +3286,12 @@
     runGameStatus = '';
     runGamePending = false;
     rogueIframeOpen = false;
+    const scheduler = document.querySelector('[data-slot="scheduler"]');
+    if (scheduler) {
+      const staleBox = scheduler.querySelector(':scope > .aogs-q-box');
+      if (staleBox) staleBox.remove();
+      scheduler.classList.remove('aogs-q-enhanced');
+    }
   }
 
   async function fetchQueue(force) {
@@ -3242,14 +3307,17 @@
       if (modalOpen) closeModal();
     }
     if (document.hidden && !force) return;
-    if (inFlight) {
+    if (inFlight && queueInFlightCfg === cfg) {
       if (force) pendingForceRefresh = true;
       return;
     }
     const now = Date.now();
-    if (!force && now - lastFetchAt < 1200) return;
+    if (!force && queueInFlightCfg === cfg && now - lastFetchAt < 1200) return;
+    if (!force && latestData && latestData.config === cfg && now - lastFetchAt < 1200) return;
 
+    const reqSeq = ++queueReqSeq;
     inFlight = true;
+    queueInFlightCfg = cfg;
     lastFetchAt = now;
     const reqStartedAt = now;
     try {
@@ -3257,9 +3325,10 @@
       const refreshParam = force ? '&refresh=1' : '';
       const url = `/api/aogs/queue?config=${encodeURIComponent(cfg)}&lang=${encodeURIComponent(lang)}${refreshParam}`;
       const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+      if (reqSeq !== queueReqSeq || cfg !== parseConfigName()) return;
       if (!res.ok) return;
       const data = await res.json();
-      if (!data || data.config !== parseConfigName()) return;
+      if (reqSeq !== queueReqSeq || !data || data.config !== cfg || cfg !== parseConfigName()) return;
       if (reqStartedAt < latestDataAt) return;
       const sig = payloadSignature(data);
       const changed = sig !== latestSig;
@@ -3280,10 +3349,13 @@
     } catch {
       // Leave native Svelte scheduler UI untouched as graceful fallback.
     } finally {
-      inFlight = false;
-      if (pendingForceRefresh) {
-        pendingForceRefresh = false;
-        setTimeout(() => fetchQueue(true), 0);
+      if (reqSeq === queueReqSeq) {
+        inFlight = false;
+        queueInFlightCfg = '';
+        if (pendingForceRefresh) {
+          pendingForceRefresh = false;
+          setTimeout(() => fetchQueue(true), 0);
+        }
       }
     }
   }
@@ -3402,13 +3474,20 @@
       computeHeaderSerialCounts,
       renderHeaderSerialButton,
       renderHeaderRemoteButton,
+      renderRemotePanel,
+      renderSidebar,
       loadRemoteStatus,
+      postRemoteAction,
+      syncRemoteDraftFromData,
       renderInlinePrisonPanels,
       renderOverviewResonanceStatus,
       applySerialPayload,
       fetchQueue,
       loadSerialQueue,
       loadResonanceStatus,
+      loadToolStatus,
+      openModal,
+      closeModal,
       onDomTick,
       resetPerConfigState,
       setState(patch) {
@@ -3422,9 +3501,13 @@
         if ('toolsData' in patch) toolsData = patch.toolsData;
         if ('toolsLoading' in patch) toolsLoading = patch.toolsLoading;
         if ('toolsStatusMsg' in patch) toolsStatusMsg = patch.toolsStatusMsg;
+        if ('toolStatusData' in patch) toolStatusData = patch.toolStatusData;
         if ('lastResonanceFetchAt' in patch) lastResonanceFetchAt = patch.lastResonanceFetchAt;
         if ('prisonStatusOpen' in patch) prisonStatusOpen = patch.prisonStatusOpen;
         if ('rawBalanceOpen' in patch) rawBalanceOpen = patch.rawBalanceOpen;
+        if ('remoteData' in patch) remoteData = patch.remoteData;
+        if ('remoteDraft' in patch) remoteDraft = patch.remoteDraft;
+        if ('remoteDraftDirty' in patch) remoteDraftDirty = patch.remoteDraftDirty;
       },
       getState() {
         return {
@@ -3434,8 +3517,14 @@
           serialData,
           serialDataAt,
           toolsData,
+          toolsStatusMsg,
+          toolsLoading,
+          toolStatusData,
           prisonStatusOpen,
           rawBalanceOpen,
+          remoteData,
+          remoteDraft,
+          remoteDraftDirty,
         };
       },
     });

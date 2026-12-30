@@ -586,3 +586,389 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
         assert st_el == 200 and el_body == sample_html
 
     trio.run(_run)
+
+
+def _make_api_request(method: str, path: str, body: dict[str, Any] | None = None) -> Request:
+    raw = json.dumps(body).encode('utf-8') if body is not None else b''
+
+    async def _receive():
+        return {'type': 'http.request', 'body': raw, 'more_body': False}
+
+    scope = {
+        'type': 'http',
+        'method': method,
+        'path': path,
+        'headers': [(b'content-type', b'application/json')] if body is not None else [],
+    }
+    return Request(scope, receive=_receive)
+
+
+def test_not_started_initial_and_disabled_autostart(tmp_path):
+    """Isolated coverage: RemoteAccess stays offline when disabled or blocked at backend startup."""
+    from deploy.patches import api_remote_access
+
+    spawned: list[Any] = []
+    cfg = _make_cfg(tmp_path, password='PlaceholderPwd!123', ssh_server='relay.example.invalid:2222')
+    cfg.set(('RemoteAccess', 'EnableRemoteAccess'), False)
+    cfg.write()
+
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess._popen_factory = lambda argv, **_kw: spawned.append(argv) or _FakeProc(argv)
+    RemoteAccess.on_backend_startup()
+
+    assert spawned == []
+    assert RemoteAccess.get_state() == STATE_OFFLINE
+    assert RemoteAccess._proc is None
+    assert RemoteAccess._monitor_thread is None
+    status = RemoteAccess.get_status()
+    assert status['status'] == 'offline'
+    assert status['desired_running'] is False
+    assert status['entry_point'] == ''
+    assert status['can_start'] is True
+
+    async def _check_http():
+        resp = await api_remote_access._aogs_remote_access_status_endpoint(
+            _make_api_request('GET', '/api/aogs/remote-access')
+        )
+        assert resp.status_code == 200
+        body = json.loads(resp.body)
+        assert body['state'] == STATE_OFFLINE
+        assert body['desired_running'] is False
+
+    trio.run(_check_http)
+
+    # Auto-start enabled with missing password also refuses to launch any process
+    RemoteAccess.reset_for_tests()
+    cfg_no_pwd = _make_cfg(tmp_path / 'no_pwd', password=None, ssh_server='relay.example.invalid:2222')
+    cfg_no_pwd.set(('RemoteAccess', 'EnableRemoteAccess'), True)
+    cfg_no_pwd.write()
+    RemoteAccess._config_provider = lambda: cfg_no_pwd
+    RemoteAccess._popen_factory = lambda argv, **_kw: spawned.append(argv) or _FakeProc(argv)
+    RemoteAccess.on_backend_startup()
+    assert spawned == []
+    assert RemoteAccess.get_state() == STATE_OFFLINE
+    assert RemoteAccess.get_status()['can_start'] is False
+
+
+def test_password_changed_pending_backend_restart_lifecycle(tmp_path):
+    """Isolated coverage: password changes mark restart_required until backend restarts and never leak plaintext."""
+    from deploy.patches import api_remote_access
+
+    pwd_first = 'FirstPlaceholder#99'
+    pwd_second = 'SecondPlaceholder#88'
+    cfg = _make_cfg(tmp_path, password=None, ssh_server='relay.example.invalid:2222')
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess.capture_runtime_password_state()
+
+    async def _run():
+        # 1) Save first strong password while backend started without password -> pending restart & start blocked
+        resp_save = await api_remote_access._aogs_remote_access_config_endpoint(
+            _make_api_request('POST', '/api/aogs/remote-access/config', {'password': pwd_first})
+        )
+        assert resp_save.status_code == 200
+        body_save = json.loads(resp_save.body)
+        assert body_save['password'] == {
+            'runtime_set': False,
+            'runtime_strong': False,
+            'config_set': True,
+            'config_strong': True,
+            'restart_required': True,
+        }
+        assert body_save['can_start'] is False
+        assert pwd_first not in resp_save.body.decode('utf-8')
+
+        resp_start = await api_remote_access._aogs_remote_access_start_endpoint(
+            _make_api_request('POST', '/api/aogs/remote-access/start')
+        )
+        assert resp_start.status_code == 400
+        assert '重启' in json.loads(resp_start.body)['error']
+
+        # 2) Simulate backend restart -> runtime captures saved password, restart_required clears
+        RemoteAccess.capture_runtime_password_state()
+        status_after_boot = RemoteAccess.get_status()
+        assert status_after_boot['password']['runtime_strong'] is True
+        assert status_after_boot['password']['restart_required'] is False
+        assert status_after_boot['can_start'] is True
+
+        # 3) Rotate to a second strong password -> restart_required becomes True again until next restart
+        resp_rot = await api_remote_access._aogs_remote_access_config_endpoint(
+            _make_api_request('POST', '/api/aogs/remote-access/config', {'password': pwd_second})
+        )
+        assert resp_rot.status_code == 200
+        body_rot = json.loads(resp_rot.body)
+        assert body_rot['password']['runtime_strong'] is True
+        assert body_rot['password']['config_strong'] is True
+        assert body_rot['password']['restart_required'] is True
+        assert pwd_second not in resp_rot.body.decode('utf-8')
+
+        # 4) Next backend restart clears restart_required
+        RemoteAccess.capture_runtime_password_state()
+        assert RemoteAccess.get_status()['password']['restart_required'] is False
+
+    trio.run(_run)
+
+
+def test_preset_vs_custom_relay_switching_backend_and_js(tmp_path):
+    """Isolated coverage: switching preset vs custom relay endpoints in backend API and real Node queue_ui.js."""
+    from deploy.patches import api_remote_access
+
+    cfg = _make_cfg(tmp_path, password='RelayTestPassword!1', ssh_server=None)
+    spawned_argvs: list[list[str]] = []
+
+    def _capture_popen(argv, **_kwargs):
+        spawned_argvs.append(list(argv))
+        return _FakeProc(
+            argv,
+            stdout_lines=[json.dumps({'status': 'success', 'address': 'https://relay-demo.example.invalid'}) + '\n'],
+            keep_alive=True,
+        )
+
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess._popen_factory = _capture_popen
+    RemoteAccess.capture_runtime_password_state()
+
+    async def _run_api():
+        assert RemoteAccess.get_status()['can_start'] is False
+
+        # Switch to HK preset
+        r1 = await api_remote_access._aogs_remote_access_config_endpoint(
+            _make_api_request('POST', '/api/aogs/remote-access/config', {'ssh_server': 'app.hk1.azurlane.cloud:10022'})
+        )
+        assert r1.status_code == 200
+        assert json.loads(r1.body)['config']['ssh_server'] == 'app.hk1.azurlane.cloud:10022'
+
+        # Start and confirm argv targets HK preset
+        assert RemoteAccess.start()[0] is True
+        assert _wait_until(lambda: RemoteAccess.get_state() == STATE_RUNNING)
+        assert any(arg.endswith('@app.hk1.azurlane.cloud') for arg in spawned_argvs[-1])
+        assert '10022' in spawned_argvs[-1]
+        RemoteAccess.stop()
+
+        # Switch to custom relay
+        r2 = await api_remote_access._aogs_remote_access_config_endpoint(
+            _make_api_request('POST', '/api/aogs/remote-access/config', {'ssh_server': 'custom-relay.example.invalid:2222'})
+        )
+        assert r2.status_code == 200
+        assert json.loads(r2.body)['config']['ssh_server'] == 'custom-relay.example.invalid:2222'
+        assert RemoteAccess.start()[0] is True
+        assert _wait_until(lambda: RemoteAccess.get_state() == STATE_RUNNING)
+        assert any(arg.endswith('@custom-relay.example.invalid') for arg in spawned_argvs[-1])
+        assert '2222' in spawned_argvs[-1]
+        RemoteAccess.stop()
+
+        # Invalid custom server rejected without overwriting valid saved server
+        r_bad = await api_remote_access._aogs_remote_access_config_endpoint(
+            _make_api_request('POST', '/api/aogs/remote-access/config', {'ssh_server': 'invalid-no-port'})
+        )
+        assert r_bad.status_code == 400
+        assert RemoteAccess.get_status()['config']['ssh_server'] == 'custom-relay.example.invalid:2222'
+
+        # Switch back to US preset
+        r3 = await api_remote_access._aogs_remote_access_config_endpoint(
+            _make_api_request('POST', '/api/aogs/remote-access/config', {'ssh_server': 'app.us1.azurlane.cloud:10022'})
+        )
+        assert r3.status_code == 200
+        assert json.loads(r3.body)['config']['ssh_server'] == 'app.us1.azurlane.cloud:10022'
+
+    trio.run(_run_api)
+
+    # Real Node JS test of queue_ui.js preset <-> custom relay dropdown and save payload
+    from tests.test_deploy_updater import _run_node_queue_ui_script
+
+    node_res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/');
+  await new Promise((r) => setImmediate(r));
+  const posted = [];
+  const makeRemoteResp = (server) => ({
+    ok: true,
+    state: 0,
+    status: 'offline',
+    entry_point: '',
+    last_error: '',
+    desired_running: false,
+    local_host: '127.0.0.1',
+    local_port: 22277,
+    ssl_enabled: false,
+    config: { enable_remote_access: false, ssh_server: server, ssh_user: '', ssh_executable: 'ssh' },
+    password: { runtime_set: true, runtime_strong: true, config_set: true, config_strong: true, restart_required: false },
+    can_start: !!server,
+    start_block_reason: '',
+    preset_servers: [
+      { value: 'app.hk1.azurlane.cloud:10022', label_zh: '香港节点', label_en: 'HK' },
+      { value: 'app.us1.azurlane.cloud:10022', label_zh: '美国节点', label_en: 'US' },
+    ],
+  });
+
+  let currentServer = 'app.hk1.azurlane.cloud:10022';
+  h.setFetchHandler(async (url, opts) => {
+    if (url === '/api/aogs/remote-access/config' && opts && opts.method === 'POST') {
+      const body = JSON.parse(opts.body);
+      posted.push(body);
+      currentServer = body.ssh_server;
+      return { ok: true, status: 200, json: async () => makeRemoteResp(currentServer) };
+    }
+    return { ok: true, status: 200, json: async () => makeRemoteResp(currentServer) };
+  });
+
+  h.api.openModal('remote');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  const getSelect = () => h.document.querySelector('.aogs-remote-select');
+  const getCustomInp = () => h.document.querySelector('.aogs-remote-custom-input');
+  const getSaveBtn = () => h.document.querySelector('.aogs-remote-save-row .aogs-q-primary-btn');
+
+  result.initial = { selectVal: getSelect().value, hasCustomInput: !!getCustomInp() };
+
+  // Switch dropdown to __custom__, type custom relay, save
+  getSelect().value = '__custom__';
+  getSelect().dispatchEvent('change');
+  const customInp = getCustomInp();
+  result.afterChooseCustom = { selectVal: getSelect().value, hasCustomInput: !!customInp };
+  customInp.value = 'custom-relay.example.invalid:2222';
+  customInp.dispatchEvent('input');
+  getSaveBtn().dispatchEvent('click');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  result.afterSaveCustom = {
+    selectVal: getSelect().value,
+    customVal: getCustomInp() ? getCustomInp().value : '',
+  };
+
+  // Switch dropdown back to US preset and save
+  getSelect().value = 'app.us1.azurlane.cloud:10022';
+  getSelect().dispatchEvent('change');
+  result.afterChoosePreset = { selectVal: getSelect().value, hasCustomInput: !!getCustomInp() };
+  getSaveBtn().dispatchEvent('click');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  result.postedServers = posted.map((p) => p.ssh_server);
+""")
+    assert node_res['initial'] == {'selectVal': 'app.hk1.azurlane.cloud:10022', 'hasCustomInput': False}
+    assert node_res['afterChooseCustom'] == {'selectVal': '__custom__', 'hasCustomInput': True}
+    assert node_res['afterSaveCustom'] == {'selectVal': '__custom__', 'customVal': 'custom-relay.example.invalid:2222'}
+    assert node_res['afterChoosePreset'] == {'selectVal': 'app.us1.azurlane.cloud:10022', 'hasCustomInput': False}
+    assert node_res['postedServers'] == ['custom-relay.example.invalid:2222', 'app.us1.azurlane.cloud:10022']
+
+
+def test_manual_stop_never_reconnects_even_during_backoff(tmp_path):
+    """Isolated coverage: manual stop permanently ends keepalive loop both when online and during reconnect wait."""
+    cfg = _make_cfg(tmp_path, password='ManualStopPwd!123', ssh_server='relay.example.invalid:2222')
+    spawn_count = 0
+
+    def _online_popen(argv, **_kwargs):
+        nonlocal spawn_count
+        spawn_count += 1
+        return _FakeProc(
+            argv,
+            stdout_lines=[json.dumps({'status': 'success', 'address': 'https://manual-stop.example.invalid'}) + '\n'],
+            keep_alive=True,
+        )
+
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess._popen_factory = _online_popen
+    RemoteAccess._keepalive_interval = 0.04
+    RemoteAccess.capture_runtime_password_state()
+
+    assert RemoteAccess.start()[0] is True
+    assert _wait_until(lambda: RemoteAccess.get_state() == STATE_RUNNING)
+    assert RemoteAccess.stop()[0] is True
+    time.sleep(0.22)  # > 5x keepalive_interval
+    assert spawn_count == 1
+    assert RemoteAccess.get_state() == STATE_OFFLINE
+    assert RemoteAccess.get_status()['desired_running'] is False
+    assert RemoteAccess._proc is None
+    assert RemoteAccess._monitor_thread is None
+
+    # Case 2: Process exits immediately and enters long backoff wait; manual stop wakes & exits without reconnecting
+    backoff_spawns = 0
+
+    def _exit_once_popen(argv, **_kwargs):
+        nonlocal backoff_spawns
+        backoff_spawns += 1
+        return _FakeProc(argv, stdout_lines=[], stderr_lines=['temporary drop\n'], keep_alive=False, exit_code=255)
+
+    RemoteAccess._popen_factory = _exit_once_popen
+    RemoteAccess._keepalive_interval = 5.0
+    assert RemoteAccess.start()[0] is True
+    assert _wait_until(lambda: backoff_spawns == 1 and 'temporary drop' in RemoteAccess.get_status()['last_error'])
+
+    t0 = time.monotonic()
+    assert RemoteAccess.stop()[0] is True
+    elapsed = time.monotonic() - t0
+    assert elapsed < 1.0
+    time.sleep(0.15)
+    assert backoff_spawns == 1
+    assert RemoteAccess._monitor_thread is None
+    assert RemoteAccess.get_state() == STATE_OFFLINE
+
+
+def test_clean_exit_with_no_lingering_process(tmp_path):
+    """Isolated coverage: shutdown kills stubborn processes and reaps a real local child subprocess with zero leftovers."""
+    import sys
+
+    cfg = _make_cfg(tmp_path, password='CleanExitPwd!123', ssh_server='relay.example.invalid:2222')
+    RemoteAccess._config_provider = lambda: cfg
+    RemoteAccess._keepalive_interval = 0.05
+    RemoteAccess.capture_runtime_password_state()
+
+    # 1) Stubborn fake process that ignores terminate() must escalate to kill() and reap
+    class _StubbornFakeProc(_FakeProc):
+        def terminate(self):
+            self.terminated = True  # Intentionally refuses to exit until kill()
+
+        def kill(self):
+            self.killed = True
+            self.returncode = -9
+            self.stdout.close()
+            self.stderr.close()
+            self._done.set()
+
+    stubborn_procs: list[_StubbornFakeProc] = []
+
+    def _stubborn_popen(argv, **_kwargs):
+        proc = _StubbornFakeProc(
+            argv,
+            stdout_lines=[json.dumps({'status': 'success', 'address': 'https://stubborn.example.invalid'}) + '\n'],
+            keep_alive=True,
+        )
+        stubborn_procs.append(proc)
+        return proc
+
+    RemoteAccess._popen_factory = _stubborn_popen
+    assert RemoteAccess.start()[0] is True
+    assert _wait_until(lambda: RemoteAccess.get_state() == STATE_RUNNING)
+    RemoteAccess.on_backend_shutdown()
+    assert stubborn_procs[0].terminated is True
+    assert stubborn_procs[0].killed is True
+    assert stubborn_procs[0].poll() is not None
+    assert RemoteAccess._proc is None
+    assert RemoteAccess._monitor_thread is None
+
+    # 2) Real isolated local Python subprocess (no SSH, no network) -> verify clean OS exit with no lingering PID
+    real_procs: list[subprocess.Popen] = []
+
+    def _real_child_popen(_argv, **kwargs):
+        child_code = (
+            'import json, sys, time; '
+            'print(json.dumps({"status": "success", "address": "https://isolated-child.example.invalid"}), flush=True); '
+            'time.sleep(60)'
+        )
+        proc = subprocess.Popen([sys.executable, '-u', '-c', child_code], **kwargs)
+        real_procs.append(proc)
+        return proc
+
+    RemoteAccess._popen_factory = _real_child_popen
+    assert RemoteAccess.start()[0] is True
+    assert _wait_until(lambda: RemoteAccess.get_state() == STATE_RUNNING, timeout=3.0)
+    assert RemoteAccess.get_entry_point() == 'https://isolated-child.example.invalid'
+    child_proc = real_procs[0]
+    assert child_proc.poll() is None
+
+    RemoteAccess.on_backend_shutdown()
+    assert child_proc.poll() is not None
+    assert RemoteAccess._proc is None
+    assert RemoteAccess._monitor_thread is None
+    assert RemoteAccess.get_state() == STATE_OFFLINE
+    # Confirm child process cannot linger (already reaped with concrete returncode)
+    assert isinstance(child_proc.returncode, int)

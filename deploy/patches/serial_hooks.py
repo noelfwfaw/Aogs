@@ -106,6 +106,36 @@ def _finalize_manual_stop_holder(manager, config_name: str, queue=None) -> None:
         )
 
 
+def _snapshot_queue_runtime_readonly(queue) -> dict:
+    """Read queue runtime snapshot without triggering dead-PID failure pruning or emulator shutdown."""
+    lock_fn = getattr(queue, '_lock', None)
+    load_fn = getattr(queue, '_load_runtime_locked', None)
+    if callable(lock_fn) and callable(load_fn):
+        with lock_fn():
+            runtime = load_fn()
+            return {
+                'holders': dict(runtime.get('holders') or {}),
+                'waiters': dict(runtime.get('waiters') or {}),
+                'failures': dict(runtime.get('failures') or {}),
+                'halted': bool(runtime.get('halted', False)),
+                'halt_kind': str(runtime.get('halt_kind', '') or ''),
+                'halt_instance': str(runtime.get('halt_instance', '') or ''),
+                'halt_reason': str(runtime.get('halt_reason', '') or ''),
+            }
+    return queue.get_status()
+
+
+def _reset_serial_queue_on_startup(queue=None) -> dict:
+    """Record pre-/post-restart queue failures & halted state while running startup reset."""
+    if queue is None:
+        from module.scheduler.emulator_queue import emulator_queue as queue
+
+    pre_status = _snapshot_queue_runtime_readonly(queue)
+    queue.reset_runtime_on_startup()
+    post_status = _snapshot_queue_runtime_readonly(queue)
+    return updater_patch.record_startup_cleanup(pre_status, post_status)
+
+
 def _install_worker_serial_hooks() -> bool:
     import trio
     from alasio.backend.app import app as app_mod
@@ -120,9 +150,7 @@ def _install_worker_serial_hooks() -> bool:
         @contextlib.asynccontextmanager
         async def _lifespan_with_serial_reset(app):
             try:
-                from module.scheduler.emulator_queue import emulator_queue
-
-                await trio.to_thread.run_sync(emulator_queue.reset_runtime_on_startup)
+                await trio.to_thread.run_sync(_reset_serial_queue_on_startup)
             except Exception as e:
                 logger.warning(f'[AlasioPatch] Serial queue startup reset failed: {e}')
             try:

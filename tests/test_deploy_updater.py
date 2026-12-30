@@ -2208,6 +2208,33 @@ class FakeNode {
     this.children.splice(idx, 0, child);
     return child;
   }
+  insertAdjacentElement(pos, child) {
+    if (pos === 'afterend' && this.parentElement) {
+      const idx = this.parentElement.children.indexOf(this);
+      if (idx >= 0) {
+        if (child.parentElement) {
+          const oldIdx = child.parentElement.children.indexOf(child);
+          if (oldIdx >= 0) child.parentElement.children.splice(oldIdx, 1);
+        }
+        child.parentElement = this.parentElement;
+        this.parentElement.children.splice(idx + 1, 0, child);
+        return child;
+      }
+    }
+    return child;
+  }
+  replaceWith(child) {
+    if (!this.parentElement) return;
+    const idx = this.parentElement.children.indexOf(this);
+    if (idx < 0) return;
+    if (child.parentElement) {
+      const oldIdx = child.parentElement.children.indexOf(child);
+      if (oldIdx >= 0) child.parentElement.children.splice(oldIdx, 1);
+    }
+    child.parentElement = this.parentElement;
+    this.parentElement.children[idx] = child;
+    this.parentElement = null;
+  }
   remove() {
     if (!this.parentElement) return;
     const idx = this.parentElement.children.indexOf(this);
@@ -2342,6 +2369,13 @@ function createHarness(initialPath = '/config/instA/overview') {
   overviewSection.className = 'aogs-games';
   body.appendChild(overviewSection);
 
+  const schedulerSlot = new FakeNode('div');
+  schedulerSlot.setAttribute('data-slot', 'scheduler');
+  const schedulerGrid = new FakeNode('div');
+  schedulerGrid.className = 'grid';
+  schedulerSlot.appendChild(schedulerGrid);
+  body.appendChild(schedulerSlot);
+
   let hookedApi = null;
   const fetchCalls = [];
   let fetchHandler = async (url) => ({ ok: true, status: 200, json: async () => ({ ok: true }) });
@@ -2409,6 +2443,7 @@ function createHarness(initialPath = '/config/instA/overview') {
     headerInner,
     prisonCard,
     overviewSection,
+    schedulerSlot,
     fetchCalls,
     setFetchHandler(fn) { fetchHandler = fn; },
   };
@@ -3210,3 +3245,650 @@ def test_update_recovery_intent_logging_and_deduplication(tmp_path):
             os.environ[RESUME_TOKEN_ENV] = saved_env_token
         else:
             os.environ.pop(RESUME_TOKEN_ENV, None)
+
+
+def test_update_recovery_chained_lifecycle_startup_cleanup_and_check_failures(tmp_path):
+    """P2: End-to-end 6-stage lifecycle trace, 3-scenario comparison, pre/post failures+halted cleanup, and update-check failure separation."""
+    import os
+    from types import SimpleNamespace
+    import trio
+
+    from alasio.backend.app.restart.restart_step import RestartStep
+    from alasio.backend.app.restart.resume_file import OWNER_RESTART, RESUME_TOKEN_ENV, ResumeFiles
+    from alasio.backend.app.restart.update_check import UpdateCheck
+    from alasio.backend.worker.manager import WorkerManager, WorkerState
+    from alasio.ext.path import PathStr
+    from alasio.logger import logger
+    from deploy import alasio_patches
+    from deploy.git_manager import GitUpdateError
+    from deploy.patches import serial_hooks
+    from deploy.patches import state as patch_state
+    from deploy.patches import updater as updater_patch
+    from module.scheduler.emulator_queue import EmulatorQueue
+
+    alasio_patches.install_alasio_patches()
+
+    class _IsolatedManager(WorkerManager):
+        def __init__(self):
+            WorkerManager.__init__(self)
+            self.resumed_starts = []
+
+        def on_worker_info(self, config, msg):
+            pass
+
+        def on_worker_state(self, config, state):
+            pass
+
+        def _worker_start_process(self, state, mod, config, child_conn, project_root='', mod_root='', path_main=''):
+            child_conn.close()
+            state.conn_close()
+            self.resumed_starts.append((mod, config))
+            with self._lock:
+                self._set_state(state, 'running')
+            return True, 'Success'
+
+    def _new_mgr():
+        mgr = object.__new__(_IsolatedManager)
+        _IsolatedManager.__init__(mgr)
+        return mgr
+
+    def _add_worker(mgr, config, state='running'):
+        st = WorkerState(mod='aogs', config=config, state=state)
+        st.set_state(state)
+        mgr.state[config] = st
+        return st
+
+    def _disconnect(mgr, config):
+        st = mgr.state.get(config)
+        if st is None:
+            return
+        with mgr._lock:
+            st.reset_runtime()
+            mgr._set_state(st, mgr.park_state if st.pending_restart else 'idle')
+
+    info_logs: list[str] = []
+    warn_logs: list[str] = []
+    saved_token = os.environ.pop(RESUME_TOKEN_ENV, None)
+
+    def _capture_all():
+        info_logs.clear()
+        warn_logs.clear()
+        return (
+            mock.patch.object(logger, 'info', side_effect=lambda msg, *a, **kw: info_logs.append(str(msg))),
+            mock.patch.object(logger, 'warning', side_effect=lambda msg, *a, **kw: warn_logs.append(str(msg))),
+        )
+
+    try:
+        # (a) 1 active + 1 queued + pre-existing failure -> startup cleanup -> both resume once & chain through first_slot_acquire
+        async def _scenario_a_active_and_queued():
+            updater_patch.reset_recovery_tracking()
+            alive_pids = {401, 402, 501, 502}
+            stop_calls = []
+            tmp_q = EmulatorQueue(
+                config_path=str(tmp_path / 'eq_a.json'),
+                runtime_path=str(tmp_path / 'eq_a_rt.json'),
+                pid_alive_fn=lambda pid: pid in alive_pids,
+                target_reader_fn=lambda name: {'serial': f'127.0.0.1:{16384 if name == "holder" else 16416}'},
+                stop_emulator_fn=lambda name: (stop_calls.append(name), True)[1],
+            )
+            tmp_q.save_config({
+                'enabled': True, 'max_emulators': 1,
+                'order': ['holder', 'waiter', 'oldFail'],
+                'members': ['holder', 'waiter', 'oldFail'],
+                'close_emulator_on_manual_stop': False,
+            })
+            assert tmp_q.try_acquire('holder', 'ResonancePrison', pid=401) == (True, 'acquired')
+            assert tmp_q.try_acquire('waiter', 'LostswordTreasure', pid=402) == (False, 'queued')
+            tmp_q.fail('oldFail', 'previous_crash')
+            pre_snap = tmp_q.get_status()
+            assert 'oldFail' in pre_snap['failures']
+            assert pre_snap['halted'] is False
+
+            mgr = _new_mgr()
+            _add_worker(mgr, 'holder')
+            _add_worker(mgr, 'waiter')
+            files = ResumeFiles(folder=PathStr.new(str(tmp_path / 'res_a')))
+            p_info, p_warn = _capture_all()
+            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
+                    mock.patch.object(files, 'announce'), p_info, p_warn:
+                mgr.set_park_state('updating')
+                assert mgr.restart_begin() == ['holder', 'waiter']
+                _disconnect(mgr, 'waiter')
+                _disconnect(mgr, 'holder')
+                ok, resume_list = mgr.restart_wait(timeout=1.0)
+                assert (ok, resume_list) == (True, ['holder', 'waiter'])
+                cred = await files.write(resume_list, owner=OWNER_RESTART)
+
+                # Simulate old process exit & new backend startup cleanup
+                alive_pids.difference_update({401, 402})
+                stop_calls.clear()
+                cleanup = serial_hooks._reset_serial_queue_on_startup(tmp_q)
+                assert stop_calls == []
+                assert cleanup['pre']['failure_configs'] == ['oldFail']
+                assert cleanup['pre']['halted'] is False
+                assert cleanup['post']['failure_configs'] == []
+                assert cleanup['post']['halted'] is False
+                assert cleanup['post']['holders'] == []
+                assert cleanup['post']['waiters'] == []
+
+                new_mgr = _new_mgr()
+                step = RestartStep(worker_manager=new_mgr, files=files)
+                os.environ[RESUME_TOKEN_ENV] = cred
+                rec = await step.read_resume_intent()
+                assert rec is not None and rec.configs == ['holder', 'waiter']
+
+                assert new_mgr.worker_resume('aogs', 'holder')[0] is True
+                assert new_mgr.worker_resume('aogs', 'holder')[0] is False  # at-most-once
+                assert new_mgr.worker_resume('aogs', 'waiter')[0] is True
+                assert new_mgr.worker_resume('aogs', 'waiter')[0] is False
+                assert new_mgr.resumed_starts == [('aogs', 'holder'), ('aogs', 'waiter')]
+
+                # First slot acquisition: holder acquires immediately, waiter queues until holder releases
+                assert tmp_q.try_acquire('holder', 'ResonancePrison', pid=501) == (True, 'acquired')
+                assert tmp_q.try_acquire('holder', 'ResonancePrison', pid=501) == (True, 'already_holder')
+                assert tmp_q.try_acquire('waiter', 'LostswordTreasure', pid=502) == (False, 'queued')
+                assert [ev['stage'] for ev in updater_patch.get_recovery_trace('waiter')] == [
+                    'stop_request', 'handoff_write', 'handoff_received', 'resume_start',
+                ]
+                tmp_q.release('holder')
+                assert tmp_q.try_acquire('waiter', 'LostswordTreasure', pid=502) == (True, 'acquired')
+
+            expected_stages = [
+                'stop_request', 'handoff_write', 'handoff_received', 'resume_start', 'first_slot_acquire',
+            ]
+            for cfg in ('holder', 'waiter'):
+                trace = updater_patch.get_recovery_trace(cfg)
+                assert [ev['stage'] for ev in trace] == expected_stages
+                assert len({ev['trace_id'] for ev in trace}) == 1
+                post_handoffs = {ev['handoff_id'] for ev in trace[1:]}
+                assert len(post_handoffs) == 1 and next(iter(post_handoffs)) != ''
+                assert sum(
+                    1 for ln in info_logs
+                    if f'[UpdateRecovery][first_slot_acquire] config="{cfg}"' in ln
+                ) == 1
+            assert any('[UpdateRecovery][startup_cleanup]' in ln and "pre_failures=['oldFail']" in ln for ln in info_logs)
+
+        trio.run(_scenario_a_active_and_queued)
+
+        # (b) Manually stopping 1 instance during update + pre-restart halted=True -> cancelled one never revives, survivor resumes once
+        async def _scenario_b_manual_stop_one():
+            updater_patch.reset_recovery_tracking()
+            alive_pids = {601, 602, 702}
+            tmp_q = EmulatorQueue(
+                config_path=str(tmp_path / 'eq_b.json'),
+                runtime_path=str(tmp_path / 'eq_b_rt.json'),
+                pid_alive_fn=lambda pid: pid in alive_pids,
+                target_reader_fn=lambda name: {'serial': f'127.0.0.1:{16384 if name == "holder" else 16416}'},
+                stop_emulator_fn=lambda _name: True,
+            )
+            tmp_q.save_config({
+                'enabled': True, 'max_emulators': 1,
+                'order': ['holder', 'waiter'], 'members': ['holder', 'waiter'],
+                'close_emulator_on_manual_stop': False,
+            })
+            assert tmp_q.try_acquire('holder', 'ResonancePrison', pid=601) == (True, 'acquired')
+            assert tmp_q.try_acquire('waiter', 'LostswordTreasure', pid=602) == (False, 'queued')
+            tmp_q.halt('holder', kind='manual_stop', reason='manual_keep_before_update')
+            tmp_q.fail('waiter', 'stale_failure')
+
+            mgr = _new_mgr()
+            _add_worker(mgr, 'holder')
+            _add_worker(mgr, 'waiter')
+            files = ResumeFiles(folder=PathStr.new(str(tmp_path / 'res_b')))
+            p_info, p_warn = _capture_all()
+            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
+                    mock.patch.object(files, 'announce'), p_info, p_warn:
+                mgr.set_park_state('updating')
+                mgr.restart_begin()
+                with mock.patch.object(WorkerState, 'wait_stopped', return_value=True):
+                    assert mgr.worker_kill('holder', restart_resume=False)[0] is True
+                _disconnect(mgr, 'holder')
+                _disconnect(mgr, 'waiter')
+                ok, resume_list = mgr.restart_wait(timeout=1.0)
+                assert (ok, resume_list) == (True, ['waiter'])
+
+                # Even if holder were defensively passed into write(), it is stripped
+                cred = await files.write(['holder', 'waiter'], owner=OWNER_RESTART)
+
+                alive_pids.difference_update({601, 602})
+                cleanup = serial_hooks._reset_serial_queue_on_startup(tmp_q)
+                assert cleanup['pre']['halted'] is True
+                assert cleanup['pre']['halt_kind'] == 'manual_stop'
+                assert cleanup['pre']['failure_configs'] == ['waiter']
+                assert cleanup['post']['halted'] is False
+                assert cleanup['post']['failure_configs'] == []
+
+                new_mgr = _new_mgr()
+                step = RestartStep(worker_manager=new_mgr, files=files)
+                os.environ[RESUME_TOKEN_ENV] = cred
+                rec = await step.read_resume_intent()
+                assert rec is not None and rec.configs == ['waiter']
+                assert new_mgr.worker_resume('aogs', 'holder')[0] is False
+                assert new_mgr.worker_resume('aogs', 'waiter')[0] is True
+                assert new_mgr.worker_resume('aogs', 'waiter')[0] is False
+                assert new_mgr.resumed_starts == [('aogs', 'waiter')]
+
+                # Also verify cross-process get_status() observation path records first_slot_acquire
+                assert tmp_q.try_acquire('waiter', 'LostswordTreasure', pid=702) == (True, 'acquired')
+                _ = tmp_q.get_status()
+
+            holder_trace = updater_patch.get_recovery_trace('holder')
+            assert [ev['stage'] for ev in holder_trace] == ['stop_request', 'resume_cancelled', 'handoff_write']
+            assert holder_trace[-1]['intent'] == 'skip'
+            assert holder_trace[-1]['reason'] == 'cancelled_before_handoff'
+
+            waiter_trace = updater_patch.get_recovery_trace('waiter')
+            assert [ev['stage'] for ev in waiter_trace] == [
+                'stop_request', 'handoff_write', 'handoff_received', 'resume_start', 'first_slot_acquire',
+            ]
+
+        trio.run(_scenario_b_manual_stop_one)
+
+        # (c) Cancelling all -> empty handoff is status="ok" recovery_failure=false, zero revivals, not misclassified
+        async def _scenario_c_cancel_all_and_cold_start():
+            updater_patch.reset_recovery_tracking()
+            tmp_q = EmulatorQueue(
+                config_path=str(tmp_path / 'eq_c.json'),
+                runtime_path=str(tmp_path / 'eq_c_rt.json'),
+                pid_alive_fn=lambda _pid: False,
+                target_reader_fn=lambda name: {'serial': f'127.0.0.1:{16384 if name == "holder" else 16416}'},
+                stop_emulator_fn=lambda _name: True,
+            )
+            tmp_q.save_config({'enabled': True, 'max_emulators': 1, 'order': ['holder', 'waiter'], 'members': ['holder', 'waiter']})
+            tmp_q.halt('holder', kind='manual_stop', reason='cancel_all_check')
+
+            mgr = _new_mgr()
+            _add_worker(mgr, 'holder')
+            _add_worker(mgr, 'waiter')
+            files = ResumeFiles(folder=PathStr.new(str(tmp_path / 'res_c')))
+            p_info, p_warn = _capture_all()
+            with mock.patch('module.scheduler.emulator_queue.emulator_queue', tmp_q), \
+                    mock.patch.object(files, 'announce'), p_info, p_warn:
+                mgr.set_park_state('updating')
+                mgr.restart_begin()
+                _disconnect(mgr, 'holder')
+                _disconnect(mgr, 'waiter')
+                assert mgr.worker_kill('holder', restart_resume=False)[0] is True
+                assert mgr.worker_kill('waiter', restart_resume=False)[0] is True
+                ok, resume_list = mgr.restart_wait(timeout=1.0)
+                assert (ok, resume_list) == (True, [])
+                cred = await files.write(resume_list, owner=OWNER_RESTART)
+
+                cleanup = serial_hooks._reset_serial_queue_on_startup(tmp_q)
+                assert cleanup['pre']['halted'] is True
+                assert cleanup['post']['halted'] is False
+
+                new_mgr = _new_mgr()
+                step = RestartStep(worker_manager=new_mgr, files=files)
+                os.environ[RESUME_TOKEN_ENV] = cred
+                rec = await step.read_resume_intent()
+                assert rec is not None and rec.configs == []
+                assert new_mgr.resumed_starts == []
+
+                # Cold start with no token also logs recovery_failure=false
+                os.environ.pop(RESUME_TOKEN_ENV, None)
+                assert await step.read_resume_intent() is None
+
+            assert any('reason="empty_handoff"' in ln and 'recovery_failure=false' in ln for ln in info_logs)
+            assert any('reason="no_handoff_record"' in ln and 'recovery_failure=false' in ln for ln in info_logs)
+            assert updater_patch.get_update_check_failures() == []
+            assert not any('[UpdateCheck][check_failed]' in ln for ln in warn_logs)
+
+        trio.run(_scenario_c_cancel_all_and_cold_start)
+
+        # (d) Update-check / update-apply failures logged separately under [UpdateCheck][check_failed]
+        async def _scenario_d_update_check_failures_separate():
+            updater_patch.reset_recovery_tracking()
+            fake_mod = SimpleNamespace(
+                name='aogs',
+                root=PathStr.new(str(tmp_path)),
+                entry=SimpleNamespace(mirrors=object(), pack_deps=(), requirements_file='requirements.txt'),
+            )
+            uc = UpdateCheck()
+            uc.bind(mods={'aogs': fake_mod})
+            mod_check = uc.mods['aogs']
+
+            class _FailingJob:
+                def __init__(self, exc):
+                    self._exc = exc
+
+                async def check(self):
+                    raise self._exc
+
+                async def update(self, _on_phase=None):
+                    raise self._exc
+
+            p_info, p_warn = _capture_all()
+            with mock.patch('alasio.backend.app.restart.update_check.has_supervisor', return_value=True), \
+                    p_info, p_warn:
+                # 1) git exit 128 during check
+                with mock.patch.object(
+                    mod_check,
+                    'job',
+                    side_effect=mock.AsyncMock(
+                        return_value=_FailingJob(GitUpdateError('git ls-remote returned exit code 128: fatal: unable to access'))
+                    ),
+                ):
+                    await mod_check._run_update_check()
+                mod_check._checked_mono = 0.0
+
+                # 2) timeout during check
+                with mock.patch.object(
+                    mod_check,
+                    'job',
+                    side_effect=mock.AsyncMock(return_value=_FailingJob(TimeoutError('mirror check timed out'))),
+                ):
+                    await mod_check._run_update_check()
+
+                # 3) dirty workspace during update_mod_repo
+                step = RestartStep(worker_manager=_new_mgr(), update_check=uc)
+                with mock.patch.object(
+                    mod_check,
+                    'job',
+                    side_effect=mock.AsyncMock(return_value=_FailingJob(GitUpdateError('当前开发工作区有未提交改动'))),
+                ):
+                    assert await step.update_mod_repo('aogs') is None
+
+            failures = updater_patch.get_update_check_failures()
+            assert [(f['stage'], f['category']) for f in failures] == [
+                ('check', 'git_exit_128'),
+                ('check', 'timeout'),
+                ('apply', 'dirty_workspace'),
+            ]
+            assert sum(1 for ln in warn_logs if '[UpdateCheck][check_failed]' in ln) == 3
+            assert not any('[UpdateRecovery]' in ln for ln in warn_logs)
+
+        trio.run(_scenario_d_update_check_failures_separate)
+    finally:
+        updater_patch.reset_recovery_tracking()
+        with patch_state._SERIAL_HOOK_LOCK:
+            patch_state._MANUAL_STOP_CONFIGS.clear()
+            patch_state._PENDING_MANUAL_STOP_HOLDERS.clear()
+        if saved_token is not None:
+            os.environ[RESUME_TOKEN_ENV] = saved_token
+        else:
+            os.environ.pop(RESUME_TOKEN_ENV, None)
+
+
+def test_queue_ui_stale_inflight_isolation_and_inventory_order_updates_in_node():
+    """P2: Real Node JS test for queue dedup across shapes, stale in-flight isolation on switch, and inventory/order/countdown updates preserving open+scroll."""
+    node_res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/config/instA/overview');
+  await new Promise((r) => setImmediate(r));
+
+  const defer = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+
+  // 1) Deduplication across overlapping /api/aogs/queue vs /api/aogs/serial-queue shapes
+  h.api.setState({
+    latestData: {
+      config: 'instA',
+      lang: 'zh-CN',
+      serial_queue: { enabled: true, halted: false, holder_count: 1, waiter_count: 1, running_count: 1 },
+    },
+    latestDataAt: 2000,
+    serialData: {
+      ok: true,
+      status: {
+        config: { enabled: true },
+        halted: false,
+        holders: { instA: { task: 'TaskA' } },
+        waiters: { instA: { task: 'TaskA' }, instB: { task: 'TaskB' } },
+      },
+      rows: [
+        { name: 'instA', worker_state: 'running', alive: true, queue_state: 'holding' },
+        { name: 'instA', worker_state: 'running', alive: true, queue_state: 'holding' },
+        { name: 'instB', worker_state: 'running', alive: true, queue_state: 'waiting' },
+        { name: 'instB', worker_state: 'running', alive: true, queue_state: 'waiting' },
+      ],
+    },
+    serialDataAt: 3000,
+  });
+  result.dedupFromSerial = h.api.computeHeaderSerialCounts(true);
+  result.dedupFromQueue = h.api.computeHeaderSerialCounts(false);
+
+  // 2) Stale in-flight /api/aogs/queue response must NOT overwrite newly selected instance panel
+  const qA1 = defer();
+  const qB1 = defer();
+  const qA2 = defer();
+  h.setFetchHandler((url) => {
+    if (url.includes('/api/aogs/queue?config=instA') && !qA1.used) { qA1.used = true; return qA1.promise; }
+    if (url.includes('/api/aogs/queue?config=instB')) return qB1.promise;
+    if (url.includes('/api/aogs/queue?config=instA')) return qA2.promise;
+    return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  });
+  h.api.setState({ activeConfig: 'instA', latestData: null, latestDataAt: 0, latestSig: '' });
+  const fA1 = h.api.fetchQueue(true);
+  // Switch to instB while instA queue fetch is still in flight
+  h.window.location.pathname = '/config/instB/overview';
+  const fB1 = h.api.fetchQueue(true);
+  qB1.resolve({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      config: 'instB',
+      lang: 'zh-CN',
+      worker_state: 'running',
+      running: { key: 'TaskB', name: '任务B', next_run: null },
+      pending: [],
+      waiting: [],
+      serial_queue: { enabled: true, halted: false, holder_count: 1, waiter_count: 0, running_count: 1 },
+    }),
+  });
+  await fB1;
+  // Now slow instA response resolves late -> must be dropped!
+  qA1.resolve({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      config: 'instA',
+      lang: 'zh-CN',
+      worker_state: 'running',
+      running: { key: 'TaskA_STALE', name: '旧任务A', next_run: null },
+      pending: [],
+      waiting: [],
+      serial_queue: { enabled: true, halted: false, holder_count: 1, waiter_count: 1, running_count: 1 },
+    }),
+  });
+  await fA1;
+  result.queueAfterSwitch = {
+    latestCfg: h.api.getState().latestData && h.api.getState().latestData.config,
+    sidebarText: h.schedulerSlot.textContent,
+  };
+
+  // Switch back to instA and resolve newer qA2; verify stale response cannot overwrite same-name revisit
+  h.window.location.pathname = '/config/instA/overview';
+  const qAStale = defer();
+  const qAFresh = defer();
+  let aCall = 0;
+  h.setFetchHandler((url) => {
+    if (url.includes('/api/aogs/queue?config=instA')) {
+      aCall += 1;
+      return aCall === 1 ? qAStale.promise : qAFresh.promise;
+    }
+    return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  });
+  const fAStale = h.api.fetchQueue(true);
+  h.window.location.pathname = '/config/instB/overview';
+  h.api.resetPerConfigState();
+  h.api.setState({ activeConfig: 'instB' });
+  h.window.location.pathname = '/config/instA/overview';
+  const fAFresh = h.api.fetchQueue(true);
+  qAFresh.resolve({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      config: 'instA',
+      lang: 'zh-CN',
+      worker_state: 'running',
+      running: { key: 'TaskA_FRESH', name: '新任务A', next_run: null },
+      pending: [],
+      waiting: [],
+    }),
+  });
+  await fAFresh;
+  qAStale.resolve({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      config: 'instA',
+      lang: 'zh-CN',
+      worker_state: 'running',
+      running: { key: 'TaskA_OLD', name: '过期任务A', next_run: null },
+      pending: [],
+      waiting: [],
+    }),
+  });
+  await fAStale;
+  result.queueSameConfigRevisit = h.schedulerSlot.textContent;
+
+  // 3) Stale in-flight /api/aogs/resonance-status (success AND error) + /api/aogs/tool/status on switch
+  const rA = defer();
+  const rB = defer();
+  const tA = defer();
+  const tB = defer();
+  h.setFetchHandler((url) => {
+    if (url.includes('/api/aogs/resonance-status?config=instA')) return rA.promise;
+    if (url.includes('/api/aogs/resonance-status?config=instB')) return rB.promise;
+    if (url.includes('/api/aogs/tool/status?config=instA')) return tA.promise;
+    if (url.includes('/api/aogs/tool/status?config=instB')) return tB.promise;
+    return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  });
+  h.window.location.pathname = '/config/instA/overview';
+  h.api.resetPerConfigState();
+  const loadRA = h.api.loadResonanceStatus(true);
+  const loadTA = h.api.loadToolStatus(false);
+
+  // Switch to instB while instA requests are still in flight (must NOT be blocked by toolsLoading!)
+  h.window.location.pathname = '/config/instB/overview';
+  const loadRB = h.api.loadResonanceStatus(false);
+  const loadTB = h.api.loadToolStatus(false);
+  rB.resolve({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      ok: true,
+      config: 'instB',
+      dispatch: { stock: { drill: 10, enhance: 20 }, day: '2026-12-30' },
+      material_planner: { rows: [{ label: '核心', owned: 40, target: 60, status: 'doing' }] },
+      prison: {
+        has_data: true,
+        meta_line: 'Lv40 · 入住 100/180',
+        updated_text: '更新于 01:00',
+        active_workshops: [
+          { room: '1号生产车间', item: '冲锋衣', output: 12, tier_label: '长档', eta: '02:00 (剩5分)', done: false },
+        ],
+        active_raw: [],
+        weekly_orders: [{ name: '周单B', progress_text: '10/20', stock: 5, status: '已接' }],
+        daily_orders: [{ name: '日单B', amount: 15, stock: 8, status: '待生产' }],
+      },
+      raw_balance: [{ item: '羊毛', stock: 120, supply: 20, demand: 15, net: 5, status: 'Surplus' }],
+    }),
+  });
+  tB.resolve({ ok: true, status: 200, json: async () => ({ ok: true, config: 'instB', tools: [] }) });
+  await Promise.all([loadRB, loadTB]);
+
+  // Now stale instA resonance request REJECTS and stale tool request RESOLVES -> neither may touch instB!
+  rA.reject(new Error('instA network failure'));
+  tA.resolve({ ok: true, status: 200, json: async () => ({ ok: true, config: 'instA', tools: [] }) });
+  await Promise.all([loadRA, loadTA]);
+
+  result.afterStaleResonanceReject = {
+    toolsCfg: h.api.getState().toolsData && h.api.getState().toolsData.config,
+    toolsStatusMsg: h.api.getState().toolsStatusMsg,
+    toolStatusCfg: h.api.getState().toolStatusData && h.api.getState().toolStatusData.config,
+    prisonHasInstB: h.prisonCard.textContent.includes('冲锋衣'),
+    prisonHasInstAError: h.prisonCard.textContent.includes('instA network failure'),
+  };
+
+  // 4) Countdown, inventory, and order updates render while preserving expand/collapse state & scroll positions
+  const panel = h.prisonCard.querySelector('.aogs-prison-inline-panel');
+  const statusDet = panel.querySelector('details[data-section="status"]');
+  const balanceDet = panel.querySelector('details[data-section="balance"]');
+  statusDet.open = true;
+  statusDet.dispatchEvent('toggle');
+  balanceDet.open = false;
+  balanceDet.dispatchEvent('toggle');
+  panel.scrollTop = 51;
+  statusDet.querySelector('.aogs-prison-details-body').scrollTop = 88;
+  statusDet.querySelectorAll('.aogs-prison-table-wrap')[0].scrollLeft = 29;
+  const ovrBody = h.overviewSection.querySelector('.aogs-ovr-body');
+  ovrBody.scrollTop = 142;
+
+  const updatedPayload = {
+    ok: true,
+    config: 'instB',
+    dispatch: { stock: { drill: 25, enhance: 20 }, day: '2026-12-30' },
+    material_planner: { rows: [{ label: '核心', owned: 55, target: 60, status: 'doing' }] },
+    prison: {
+      has_data: true,
+      meta_line: 'Lv40 · 入住 100/180',
+      updated_text: '更新于 01:03',
+      active_workshops: [
+        { room: '1号生产车间', item: '冲锋衣', output: 12, tier_label: '长档', eta: '已完工待领', done: true },
+      ],
+      active_raw: [],
+      weekly_orders: [{ name: '周单B', progress_text: '18/20', stock: 14, status: '已接（本轮交付8）' }],
+      daily_orders: [{ name: '日单B', amount: 15, stock: 15, status: '可交付' }],
+    },
+    raw_balance: [{ item: '羊毛', stock: 95, supply: 12, demand: 15, net: -3, status: 'Deficit' }],
+  };
+  const sigBefore = h.api.resonanceStatusSignature(h.api.getState().toolsData);
+  const sigAfter = h.api.resonanceStatusSignature(updatedPayload);
+  h.api.setState({ toolsData: updatedPayload });
+  h.api.renderInlinePrisonPanels();
+  h.api.renderOverviewResonanceStatus();
+
+  const statusDet2 = panel.querySelector('details[data-section="status"]');
+  const balanceDet2 = panel.querySelector('details[data-section="balance"]');
+  result.liveUpdate = {
+    sigChanged: sigBefore !== sigAfter,
+    countdownUpdated: statusDet2.textContent.includes('已完工待领') && !statusDet2.textContent.includes('剩5分'),
+    weeklyOrderUpdated: statusDet2.textContent.includes('18/20') && statusDet2.textContent.includes('14'),
+    dailyOrderUpdated: statusDet2.textContent.includes('可交付'),
+    inventoryRawUpdated: balanceDet2.textContent.includes('95') && balanceDet2.textContent.includes('短缺'),
+    inventoryOverviewUpdated: h.overviewSection.textContent.includes('战斗演习: 25') && h.overviewSection.textContent.includes('55 / 60'),
+    statusOpenPreserved: statusDet2.open === true,
+    balanceClosedPreserved: balanceDet2.open === false,
+    panelScrollTop: panel.scrollTop,
+    detailsBodyScrollTop: statusDet2.querySelector('.aogs-prison-details-body').scrollTop,
+    tableScrollLeft: statusDet2.querySelectorAll('.aogs-prison-table-wrap')[0].scrollLeft,
+    ovrScrollTop: h.overviewSection.querySelector('.aogs-ovr-body').scrollTop,
+  };
+""")
+    assert node_res['dedupFromSerial'] == {
+        'enabled': True, 'halted': False, 'haltReason': '', 'activeCount': 1, 'waiterCount': 1,
+    }
+    assert node_res['dedupFromQueue'] == {
+        'enabled': True, 'halted': False, 'haltReason': '', 'activeCount': 1, 'waiterCount': 1,
+    }
+    assert node_res['queueAfterSwitch']['latestCfg'] == 'instB'
+    assert '任务B' in node_res['queueAfterSwitch']['sidebarText']
+    assert '旧任务A' not in node_res['queueAfterSwitch']['sidebarText']
+    assert '新任务A' in node_res['queueSameConfigRevisit']
+    assert '过期任务A' not in node_res['queueSameConfigRevisit']
+    assert node_res['afterStaleResonanceReject'] == {
+        'toolsCfg': 'instB',
+        'toolsStatusMsg': '',
+        'toolStatusCfg': 'instB',
+        'prisonHasInstB': True,
+        'prisonHasInstAError': False,
+    }
+    assert node_res['liveUpdate'] == {
+        'sigChanged': True,
+        'countdownUpdated': True,
+        'weeklyOrderUpdated': True,
+        'dailyOrderUpdated': True,
+        'inventoryRawUpdated': True,
+        'inventoryOverviewUpdated': True,
+        'statusOpenPreserved': True,
+        'balanceClosedPreserved': True,
+        'panelScrollTop': 51,
+        'detailsBodyScrollTop': 88,
+        'tableScrollLeft': 29,
+        'ovrScrollTop': 142,
+    }

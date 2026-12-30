@@ -161,6 +161,10 @@ def _terminate_proc(proc: Any, wait_timeout: float = 2.0) -> None:
         try:
             proc.kill()
         except Exception:
+            return
+        try:
+            proc.wait(timeout=1.0)
+        except Exception:
             pass
 
 
@@ -239,6 +243,7 @@ class RemoteAccess:
             cls._runtime_pwd_set = pwd_set
             cls._runtime_pwd_strong = pwd_strong
             cls._runtime_pwd_captured = True
+            cls._password_changed_since_boot = False
         return pwd_set, pwd_strong
 
     @classmethod
