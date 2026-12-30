@@ -208,7 +208,7 @@ class HazeworldPass(HazeworldUI):
         timeout = Timer(timeout).start()
         interval = Timer(PASS_PRESS_INTERVAL)
 
-        for _ in self.loop_state(skip_first=True):
+        for _ in self.loop_state(skip_first=self._skip_first_cached()):
             # End
             if self.appear(view, offset=(20, 20)):
                 return True
@@ -258,7 +258,7 @@ class HazeworldPass(HazeworldUI):
         # never settle. One press, then a pause before the next attempt.
         retry = Timer(PASS_TAB_RETRY)
 
-        for _ in self.loop_state(skip_first=True):
+        for _ in self.loop_state(skip_first=self._skip_first_cached()):
             # End
             if self.pass_tab_selected(tab):
                 return True

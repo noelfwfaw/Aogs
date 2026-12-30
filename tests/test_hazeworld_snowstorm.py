@@ -107,6 +107,20 @@ class HazeworldSnowstormTest(unittest.TestCase):
         self.assertIn(page_snow_trial, page_snow_hub.links)
         self.assertIn(page_snow_task, page_snow_hub.links)
 
+    def test_run_task_exits_early_for_archived_task(self):
+        from dev_tools import run_task
+
+        mock_sched = Mock()
+        mock_sched.is_tool_task.return_value = False
+        mock_sched.is_archived_task.return_value = True
+        with patch.object(run_task, 'Scheduler', return_value=mock_sched):
+            with self.assertRaises(SystemExit) as ctx:
+                run_task.main(['HazeworldSnowstorm'])
+        self.assertEqual(ctx.exception.code, 2)
+        mock_sched.task_game.assert_not_called()
+        mock_sched.start.assert_not_called()
+        mock_sched._run_task.assert_not_called()
+
     def test_real_snowstorm_screenshots_assets_and_ocr(self):
         shot_dir = 'screenshots/hazeworld/snowstorm'
         names = (

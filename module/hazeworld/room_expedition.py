@@ -232,7 +232,7 @@ class RoomExpedition:
         interval = Timer(SELECT_INTERVAL)
         tries = 0
 
-        for _ in self.loop_state(skip_first=True):
+        for _ in self.loop_state(skip_first=self._skip_first_cached()):
             # End
             if self.expedition_button_drawn(button):
                 return True
@@ -273,7 +273,7 @@ class RoomExpedition:
         self.wait_until_still(EXP_BTN_CANCEL, timeout=SELECT_SETTLE, skip_first_screenshot=False)
         timeout = Timer(3).start()
 
-        for _ in self.loop_state(skip_first=True):
+        for _ in self.loop_state(skip_first=self._skip_first_cached()):
             # End
             if self.expedition_button_drawn(EXP_BTN_START) \
                     or self.expedition_button_drawn(EXP_BTN_RECOMMEND):

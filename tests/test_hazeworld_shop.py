@@ -196,3 +196,18 @@ class TestHazeworldShop(unittest.TestCase):
 
         self.assertTrue(task.shop_scroll_home())
         self.assertEqual(task.shop_drag_moved.call_count, 3)
+
+    def test_mall_tab_honor_template_is_fullscreen_and_discriminative(self):
+        from module.base.utils import load_image
+        from module.hazeworld.assets import MALL_TAB_HONOR
+
+        MALL_TAB_HONOR.ensure_template()
+        full = load_image(MALL_TAB_HONOR.file)
+        self.assertEqual(full.shape, (720, 1280, 3))
+        self.assertGreater(float(MALL_TAB_HONOR.image.std()), 10.0)
+        self.assertTrue(MALL_TAB_HONOR.match(full, offset=(20, 20)))
+
+        rng = np.random.default_rng(7)
+        noise = rng.integers(0, 256, (720, 1280, 3), dtype=np.uint8)
+        self.assertFalse(MALL_TAB_HONOR.match(noise, offset=(20, 20)))
+        self.assertFalse(MALL_TAB_HONOR.match(np.zeros((720, 1280, 3), dtype=np.uint8), offset=(20, 20)))

@@ -74,6 +74,45 @@ class SidebarTest(unittest.TestCase):
             self.task.open_sidebar_page(page_pass)
         self.task.device.click.assert_not_called()
 
+    def test_loop_state_captures_first_frame_when_uncached(self):
+        from module.hazeworld.assets import EXP_BTN_CANCEL, PASS_TAB_DAILY, PASS_VIEW_TASK
+        from module.hazeworld.room import HazeworldRoom
+
+        def _check_skip_first_false(obj, call):
+            captured = []
+
+            def fake_loop_state(*, skip_first=True, **kwargs):
+                captured.append(skip_first)
+                if not skip_first:
+                    obj.device.screenshot()
+                yield None
+
+            obj.device.has_cached_image = False
+            obj.device.image = None
+            obj.device.screenshot.reset_mock()
+            obj.loop_state = fake_loop_state
+            call()
+            self.assertEqual(captured, [False])
+            obj.device.screenshot.assert_called_once()
+
+        pass_task = HazeworldPass.__new__(HazeworldPass)
+        pass_task.device = Mock()
+        pass_task.interval_timer = {}
+        pass_task.appear = Mock(return_value=True)
+        _check_skip_first_false(pass_task, lambda: pass_task.pass_view(PASS_VIEW_TASK))
+
+        pass_task.pass_tab_selected = Mock(return_value=True)
+        _check_skip_first_false(pass_task, lambda: pass_task.pass_select_tab(PASS_TAB_DAILY))
+
+        exp = HazeworldRoom.__new__(HazeworldRoom)
+        exp.device = Mock()
+        exp.interval_timer = {}
+        exp.wait_until_still = Mock()
+        exp.ui_wait_loading = Mock()
+        exp.expedition_button_drawn = Mock(return_value=True)
+        _check_skip_first_false(exp, lambda: exp.expedition_select(EXP_BTN_CANCEL))
+        _check_skip_first_false(exp, lambda: exp.expedition_running())
+
 
 if __name__ == '__main__':
     unittest.main()

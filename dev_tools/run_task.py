@@ -52,6 +52,12 @@ def main(argv=None):
         )
         sys.exit(2)
 
+    if scheduler.is_archived_task(task):
+        logger.critical(
+            f'Task `{task}` is archived (ARCHIVED_TASKS) and cannot be run via run_task'
+        )
+        sys.exit(2)
+
     game = scheduler.task_game(task)
     if game is None:
         logger.critical(f'Cannot tell which game `{task}` belongs to')
