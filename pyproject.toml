@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aogs"
-version = "0.4.0"
-description = "Aogs：基于 Alasio 与 Python 3.12 的单模拟器多游戏任务调度脚本，支持苍雾世界、失落之剑、棕色尘埃2、卡厄思梦境、交错战线、嘟嘟脸恶作剧、雷索纳斯、蓝色星原：旅谣等 8 个游戏 95 个任务及 2 个独立工具。"
+version = "0.5.0"
+description = "Aogs：基于 Alasio 与 Python 3.12 的单模拟器多游戏任务调度脚本，支持苍雾世界、失落之剑、棕色尘埃2、卡厄思梦境、交错战线、嘟嘟脸恶作剧、雷索纳斯、蓝色星原：旅谣等 8 个游戏 94 个任务及 2 个独立工具。"
 readme = "README.md"
 requires-python = ">=3.12"
 
