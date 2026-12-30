@@ -1,0 +1,446 @@
+"""Backend API endpoints for Chaos Zero Rogue visual picker panel and event recorder."""
+
+from __future__ import annotations
+
+from deploy.patches import state as patch_state
+from deploy.patches.api_queue_and_games import _resolve_config_mod
+
+_CIRCLED_INDEX = ('①', '②', '③', '④', '⑤', '⑥')
+_CUSTOM_FORM_OPTION = '__custom__'
+_SLOT_ARGS = ('RogueSlot1Member', 'RogueSlot2Member', 'RogueSlot3Member')
+
+
+def _normalize_lang(raw_lang: str) -> str:
+    text = str(raw_lang or '').strip().lower()
+    if text.startswith('en'):
+        return 'en-US'
+    return 'zh-CN'
+
+
+def _clamp_slot(value) -> int:
+    try:
+        slot = int(str(value).strip())
+    except (TypeError, ValueError):
+        return 1
+    return slot if slot in (1, 2, 3) else 1
+
+
+def _read_rogue_cfg(config_name: str, mod) -> dict:
+    from alasio.config.entry.model import ModelConfigRef
+
+    data = mod.config_read(
+        config_name,
+        ModelConfigRef(task=[], group=[('ChaoszeroRogue', 'ChaoszeroRogue')]),
+    )
+    raw = ((data or {}).get('ChaoszeroRogue') or {}).get('ChaoszeroRogue')
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def _build_seen_events_payload() -> dict:
+    from module.chaoszero.rogue import events as rogue_events
+
+    summary = rogue_events.summarize_seen_events()
+    worlds = []
+    total_seen = 0
+    total_all = 0
+    for item in summary:
+        seen = int(item.get('seen', 0) or 0)
+        total = int(item.get('total', 0) or 0)
+        total_seen += seen
+        total_all += total
+        worlds.append({
+            'world': str(item.get('world', '')),
+            'seen': seen,
+            'total': total,
+            'events': [
+                {'id': str(ev_id), 'name': str(ev_name), 'seen': bool(is_seen)}
+                for ev_id, ev_name, is_seen in item.get('events', ())
+            ],
+        })
+    return {
+        'total_seen': total_seen,
+        'total_all': total_all,
+        'worlds': worlds,
+    }
+
+
+def _build_rogue_state_sync(config_name: str, mod, lang: str = 'zh-CN') -> dict:
+    from module.chaoszero.rogue import spark_catalog as sc
+
+    resolved_lang = _normalize_lang(lang)
+    cfg = _read_rogue_cfg(config_name, mod)
+    chars, spark_by_char = sc.spark_catalog()
+    deck_by_char = sc.deck_catalog()
+
+    ordered_chars = sorted(
+        chars,
+        key=lambda entry: (sc.character_name(entry, resolved_lang), entry['id']),
+    )
+    characters = [
+        {'id': entry['id'], 'name': sc.character_name(entry, resolved_lang)}
+        for entry in ordered_chars
+    ]
+    char_map = {item['id']: item['name'] for item in characters}
+
+    slots = [sc.resolve_character_id(cfg.get(arg, '')) for arg in _SLOT_ARGS]
+    remove_member = _clamp_slot(cfg.get('RogueRemoveMember', 1))
+
+    spark_filter = str(cfg.get('RogueSparkFilter') or '')
+    god_spark_filter = str(cfg.get('RogueGodSparkFilter') or '')
+    delete_filter = str(cfg.get('RogueDeleteFilter') or '')
+    spark_check_raw = str(cfg.get('RogueSparkCheckCard') or '').strip()
+
+    spark_rules = sc.parse_spark_filter(spark_filter)
+    norm_spark_rules = {sc.normalize(k): v for k, v in spark_rules.items()}
+    god_rules = sc.parse_god_spark_filter(god_spark_filter)
+    norm_god_rules = {sc.normalize(k): v for k, v in god_rules.items()}
+    delete_rules = dict(sc.parse_delete_filter(delete_filter))
+    norm_delete_rules = {sc.normalize(k): v for k, v in delete_rules.items() if sc.normalize(k)}
+
+    unique_selected: list[tuple[int, str, str]] = []
+    seen_cids: set[str] = set()
+    for slot_idx, cid in enumerate(slots, 1):
+        if cid and cid in char_map and cid not in seen_cids:
+            seen_cids.add(cid)
+            unique_selected.append((slot_idx, cid, char_map[cid]))
+
+    neutral_label = (
+        f'{_CIRCLED_INDEX[5]} 中立闪（原卡 + 随机中立词条）'
+        if resolved_lang == 'zh-CN'
+        else f'{_CIRCLED_INDEX[5]} Neutral spark (base card + random affix)'
+    )
+
+    spark_groups = []
+    spark_check_options = []
+    valid_check_values: set[str] = set()
+    for slot_idx, cid, cname in unique_selected:
+        if cid not in spark_by_char:
+            continue
+        card_entries = []
+        for card in spark_by_char[cid]:
+            card_name = card['name']
+            raw_val = spark_rules.get(card_name) or norm_spark_rules.get(sc.normalize(card_name), '')
+            norm_choice = sc.parse_form_choice(raw_val)
+            forms = [{'index': int(f['index']), 'desc': str(f['desc'])} for f in card['forms']]
+            summary = ''
+            is_custom = False
+            if norm_choice == sc.NEUTRAL_FORM_VALUE:
+                current = sc.NEUTRAL_FORM_VALUE
+                summary = neutral_label
+            elif norm_choice in ('1', '2', '3', '4', '5') and int(norm_choice) <= len(forms):
+                current = norm_choice
+                form = forms[int(norm_choice) - 1]
+                summary = f"{_CIRCLED_INDEX[form['index'] - 1]} {form['desc']}"
+            elif raw_val:
+                current = _CUSTOM_FORM_OPTION
+                is_custom = True
+                summary = raw_val
+            else:
+                current = ''
+
+            if spark_rules.get(card_name) and summary:
+                spark_check_options.append({
+                    'value': card_name,
+                    'label': f'{card_name} · {summary}',
+                })
+                valid_check_values.add(card_name)
+
+            selected_gods = list(
+                god_rules.get(card_name)
+                or norm_god_rules.get(sc.normalize(card_name), ())
+            )
+            available_gods = [
+                {
+                    'desc': str(entry['desc']),
+                    'god_name': str(entry.get('god_name') or ''),
+                    'is_sortie': bool(entry.get('is_sortie')),
+                }
+                for entry in sc.god_spark_option_entries(card, current)
+                if entry['desc'] not in selected_gods
+            ]
+            card_entries.append({
+                'id': str(card['id']),
+                'name': card_name,
+                'raw_val': raw_val,
+                'current': current,
+                'is_custom': is_custom,
+                'summary': summary,
+                'forms': forms,
+                'selected_gods': selected_gods,
+                'available_gods': available_gods,
+            })
+        spark_groups.append({
+            'slot': slot_idx,
+            'cid': cid,
+            'name': cname,
+            'cards': card_entries,
+        })
+
+    ordered_remove = [item for item in unique_selected if item[0] == remove_member] + [
+        item for item in unique_selected if item[0] != remove_member
+    ]
+    remove_groups = []
+    for slot_idx, cid, cname in ordered_remove:
+        if cid not in deck_by_char:
+            continue
+        card_entries = []
+        for card in deck_by_char[cid]:
+            card_name = card['name']
+            max_count = int(card['count'])
+            raw_count = delete_rules.get(card_name)
+            if raw_count is None:
+                raw_count = norm_delete_rules.get(sc.normalize(card_name), 0)
+            current = min(max_count, max(0, int(raw_count)))
+            card_entries.append({
+                'id': str(card['id']),
+                'name': card_name,
+                'kind': str(card['kind']),
+                'max_count': max_count,
+                'current': current,
+            })
+        remove_groups.append({
+            'slot': slot_idx,
+            'cid': cid,
+            'name': cname,
+            'is_priority': slot_idx == remove_member,
+            'cards': card_entries,
+        })
+
+    return {
+        'ok': True,
+        'config': config_name,
+        'lang': resolved_lang,
+        'characters': characters,
+        'slots': slots,
+        'remove_member': remove_member,
+        'spark_groups': spark_groups,
+        'spark_check_card': spark_check_raw if spark_check_raw in valid_check_values else '',
+        'spark_check_card_raw': spark_check_raw,
+        'spark_check_options': spark_check_options,
+        'remove_groups': remove_groups,
+        'raw': {
+            'spark_filter': spark_filter,
+            'god_spark_filter': god_spark_filter,
+            'delete_filter': delete_filter,
+        },
+        'seen_events': _build_seen_events_payload(),
+    }
+
+
+def _apply_rogue_update_sync(config_name: str, mod, lang: str, body: dict) -> dict:
+    from alasio.backend.topic import _config_event
+    from alasio.config.entry.model import ConfigSetEvent
+    from module.chaoszero.rogue import spark_catalog as sc
+
+    action = str(body.get('action') or '').strip()
+    if not action:
+        raise ValueError('Missing action')
+
+    cfg = _read_rogue_cfg(config_name, mod)
+    _, spark_by_char = sc.spark_catalog()
+    events: list[ConfigSetEvent] = []
+
+    if action == 'set_slot':
+        try:
+            slot = int(body.get('slot'))
+        except (TypeError, ValueError) as exc:
+            raise ValueError('Invalid slot') from exc
+        if slot not in (1, 2, 3):
+            raise ValueError('slot must be 1, 2, or 3')
+        raw_cid = str(body.get('cid') or '').strip()
+        cid = sc.resolve_character_id(raw_cid) if raw_cid else ''
+        if cid and cid not in spark_by_char:
+            raise ValueError(f'Unknown character id: {raw_cid}')
+        events.append(ConfigSetEvent(
+            task='ChaoszeroRogue',
+            group='ChaoszeroRogue',
+            arg=_SLOT_ARGS[slot - 1],
+            value=cid,
+        ))
+    elif action == 'set_remove_member':
+        try:
+            slot = int(body.get('slot'))
+        except (TypeError, ValueError) as exc:
+            raise ValueError('Invalid slot') from exc
+        if slot not in (1, 2, 3):
+            raise ValueError('slot must be 1, 2, or 3')
+        events.append(ConfigSetEvent(
+            task='ChaoszeroRogue',
+            group='ChaoszeroRogue',
+            arg='RogueRemoveMember',
+            value=slot,
+        ))
+    elif action == 'set_spark_form':
+        card_name = str(body.get('card_name') or '').strip()
+        if not card_name:
+            raise ValueError('Missing card_name')
+        choice = str(body.get('choice') if body.get('choice') is not None else '').strip()
+        if choice == _CUSTOM_FORM_OPTION:
+            return _build_rogue_state_sync(config_name, mod, lang)
+        current = str(cfg.get('RogueSparkFilter') or '')
+        updated = sc.update_spark_filter(current, card_name, choice)
+        events.append(ConfigSetEvent(
+            task='ChaoszeroRogue',
+            group='ChaoszeroRogue',
+            arg='RogueSparkFilter',
+            value=updated,
+        ))
+    elif action == 'add_god_spark':
+        card_name = str(body.get('card_name') or '').strip()
+        affix = str(body.get('affix') or '').strip()
+        if not card_name or not affix:
+            raise ValueError('Missing card_name or affix')
+        current = str(cfg.get('RogueGodSparkFilter') or '')
+        rules = sc.parse_god_spark_filter(current)
+        norm_rules = {sc.normalize(k): v for k, v in rules.items()}
+        items = list(rules.get(card_name) or norm_rules.get(sc.normalize(card_name), ()))
+        if affix not in items:
+            items.append(affix)
+        updated = sc.update_god_spark_filter(current, card_name, items)
+        events.append(ConfigSetEvent(
+            task='ChaoszeroRogue',
+            group='ChaoszeroRogue',
+            arg='RogueGodSparkFilter',
+            value=updated,
+        ))
+    elif action == 'god_spark_action':
+        card_name = str(body.get('card_name') or '').strip()
+        op = str(body.get('op') or '').strip()
+        if not card_name or op not in ('up', 'del', 'clear'):
+            raise ValueError('Invalid card_name or op')
+        current = str(cfg.get('RogueGodSparkFilter') or '')
+        rules = sc.parse_god_spark_filter(current)
+        norm_rules = {sc.normalize(k): v for k, v in rules.items()}
+        items = list(rules.get(card_name) or norm_rules.get(sc.normalize(card_name), ()))
+        if op == 'clear':
+            items = []
+        else:
+            try:
+                idx = int(body.get('index'))
+            except (TypeError, ValueError) as exc:
+                raise ValueError('Invalid index') from exc
+            if op == 'up' and 1 <= idx < len(items):
+                items[idx - 1], items[idx] = items[idx], items[idx - 1]
+            elif op == 'del' and 0 <= idx < len(items):
+                items.pop(idx)
+        updated = sc.update_god_spark_filter(current, card_name, items)
+        events.append(ConfigSetEvent(
+            task='ChaoszeroRogue',
+            group='ChaoszeroRogue',
+            arg='RogueGodSparkFilter',
+            value=updated,
+        ))
+    elif action == 'set_spark_check_card':
+        card_name = str(body.get('card_name') or '').strip()
+        events.append(ConfigSetEvent(
+            task='ChaoszeroRogue',
+            group='ChaoszeroRogue',
+            arg='RogueSparkCheckCard',
+            value=card_name,
+        ))
+    elif action == 'set_remove_card':
+        card_name = str(body.get('card_name') or '').strip()
+        if not card_name:
+            raise ValueError('Missing card_name')
+        try:
+            count = int(body.get('count'))
+        except (TypeError, ValueError) as exc:
+            raise ValueError('Invalid count') from exc
+        if count < 0:
+            raise ValueError('count must be >= 0')
+        current = str(cfg.get('RogueDeleteFilter') or '')
+        updated = sc.update_delete_filter(current, card_name, count)
+        events.append(ConfigSetEvent(
+            task='ChaoszeroRogue',
+            group='ChaoszeroRogue',
+            arg='RogueDeleteFilter',
+            value=updated,
+        ))
+    else:
+        raise ValueError(f'Unknown action: {action}')
+
+    ok, responses = mod.config_batch_set(config_name, events)
+    if not ok:
+        raise RuntimeError('Failed to save ChaoszeroRogue configuration')
+    if responses:
+        _config_event.on_config_event(config_name, responses)
+    return _build_rogue_state_sync(config_name, mod, lang)
+
+
+async def _aogs_chaoszero_rogue_state(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    config_name = str(request.query_params.get('config') or '').strip()
+    lang = str(request.query_params.get('lang') or 'zh-CN')
+    if not config_name:
+        return JSONResponse({'ok': False, 'error': 'Missing config'}, status_code=400, headers=patch_state._NO_CACHE_HEADERS)
+    mod, status, msg = await _resolve_config_mod(config_name)
+    if status != 200 or mod is None:
+        return JSONResponse({'ok': False, 'error': msg or 'Mod not found'}, status_code=status, headers=patch_state._NO_CACHE_HEADERS)
+    try:
+        payload = await trio.to_thread.run_sync(_build_rogue_state_sync, config_name, mod, lang)
+    except Exception as exc:
+        return JSONResponse({'ok': False, 'error': str(exc)}, status_code=500, headers=patch_state._NO_CACHE_HEADERS)
+    return JSONResponse(payload, headers=patch_state._NO_CACHE_HEADERS)
+
+
+async def _aogs_chaoszero_rogue_update(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    body, err = await patch_state._read_json_body(request)
+    if err:
+        return JSONResponse({'ok': False, 'error': err}, status_code=400, headers=patch_state._NO_CACHE_HEADERS)
+    config_name = str(body.get('config') or '').strip()
+    lang = str(body.get('lang') or 'zh-CN')
+    if not config_name:
+        return JSONResponse({'ok': False, 'error': 'Missing config'}, status_code=400, headers=patch_state._NO_CACHE_HEADERS)
+    mod, status, msg = await _resolve_config_mod(config_name)
+    if status != 200 or mod is None:
+        return JSONResponse({'ok': False, 'error': msg or 'Mod not found'}, status_code=status, headers=patch_state._NO_CACHE_HEADERS)
+    try:
+        payload = await trio.to_thread.run_sync(_apply_rogue_update_sync, config_name, mod, lang, body)
+    except ValueError as exc:
+        return JSONResponse({'ok': False, 'error': str(exc)}, status_code=400, headers=patch_state._NO_CACHE_HEADERS)
+    except Exception as exc:
+        return JSONResponse({'ok': False, 'error': str(exc)}, status_code=500, headers=patch_state._NO_CACHE_HEADERS)
+    return JSONResponse(payload, headers=patch_state._NO_CACHE_HEADERS)
+
+
+async def _aogs_chaoszero_rogue_seen_events(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    try:
+        seen_events = await trio.to_thread.run_sync(_build_seen_events_payload)
+    except Exception as exc:
+        return JSONResponse({'ok': False, 'error': str(exc)}, status_code=500, headers=patch_state._NO_CACHE_HEADERS)
+    return JSONResponse({'ok': True, 'seen_events': seen_events}, headers=patch_state._NO_CACHE_HEADERS)
+
+
+async def _aogs_chaoszero_rogue_seen_events_clear(request):
+    import trio
+    from starlette.responses import JSONResponse
+
+    from module.chaoszero.rogue import events as rogue_events
+
+    try:
+        cleared = await trio.to_thread.run_sync(rogue_events.clear_seen_events)
+        if not cleared:
+            return JSONResponse({'ok': False, 'error': 'Failed to clear event records'}, status_code=500, headers=patch_state._NO_CACHE_HEADERS)
+        seen_events = await trio.to_thread.run_sync(_build_seen_events_payload)
+    except Exception as exc:
+        return JSONResponse({'ok': False, 'error': str(exc)}, status_code=500, headers=patch_state._NO_CACHE_HEADERS)
+    return JSONResponse({'ok': True, 'seen_events': seen_events}, headers=patch_state._NO_CACHE_HEADERS)
+
+
+def get_routes():
+    from starlette.routing import Route
+
+    return [
+        Route('/api/aogs/chaoszero-rogue/state', _aogs_chaoszero_rogue_state, methods=['GET']),
+        Route('/api/aogs/chaoszero-rogue/update', _aogs_chaoszero_rogue_update, methods=['POST']),
+        Route('/api/aogs/chaoszero-rogue/seen-events', _aogs_chaoszero_rogue_seen_events, methods=['GET']),
+        Route('/api/aogs/chaoszero-rogue/seen-events/clear', _aogs_chaoszero_rogue_seen_events_clear, methods=['POST']),
+    ]

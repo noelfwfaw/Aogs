@@ -1428,11 +1428,11 @@
   color: var(--primary);
 }
 
-/* Inline Rogue event selector inside ChaoszeroRogue card */
+/* Inline Rogue visual picker & event selector inside ChaoszeroRogue card */
 .aogs-rogue-inline-panel {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
   margin-top: 16px;
   padding: 16px var(--card-spacing, 24px) 0;
   border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
@@ -1448,6 +1448,286 @@
   font-size: 13.5px;
   font-weight: 600;
   color: var(--foreground);
+}
+
+.aogs-rogue-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
+}
+
+.aogs-rogue-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.aogs-rogue-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aogs-rogue-status-ok {
+  font-size: 11.5px;
+  color: #15803d;
+}
+
+.dark .aogs-rogue-status-ok {
+  color: #86efac;
+}
+
+.aogs-rogue-status-err {
+  font-size: 11.5px;
+  color: #b91c1c;
+}
+
+.dark .aogs-rogue-status-err {
+  color: #fca5a5;
+}
+
+.aogs-rogue-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .aogs-rogue-slots-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.aogs-rogue-slot-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.aogs-rogue-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.aogs-rogue-select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.aogs-rogue-select:focus {
+  border-color: var(--primary);
+}
+
+.aogs-rogue-select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.aogs-rogue-char-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--card) 85%, var(--background));
+}
+
+.aogs-rogue-char-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.aogs-rogue-card-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.aogs-rogue-card-item:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.aogs-rogue-card-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.aogs-rogue-god-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.aogs-rogue-god-help {
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.aogs-rogue-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.aogs-rogue-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 90%, transparent);
+  background: var(--background);
+  overflow: hidden;
+}
+
+.aogs-rogue-chip-btn {
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 11px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+
+.aogs-rogue-chip-btn:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.aogs-rogue-chip-del {
+  border-left: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.aogs-rogue-mini-btn {
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+.aogs-rogue-check-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+}
+
+.aogs-rogue-remove-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .aogs-rogue-remove-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.aogs-rogue-remove-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  background: var(--background);
+}
+
+.aogs-rogue-remove-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aogs-rogue-remove-select {
+  width: auto;
+  min-width: 112px;
+  flex-shrink: 0;
+}
+
+.aogs-rogue-details {
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--card) 90%, var(--background));
+  padding: 6px 10px;
+}
+
+.aogs-rogue-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+  user-select: none;
+}
+
+.aogs-rogue-raw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.aogs-rogue-raw-pre {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.aogs-rogue-recorder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.aogs-rogue-seen-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: 11.5px;
+}
+
+.aogs-rogue-seen-row {
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+}
+
+.aogs-rogue-seen-row.is-seen {
+  color: #15803d;
+}
+
+.dark .aogs-rogue-seen-row.is-seen {
+  color: #86efac;
 }
 
 /* Overview Games section replaced by Resonance live status */

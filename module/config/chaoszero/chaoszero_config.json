@@ -335,6 +335,29 @@
         "dt": "checkbox",
         "value": true
       },
+      "RogueRoute": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueRoute",
+        "dt": "select",
+        "value": "均衡",
+        "option": ["均衡", "优先进攻", "优先事件"]
+      },
+      "RogueAvoidElite": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueAvoidElite",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueHerald": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueHerald",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3]
+      },
       "RogueCookingDish1": {
         "task": "ChaoszeroRogue",
         "group": "ChaoszeroRogue",
@@ -383,12 +406,97 @@
         "value": "兩者都要",
         "option": ["兩者都要", "料理1", "料理2", "不要"]
       },
+      "RogueMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueMember",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3]
+      },
+      "RogueGodSparkFirst": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueGodSparkFirst",
+        "dt": "checkbox",
+        "value": false
+      },
+      "RogueSparkCheck": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSparkCheck",
+        "dt": "checkbox",
+        "value": false
+      },
+      "RogueRemoveMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueRemoveMember",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3]
+      },
+      "RogueMeditate": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueMeditate",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueCopyMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCopyMember",
+        "dt": "select",
+        "value": 0,
+        "option": [0, 1, 2, 3]
+      },
+      "RogueCopyCard": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCopyCard",
+        "dt": "input",
+        "value": "劍之雨"
+      },
+      "RogueSeasonMemoryCard": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSeasonMemoryCard",
+        "dt": "select",
+        "value": "記憶：壓抑",
+        "option": ["記憶：壓抑", "記憶：渴望", "記憶：王國", "記憶：金光", "記憶：怨懟", "記憶：女子", "記憶：貪婪", "記憶：萬花筒", "記憶：喪失"]
+      },
+      "RogueSeasonMemoryMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSeasonMemoryMember",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3]
+      },
+      "RogueSeasonMemoryFallbackMember": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueSeasonMemoryFallbackMember",
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3]
+      },
+      "RogueEquipFilter": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueEquipFilter",
+        "dt": "textarea",
+        "value": "",
+        "layout": "vert"
+      },
       "RoguePick": {
         "task": "ChaoszeroRogue",
         "group": "ChaoszeroRogue",
         "arg": "RoguePick",
-        "dt": "input-int",
-        "value": 1
+        "dt": "select",
+        "value": 1,
+        "option": [1, 2, 3]
       },
       "RogueFateMainFilter": {
         "task": "ChaoszeroRogue",
@@ -411,173 +519,6 @@
         "dt": "checkbox",
         "value": false
       },
-      "RogueHerald": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueHerald",
-        "dt": "input-int",
-        "value": 1
-      },
-      "RogueRoute": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueRoute",
-        "dt": "select",
-        "value": "均衡",
-        "option": ["均衡", "优先进攻", "优先事件"]
-      },
-      "RogueAvoidElite": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueAvoidElite",
-        "dt": "checkbox",
-        "value": true
-      },
-      "RogueMeditate": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueMeditate",
-        "dt": "checkbox",
-        "value": true
-      },
-      "RogueCure": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueCure",
-        "dt": "checkbox",
-        "value": true
-      },
-      "RogueMember": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueMember",
-        "dt": "input-int",
-        "value": 1
-      },
-      "RogueSlot1Member": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSlot1Member",
-        "dt": "input",
-        "value": ""
-      },
-      "RogueSlot2Member": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSlot2Member",
-        "dt": "input",
-        "value": ""
-      },
-      "RogueSlot3Member": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSlot3Member",
-        "dt": "input",
-        "value": ""
-      },
-      "RogueRemoveMember": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueRemoveMember",
-        "dt": "input-int",
-        "value": 1
-      },
-      "RogueDelete": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueDelete",
-        "dt": "input-int",
-        "value": 3
-      },
-      "RogueDeleteFilter": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueDeleteFilter",
-        "dt": "textarea",
-        "value": "",
-        "layout": "vert"
-      },
-      "RogueSparkFilter": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSparkFilter",
-        "dt": "textarea",
-        "value": "",
-        "layout": "vert"
-      },
-      "RogueGodSparkFilter": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueGodSparkFilter",
-        "dt": "textarea",
-        "value": "",
-        "layout": "vert"
-      },
-      "RogueGodSparkFirst": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueGodSparkFirst",
-        "dt": "checkbox",
-        "value": false
-      },
-      "RogueSparkCheck": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSparkCheck",
-        "dt": "checkbox",
-        "value": false
-      },
-      "RogueSparkCheckCard": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSparkCheckCard",
-        "dt": "input",
-        "value": ""
-      },
-      "RogueCopyMember": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueCopyMember",
-        "dt": "input-int",
-        "value": 0
-      },
-      "RogueCopyCard": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueCopyCard",
-        "dt": "input",
-        "value": "劍之雨"
-      },
-      "RogueSeasonMemoryCard": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSeasonMemoryCard",
-        "dt": "select",
-        "value": "記憶：壓抑",
-        "option": ["記憶：壓抑", "記憶：渴望", "記憶：王國", "記憶：金光", "記憶：怨懟", "記憶：女子", "記憶：貪婪", "記憶：萬花筒", "記憶：喪失"]
-      },
-      "RogueSeasonMemoryMember": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSeasonMemoryMember",
-        "dt": "input-int",
-        "value": 1
-      },
-      "RogueSeasonMemoryFallbackMember": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueSeasonMemoryFallbackMember",
-        "dt": "input-int",
-        "value": 1
-      },
-      "RogueEquipFilter": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueEquipFilter",
-        "dt": "textarea",
-        "value": "",
-        "layout": "vert"
-      },
       "RogueEventPick": {
         "task": "ChaoszeroRogue",
         "group": "ChaoszeroRogue",
@@ -596,15 +537,9 @@
         "task": "ChaoszeroRogue",
         "group": "ChaoszeroRogue",
         "arg": "RogueSaveKeep",
-        "dt": "input-int",
-        "value": 0
-      },
-      "RogueLoop": {
-        "task": "ChaoszeroRogue",
-        "group": "ChaoszeroRogue",
-        "arg": "RogueLoop",
-        "dt": "checkbox",
-        "value": true
+        "dt": "select",
+        "value": 0,
+        "option": [0, 1, 2, 3]
       },
       "RogueRuns": {
         "task": "ChaoszeroRogue",
@@ -613,12 +548,26 @@
         "dt": "input-int",
         "value": 1
       },
+      "RogueLoop": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueLoop",
+        "dt": "checkbox",
+        "value": true
+      },
       "RogueStopBeacon": {
         "task": "ChaoszeroRogue",
         "group": "ChaoszeroRogue",
         "arg": "RogueStopBeacon",
         "dt": "input-int",
         "value": 0
+      },
+      "RogueCure": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCure",
+        "dt": "checkbox",
+        "value": true
       }
     }
   }

@@ -90,136 +90,187 @@ class RogueSparkCatalogTest(unittest.TestCase):
         self.assertEqual(ordered, [('水護盾', 1), ('劍光', 2)])
 
 
-class FakePin(dict):
-    def __getitem__(self, key):
-        return self.get(key)
+class RogueSparkAlasioAPITest(unittest.TestCase):
+    def _make_fake_mod(self, initial_cfg):
+        store = dict(initial_cfg)
+        mod = MagicMock()
 
+        def fake_read(_config_name, _ref):
+            return {'ChaoszeroRogue': {'ChaoszeroRogue': dict(store)}}
 
-@unittest.skip('ALGS PyWebIO AlasGUI / rogue_panel removed in Alasio')
-class RogueSparkWebUITest(unittest.TestCase):
-    def _make_gui(self):
-        gui = webui_app.AlasGUI.__new__(webui_app.AlasGUI)
-        gui.alas_name = 'template'
-        gui.alas_config = MagicMock()
-        gui.alas_config.read_file.return_value = {
-            'ChaoszeroRogue': {
-                'ChaoszeroRogue': {
-                    'RogueSlot1Member': '',
-                    'RogueSlot2Member': '',
-                    'RogueSlot3Member': '',
-                    'RogueSparkFilter': '',
-                }
-            }
+        def fake_batch_set(_config_name, events):
+            resps = []
+            for ev in events:
+                store[ev.arg] = ev.value
+                resps.append(ev)
+            return True, resps
+
+        mod.config_read.side_effect = fake_read
+        mod.config_batch_set.side_effect = fake_batch_set
+        return mod, store
+
+    def _make_req(self, method, path, body=None, query=''):
+        import json
+        from starlette.requests import Request
+
+        raw = json.dumps(body).encode('utf-8') if body is not None else b''
+
+        async def _receive():
+            return {'type': 'http.request', 'body': raw, 'more_body': False}
+
+        scope = {
+            'type': 'http',
+            'method': method,
+            'path': path,
+            'query_string': query.encode('utf-8'),
+            'headers': [(b'content-type', b'application/json')] if body is not None else [],
         }
-        gui.modified_config_queue = queue.Queue()
-        gui._rogue_spark_active = True
-        gui._rogue_hidden_values = {'RogueSparkFilter': '', 'RogueDeleteFilter': ''}
-        return gui
+        return Request(scope, receive=_receive)
 
-    def test_character_options_include_unselected_and_all_characters(self):
-        with patch.object(rogue_panel, 'pin', FakePin()), \
-                patch.object(webui_app.lang, 'LANG', 'zh-CN'), \
-                patch.object(rogue_panel, 't', side_effect=lambda k, *_: k):
-            options, labels = webui_app.AlasGUI._rogue_character_options()
-        self.assertEqual(options[0], '')
-        self.assertEqual(labels[0], 'Gui.Rogue.Unselected')
-        self.assertEqual(len(options), 43)
-        self.assertEqual(len(labels), 43)
-        self.assertIn('30136', options)
-        self.assertIn('30138', options)
-        self.assertIn('30142', options)
+    def test_state_and_update_cover_slots_sparks_gods_check_and_remove(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import trio
+        from deploy.patches import api_chaoszero_rogue
+        from module.chaoszero.rogue import events as rogue_events
 
-    def test_render_empty_slots_shows_empty_hint(self):
-        gui = self._make_gui()
-        fake_pin = FakePin()
-        texts = []
-
-        def fake_text(val):
-            texts.append(val)
-            m = MagicMock()
-            m.style.return_value = m
-            return m
-
-        with patch.object(rogue_panel, 'pin', fake_pin), \
-                patch.object(rogue_panel, 't', side_effect=lambda k, *_: k), \
-                patch.object(rogue_panel, 'use_scope'), \
-                patch.object(rogue_panel, 'put_text', side_effect=fake_text), \
-                patch.object(rogue_panel, 'put_arg_select') as mock_select, \
-                patch.object(rogue_panel, 'pin_on_change'):
-            gui._render_rogue_spark_picker()
-
-        self.assertIn('Gui.Rogue.SparkPickerEmpty', texts)
-        mock_select.assert_called_once()
-        target = mock_select.call_args[0][0]
-        self.assertEqual(target['options'], [''])
-        self.assertEqual(target['value'], '')
-
-    def test_render_selected_slots_and_sync_card_change(self):
-        gui = self._make_gui()
-        gui._rogue_hidden_values['RogueSparkFilter'] = 'G和弦 = 3\n慢板 = 自訂關鍵詞\n劍之雨 = 2'
-        gui._rogue_hidden_values['RogueDeleteFilter'] = '增幅治療 = 2'
-        fake_pin = FakePin({
-            'ChaoszeroRogue_ChaoszeroRogue_RogueSlot1Member': '1003',
-            'ChaoszeroRogue_ChaoszeroRogue_RogueSlot2Member': '1004',
-            'ChaoszeroRogue_ChaoszeroRogue_RogueSlot3Member': '1003',
+        mod, store = self._make_fake_mod({
+            'RogueSlot1Member': 'custom_blazebel',
+            'RogueSlot2Member': '',
+            'RogueSlot3Member': '',
+            'RogueRemoveMember': 1,
+            'RogueSparkFilter': 'G和弦 = 3\n慢板 = 自訂關鍵詞\n劍之雨 = 2',
+            'RogueGodSparkFilter': '',
+            'RogueDeleteFilter': '增幅治療 = 2',
+            'RogueSparkCheckCard': '',
         })
-        rendered = []
 
-        def fake_arg_select(kwargs):
-            rendered.append(kwargs)
-            return MagicMock()
+        with TemporaryDirectory() as directory:
+            seen_path = Path(directory) / 'rogue_event_seen.json'
+            with patch.object(rogue_events, 'EVENT_SEEN_FILE', str(seen_path)), \
+                    patch('alasio.backend.topic._config_event.on_config_event') as mock_emit:
+                state = api_chaoszero_rogue._build_rogue_state_sync('demo', mod, 'zh-CN')
+                self.assertEqual(len(state['characters']), 42)
+                char_ids = [c['id'] for c in state['characters']]
+                self.assertIn('30136', char_ids)
+                self.assertIn('30138', char_ids)
+                self.assertIn('30142', char_ids)
+                # Legacy alias resolves to 30136
+                self.assertEqual(state['slots'], ['30136', '', ''])
+                self.assertEqual(len(state['spark_groups']), 1)
 
-        def fake_text(val):
-            m = MagicMock()
-            m.style.return_value = m
-            return m
+                # Update slots (1003, 1004, duplicate 1003)
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_slot', 'slot': 1, 'cid': '1003'}
+                )
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_slot', 'slot': 2, 'cid': '1004'}
+                )
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_slot', 'slot': 3, 'cid': '1003'}
+                )
+                self.assertEqual(len(state['spark_groups']), 2)
+                self.assertEqual(sum(len(g['cards']) for g in state['spark_groups']), 8)
+                self.assertEqual(sum(len(g['cards']) for g in state['remove_groups']), 14)
 
-        with patch.object(rogue_panel, 'pin', fake_pin), \
-                patch.object(webui_app.lang, 'LANG', 'zh-CN'), \
-                patch.object(rogue_panel, 't', side_effect=lambda k, *_, **__: k), \
-                patch.object(rogue_panel, 'use_scope'), \
-                patch.object(rogue_panel, 'put_text', side_effect=fake_text), \
-                patch.object(rogue_panel, 'put_arg_select', side_effect=fake_arg_select), \
-                patch.object(rogue_panel, 'pin_on_change') as mock_watch:
-            gui._render_rogue_pickers()
-            # Spark picker: 4 cards for 1003 + 4 cards for 1004 = 8;
-            # Remove picker: 7 distinct cards for 1003 + 7 for 1004 = 14. Total = 22.
-            spark_items = [item for item in rendered if item['name'].startswith('rogue_spark_card_')]
-            remove_items = [item for item in rendered if item['name'].startswith('rogue_remove_card_')]
-            self.assertEqual(len(spark_items), 8)
-            self.assertEqual(len(remove_items), 14)
+                # Check custom preserved & form update works
+                spark_by_name = {c['name']: c for g in state['spark_groups'] for c in g['cards']}
+                self.assertEqual(spark_by_name['G和弦']['current'], '3')
+                self.assertEqual(spark_by_name['慢板']['current'], '__custom__')
+                self.assertTrue(spark_by_name['慢板']['is_custom'])
+                self.assertEqual(spark_by_name['連續擊發']['current'], '')
 
-            spark_by_title = {item['title']: item for item in spark_items}
-            self.assertEqual(spark_by_title['G和弦']['value'], '3')
-            self.assertEqual(spark_by_title['慢板']['value'], rogue_panel.ROGUE_SPARK_CUSTOM_OPTION)
-            self.assertEqual(spark_by_title['連續擊發']['value'], '')
+                # Setting __custom__ is a no-op
+                before_spark = store['RogueSparkFilter']
+                api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_spark_form', 'card_name': '慢板', 'choice': '__custom__'}
+                )
+                self.assertEqual(store['RogueSparkFilter'], before_spark)
 
-            remove_by_title = {item['title']: item for item in remove_items}
-            self.assertEqual(remove_by_title['增幅治療']['value'], '2')
-            self.assertEqual(remove_by_title['增幅治療']['options'], ['0', '1', '2'])
-            self.assertEqual(remove_by_title['掃弦']['options'], ['0', '1'])
-            self.assertEqual(mock_watch.call_count, 31)
-            for call in mock_watch.call_args_list:
-                self.assertTrue(call[1].get('clear'))
+                # Set spark form + neutral spark alias
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_spark_form', 'card_name': '連續擊發', 'choice': '6'}
+                )
+                self.assertIn('連續擊發 = 6', store['RogueSparkFilter'])
+                self.assertIn('劍之雨 = 2', store['RogueSparkFilter'])
+                self.assertIn('慢板 = 自訂關鍵詞', store['RogueSparkFilter'])
 
-            rendered.clear()
-            gui._on_rogue_spark_card_change('連續擊發', '4')
-            gui._on_rogue_remove_card_change('掃弦', '1')
+                # Retry check options & selection
+                opt_vals = [o['value'] for o in state['spark_check_options']]
+                self.assertCountEqual(opt_vals, ['G和弦', '慢板', '連續擊發'])
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_spark_check_card', 'card_name': 'G和弦'}
+                )
+                self.assertEqual(state['spark_check_card'], 'G和弦')
 
-        saved_spark = gui._rogue_hidden_values['RogueSparkFilter']
-        self.assertIn('連續擊發 = 4', saved_spark)
-        self.assertIn('劍之雨 = 2', saved_spark)
-        self.assertIn('慢板 = 自訂關鍵詞', saved_spark)
-        saved_delete = gui._rogue_hidden_values['RogueDeleteFilter']
-        self.assertIn('增幅治療 = 2', saved_delete)
-        self.assertIn('掃弦 = 1', saved_delete)
+                # God spark add / reorder / delete / clear
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'add_god_spark', 'card_name': 'G和弦', 'affix': '獲得AP1'}
+                )
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'add_god_spark', 'card_name': 'G和弦', 'affix': '此卡牌費用減少1'}
+                )
+                self.assertEqual(store['RogueGodSparkFilter'], 'G和弦 = 獲得AP1 > 此卡牌費用減少1')
+                api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'god_spark_action', 'card_name': 'G和弦', 'op': 'up', 'index': 1}
+                )
+                self.assertEqual(store['RogueGodSparkFilter'], 'G和弦 = 此卡牌費用減少1 > 獲得AP1')
+                api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'god_spark_action', 'card_name': 'G和弦', 'op': 'del', 'index': 0}
+                )
+                self.assertEqual(store['RogueGodSparkFilter'], 'G和弦 = 獲得AP1')
+                api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'god_spark_action', 'card_name': 'G和弦', 'op': 'clear'}
+                )
+                self.assertEqual(store['RogueGodSparkFilter'], '')
 
-        q1 = gui.modified_config_queue.get_nowait()
-        q2 = gui.modified_config_queue.get_nowait()
-        self.assertEqual(q1['name'], 'ChaoszeroRogue.ChaoszeroRogue.RogueSparkFilter')
-        self.assertEqual(q1['value'], saved_spark)
-        self.assertEqual(q2['name'], 'ChaoszeroRogue.ChaoszeroRogue.RogueDeleteFilter')
-        self.assertEqual(q2['value'], saved_delete)
+                # Remove card & priority slot reorder
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_remove_card', 'card_name': '掃弦', 'count': 1}
+                )
+                self.assertIn('掃弦 = 1', store['RogueDeleteFilter'])
+                self.assertIn('增幅治療 = 2', store['RogueDeleteFilter'])
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_remove_member', 'slot': 2}
+                )
+                self.assertEqual(state['remove_groups'][0]['slot'], 2)
+                self.assertTrue(state['remove_groups'][0]['is_priority'])
+                self.assertGreaterEqual(mock_emit.call_count, 10)
+
+                # Starlette endpoint validation (400 / 404 / 200)
+                async def _check_http():
+                    import json
+                    from types import SimpleNamespace
+
+                    r_missing = await api_chaoszero_rogue._aogs_chaoszero_rogue_state(
+                        self._make_req('GET', '/api/aogs/chaoszero-rogue/state')
+                    )
+                    self.assertEqual(r_missing.status_code, 400)
+
+                    fake_resolve = lambda name: (mod, 200, '') if name == 'demo' else (None, 404, 'Config not found')
+                    with patch.object(api_chaoszero_rogue, '_resolve_config_mod', side_effect=fake_resolve):
+                        r_404 = await api_chaoszero_rogue._aogs_chaoszero_rogue_state(
+                            self._make_req('GET', '/api/aogs/chaoszero-rogue/state', query='config=missing')
+                        )
+                        self.assertEqual(r_404.status_code, 404)
+
+                        r_ok = await api_chaoszero_rogue._aogs_chaoszero_rogue_state(
+                            self._make_req('GET', '/api/aogs/chaoszero-rogue/state', query='config=demo&lang=zh-CN')
+                        )
+                        self.assertEqual(r_ok.status_code, 200)
+                        self.assertEqual(json.loads(r_ok.body)['slots'], ['1003', '1004', '1003'])
+
+                        r_bad = await api_chaoszero_rogue._aogs_chaoszero_rogue_update(
+                            self._make_req('POST', '/api/aogs/chaoszero-rogue/update', {'config': 'demo', 'action': 'bogus'})
+                        )
+                        self.assertEqual(r_bad.status_code, 400)
+
+                        r_bad_char = await api_chaoszero_rogue._aogs_chaoszero_rogue_update(
+                            self._make_req('POST', '/api/aogs/chaoszero-rogue/update', {'config': 'demo', 'action': 'set_slot', 'slot': 1, 'cid': 'not_a_char'})
+                        )
+                        self.assertEqual(r_bad_char.status_code, 400)
+
+                trio.run(_check_http)
 
     def test_god_spark_catalog_and_ordered_filter_helpers(self):
         _, by_char = rogue_cards.spark_catalog()
@@ -258,207 +309,149 @@ class RogueSparkWebUITest(unittest.TestCase):
         self.assertEqual(updated, '劍之雨 = 獲得AP1 > 此卡牌費用減少1')
         self.assertEqual(rogue_cards.update_god_spark_filter(updated, '劍之雨', []), '')
 
-    def test_god_spark_webui_multiselect_reorder_and_clear(self):
-        gui = self._make_gui()
-        fake_pin = FakePin({'ChaoszeroRogue_ChaoszeroRogue_RogueSlot1Member': '1003'})
-        btn_groups = []
-        selects = []
+    def test_frontend_inline_rogue_panel_interactions(self):
+        from tests.test_deploy_updater import _run_node_queue_ui_script
 
-        def fake_buttons(buttons=None, **_kwargs):
-            btn_groups.append(buttons)
+        node_res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/config/demo');
+  await new Promise((r) => setImmediate(r));
 
-        def fake_select(kw):
-            selects.append(kw)
-            return MagicMock()
+  const wrapper = h.document.createElement('div');
+  wrapper.setAttribute('data-group-key', 'card-ChaoszeroRogue-ChaoszeroRogue');
+  const card = h.document.createElement('div');
+  card.setAttribute('data-slot', 'card');
+  wrapper.appendChild(card);
+  h.document.body.appendChild(wrapper);
 
-        with patch.object(rogue_panel, 'pin', fake_pin), \
-                patch.object(webui_app.lang, 'LANG', 'zh-CN'), \
-                patch.object(rogue_panel, 't', side_effect=lambda k, *_, **__: k), \
-                patch.object(rogue_panel, 'use_scope'), \
-                patch.object(rogue_panel, 'put_text'), \
-                patch.object(rogue_panel, 'put_arg_select', side_effect=fake_select), \
-                patch.object(rogue_panel, 'put_buttons', side_effect=fake_buttons), \
-                patch.object(rogue_panel, 'pin_on_change'):
-            gui._on_rogue_god_spark_add('G和弦', '獲得AP1')
-            g_god_select = next(
-                kw for kw in reversed(selects)
-                if kw.get('title') == 'G和弦 · Gui.Rogue.GodSparkTitle'
-            )
-            self.assertIn('賦予此卡牌開戰', g_god_select['options'])
-            kai_idx = g_god_select['options'].index('賦予此卡牌開戰')
-            self.assertEqual(g_god_select['options_label'][kai_idx], '賦予此卡牌開戰 (維托 · 出擊)')
+  const initialState = {
+    ok: true,
+    config: 'demo',
+    lang: 'zh-CN',
+    characters: [
+      { id: '1003', name: '妮雅' },
+      { id: '1004', name: '凛' },
+    ],
+    slots: ['1003', '', ''],
+    remove_member: 1,
+    spark_groups: [
+      {
+        slot: 1,
+        cid: '1003',
+        name: '妮雅',
+        cards: [
+          {
+            id: 'c_gchord',
+            name: 'G和弦',
+            raw_val: '3',
+            current: '3',
+            is_custom: false,
+            summary: '③ 效果',
+            forms: [{ index: 1, desc: '形态一' }, { index: 3, desc: '形态三' }],
+            selected_gods: ['獲得AP1', '此卡牌費用減少1'],
+            available_gods: [{ desc: '賦予此卡牌開戰', god_name: '維托', is_sortie: true }],
+          },
+        ],
+      },
+    ],
+    spark_check_card: '',
+    spark_check_options: [{ value: 'G和弦', label: 'G和弦 · ③ 效果' }],
+    remove_groups: [
+      {
+        slot: 1,
+        cid: '1003',
+        name: '妮雅',
+        is_priority: true,
+        cards: [
+          { id: 'r_amp', name: '增幅治療', kind: 'basic', max_count: 2, current: 1 },
+        ],
+      },
+    ],
+    raw: { spark_filter: 'G和弦 = 3', god_spark_filter: 'G和弦 = 獲得AP1 > 此卡牌費用減少1', delete_filter: '增幅治療 = 1' },
+    seen_events: {
+      total_seen: 1,
+      total_all: 30,
+      worlds: [
+        { world: '藍壺', seen: 1, total: 30, events: [{ id: 'uk_300_s02_01a', name: '測試事件', seen: true }] },
+      ],
+    },
+  };
 
-            gui._on_rogue_god_spark_add('G和弦', '此卡牌費用減少1')
-            self.assertEqual(
-                gui._rogue_hidden_values['RogueGodSparkFilter'],
-                'G和弦 = 獲得AP1 > 此卡牌費用減少1',
-            )
-            values = [b['value'] for b in btn_groups[-1]]
-            self.assertEqual(values, ['del:0', 'up:1', 'del:1', 'clear'])
+  const calls = [];
+  h.setFetchHandler(async (url, opts) => {
+    const body = opts && opts.body ? JSON.parse(opts.body) : null;
+    calls.push({ url, method: (opts && opts.method) || 'GET', body });
+    if (url === '/api/aogs/chaoszero-rogue/seen-events/clear') {
+      return { ok: true, status: 200, json: async () => ({ ok: true, seen_events: { total_seen: 0, total_all: 30, worlds: [{ world: '藍壺', seen: 0, total: 30, events: [] }] } }) };
+    }
+    return { ok: true, status: 200, json: async () => initialState };
+  });
 
-            gui._on_rogue_god_spark_action('G和弦', 'up:1')
-            self.assertEqual(
-                gui._rogue_hidden_values['RogueGodSparkFilter'],
-                'G和弦 = 此卡牌費用減少1 > 獲得AP1',
-            )
-            gui._on_rogue_god_spark_action('G和弦', 'del:0')
-            self.assertEqual(gui._rogue_hidden_values['RogueGodSparkFilter'], 'G和弦 = 獲得AP1')
-            gui._on_rogue_god_spark_action('G和弦', 'clear')
-            self.assertEqual(gui._rogue_hidden_values['RogueGodSparkFilter'], '')
-            last_msg = None
-            while not gui.modified_config_queue.empty():
-                last_msg = gui.modified_config_queue.get_nowait()
-            self.assertEqual(last_msg, {'name': 'ChaoszeroRogue.ChaoszeroRogue.RogueGodSparkFilter', 'value': ''})
+  h.api.setState({ rogueStateData: initialState, rogueIframeOpen: true });
+  h.api.renderInlineRogueSelector();
 
-    def test_spark_check_picker_saves_one_card_and_refreshes_valid_targets(self):
-        gui = self._make_gui()
-        gui._rogue_hidden_values['RogueSparkFilter'] = 'G和弦 = 3\n慢板 = 自訂關鍵詞\n劍之雨 = 2'
-        slot_pin = 'ChaoszeroRogue_ChaoszeroRogue_RogueSlot1Member'
-        fake_pin = FakePin({slot_pin: '1003'})
+  const panel = card.querySelector('.aogs-rogue-inline-panel');
+  result.text = panel ? panel.textContent : '';
+  const frame = panel.querySelector('iframe.aogs-q-rogue-frame');
+  result.frameSrc = frame ? frame.src : '';
 
-        with patch.object(rogue_panel, 'pin', fake_pin), \
-                patch.object(rogue_panel, 't', side_effect=lambda k, *_: k), \
-                patch.object(rogue_panel, 'use_scope'), \
-                patch.object(rogue_panel, 'put_text'), \
-                patch.object(rogue_panel, 'put_arg_select') as select, \
-                patch.object(rogue_panel, 'pin_on_change') as watch:
-            gui._render_rogue_spark_picker()
-            target = select.call_args[0][0]
-            self.assertEqual(target['name'], 'rogue_spark_check_card')
-            self.assertCountEqual(target['options'], ['', 'G和弦', '慢板'])
-            self.assertEqual(target['value'], '')
-            self.assertIn('③', target['options_label'][target['options'].index('G和弦')])
-            watch.call_args[1]['onchange']('G和弦')
-            self.assertEqual(gui.modified_config_queue.get_nowait(), {
-                'name': 'ChaoszeroRogue.ChaoszeroRogue.RogueSparkCheckCard',
-                'value': 'G和弦',
-            })
-            gui._render_rogue_spark_picker()
-            self.assertEqual(select.call_args[0][0]['value'], 'G和弦')
-            gui._on_rogue_spark_card_change('G和弦', '')
-            self.assertNotIn('G和弦', select.call_args[0][0]['options'])
-            self.assertEqual(select.call_args[0][0]['value'], '')
-            fake_pin[slot_pin] = '30093'
-            gui._render_rogue_spark_picker()
-            self.assertEqual(select.call_args[0][0]['options'], ['', '劍之雨'])
-            self.assertEqual(select.call_args[0][0]['value'], '')
+  const slotSel = panel.querySelector('select[data-rogue-slot="2"]');
+  slotSel.value = '1004';
+  slotSel.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
 
-    def test_remove_priority_reorders_slots_and_watcher_uses_clear(self):
-        gui = self._make_gui()
-        gui.ALAS_ARGS = {
-            'ChaoszeroRogue': {
-                'ChaoszeroRogue': {
-                    'RogueSlot1Member': {},
-                    'RogueRemoveMember': {},
-                }
-            }
-        }
-        texts = []
-        rendered_names = []
+  const sparkSel = panel.querySelector('select[data-rogue-spark-card="c_gchord"]');
+  sparkSel.value = '6';
+  sparkSel.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
 
-        def fake_text(val):
-            texts.append(val)
-            m = MagicMock()
-            m.style.return_value = m
-            return m
+  const godAdd = panel.querySelector('select[data-rogue-god-add="c_gchord"]');
+  godAdd.value = '賦予此卡牌開戰';
+  godAdd.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
 
-        with patch.object(webui_app, 'pin_on_change') as mock_init_watch:
-            gui._init_alas_config_watcher()
-            self.assertEqual(mock_init_watch.call_count, 2)
-            for call in mock_init_watch.call_args_list:
-                self.assertTrue(call[1].get('clear'))
-            callbacks = {c[1]['name']: c[1]['onchange'] for c in mock_init_watch.call_args_list}
+  const godUp = panel.querySelector('button[data-rogue-god-up="c_gchord:1"]');
+  godUp.dispatchEvent('click');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
 
-        with patch.object(rogue_panel, 'pin', FakePin()), \
-                patch.object(webui_app.lang, 'LANG', 'zh-CN'), \
-                patch.object(rogue_panel, 't', side_effect=lambda k, *_, **__: k), \
-                patch.object(rogue_panel, 'use_scope'), \
-                patch.object(rogue_panel, 'put_text', side_effect=fake_text), \
-                patch.object(rogue_panel, 'put_arg_select', side_effect=lambda kw: (rendered_names.append(kw['name']), MagicMock())[1]), \
-                patch.object(rogue_panel, 'pin_on_change'):
-            callbacks['ChaoszeroRogue_ChaoszeroRogue_RogueSlot1Member']('1003')
-            gui._rogue_hidden_values['RogueSlot2Member'] = '1039'
-            texts.clear()
-            rendered_names.clear()
-            callbacks['ChaoszeroRogue_ChaoszeroRogue_RogueRemoveMember'](2)
+  const checkSel = panel.querySelector('select[data-rogue-spark-check="1"]');
+  checkSel.value = 'G和弦';
+  checkSel.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
 
-        slot_headers = [line for line in texts if 'Gui.Rogue.Slot' in line]
-        self.assertEqual(len(slot_headers), 2)
-        self.assertIn('Gui.Rogue.PriorityTag', slot_headers[0])
-        self.assertIn('Gui.Rogue.Slot2', slot_headers[0])
-        self.assertTrue(any(name.startswith('rogue_remove_card_') for name in rendered_names))
-        self.assertFalse(any(name.startswith('rogue_spark_card_') for name in rendered_names))
+  const remSel = panel.querySelector('select[data-rogue-remove-card="r_amp"]');
+  remSel.value = '2';
+  remSel.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
 
-    def test_neutral_spark_option_and_alias(self):
-        gui = self._make_gui()
-        gui._rogue_hidden_values['RogueSparkFilter'] = 'G和弦 = 中立'
-        fake_pin = FakePin({'ChaoszeroRogue_ChaoszeroRogue_RogueSlot1Member': '1003'})
-        rendered = []
+  const clrBtn = panel.querySelector('button.aogs-rogue-rec-clear');
+  clrBtn.dispatchEvent('click');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
 
-        def fake_select(kw):
-            rendered.append(kw)
-            return MagicMock()
-
-        with patch.object(rogue_panel, 'pin', fake_pin), \
-                patch.object(webui_app.lang, 'LANG', 'zh-CN'), \
-                patch.object(rogue_panel, 't', side_effect=lambda k, *_, **__: k), \
-                patch.object(rogue_panel, 'use_scope'), \
-                patch.object(rogue_panel, 'put_text'), \
-                patch.object(rogue_panel, 'put_arg_select', side_effect=fake_select), \
-                patch.object(rogue_panel, 'pin_on_change'):
-            gui._render_rogue_spark_picker()
-            spark_by_title = {
-                item['title']: item
-                for item in rendered if item['name'].startswith('rogue_spark_card_')
-            }
-            self.assertIn('6', spark_by_title['G和弦']['options'])
-            self.assertIn('⑥ Gui.Rogue.SparkFormNeutral', spark_by_title['G和弦']['options_label'])
-            self.assertEqual(spark_by_title['G和弦']['value'], '6')
-            target_picker = next(item for item in rendered if item['name'] == 'rogue_spark_check_card')
-            self.assertIn('G和弦', target_picker['options'])
-
-            rendered.clear()
-            gui._on_rogue_spark_card_change('慢板', '6')
-            self.assertIn('慢板 = 6', gui._rogue_hidden_values['RogueSparkFilter'])
-            spark_by_title = {
-                item['title']: item
-                for item in rendered if item['name'].startswith('rogue_spark_card_')
-            }
-            self.assertEqual(spark_by_title['慢板']['value'], '6')
-
-    def test_set_group_deduplicates_shared_rogue_spark_picker_scope(self):
-        gui = self._make_gui()
-        gui._rogue_spark_active = False
-        gui._render_rogue_pickers = MagicMock()
-        settings = {
-            'RogueSparkFilter': {'type': 'textarea', 'value': '劍之雨 = 2'},
-            'RogueGodSparkFilter': {'type': 'textarea', 'value': '劍之雨 = 獲得AP1'},
-            'RogueSparkCheckCard': {'type': 'select', 'value': '', 'option': ['']},
-            'RogueDeleteFilter': {'type': 'textarea', 'value': ''},
-        }
-        config = {'ChaoszeroRogue': {'ChaoszeroRogue': {
-            'RogueSparkFilter': '劍之雨 = 3',
-            'RogueGodSparkFilter': '劍之雨 = 此卡牌費用減少1',
-        }}}
-        created_scopes = []
-
-        def fake_put_scope(name, *_, **__):
-            created_scopes.append(name)
-            m = MagicMock()
-            m.spec = {}
-            return m
-
-        with patch.object(webui_app, 'use_scope'), \
-                patch.object(webui_app, 'put_scope', side_effect=fake_put_scope), \
-                patch.object(webui_app, 'put_text'), \
-                patch.object(webui_app, 'put_html'), \
-                patch.object(webui_app, 't', side_effect=lambda k, *_, **__: k):
-            gui.set_group.__wrapped__(gui, ('ChaoszeroRogue',), settings, config,
-                                      'ChaoszeroRogue', section='Build')
-
-        self.assertEqual(created_scopes, ['rogue_spark_picker', 'rogue_spark_check_picker', 'rogue_remove_picker'])
-        self.assertEqual(gui._rogue_hidden_values['RogueSparkFilter'], '劍之雨 = 3')
-        self.assertEqual(gui._rogue_hidden_values['RogueGodSparkFilter'], '劍之雨 = 此卡牌費用減少1')
+  result.calls = calls;
+""")
+        self.assertIn('队伍角色选择', node_res['text'])
+        self.assertIn('角色可闪卡牌灵光设置', node_res['text'])
+        self.assertIn('指定要移除的卡牌', node_res['text'])
+        self.assertIn('藍壺　1 / 30', node_res['text'])
+        self.assertIn('賦予此卡牌開戰 (維托 · 出擊)', node_res['text'])
+        self.assertEqual(node_res['frameSrc'], '/api/aogs/rogue-events/')
+        actions = [c['body']['action'] for c in node_res['calls'] if c['url'] == '/api/aogs/chaoszero-rogue/update']
+        self.assertEqual(actions, [
+            'set_slot',
+            'set_spark_form',
+            'add_god_spark',
+            'god_spark_action',
+            'set_spark_check_card',
+            'set_remove_card',
+        ])
+        self.assertTrue(any(c['url'] == '/api/aogs/chaoszero-rogue/seen-events/clear' for c in node_res['calls']))
 
 
 if __name__ == '__main__':

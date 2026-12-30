@@ -6,7 +6,13 @@ import gzip
 import hashlib
 from pathlib import Path
 
-from deploy.patches import api_queue_and_games, api_remote_access, api_serial_queue, api_tools
+from deploy.patches import (
+    api_chaoszero_rogue,
+    api_queue_and_games,
+    api_remote_access,
+    api_serial_queue,
+    api_tools,
+)
 from deploy.patches import state as patch_state
 from deploy.patches.remote_relay import RemoteRelayMiddleware
 
@@ -99,6 +105,7 @@ def _install_frontend_overlay_patches() -> bool:
                 *api_queue_and_games.get_queue_routes(),
                 *api_serial_queue.get_routes(),
                 *api_queue_and_games.get_game_routes(),
+                *api_chaoszero_rogue.get_routes(),
                 *api_tools.get_routes(),
                 *api_remote_access.get_routes(),
             ]

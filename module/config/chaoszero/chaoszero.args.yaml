@@ -73,6 +73,7 @@ ChaoszeroWeekly:
 
 ChaoszeroRogue:
   args:
+    # Route & start
     RogueWorld:
       value: 霧之城市
       option:
@@ -92,6 +93,14 @@ ChaoszeroRogue:
       value: 開啟
       option: [ 開啟, 關閉, 保持不變 ]
     RogueDistortionAdapt: true
+    RogueRoute:
+      value: 均衡
+      option: [ 均衡, 优先进攻, 优先事件 ]
+    RogueAvoidElite: true
+    RogueHerald:
+      value: 1
+      option: [ 1, 2, 3 ]
+    # Cooking (Season 6 Sowing Evolution)
     RogueCookingDish1:
       value: 自動
       option: &rogue_dishes
@@ -149,48 +158,51 @@ ChaoszeroRogue:
     RogueCookingSlot3:
       value: 兩者都要
       option: *rogue_cooking_slots
-    RoguePick: 1
-    RogueFateMainFilter:
-      dt: input
-      value: "回想 > 靈感 > 虐待 > 友情 > 感應"
-    RogueFateCoreFilter:
-      dt: input
-      value: "開朗 > 共情 > 擁有 > 嫉妒"
-    RogueFateCapture: false
-    RogueHerald: 1
-    RogueRoute:
-      value: 均衡
-      option: [ 均衡, 优先进攻, 优先事件 ]
-    RogueAvoidElite: true
-    RogueMeditate: true
-    RogueCure: true
-    RogueMember: 1
+    # Build (cards & equipment)
+    RogueMember:
+      value: 1
+      option: [ 1, 2, 3 ]
     RogueSlot1Member:
       dt: input
+      hide: true
       value: ''
     RogueSlot2Member:
       dt: input
+      hide: true
       value: ''
     RogueSlot3Member:
       dt: input
-      value: ''
-    RogueRemoveMember: 1
-    RogueDelete: 3
-    RogueDeleteFilter:
-      dt: textarea
+      hide: true
       value: ''
     RogueSparkFilter:
       dt: textarea
+      hide: true
       value: ''
     RogueGodSparkFilter:
       dt: textarea
+      hide: true
       value: ''
     RogueGodSparkFirst: false
     RogueSparkCheck: false
     RogueSparkCheckCard:
       dt: input
+      hide: true
       value: ''
-    RogueCopyMember: 0
+    RogueRemoveMember:
+      value: 1
+      option: [ 1, 2, 3 ]
+    RogueDelete:
+      dt: input
+      hide: true
+      value: 3
+    RogueDeleteFilter:
+      dt: textarea
+      hide: true
+      value: ''
+    RogueMeditate: true
+    RogueCopyMember:
+      value: 0
+      option: [ 0, 1, 2, 3 ]
     RogueCopyCard:
       dt: input
       value: 劍之雨
@@ -206,17 +218,37 @@ ChaoszeroRogue:
         - 記憶：貪婪
         - 記憶：萬花筒
         - 記憶：喪失
-    RogueSeasonMemoryMember: 1
-    RogueSeasonMemoryFallbackMember: 1
+    RogueSeasonMemoryMember:
+      value: 1
+      option: [ 1, 2, 3 ]
+    RogueSeasonMemoryFallbackMember:
+      value: 1
+      option: [ 1, 2, 3 ]
     RogueEquipFilter:
       dt: textarea
       value: ''
+    RoguePick:
+      value: 1
+      option: [ 1, 2, 3 ]
+    # Fate priority
+    RogueFateMainFilter:
+      dt: input
+      value: "回想 > 靈感 > 虐待 > 友情 > 感應"
+    RogueFateCoreFilter:
+      dt: input
+      value: "開朗 > 共情 > 擁有 > 嫉妒"
+    RogueFateCapture: false
+    # Events
     RogueEventPick: true
     RogueEventCapture: false
-    RogueSaveKeep: 0
-    RogueLoop: true
+    # Settlement & schedule
+    RogueSaveKeep:
+      value: 0
+      option: [ 0, 1, 2, 3 ]
     RogueRuns: 1
+    RogueLoop: true
     RogueStopBeacon: 0
+    RogueCure: true
 
 ChaoszeroTwilight:
 

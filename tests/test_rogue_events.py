@@ -805,46 +805,42 @@ class EventSelectionTest(unittest.TestCase):
                 lanhu = next(item for item in rogue_events.summarize_seen_events() if item['world'] == '藍壺')
                 self.assertEqual((lanhu['seen'], lanhu['total']), (0, 30))
 
-    @unittest.skip('ALGS PyWebIO rogue_panel recorder removed in Alasio')
     def test_webui_event_recorder_renders_world_counts_and_clears(self):
-        from contextlib import nullcontext
-        from unittest.mock import MagicMock
+        import json
+        import trio
+        from starlette.requests import Request
+        from deploy.patches import api_chaoszero_rogue
         from module.chaoszero.rogue import events as rogue_events
-        from module.webui import app as webui_app
-        from module.webui import rogue_panel
 
-        gui = webui_app.AlasGUI.__new__(webui_app.AlasGUI)
-        collapses = []
-        texts = []
+        def make_req(method, path):
+            async def _receive():
+                return {'type': 'http.request', 'body': b'', 'more_body': False}
 
-        def fake_text(val):
-            texts.append(val)
-            m = MagicMock()
-            m.style.return_value = m
-            return m
-
-        def fake_collapse(title, content):
-            collapses.append(title)
-            return MagicMock()
+            return Request({'type': 'http', 'method': method, 'path': path, 'headers': []}, receive=_receive)
 
         with TemporaryDirectory() as directory:
             seen_path = Path(directory) / 'rogue_event_seen.json'
-            with patch.object(rogue_events, 'EVENT_SEEN_FILE', str(seen_path)), \
-                    patch.object(rogue_panel, 'use_scope', return_value=nullcontext()), \
-                    patch.object(rogue_panel, 'put_html'), \
-                    patch.object(rogue_panel, 'put_text', side_effect=fake_text), \
-                    patch.object(rogue_panel, 'put_buttons'), \
-                    patch.object(rogue_panel, 'put_collapse', side_effect=fake_collapse), \
-                    patch.object(rogue_panel, 'toast') as fake_toast, \
-                    patch.object(rogue_panel, 't', side_effect=lambda k, **kw: f'{k}:{kw}' if kw else k):
+            with patch.object(rogue_events, 'EVENT_SEEN_FILE', str(seen_path)):
                 rogue_events.record_seen_event('uk_300_s02_01a')
-                gui._render_rogue_event_recorder()
-                self.assertIn('藍壺　1 / 30', collapses)
 
-                collapses.clear()
-                gui._clear_rogue_event_recorder()
-                self.assertIn('藍壺　0 / 30', collapses)
-                fake_toast.assert_called_once()
+                async def _run():
+                    r_get = await api_chaoszero_rogue._aogs_chaoszero_rogue_seen_events(
+                        make_req('GET', '/api/aogs/chaoszero-rogue/seen-events')
+                    )
+                    self.assertEqual(r_get.status_code, 200)
+                    payload = json.loads(r_get.body)
+                    lanhu = next(w for w in payload['seen_events']['worlds'] if w['world'] == '藍壺')
+                    self.assertEqual((lanhu['seen'], lanhu['total']), (1, 30))
+
+                    r_clr = await api_chaoszero_rogue._aogs_chaoszero_rogue_seen_events_clear(
+                        make_req('POST', '/api/aogs/chaoszero-rogue/seen-events/clear')
+                    )
+                    self.assertEqual(r_clr.status_code, 200)
+                    payload2 = json.loads(r_clr.body)
+                    lanhu2 = next(w for w in payload2['seen_events']['worlds'] if w['world'] == '藍壺')
+                    self.assertEqual((lanhu2['seen'], lanhu2['total']), (0, 30))
+
+                trio.run(_run)
 
     def test_ambiguous_candidates_proceed_only_when_all_agree_on_same_card(self):
         self.task.config.ChaoszeroRogue.RogueWorld = '雙星之影'

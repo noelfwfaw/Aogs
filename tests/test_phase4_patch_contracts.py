@@ -67,6 +67,10 @@ _EXPECTED_AOGS_ROUTES: list[tuple[str, frozenset[str]]] = [
     ('/api/aogs/resonance-status', frozenset({'GET', 'HEAD'})),
     ('/api/aogs/resonance-market-check', frozenset({'POST'})),
     ('/api/aogs/game/run-now', frozenset({'POST'})),
+    ('/api/aogs/chaoszero-rogue/state', frozenset({'GET', 'HEAD'})),
+    ('/api/aogs/chaoszero-rogue/update', frozenset({'POST'})),
+    ('/api/aogs/chaoszero-rogue/seen-events', frozenset({'GET', 'HEAD'})),
+    ('/api/aogs/chaoszero-rogue/seen-events/clear', frozenset({'POST'})),
     ('/api/aogs/tool/status', frozenset({'GET', 'HEAD'})),
     ('/api/aogs/tool/start', frozenset({'POST'})),
     ('/api/aogs/tool/stop', frozenset({'POST'})),
@@ -85,6 +89,7 @@ _EXPECTED_PATCH_FILES = (
     'updater.py',
     'api_serial_queue.py',
     'api_queue_and_games.py',
+    'api_chaoszero_rogue.py',
     'api_tools.py',
     'api_remote_access.py',
     'remote_relay.py',
@@ -282,7 +287,7 @@ def test_route_table_and_precedence_contract():
         for i, r in enumerate(routes)
         if isinstance(r, Route) and r.path.startswith('/api/aogs/')
     ]
-    assert len(aogs_routes) == 23
+    assert len(aogs_routes) == 27
     for idx, path, _methods in aogs_routes:
         assert idx < api_catchall_idx, f'{path} registered at {idx} >= /api/{{path:path}} ({api_catchall_idx})'
 
