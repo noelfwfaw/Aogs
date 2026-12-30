@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="264" viewBox="0 0 1200 264" role="img" aria-labelledby="title desc">
+  <title id="title">Aogs</title>
+  <desc id="desc">从晨曦到星夜，一列小火车沿着任务时间线前行。示例排期为 05:00、08:00、18:00 和 23:00。</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#111936"/>
+      <stop offset=".55" stop-color="#404881"/>
+      <stop offset="1" stop-color="#f3a495"/>
+    </linearGradient>
+    <radialGradient id="dawn" cx=".47" cy=".63" r=".58" gradientTransform="translate(0 -.3) scale(1 1.48)">
+      <stop stop-color="#ffedb6"/>
+      <stop offset=".22" stop-color="#ffae93"/>
+      <stop offset=".55" stop-color="#d57a9e" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#777edd" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shade">
+      <stop stop-color="#101b38"/>
+      <stop offset=".23" stop-color="#162443" stop-opacity=".95"/>
+      <stop offset=".42" stop-color="#162443" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rail" gradientUnits="userSpaceOnUse" x1="448" x2="1102">
+      <stop stop-color="#ffc38f"/>
+      <stop offset=".5" stop-color="#ffdfb6"/>
+      <stop offset="1" stop-color="#94dffa"/>
+    </linearGradient>
+    <path id="star" d="M0-9Q1-1 7 0Q1 1 0 9Q-1 1-7 0Q-1-1 0-9" fill="#fff9ed"/>
+    <path id="pine" d="M0-44 7-24 4-25 11-12 7-14 14 0H-14L-7-14-11-12-4-25-7-24Z"/>
+    <g id="grove">
+      <use xlink:href="#pine" transform="translate(-16) scale(.7)"/>
+      <use xlink:href="#pine"/>
+      <use xlink:href="#pine" transform="translate(14) scale(.55)"/>
+    </g>
+    <pattern id="windows" width="10" height="8" patternUnits="userSpaceOnUse">
+      <rect width="7" height="6" rx="1" fill="#ffdb99"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1200" height="264" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0H1200V264H0Z"/>
+    <path fill="url(#dawn)" d="M0 0H1200V264H0Z"/>
+    <circle cx="563" cy="131" r="56" fill="#fff1c8"/>
+    <path fill="#fff1df" d="M1069 26a26 26 0 1 0 29 34 24 24 0 0 1-29-34"/>
+    <g fill="#fff" opacity=".72">
+      <path d="M368 44h2v2h-2zM456 20h3v3h-3zM639 39h2v2h-2zM754 69h2v2h-2zM810 34h3v3h-3zM868 94h2v2h-2zM929 26h2v2h-2zM968 72h3v3h-3zM1022 45h2v2h-2zM1113 22h2v2h-2zM1173 77h3v3h-3z"/>
+      <use xlink:href="#star" x="705" y="27"/>
+      <use xlink:href="#star" x="872" y="52"/>
+      <use xlink:href="#star" x="1014" y="90"/>
+      <use xlink:href="#star" x="1145" y="45"/>
+    </g>
+    <path d="m368 105 122-7 53 6zM580 125l104-10 63 5zM428 128l68-5 94 7zM722 92l67-5 38 3z" fill="#ffe2c0" opacity=".6"/>
+    <path fill="#795478" opacity=".6" d="m260 160 140-57 55 26 29-7 65 24 48-11 20 4 94-39 19 8 20-7 137 55 168 27H260Z"/>
+    <path fill="#384369" d="m240 180 138-65 22 14 36 6 115 35 90-25 72-11 71-27 46 11 80-35 55 38 29-4 75 42 131-57v162H240Z"/>
+    <path fill="#222e50" d="m230 100 120 31 58 24 109 12 81 30 154-25 100-37 88 13 93-28 38 10 129-48v182H230Z"/>
+    <g fill="#101b34">
+      <path d="M0 104 300 136 437 178H991L1200 118V264H0Z"/>
+      <use xlink:href="#grove" transform="translate(368 165) scale(1.3)"/>
+      <use xlink:href="#grove" transform="translate(406 181) scale(.85)"/>
+      <use xlink:href="#grove" transform="translate(1018 179) scale(.75)"/>
+      <use xlink:href="#grove" transform="translate(1060 167)"/>
+      <use xlink:href="#grove" transform="translate(1102 158) scale(1.4)"/>
+      <use xlink:href="#grove" transform="translate(1156 145) scale(1.8)"/>
+      <use xlink:href="#pine" transform="translate(1196 135) scale(2.4)"/>
+    </g>
+    <path fill="url(#shade)" d="M0 0H1200V264H0Z"/>
+    <g font-family="Segoe UI, Helvetica, Arial, sans-serif">
+      <text x="64" y="148" font-size="110" font-weight="700" letter-spacing="-5" fill="#fffaf2">Aogs</text>
+      <use xlink:href="#star" transform="translate(314 73) scale(1.9)"/>
+      <text x="70" y="206" font-size="15" font-weight="600" letter-spacing="3" fill="#bdcde9">MULTI-GAME SCHEDULER</text>
+    </g>
+    <g transform="translate(683 160)">
+      <path fill="#101b34" d="M0 0H61V14H64V0H125V14H128V0H180Q186 0 199 12V18H0Z"/>
+      <path fill="url(#windows)" d="M5 0H57V8H5ZM69 0H121V8H69ZM133 0H177V8H133Z" transform="translate(0 4)"/>
+      <path fill="#ffe4b6" d="M181 4h5l7 6h-12zM194 13h5v2h-5z"/>
+      <path fill="#fff2bf" opacity=".26" d="M199 14l66-11v14z"/>
+    </g>
+    <path d="M448 181H1102" stroke="url(#rail)" stroke-width="3"/>
+    <g fill="#101b34" stroke-width="4">
+      <circle cx="448" cy="181" r="8" stroke="#ffc38f"/>
+      <circle cx="666" cy="181" r="8" stroke="#ffdab0"/>
+      <circle cx="884" cy="181" r="8" stroke="#d8dfd3"/>
+      <circle cx="1102" cy="181" r="8" stroke="#94dffa"/>
+    </g>
+    <g text-anchor="middle" fill="#ecf3ff" font-family="Consolas, monospace" font-size="24">
+      <text x="448" y="228">05:00</text>
+      <text x="666" y="228">08:00</text>
+      <text x="884" y="228">18:00</text>
+      <text x="1102" y="228">23:00</text>
+    </g>
+  </g>
+</svg>
