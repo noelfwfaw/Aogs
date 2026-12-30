@@ -8,11 +8,13 @@ from pathlib import Path
 
 from deploy.patches import api_queue_and_games, api_remote_access, api_serial_queue, api_tools
 from deploy.patches import state as patch_state
+from deploy.patches.remote_relay import RemoteRelayMiddleware
 
 _OVERLAY_DIR = Path(__file__).resolve().parent.parent / 'frontend_overlay'
 _OVERLAY_FILES = {
     'queue_ui.css': 'text/css; charset=utf-8',
     'queue_ui.js': 'text/javascript; charset=utf-8',
+    'remote_shim.js': 'text/javascript; charset=utf-8',
 }
 _OVERLAY_TAGS = (
     '\n    <link rel="stylesheet" href="/aogs_ui/queue_ui.css" />'
@@ -119,6 +121,7 @@ def _install_frontend_overlay_patches() -> bool:
             if static_insert_idx >= api_insert_idx:
                 static_insert_idx += len(api_routes)
             app.routes.insert(static_insert_idx, overlay_route)
+            app.add_middleware(RemoteRelayMiddleware)
             return app
 
         _create_app_with_overlay._aogs_overlay_patched = True
