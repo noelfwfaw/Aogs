@@ -418,6 +418,8 @@ def test_remote_relay_bundle_importmap_and_bootstrap(tmp_path):
 
     # 1) Build full real bundle from installed Alasio frontend
     bundle = build_remote_bundle(frontend_dir, overlay_dir)
+    assert bundle['version']
+    assert 'favicon_data_url' not in bundle
     assert bundle['sveltekit_var'].startswith('__sveltekit_')
     assert bundle['sveltekit_version']
     assert bundle['start_entry'].startswith('/_app/immutable/entry/start.')
@@ -445,11 +447,13 @@ def test_remote_relay_bundle_importmap_and_bootstrap(tmp_path):
         assert not rel_import_pat.search(code), f'leftover relative import in {vpath}'
 
     # 4) Verify bootstrap HTML inline script parses cleanly in node --check
-    html_bytes = build_bootstrap_html('/1vaz1f7jzfa3')
+    html_bytes = build_bootstrap_html('/1vaz1f7jzfa3', bundle_version='v1234')
     html_text = html_bytes.decode('utf-8')
     assert 'X-Aogs-Relay-Path' in html_text
     assert 'importmap' in html_text
     assert '"/1vaz1f7jzfa3"' in html_text
+    assert '"v1234"' in html_text
+    assert 'aogs_remote_cache_v1' in html_text
     m = _re.search(r'<script>\s*(.*?)\s*</script>', html_text, _re.DOTALL)
     assert m is not None
     boot_js_file = tmp_path / 'bootstrap.js'
@@ -457,11 +461,12 @@ def test_remote_relay_bundle_importmap_and_bootstrap(tmp_path):
     chk_boot = subprocess.run(['node', '--check', str(boot_js_file)], capture_output=True, text=True, check=False)
     assert chk_boot.returncode == 0, f'bootstrap JS syntax error: {chk_boot.stderr}'
 
-    # 5) Sanity-check rewrite_js_for_importmap unit behavior
+    # 5) Sanity-check rewrite_js_for_importmap unit behavior and trimmed bundle size
     sample = 'import{a}from"../chunks/foo.js";import(`./bar.js`);'
     rewritten = rewrite_js_for_importmap(sample, '/_app/immutable/entry/start.js')
     assert rewritten == 'import{a}from"aogs:/_app/immutable/chunks/foo.js";import(`aogs:/_app/immutable/entry/bar.js`);'
-    assert len(_gzip.compress(json.dumps(bundle).encode('utf-8'), compresslevel=6)) < 1_000_000
+    gz_size = len(_gzip.compress(json.dumps(bundle, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), compresslevel=9))
+    assert gz_size < 400_000, f'bundle too large: {gz_size} bytes'
 
 
 def test_remote_relay_middleware_asgi_dispatch(tmp_path):
@@ -558,10 +563,15 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
         RemoteAccess._entry_point = 'https://app.hk1.azurlane.cloud/1vaz1f7jzfa3'
         RemoteAccess._proc = _FakeProc(['ssh'], keep_alive=True)
 
-        st, hdrs, body = await _call_http('GET', '/', headers=[(b'host', b'app.hk1.azurlane.cloud')])
+        st, hdrs, body = await _call_http(
+            'GET',
+            '/',
+            headers=[(b'host', b'app.hk1.azurlane.cloud'), (b'accept-encoding', b'gzip')],
+        )
         assert st == 200
+        assert hdrs.get(b'content-encoding') == b'gzip'
         assert b'content-security-policy' in hdrs
-        html = body.decode('utf-8')
+        html = _gzip.decompress(body).decode('utf-8')
         assert 'X-Aogs-Relay-Path' in html and 'importmap' in html
 
         st_b, hdrs_b, body_b = await _call_http(
@@ -573,7 +583,11 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
             ],
         )
         assert st_b == 200 and hdrs_b.get(b'content-encoding') == b'gzip'
-        bundle = json.loads(_gzip.decompress(body_b).decode('utf-8'))
+        raw_bundle_bytes = _gzip.decompress(body_b)
+        assert hdrs_b.get(b'x-aogs-bundle-version')
+        assert int(hdrs_b.get(b'x-aogs-bundle-raw-size', b'0')) == len(raw_bundle_bytes)
+        bundle = json.loads(raw_bundle_bytes.decode('utf-8'))
+        assert bundle['version'] == hdrs_b[b'x-aogs-bundle-version'].decode('ascii')
         assert bundle['start_entry'].startswith('/_app/immutable/entry/start.')
         assert bundle['queue_ui_js']
 

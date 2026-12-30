@@ -1,12 +1,20 @@
 (() => {
   'use strict';
   const RELAY_BASE = __RELAY_BASE_JSON__;
+  const BUNDLE_VERSION = __BUNDLE_VERSION_JSON__;
   window.__AOGS_RELAY_BASE__ = RELAY_BASE;
   const bootEl = document.getElementById('aogs-relay-boot');
+  const statusEl = document.getElementById('aogs-relay-status') || bootEl;
+  const barEl = document.getElementById('aogs-relay-bar');
   const setBootMsg = (msg, isErr) => {
-    if (!bootEl) return;
-    bootEl.textContent = String(msg || '');
-    if (isErr) bootEl.style.color = '#dc2626';
+    if (!statusEl) return;
+    statusEl.textContent = String(msg || '');
+    if (isErr) statusEl.style.color = '#dc2626';
+  };
+  const setBootProgress = (pct) => {
+    if (!barEl) return;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    barEl.style.width = clamped + '%';
   };
   window.addEventListener('error', (ev) => {
     if (bootEl && bootEl.parentNode) setBootMsg('远程界面加载失败：' + (ev.message || '脚本错误'), true);
@@ -141,16 +149,107 @@
     }
   } catch {}
 
+  const CACHE_DB_NAME = 'aogs_remote_cache_v1';
+  const CACHE_STORE_NAME = 'bundles';
+  const CACHE_KEY = 'latest';
+
+  const openCacheDb = () => new Promise((resolve, reject) => {
+    try {
+      if (typeof indexedDB === 'undefined') { reject(new Error('no indexedDB')); return; }
+      const req = indexedDB.open(CACHE_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(CACHE_STORE_NAME)) {
+          db.createObjectStore(CACHE_STORE_NAME, { keyPath: 'key' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('open failed'));
+    } catch (err) { reject(err); }
+  });
+
+  const readCachedBundle = async () => {
+    try {
+      const db = await openCacheDb();
+      return await new Promise((resolve) => {
+        const tx = db.transaction(CACHE_STORE_NAME, 'readonly');
+        const req = tx.objectStore(CACHE_STORE_NAME).get(CACHE_KEY);
+        req.onsuccess = () => { db.close(); resolve(req.result || null); };
+        req.onerror = () => { db.close(); resolve(null); };
+      });
+    } catch { return null; }
+  };
+
+  const writeCachedBundle = async (version, bundle) => {
+    try {
+      const db = await openCacheDb();
+      await new Promise((resolve) => {
+        const tx = db.transaction(CACHE_STORE_NAME, 'readwrite');
+        tx.objectStore(CACHE_STORE_NAME).put({ key: CACHE_KEY, version, bundle });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); resolve(); };
+      });
+    } catch {}
+  };
+
+  const fetchBundleWithProgress = async () => {
+    const res = await origFetch(RELAY_BASE, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'X-Aogs-Relay-Path': '/aogs_ui/remote_bundle.json' },
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const totalRaw = Number(res.headers.get('X-Aogs-Bundle-Raw-Size') || 0);
+    const respVer = res.headers.get('X-Aogs-Bundle-Version') || BUNDLE_VERSION;
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        if (part.value) {
+          chunks.push(part.value);
+          received += part.value.byteLength;
+          if (totalRaw > 0) {
+            const pct = Math.min(99, Math.round((received / totalRaw) * 100));
+            setBootProgress(pct);
+            setBootMsg(`首次缓存远程界面（完成后下次秒开）：${pct}%`, false);
+          } else {
+            setBootMsg(`首次缓存远程界面（已接收 ${Math.round(received / 1024)} KB）…`, false);
+          }
+        }
+      }
+      const merged = new Uint8Array(received);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.byteLength;
+      }
+      const text = new TextDecoder('utf-8').decode(merged);
+      return { version: respVer, bundle: JSON.parse(text) };
+    }
+    return { version: respVer, bundle: await res.json() };
+  };
+
   (async () => {
     try {
-      setBootMsg('正在拉取 Aogs 远程界面资源…', false);
-      const res = await origFetch(RELAY_BASE, {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { 'X-Aogs-Relay-Path': '/aogs_ui/remote_bundle.json' },
-      });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const bundle = await res.json();
+      let bundle = null;
+      if (BUNDLE_VERSION) {
+        const cached = await readCachedBundle();
+        if (cached && cached.version === BUNDLE_VERSION && cached.bundle) {
+          bundle = cached.bundle;
+          setBootProgress(100);
+          setBootMsg('正在从本地缓存快速启动 Aogs…', false);
+        }
+      }
+      if (!bundle) {
+        setBootMsg('首次缓存远程界面（完成后下次秒开）：0%', false);
+        const fetched = await fetchBundleWithProgress();
+        bundle = fetched.bundle;
+        setBootProgress(100);
+        writeCachedBundle(fetched.version || bundle.version || BUNDLE_VERSION, bundle);
+      }
       if (bundle.favicon_data_url) {
         const icon = document.createElement('link');
         icon.rel = 'icon';

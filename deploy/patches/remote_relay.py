@@ -18,7 +18,6 @@ When accessed via a subpath relay, this middleware:
 
 from __future__ import annotations
 
-import base64
 import gzip
 import hashlib
 import json
@@ -62,7 +61,7 @@ _WS_SUBPROTO_MAP = {
 }
 
 _bundle_lock = threading.Lock()
-_bundle_cache: dict[str, tuple[bytes, bytes]] = {}
+_bundle_cache: dict[str, tuple[str, bytes, bytes]] = {}
 
 
 def _sanitize_virtual_path(raw: str) -> str | None:
@@ -123,7 +122,16 @@ def _default_frontend_and_overlay_dirs() -> tuple[Path, Path]:
     return Path(str(SITE.folder)), Path(__file__).resolve().parent.parent / 'frontend_overlay'
 
 
-def build_remote_bundle(frontend_folder: Path, overlay_dir: Path) -> dict:
+def _compute_bundle_version(frontend_folder: Path, overlay_dir: Path) -> str:
+    hasher = hashlib.sha1()
+    hasher.update(str(frontend_folder).encode('utf-8'))
+    for p in (frontend_folder / 'index.html', overlay_dir / 'queue_ui.css', overlay_dir / 'queue_ui.js'):
+        if p.is_file():
+            hasher.update(p.read_bytes())
+    return hasher.hexdigest()[:16]
+
+
+def build_remote_bundle(frontend_folder: Path, overlay_dir: Path, version: str = '') -> dict:
     """Pack Alasio's frontend assets and Aogs overlay into one importmap JSON dict."""
     index_html = (frontend_folder / 'index.html').read_text(encoding='utf-8', errors='replace')
     sk_match = _RE_SK_VAR.search(index_html)
@@ -145,13 +153,11 @@ def build_remote_bundle(frontend_folder: Path, overlay_dir: Path) -> dict:
 
     queue_css_path = overlay_dir / 'queue_ui.css'
     queue_js_path = overlay_dir / 'queue_ui.js'
-    favicon_path = frontend_folder / 'favicon.png'
-    favicon_url = ''
-    if favicon_path.is_file():
-        b64 = base64.b64encode(favicon_path.read_bytes()).decode('ascii')
-        favicon_url = f'data:image/png;base64,{b64}'
+    if not version:
+        version = _compute_bundle_version(frontend_folder, overlay_dir)
 
     return {
+        'version': version,
         'sveltekit_var': sk_match.group(1),
         'sveltekit_version': sk_match.group(2),
         'start_entry': start_match.group(1),
@@ -160,47 +166,62 @@ def build_remote_bundle(frontend_folder: Path, overlay_dir: Path) -> dict:
         'js': js_map,
         'queue_ui_css': queue_css_path.read_text(encoding='utf-8') if queue_css_path.is_file() else '',
         'queue_ui_js': queue_js_path.read_text(encoding='utf-8') if queue_js_path.is_file() else '',
-        'favicon_data_url': favicon_url,
     }
 
 
-def _get_cached_bundle_bytes(frontend_folder: Path, overlay_dir: Path) -> tuple[bytes, bytes]:
-    hasher = hashlib.sha1()
-    for p in (frontend_folder / 'index.html', overlay_dir / 'queue_ui.css', overlay_dir / 'queue_ui.js'):
-        if p.is_file():
-            hasher.update(p.read_bytes())
-    cache_key = f'{frontend_folder}|{overlay_dir}|{hasher.hexdigest()}'
+def _get_cached_bundle_bytes(frontend_folder: Path, overlay_dir: Path) -> tuple[str, bytes, bytes]:
+    version = _compute_bundle_version(frontend_folder, overlay_dir)
+    cache_key = f'{frontend_folder}|{overlay_dir}|{version}'
     with _bundle_lock:
         cached = _bundle_cache.get(cache_key)
         if cached is not None:
             return cached
-    bundle = build_remote_bundle(frontend_folder, overlay_dir)
+    bundle = build_remote_bundle(frontend_folder, overlay_dir, version=version)
     raw = json.dumps(bundle, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-    gz = gzip.compress(raw, compresslevel=6)
+    gz = gzip.compress(raw, compresslevel=9)
     with _bundle_lock:
         _bundle_cache.clear()
-        _bundle_cache[cache_key] = (raw, gz)
-    return raw, gz
+        _bundle_cache[cache_key] = (version, raw, gz)
+    return version, raw, gz
 
 
 _BOOTSTRAP_JS_PATH = Path(__file__).resolve().parent.parent / 'frontend_overlay' / 'remote_bootstrap.js'
 
 
-def build_bootstrap_html(relay_prefix: str) -> bytes:
+_TINY_FAVICON = (
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
+    "%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E"
+    "%3Ctext x='16' y='22' text-anchor='middle' font-size='18' font-family='sans-serif' "
+    "font-weight='bold' fill='white'%3EA%3C/text%3E%3C/svg%3E"
+)
+
+
+def build_bootstrap_html(relay_prefix: str, bundle_version: str = '') -> bytes:
     """Build self-contained bootstrap HTML for single-path ``localshare`` relays."""
     template = _BOOTSTRAP_JS_PATH.read_text(encoding='utf-8')
-    script_body = template.replace('__RELAY_BASE_JSON__', json.dumps(relay_prefix))
+    script_body = (
+        template
+        .replace('__RELAY_BASE_JSON__', json.dumps(relay_prefix))
+        .replace('__BUNDLE_VERSION_JSON__', json.dumps(bundle_version))
+    )
     html = (
         '<!doctype html>\n'
         '<html lang="zh-CN">\n'
         '  <head>\n'
         '    <title>Aogs</title>\n'
         '    <meta charset="utf-8" />\n'
+        f'    <link rel="icon" href="{_TINY_FAVICON}" />\n'
         '    <meta name="viewport" content="width=device-width, initial-scale=1" />\n'
         f'    <meta http-equiv="content-security-policy" content="{_BOOTSTRAP_CSP}">\n'
         '  </head>\n'
         '  <body data-sveltekit-preload-data="hover">\n'
-        '    <div id="aogs-relay-boot" style="font-family:system-ui,sans-serif;padding:24px;color:#475569;font-size:14px;">正在加载 Aogs 远程界面…</div>\n'
+        '    <div id="aogs-relay-boot" style="max-width:360px;margin:18vh auto 0;padding:20px 24px;'
+        'font-family:system-ui,sans-serif;border:1px solid #e2e8f0;border-radius:12px;'
+        'background:#fff;box-shadow:0 4px 18px rgba(15,23,42,0.06);">'
+        '<div id="aogs-relay-status" style="font-size:14px;color:#334155;margin-bottom:10px;">正在加载 Aogs 远程界面…</div>'
+        '<div id="aogs-relay-bar-wrap" style="height:6px;border-radius:999px;background:#e2e8f0;overflow:hidden;">'
+        '<div id="aogs-relay-bar" style="height:100%;width:0%;background:#4f46e5;transition:width .15s ease;"></div>'
+        '</div></div>\n'
         '    <div id="aogs-app-root" style="display: contents"></div>\n'
         f'    <script>\n{script_body}\n    </script>\n'
         '  </body>\n'
@@ -314,8 +335,14 @@ class RemoteRelayMiddleware:
                         or _host_matches(hmap.get(b'x-forwarded-host', b''), relay_host)
                     )
                     if is_relay:
-                        body = build_bootstrap_html(relay_prefix)
+                        frontend_dir, overlay_dir = _default_frontend_and_overlay_dirs()
+                        version = _compute_bundle_version(frontend_dir, overlay_dir)
+                        body = build_bootstrap_html(relay_prefix, bundle_version=version)
                         extra = [(b'content-security-policy', _BOOTSTRAP_CSP.encode('latin-1'))]
+                        accept_enc = hmap.get(b'accept-encoding', b'').decode('latin-1').lower()
+                        if 'gzip' in accept_enc:
+                            body = gzip.compress(body, compresslevel=9)
+                            extra.extend([(b'content-encoding', b'gzip'), (b'vary', b'Accept-Encoding')])
                         await _send_bytes(
                             send,
                             body,
@@ -344,7 +371,11 @@ class RemoteRelayMiddleware:
         if safe_path == '/aogs_ui/remote_bundle.json':
             is_head = scope.get('method') == 'HEAD'
             frontend_dir, overlay_dir = _default_frontend_and_overlay_dirs()
-            raw, gz = _get_cached_bundle_bytes(frontend_dir, overlay_dir)
+            version, raw, gz = _get_cached_bundle_bytes(frontend_dir, overlay_dir)
+            base_extra = [
+                (b'x-aogs-bundle-version', version.encode('ascii')),
+                (b'x-aogs-bundle-raw-size', str(len(raw)).encode('ascii')),
+            ]
             accept_enc = _header_map(headers).get(b'accept-encoding', b'').decode('latin-1').lower()
             if 'gzip' in accept_enc:
                 await _send_bytes(
@@ -352,10 +383,16 @@ class RemoteRelayMiddleware:
                     gz,
                     'application/json; charset=utf-8',
                     is_head=is_head,
-                    extra_headers=[(b'content-encoding', b'gzip'), (b'vary', b'Accept-Encoding')],
+                    extra_headers=[*base_extra, (b'content-encoding', b'gzip'), (b'vary', b'Accept-Encoding')],
                 )
             else:
-                await _send_bytes(send, raw, 'application/json; charset=utf-8', is_head=is_head)
+                await _send_bytes(
+                    send,
+                    raw,
+                    'application/json; charset=utf-8',
+                    is_head=is_head,
+                    extra_headers=base_extra,
+                )
             return
 
         new_scope = dict(scope)
