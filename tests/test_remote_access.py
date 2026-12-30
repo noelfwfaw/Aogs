@@ -401,83 +401,81 @@ def test_frontend_overlay_remote_controls():
     assert '.aogs-remote-card' in css_src
 
 
-def test_remote_relay_shim_and_html_and_real_bundle_rewrite(tmp_path):
+def test_remote_relay_bundle_importmap_and_bootstrap(tmp_path):
+    import gzip as _gzip
+    import re as _re
+
     from deploy.patches.remote_relay import (
-        rewrite_index_html_for_relay,
-        rewrite_js_for_relay,
+        build_bootstrap_html,
+        build_remote_bundle,
+        rewrite_js_for_importmap,
     )
 
     repo_root = Path(__file__).resolve().parents[1]
-    shim_path = repo_root / 'deploy' / 'frontend_overlay' / 'remote_shim.js'
-    check = subprocess.run(['node', '--check', str(shim_path)], capture_output=True, text=True, check=False)
-    assert check.returncode == 0, check.stderr
+    frontend_dir = repo_root / '.venv' / 'Lib' / 'site-packages' / 'alasio' / 'deploy_data' / 'frontend'
+    overlay_dir = repo_root / 'deploy' / 'frontend_overlay'
+    assert frontend_dir.is_dir()
 
-    relay_prefix = '/1vaz1f7jzfa3'
-    sample_html = (
-        '<!doctype html><html><head>'
-        '<link rel="icon" href="/favicon.png" />'
-        '<link href="/_app/immutable/entry/start.vo68fQ1w.js" rel="modulepreload">'
-        '<link rel="stylesheet" href="/aogs_ui/queue_ui.css" />'
-        '<script defer src="/aogs_ui/queue_ui.js"></script>'
-        '</head><body><script>'
-        '__sveltekit_1rv9a9h = { base: "" };'
-        'import("/_app/immutable/entry/start.vo68fQ1w.js").then(async (kit) => {'
-        'const app = await import("/_app/immutable/entry/app.01YnB8nn.js");'
-        '});'
-        '</script></body></html>'
-    )
-    rewritten_html, boot_js = rewrite_index_html_for_relay(sample_html, relay_prefix)
-    assert f'src="{relay_prefix}?__aogs_r=/aogs_ui/remote_shim.js&amp;base=%2F1vaz1f7jzfa3"' in rewritten_html
-    assert f'href="{relay_prefix}?__aogs_r=/favicon.png"' in rewritten_html
-    assert f'href="{relay_prefix}?__aogs_r=/_app/immutable/entry/start.vo68fQ1w.js"' in rewritten_html
-    assert f'href="{relay_prefix}?__aogs_r=/aogs_ui/queue_ui.css"' in rewritten_html
-    assert f'src="{relay_prefix}?__aogs_r=/aogs_ui/queue_ui.js"' in rewritten_html
-    assert f'<script src="{relay_prefix}?__aogs_r=/aogs_ui/remote_boot.js"></script>' in rewritten_html
-    assert 'import("/_app/' not in rewritten_html
-    assert f'import("{relay_prefix}?__aogs_r=/_app/immutable/entry/start.vo68fQ1w.js")' in boot_js
-    assert f'import("{relay_prefix}?__aogs_r=/_app/immutable/entry/app.01YnB8nn.js")' in boot_js
+    # 1) Build full real bundle from installed Alasio frontend
+    bundle = build_remote_bundle(frontend_dir, overlay_dir)
+    assert bundle['sveltekit_var'].startswith('__sveltekit_')
+    assert bundle['sveltekit_version']
+    assert bundle['start_entry'].startswith('/_app/immutable/entry/start.')
+    assert bundle['app_entry'].startswith('/_app/immutable/entry/app.')
+    assert len(bundle['js']) >= 100
+    assert len(bundle['css']) >= 5
+    assert bundle['queue_ui_js'] and bundle['queue_ui_css']
 
-    # Verify rewrite_js_for_relay against every real .js file in Alasio's frontend bundle
-    bundle_dir = repo_root / '.venv' / 'Lib' / 'site-packages' / 'alasio' / 'deploy_data' / 'frontend' / '_app' / 'immutable'
-    assert bundle_dir.is_dir()
-    js_files = sorted(bundle_dir.rglob('*.js'))
-    assert js_files
+    # 2) Verify start & app entries neutralized __vite__mapDeps and rewrote all relative imports
+    for entry_key in (bundle['start_entry'], bundle['app_entry']):
+        code = bundle['js'][entry_key]
+        assert 'const __vite__mapDeps=()=>[]' in code
+        assert 'from"../' not in code and "from'../" not in code
+        assert 'import(`../' not in code and 'import("../' not in code
+        assert 'aogs:/_app/immutable/' in code
 
-    checked_entry = 0
-    saw_css_check_rewrite = False
-    for js_file in js_files:
-        rel = '/_app/immutable/' + js_file.relative_to(bundle_dir).as_posix()
-        orig = js_file.read_text(encoding='utf-8', errors='replace')
-        rewritten = rewrite_js_for_relay(orig, rel, relay_prefix)
-        if '.pathname.endsWith(' in orig and '.css' in orig:
-            assert '.href.endsWith(' in rewritten
-            saw_css_check_rewrite = True
-        if '/entry/' in rel:
-            tmp_js = tmp_path / js_file.name
-            tmp_js.write_text(rewritten, encoding='utf-8')
+    # 3) Verify syntax check on EVERY entry JS file + real bundle chunks with imports
+    rel_import_pat = _re.compile(r'(?:\bfrom\s*|\bimport\s*\(\s*)["\'`]\.\.?/')
+    for vpath, code in sorted(bundle['js'].items()):
+        if '/entry/' in vpath or vpath.endswith(('0.CD2vC8oY.js', 'Tajvzt7p.js')):
+            tmp_js = tmp_path / Path(vpath).name
+            tmp_js.write_text(code, encoding='utf-8')
             chk = subprocess.run(['node', '--check', str(tmp_js)], capture_output=True, text=True, check=False)
-            assert chk.returncode == 0, f'node --check failed for rewritten {rel}: {chk.stderr}'
-            if '../' in orig or './' in orig or '/_app/' in orig:
-                assert f'{relay_prefix}?__aogs_r=/_app/immutable/' in rewritten
-                checked_entry += 1
-    assert checked_entry >= 2
-    assert saw_css_check_rewrite is True
+            assert chk.returncode == 0, f'node --check failed for {vpath}: {chk.stderr}'
+        assert not rel_import_pat.search(code), f'leftover relative import in {vpath}'
+
+    # 4) Verify bootstrap HTML inline script parses cleanly in node --check
+    html_bytes = build_bootstrap_html('/1vaz1f7jzfa3')
+    html_text = html_bytes.decode('utf-8')
+    assert 'X-Aogs-Relay-Path' in html_text
+    assert 'importmap' in html_text
+    assert '"/1vaz1f7jzfa3"' in html_text
+    m = _re.search(r'<script>\s*(.*?)\s*</script>', html_text, _re.DOTALL)
+    assert m is not None
+    boot_js_file = tmp_path / 'bootstrap.js'
+    boot_js_file.write_text(m.group(1), encoding='utf-8')
+    chk_boot = subprocess.run(['node', '--check', str(boot_js_file)], capture_output=True, text=True, check=False)
+    assert chk_boot.returncode == 0, f'bootstrap JS syntax error: {chk_boot.stderr}'
+
+    # 5) Sanity-check rewrite_js_for_importmap unit behavior
+    sample = 'import{a}from"../chunks/foo.js";import(`./bar.js`);'
+    rewritten = rewrite_js_for_importmap(sample, '/_app/immutable/entry/start.js')
+    assert rewritten == 'import{a}from"aogs:/_app/immutable/chunks/foo.js";import(`aogs:/_app/immutable/entry/bar.js`);'
+    assert len(_gzip.compress(json.dumps(bundle).encode('utf-8'), compresslevel=6)) < 1_000_000
 
 
 def test_remote_relay_middleware_asgi_dispatch(tmp_path):
-    from deploy.patches import remote_relay
+    import gzip as _gzip
+
     from deploy.patches.remote_relay import RemoteRelayMiddleware
 
     captured_scopes: list[dict[str, Any]] = []
-    sample_html = (
-        '<!doctype html><html><head>'
-        '<link href="/_app/immutable/entry/start.js" rel="modulepreload">'
-        '</head><body><script>import("/_app/immutable/entry/start.js");</script></body></html>'
-    ).encode('utf-8')
+    local_html = b'<!doctype html><html><body>LOCAL</body></html>'
 
     async def _inner_app(scope, receive, send):
         captured_scopes.append(dict(scope))
         if scope['type'] == 'websocket':
+            await send({'type': 'websocket.accept'})
             await send({'type': 'websocket.close', 'code': 1000})
             return
         path = scope['path']
@@ -485,12 +483,17 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
             await send({
                 'type': 'http.response.start',
                 'status': 200,
-                'headers': [(b'content-type', b'text/html; charset=utf-8'), (b'etag', b'"abc"')],
+                'headers': [(b'content-type', b'text/html; charset=utf-8')],
             })
-            await send({'type': 'http.response.body', 'body': sample_html})
+            await send({'type': 'http.response.body', 'body': local_html})
             return
-        if path == '/api/aogs/remote-access':
-            body = json.dumps({'ok': True, 'q': scope.get('query_string', b'').decode('latin-1')}).encode('utf-8')
+        if path in ('/api/auth/login', '/api/aogs/queue'):
+            body = json.dumps({
+                'ok': True,
+                'path': path,
+                'method': scope.get('method'),
+                'q': scope.get('query_string', b'').decode('latin-1'),
+            }).encode('utf-8')
             await send({
                 'type': 'http.response.start',
                 'status': 200,
@@ -503,11 +506,11 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
 
     mw = RemoteRelayMiddleware(_inner_app)
 
-    async def _call_http(path: str, query: str = '', headers: list[tuple[bytes, bytes]] | None = None):
+    async def _call_http(method: str, path: str, query: str = '', headers: list[tuple[bytes, bytes]] | None = None):
         msgs: list[dict[str, Any]] = []
         scope = {
             'type': 'http',
-            'method': 'GET',
+            'method': method,
             'path': path,
             'raw_path': path.encode('utf-8'),
             'query_string': query.encode('latin-1'),
@@ -525,14 +528,15 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
         body = b''.join(m.get('body', b'') for m in msgs[1:])
         return start['status'], dict((k.lower(), v) for k, v in start['headers']), body
 
-    async def _call_ws(path: str, query: str):
+    async def _call_ws(path: str, subprotocols: list[str] | None = None):
         msgs: list[dict[str, Any]] = []
         scope = {
             'type': 'websocket',
             'path': path,
             'raw_path': path.encode('utf-8'),
-            'query_string': query.encode('latin-1'),
+            'query_string': b'',
             'headers': [],
+            'subprotocols': subprotocols or [],
         }
 
         async def _recv():
@@ -546,44 +550,69 @@ def test_remote_relay_middleware_asgi_dispatch(tmp_path):
 
     async def _run():
         # 1) Offline -> pure pass-through
-        remote_relay._boot_js_cache.clear()
-        st, _h, body = await _call_http('/', headers=[(b'host', b'app.hk1.azurlane.cloud')])
-        assert st == 200 and body == sample_html
+        st, _h, body = await _call_http('GET', '/', headers=[(b'host', b'app.hk1.azurlane.cloud')])
+        assert st == 200 and body == local_html
 
-        # 2) Online subpath relay -> HTML rewritten + boot.js served + API unwrapped + WS unwrapped
+        # 2) Online subpath relay -> bootstrap HTML + gzipped bundle + header unwrap + WS subprotocols
         RemoteAccess._state = STATE_RUNNING
         RemoteAccess._entry_point = 'https://app.hk1.azurlane.cloud/1vaz1f7jzfa3'
         RemoteAccess._proc = _FakeProc(['ssh'], keep_alive=True)
 
-        st, _h, body = await _call_http('/', headers=[(b'host', b'app.hk1.azurlane.cloud')])
+        st, hdrs, body = await _call_http('GET', '/', headers=[(b'host', b'app.hk1.azurlane.cloud')])
         assert st == 200
+        assert b'content-security-policy' in hdrs
         html = body.decode('utf-8')
-        assert '/1vaz1f7jzfa3?__aogs_r=/aogs_ui/remote_shim.js' in html
-        assert '/1vaz1f7jzfa3?__aogs_r=/aogs_ui/remote_boot.js' in html
+        assert 'X-Aogs-Relay-Path' in html and 'importmap' in html
 
-        st_boot, _hb, boot_body = await _call_http('/', '__aogs_r=/aogs_ui/remote_boot.js')
-        assert st_boot == 200
-        assert b'/1vaz1f7jzfa3?__aogs_r=/_app/immutable/entry/start.js' in boot_body
+        st_b, hdrs_b, body_b = await _call_http(
+            'GET',
+            '/',
+            headers=[
+                (b'x-aogs-relay-path', b'/aogs_ui/remote_bundle.json'),
+                (b'accept-encoding', b'gzip'),
+            ],
+        )
+        assert st_b == 200 and hdrs_b.get(b'content-encoding') == b'gzip'
+        bundle = json.loads(_gzip.decompress(body_b).decode('utf-8'))
+        assert bundle['start_entry'].startswith('/_app/immutable/entry/start.')
+        assert bundle['queue_ui_js']
 
-        st_api, _ha, api_body = await _call_http('/', '__aogs_r=/api/aogs/remote-access&foo=bar')
-        assert st_api == 200
-        assert json.loads(api_body) == {'ok': True, 'q': 'foo=bar'}
+        st_post, _hp, body_post = await _call_http(
+            'POST',
+            '/',
+            headers=[(b'x-aogs-relay-path', b'/api/auth/login')],
+        )
+        assert st_post == 200
+        assert json.loads(body_post) == {'ok': True, 'path': '/api/auth/login', 'method': 'POST', 'q': ''}
 
-        st_bad, _hbad, _bbad = await _call_http('/', '__aogs_r=/../etc/passwd')
+        st_q, _hq, body_q = await _call_http(
+            'GET',
+            '/',
+            headers=[
+                (b'x-aogs-relay-path', b'/api/aogs/queue'),
+                (b'x-aogs-relay-query', b'config=A&lang=zh-CN'),
+            ],
+        )
+        assert st_q == 200
+        assert json.loads(body_q) == {'ok': True, 'path': '/api/aogs/queue', 'method': 'GET', 'q': 'config=A&lang=zh-CN'}
+
+        st_bad, _hb, _bb = await _call_http('GET', '/', headers=[(b'x-aogs-relay-path', b'/../etc/passwd')])
         assert st_bad == 400
 
-        ws_msgs = await _call_ws('/', '__aogs_r=%2Fapi%2Fws')
-        assert ws_msgs and ws_msgs[0]['type'] == 'websocket.close'
+        ws_msgs = await _call_ws('/', subprotocols=['aogs-ws'])
         assert captured_scopes[-1]['path'] == '/api/ws'
+        assert ws_msgs[0]['type'] == 'websocket.accept' and ws_msgs[0]['subprotocol'] == 'aogs-ws'
 
-        # 3) Localhost without Host match gets detect script fallback (no rewrite of normal SPA)
-        st_loc, _hl, loc_body = await _call_http('/', headers=[(b'host', b'127.0.0.1:22277'), (b'accept', b'text/html')])
-        assert st_loc == 200 and b'remote_detect.js' in loc_body
-        assert b'remote_shim.js' not in loc_body
+        ws_prev = await _call_ws('/', subprotocols=['aogs-preview'])
+        assert captured_scopes[-1]['path'] == '/api/preview'
+        assert ws_prev[0]['type'] == 'websocket.accept' and ws_prev[0]['subprotocol'] == 'aogs-preview'
 
-        # 4) Electron request with x-alasio-token stays completely untouched
-        st_el, _he, el_body = await _call_http('/', headers=[(b'host', b'127.0.0.1:22277'), (b'x-alasio-token', b'tok')])
-        assert st_el == 200 and el_body == sample_html
+        # 3) Localhost & Electron requests stay completely untouched
+        st_loc, _hl, loc_body = await _call_http('GET', '/', headers=[(b'host', b'127.0.0.1:22277')])
+        assert st_loc == 200 and loc_body == local_html
+
+        st_el, _he, el_body = await _call_http('GET', '/', headers=[(b'host', b'127.0.0.1:22277'), (b'x-alasio-token', b'tok')])
+        assert st_el == 200 and el_body == local_html
 
     trio.run(_run)
 

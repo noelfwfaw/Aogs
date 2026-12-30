@@ -14,7 +14,6 @@ _OVERLAY_DIR = Path(__file__).resolve().parent.parent / 'frontend_overlay'
 _OVERLAY_FILES = {
     'queue_ui.css': 'text/css; charset=utf-8',
     'queue_ui.js': 'text/javascript; charset=utf-8',
-    'remote_shim.js': 'text/javascript; charset=utf-8',
 }
 _OVERLAY_TAGS = (
     '\n    <link rel="stylesheet" href="/aogs_ui/queue_ui.css" />'
