@@ -901,6 +901,491 @@ class TestResonanceDeepDive(unittest.TestCase):
                 self.assertIn(warning, data[lang]['help'])
 
     @staticmethod
+    def _paste_buttons(*buttons, base=None):
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8) if base is None else base.copy()
+        for button in buttons:
+            img = load_image(button.file)
+            x1, y1, x2, y2 = button.area
+            frame[y1:y2, x1:x2] = img[y1:y2, x1:x2]
+        return frame
+
+    def test_interrupt_summary_and_awaken_templates_vs_negative_frames(self):
+        from module.resonance import assets as a
+        from module.resonance.deep_dive import INTERRUPT_SCORE, OFFSET, RUN_POINTS
+
+        interrupted = load_image(str(FIXTURES / 'interrupted_summary.png'))
+        awaken_grey = load_image(str(FIXTURES / 'awaken_upgrade_grey.png'))
+        awaken_lit = load_image(str(FIXTURES / 'awaken_upgrade_lit.png'))
+        normal_summary = load_image(str(FIXTURES / 'settlement.png'))
+        normal_maps = (
+            load_image(str(FIXTURES / 'rotation_glow_right_first.png')),
+            load_image(str(FIXTURES / 'move_plan_before_flash.png')),
+            load_image(str(FIXTURES / 'rotation_far_edge.png')),
+        )
+
+        # Positive matches on the 3 desensitized error frames
+        self.assertTrue(a.DIVE_INTERRUPTED.match(interrupted, offset=OFFSET, similarity=0.86))
+        self.assertTrue(a.DIVE_INTERRUPTED_CONTINUE.match(interrupted, offset=OFFSET, similarity=0.86))
+        self.assertFalse(a.DIVE_AWAKEN.match(interrupted, offset=OFFSET, similarity=0.86))
+        if os.environ.get('GITHUB_ACTIONS') != 'true':
+            self.assertEqual(INTERRUPT_SCORE.ocr(interrupted), '60')
+            self.assertEqual(RUN_POINTS.ocr(interrupted), '0')
+
+        for name, frame in (('grey', awaken_grey), ('lit', awaken_lit)):
+            with self.subTest(awaken=name):
+                self.assertTrue(a.DIVE_AWAKEN.match(frame, offset=OFFSET, similarity=0.86))
+                self.assertTrue(a.DIVE_BACK.match(frame, offset=(8, 12), similarity=0.82))
+                self.assertFalse(a.DIVE_INTERRUPTED.match(frame, offset=OFFSET, similarity=0.86))
+                self.assertFalse(a.DIVE_INTERRUPTED_CONTINUE.match(frame, offset=OFFSET, similarity=0.86))
+                self.assertFalse(a.DIVE_SUMMARY_CONTINUE.match(frame, offset=OFFSET, similarity=0.86))
+
+        # Negative cases: normal summary and normal maps
+        self.assertTrue(a.DIVE_SUMMARY_CONTINUE.match(normal_summary, offset=OFFSET, similarity=0.86))
+        self.assertFalse(a.DIVE_INTERRUPTED.match(normal_summary, offset=OFFSET, similarity=0.86))
+        self.assertFalse(a.DIVE_AWAKEN.match(normal_summary, offset=OFFSET, similarity=0.86))
+        for index, frame in enumerate(normal_maps):
+            with self.subTest(normal_map=index):
+                self.assertFalse(a.DIVE_INTERRUPTED.match(frame, offset=OFFSET, similarity=0.86))
+                self.assertFalse(a.DIVE_INTERRUPTED_CONTINUE.match(frame, offset=OFFSET, similarity=0.86))
+                self.assertFalse(a.DIVE_AWAKEN.match(frame, offset=OFFSET, similarity=0.86))
+                self.assertFalse(a.DIVE_SUMMARY_CONTINUE.match(frame, offset=OFFSET, similarity=0.86))
+
+    def test_interrupt_summary_node_entry_sequence_verifies_transition_score_and_single_claim(self):
+        from module.resonance import assets as a
+        from module.resonance import deep_dive
+
+        node_frame = self._paste_buttons(
+            a.DIVE_PLANE, a.DIVE_PLAYER, base=load_image(str(FIXTURES / 'node_empty.png'))
+        )
+        interrupted = load_image(str(FIXTURES / 'interrupted_summary.png'))
+        title_only = interrupted.copy()
+        title_only[620:670, 540:740] = 0
+        confirm_frame = self._paste_buttons(a.DIVE_SUMMARY_CONFIRM)
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+
+        for destination in ('summary_confirm', 'hub'):
+            with self.subTest(destination=destination):
+                task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+                task.device = Mock()
+                task.interval_timer = {}
+                task.ui_additional = Mock(return_value=False)
+                clock = [1000.0]
+                stage = ['node']
+                swallow_interrupt = [1]
+                swallow_confirm = [1]
+                logs = []
+
+                def on_click(button):
+                    if button.name == 'DIVE_NODE_ENTER':
+                        stage[0] = 'title_only'
+                    elif button.name == 'DIVE_INTERRUPTED_CONTINUE':
+                        # Confirm click lands inside safe blank continue zone.
+                        x1, y1, x2, y2 = button.button
+                        self.assertTrue(560 <= x1 and x2 <= 720 and 625 <= y1 and y2 <= 670)
+                        if swallow_interrupt[0] > 0:
+                            swallow_interrupt[0] -= 1
+                        else:
+                            stage[0] = destination
+                    elif button.name == 'DIVE_SUMMARY_CONFIRM':
+                        if swallow_confirm[0] > 0:
+                            swallow_confirm[0] -= 1
+                        else:
+                            stage[0] = 'hub'
+
+                task.device.click.side_effect = on_click
+                stage_images = {
+                    'node': node_frame,
+                    'title_only': title_only,
+                    'interrupted': interrupted,
+                    'summary_confirm': confirm_frame,
+                    'hub': hub,
+                }
+                title_only_frames = [2]
+
+                def frames(**kwargs):
+                    for _ in range(25):
+                        clock[0] += 1.0
+                        if stage[0] == 'title_only':
+                            if title_only_frames[0] > 0:
+                                title_only_frames[0] -= 1
+                            else:
+                                stage[0] = 'interrupted'
+                        task.device.image = stage_images[stage[0]]
+                        yield task.device.image
+
+                task.loop = frames
+                with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                        patch('module.base.timer.time', side_effect=lambda: clock[0]), \
+                        patch.object(deep_dive.logger, 'info', side_effect=lambda msg, *a: logs.append(str(msg))):
+                    task.play_dive()
+
+                clicks = [call[0][0].name for call in task.device.click.call_args_list]
+                expected = (
+                    ['DIVE_NODE_ENTER', 'DIVE_INTERRUPTED_CONTINUE', 'DIVE_INTERRUPTED_CONTINUE',
+                     'DIVE_SUMMARY_CONFIRM', 'DIVE_SUMMARY_CONFIRM']
+                    if destination == 'summary_confirm'
+                    else ['DIVE_NODE_ENTER', 'DIVE_INTERRUPTED_CONTINUE', 'DIVE_INTERRUPTED_CONTINUE']
+                )
+                self.assertEqual(clicks, expected)
+                self.assertEqual(task._summary_count, 1)
+                self.assertEqual(task._last_summary_kind, 'interrupted')
+                if os.environ.get('GITHUB_ACTIONS') != 'true':
+                    self.assertEqual(task._last_summary_score, 60)
+                    self.assertEqual(task._last_summary_salvage_points, 0)
+                self.assertTrue(any('状态=interrupt_summary_wait' in line and '耗时=' in line for line in logs))
+                self.assertTrue(any('状态=interrupt_summary' in line and '动作=tap_interrupt_continue' in line for line in logs))
+
+    def test_normal_summary_negative_case_preserves_complete_route_and_single_claim(self):
+        from module.resonance import deep_dive
+
+        normal_summary = load_image(str(FIXTURES / 'settlement.png'))
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+        task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+        task.device = Mock()
+        task.interval_timer = {}
+        task.ui_additional = Mock(return_value=False)
+        clock = [2000.0]
+        swallow = [1]
+        current = [normal_summary]
+
+        def on_click(button):
+            if button.name == 'DIVE_SUMMARY_CONTINUE':
+                if swallow[0] > 0:
+                    swallow[0] -= 1
+                else:
+                    current[0] = hub
+
+        task.device.click.side_effect = on_click
+
+        def frames(**kwargs):
+            for _ in range(15):
+                clock[0] += 1.0
+                task.device.image = current[0]
+                yield current[0]
+
+        task.loop = frames
+        with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                patch('module.base.timer.time', side_effect=lambda: clock[0]):
+            task.play_dive()
+
+        self.assertEqual([call[0][0].name for call in task.device.click.call_args_list],
+                         ['DIVE_SUMMARY_CONTINUE', 'DIVE_SUMMARY_CONTINUE'])
+        self.assertEqual(task._summary_count, 1)
+        self.assertEqual(task._last_summary_kind, 'complete')
+        if os.environ.get('GITHUB_ACTIONS') != 'true':
+            self.assertEqual(task._last_summary_salvage_points, 1200)
+
+    def test_awaken_upgrade_during_rotate_wait_exits_non_consumingly_for_grey_and_lit(self):
+        from module.resonance import assets as a
+        from module.resonance import deep_dive
+
+        victory = load_image(str(FIXTURES / 'battle_victory.png'))
+        card_selected = self._paste_buttons(a.DIVE_BUFF, a.DIVE_CARD_CONFIRM)
+        card_selected[505:532, 282:308] = 255
+        map_ready = self._paste_buttons(
+            a.DIVE_PLANE, a.DIVE_PLAYER, a.DIVE_MOVE_DONE, a.DIVE_ROTATE,
+            base=load_image(str(FIXTURES / 'move_plan_before_flash.png')),
+        )
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+
+        for variant in ('grey', 'lit'):
+            with self.subTest(awaken_variant=variant):
+                awaken = load_image(str(FIXTURES / f'awaken_upgrade_{variant}.png'))
+                task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+                task.device = Mock()
+                task.interval_timer = {}
+                task.ui_additional = Mock(return_value=False)
+                clock = [3000.0]
+                stage = ['victory']
+                wait_screenshots = [0]
+                returned_map_snapshot = {}
+                logs = []
+
+                def on_click(button):
+                    # Verify we NEVER click the bottom Awakening spend button (485,594,794,656) on awaken screen.
+                    if stage[0] == 'awaken':
+                        x1, y1, x2, y2 = button.button
+                        cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+                        self.assertFalse(480 <= cx <= 800 and 585 <= cy <= 665, f'Clicked spend zone: {button}')
+                    if button.name == 'DIVE_BATTLE_NEXT':
+                        stage[0] = 'card'
+                    elif button.name == 'DIVE_CARD_CONFIRM':
+                        stage[0] = 'card_settle'
+                    elif button.name == 'DIVE_ROTATE':
+                        # Seed stale map state to verify invalidation after awaken return.
+                        task._scanned = True
+                        task._scanned_boss = (1, 1, 2, 1)
+                        task._rejected_options.add((False, (0, 1)))
+                        task._move_options = {(0, 1): (500, 300)}
+                        task._rotation_reopened = True
+                        stage[0] = 'awaken'
+                    elif button.name == 'DIVE_BACK':
+                        stage[0] = 'map_after_awaken'
+
+                def screenshot():
+                    wait_screenshots[0] += 1
+                    clock[0] += 0.2
+                    task.device.image = awaken
+
+                task.device.click.side_effect = on_click
+                task.device.screenshot.side_effect = screenshot
+
+                def frames(**kwargs):
+                    settle_ticks = 0
+                    for _ in range(30):
+                        clock[0] += 0.8
+                        if stage[0] == 'victory':
+                            task.device.image = victory
+                        elif stage[0] == 'card':
+                            task.device.image = card_selected
+                        elif stage[0] == 'card_settle':
+                            task.device.image = map_ready
+                            settle_ticks += 1
+                            if settle_ticks >= 3:
+                                stage[0] = 'map_rotate'
+                        elif stage[0] == 'map_rotate':
+                            task.device.image = map_ready
+                        elif stage[0] == 'awaken':
+                            task.device.image = awaken
+                        elif stage[0] == 'map_after_awaken':
+                            task.device.image = map_ready
+                            returned_map_snapshot.update({
+                                'next_action': task._next_action,
+                                'scanned': task._scanned,
+                                'scanned_boss': task._scanned_boss,
+                                'rejected': set(task._rejected_options),
+                                'move_options': dict(task._move_options),
+                                'rotation_reopened': task._rotation_reopened,
+                            })
+                            stage[0] = 'hub'
+                        else:
+                            task.device.image = hub
+                        yield task.device.image
+
+                task.loop = frames
+                with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                        patch('module.base.timer.time', side_effect=lambda: clock[0]), \
+                        patch.object(deep_dive.logger, 'info', side_effect=lambda msg, *a: logs.append(str(msg))):
+                    task.play_dive()
+
+                clicks = [call[0][0].name for call in task.device.click.call_args_list]
+                self.assertEqual(clicks, ['DIVE_BATTLE_NEXT', 'DIVE_CARD_CONFIRM', 'DIVE_ROTATE', 'DIVE_BACK'])
+                # Popup appeared on first screenshot of rotate wait -> aborted immediately.
+                self.assertEqual(wait_screenshots[0], 1)
+                self.assertEqual(task._awaken_exit_count, 1)
+                self.assertEqual(returned_map_snapshot, {
+                    'next_action': None,
+                    'scanned': False,
+                    'scanned_boss': None,
+                    'rejected': set(),
+                    'move_options': {},
+                    'rotation_reopened': False,
+                })
+                self.assertTrue(any('状态=awaken_upgrade' in line and '动作=awaken_back' in line and '耗时=' in line
+                                    for line in logs))
+
+    def test_awaken_upgrade_without_verified_back_button_never_spends_or_clicks(self):
+        from module.resonance import deep_dive
+
+        awaken_no_back = load_image(str(FIXTURES / 'awaken_upgrade_lit.png'))
+        awaken_no_back[10:65, 35:130] = 0
+        task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+        task.device = Mock(image=awaken_no_back)
+        task.interval_timer = {}
+        task.ui_additional = Mock(return_value=False)
+        clock = [4000.0]
+
+        def frames(**kwargs):
+            for _ in range(20):
+                clock[0] += 5.0
+                task.device.image = awaken_no_back
+                yield awaken_no_back
+
+        task.loop = frames
+        with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                patch('module.base.timer.time', side_effect=lambda: clock[0]):
+            with self.assertRaisesRegex(GameStuckError, 'state=awaken_upgrade_no_back'):
+                task.play_dive()
+
+        task.device.click.assert_not_called()
+        self.assertEqual(task._last_dive_state, 'awaken_upgrade_no_back')
+        self.assertEqual(task._last_dive_action, 'wait_no_safe_exit')
+        self.assertGreater(task._last_dive_elapsed, 45.0)
+
+    def test_awaken_swallowed_click_and_reappearing_popup_have_bounded_exits(self):
+        from module.resonance import assets as a
+        from module.resonance import deep_dive
+
+        awaken_grey = load_image(str(FIXTURES / 'awaken_upgrade_grey.png'))
+        awaken_lit = load_image(str(FIXTURES / 'awaken_upgrade_lit.png'))
+        map_frame = self._paste_buttons(a.DIVE_PLANE, a.DIVE_PLAYER, a.DIVE_MOVE_DONE, a.DIVE_ROTATE_DONE)
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+
+        # Subtest 1: Swallowed first DIVE_BACK click recovers on second click without resetting timer prematurely.
+        with self.subTest(case='swallowed_recovers'):
+            task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+            task.device = Mock()
+            task.interval_timer = {}
+            task.ui_additional = Mock(return_value=False)
+            clock = [5000.0]
+            swallow = [1]
+            stage = ['awaken']
+
+            def on_click(button):
+                if button.name == 'DIVE_BACK':
+                    if swallow[0] > 0:
+                        swallow[0] -= 1
+                    else:
+                        stage[0] = 'map'
+
+            task.device.click.side_effect = on_click
+
+            def frames(**kwargs):
+                for _ in range(15):
+                    clock[0] += 2.0
+                    if stage[0] == 'awaken':
+                        task.device.image = awaken_grey
+                    elif stage[0] == 'map':
+                        task.device.image = map_frame
+                        stage[0] = 'hub'
+                    else:
+                        task.device.image = hub
+                    yield task.device.image
+
+            task.loop = frames
+            with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                    patch('module.base.timer.time', side_effect=lambda: clock[0]):
+                task.play_dive()
+            self.assertEqual([call[0][0].name for call in task.device.click.call_args_list],
+                             ['DIVE_BACK', 'DIVE_BACK'])
+            self.assertEqual(task._awaken_exit_count, 1)
+
+        # Subtest 2: Permanently swallowed DIVE_BACK click never resets timer and exits boundedly.
+        with self.subTest(case='swallowed_bounded_exit'):
+            task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+            task.device = Mock(image=awaken_grey)
+            task.interval_timer = {}
+            task.ui_additional = Mock(return_value=False)
+            clock = [6000.0]
+
+            def frames(**kwargs):
+                for _ in range(30):
+                    clock[0] += 2.0
+                    task.device.image = awaken_grey
+                    yield awaken_grey
+
+            task.loop = frames
+            with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                    patch('module.base.timer.time', side_effect=lambda: clock[0]):
+                with self.assertRaises(GameStuckError):
+                    task.play_dive()
+            self.assertEqual(len(task.device.click.call_args_list), deep_dive.MAX_OVERLAY_RETRIES + 1)
+
+        # Subtest 3: Reappearing awaken popup is handled without map clicks, then bounded if endless.
+        with self.subTest(case='reappearing_bounded_exit'):
+            task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+            task.device = Mock()
+            task.interval_timer = {}
+            task.ui_additional = Mock(return_value=False)
+            clock = [7000.0]
+            show_map = [False]
+
+            def on_click(button):
+                self.assertEqual(button.name, 'DIVE_BACK')
+                show_map[0] = True
+
+            task.device.click.side_effect = on_click
+
+            def frames(**kwargs):
+                for _ in range(40):
+                    clock[0] += 2.0
+                    if show_map[0]:
+                        show_map[0] = False
+                        task.device.image = map_frame
+                    else:
+                        task.device.image = awaken_lit
+                    yield task.device.image
+
+            task.loop = frames
+            with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                    patch('module.base.timer.time', side_effect=lambda: clock[0]):
+                with self.assertRaisesRegex(GameStuckError, '重复出现超限'):
+                    task.play_dive()
+            self.assertEqual(task._awaken_exit_count, deep_dive.MAX_OVERLAY_REAPPEARS)
+
+    def test_topmost_overlay_preempts_map_even_when_map_anchors_remain_visible(self):
+        from module.resonance import assets as a
+        from module.resonance import deep_dive
+
+        awaken = load_image(str(FIXTURES / 'awaken_upgrade_lit.png'))
+        composite = self._paste_buttons(a.DIVE_PLANE, a.DIVE_PLAYER, a.DIVE_ROTATE, base=awaken)
+        hub = load_image(str(FIXTURES / 'points_hub.png'))
+
+        task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+        task.device = Mock()
+        task.interval_timer = {}
+        task.ui_additional = Mock(return_value=False)
+        task.play_turn = Mock(return_value=True)
+        clock = [8000.0]
+        current = [composite]
+        task.device.click.side_effect = lambda btn: current.__setitem__(0, hub) if btn.name == 'DIVE_BACK' else None
+
+        def frames(**kwargs):
+            for _ in range(6):
+                clock[0] += 2.0
+                task.device.image = current[0]
+                yield current[0]
+
+        task.loop = frames
+        with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                patch('module.base.timer.time', side_effect=lambda: clock[0]):
+            task.play_dive()
+
+        task.play_turn.assert_not_called()
+        self.assertEqual([call[0][0].name for call in task.device.click.call_args_list], ['DIVE_BACK'])
+
+    def test_unknown_overlay_has_zero_clicks_no_timer_reset_and_bounded_exit(self):
+        from module.resonance import deep_dive
+
+        unknown = np.full((720, 1280, 3), 42, dtype=np.uint8)
+        task = deep_dive.ResonanceDeepDive.__new__(deep_dive.ResonanceDeepDive)
+        task.device = Mock(image=unknown)
+        task.interval_timer = {}
+        task.ui_additional = Mock(return_value=False)
+        clock = [9000.0]
+        warnings = []
+
+        def frames(**kwargs):
+            for _ in range(20):
+                clock[0] += 5.0
+                task.device.image = unknown
+                yield unknown
+
+        task.loop = frames
+        with patch.object(deep_dive, 'monotonic', side_effect=lambda: clock[0]), \
+                patch('module.base.timer.time', side_effect=lambda: clock[0]), \
+                patch.object(deep_dive.logger, 'warning', side_effect=lambda msg, *a: warnings.append(str(msg))):
+            with self.assertRaisesRegex(GameStuckError, r'state=unknown, action=wait, elapsed='):
+                task.play_dive()
+
+        task.device.click.assert_not_called()
+        self.assertEqual(task._last_dive_state, 'unknown')
+        self.assertEqual(task._last_dive_action, 'wait')
+        self.assertGreater(task._last_dive_elapsed, 45.0)
+        self.assertTrue(any('状态=unknown' in line and '动作=wait' in line and '耗时=' in line for line in warnings))
+
+    def test_startup_resumes_from_awaken_upgrade_and_interrupt_summary(self):
+        for fixture in ('awaken_upgrade_grey.png', 'awaken_upgrade_lit.png', 'interrupted_summary.png'):
+            with self.subTest(fixture=fixture):
+                task = self.make_task((2400,))
+                del task._see
+                task.device.image = load_image(str(FIXTURES / fixture))
+                task.interval_timer = {}
+                task.run()
+                task.play_dive.assert_called_once()
+                task.prepare_dive.assert_not_called()
+
+    @staticmethod
     def make_task(points):
         from module.resonance.deep_dive import ResonanceDeepDive
         from module.config.config import Config

@@ -28,10 +28,25 @@ TACTICS = {
 }
 WEEK_POINTS = ResonanceOcr((333, 392, 430, 418), alphabet='0123456789/', name='Deep dive weekly points')
 RUN_POINTS = ResonanceOcr((926, 393, 1002, 423), alphabet='0123456789', name='Deep dive settlement points')
+INTERRUPT_SCORE = ResonanceOcr((825, 534, 960, 584), alphabet='0123456789', name='Deep dive settlement score')
 FORMATION_ROWS = (133, 283, 434, 585)
 OFFSET = (5, 5)
 POINTS_TRACK = (298, 177, 1280, 515)
 CUBE_VIEW = (340, 110, 930, 492)
+MAX_OVERLAY_RETRIES = 5
+MAX_OVERLAY_REAPPEARS = 4
+MAP_WAIT_TARGETS = (
+    a.DIVE_MOVE_ACTIVE,
+    a.DIVE_ROTATE_ACTIVE,
+    a.DIVE_ROTATE_UNDO,
+    a.DIVE_NODE_ENTER,
+    a.DIVE_TELEPORT,
+)
+
+
+def parse_int_digits(text):
+    text = str(text or '').strip()
+    return int(text) if text.isascii() and text.isdecimal() else None
 
 
 def parse_weekly_points(text):
@@ -120,7 +135,7 @@ class ResonanceDeepDive(ResonanceUI):
         self.device.screenshot()
         if any(self._see(button) for button in (
                 a.DIVE_PLANE, a.DIVE_INTERVAL, a.DIVE_BATTLE_TEAM, a.DIVE_BATTLE_WIN, a.DIVE_BATTLE_LOSE,
-                a.DIVE_COMPLETE, a.DIVE_INTERRUPTED, a.DIVE_DICE, a.DIVE_BUFF, a.DIVE_LOSE_BUFF,
+                a.DIVE_COMPLETE, a.DIVE_INTERRUPTED, a.DIVE_AWAKEN, a.DIVE_DICE, a.DIVE_BUFF, a.DIVE_LOSE_BUFF,
                 a.DIVE_SHOP, a.DIVE_EVENT, a.DIVE_EVENT_RESULT, a.DIVE_TELEPORT, a.DIVE_LEAVE_TEMPORARILY)):
             logger.info('识海深潜恢复本局')
             self.play_dive()
@@ -328,6 +343,141 @@ class ResonanceDeepDive(ResonanceUI):
                     return
         self._fail('未能继续已暂离的识海深潜')
 
+    def _has_real_image(self):
+        image = getattr(self.device, 'image', None)
+        return isinstance(image, np.ndarray) and image.ndim == 3
+
+    def _invalidate_map_state(self, reset_fallback=False):
+        """Clear cached cube-map planning state after overlay or plane transitions."""
+        self._next_action = None
+        self._scanned = False
+        self._scanned_boss = None
+        self._resetting_view = False
+        if hasattr(self, '_arrow_wait') and self._arrow_wait is not None:
+            self._arrow_wait.clear()
+        self._rotation_reopened = False
+        if hasattr(self, '_rejected_options') and self._rejected_options is not None:
+            self._rejected_options.clear()
+        self._move_options = {}
+        self._node_started = 0
+        if hasattr(self, '_node_map_ready') and self._node_map_ready is not None:
+            self._node_map_ready.clear()
+        if reset_fallback:
+            self._fallback = {True: 0, False: 0}
+
+    def _see_back_button(self):
+        if self._see(a.DIVE_BACK):
+            return True
+        return self._has_real_image() and self.appear(a.DIVE_BACK, offset=(8, 12), similarity=0.82)
+
+    def _overlay_blocks_map(self, target=None):
+        """Return True when a topmost overlay or non-map screen occludes the cube map."""
+        if any(self._see(button) for button in (
+                a.DIVE_HUB, a.DIVE_LEAVE_TEMPORARILY, a.DIVE_INTERRUPTED, a.DIVE_AWAKEN,
+                a.DIVE_SUMMARY_CONTINUE, a.DIVE_SUMMARY_CONFIRM, a.DIVE_BATTLE_LOADING, a.OP_PAUSE,
+                a.DIVE_EVENT, a.DIVE_EVENT_RESULT, a.DIVE_SHOP, a.DIVE_BATTLE_WIN, a.DIVE_BATTLE_LOSE,
+                a.DIVE_BATTLE_TEAM, a.DIVE_INTERVAL, a.DIVE_DICE, a.DIVE_BUFF, a.DIVE_LOSE_BUFF,
+                a.DIVE_DISMISS, a.DIVE_DISMISS_ITEMS, a.DIVE_RECOVERED, a.DIVE_ENEMY)):
+            return True
+        if target is not a.DIVE_TELEPORT and self._see(a.DIVE_TELEPORT):
+            return True
+        if self._has_real_image():
+            if self._network_reconnect_ready() is not None:
+                return True
+            if self.appear_tap_blank(offset=(40, 100), similarity=0.80):
+                return True
+        return False
+
+    def wait_until_appear(self, button, offset=0, skip_first_screenshot=False, timeout=None, settle=1):
+        """Abort map-control waits immediately when a topmost overlay appears."""
+        if button not in MAP_WAIT_TARGETS:
+            return super().wait_until_appear(
+                button, offset=offset, skip_first_screenshot=skip_first_screenshot, timeout=timeout, settle=settle)
+        timer = None if timeout is None else Timer(timeout).start()
+        present = 0
+        for _ in range(200):
+            if skip_first_screenshot:
+                skip_first_screenshot = False
+            else:
+                self.device.screenshot()
+            if self._overlay_blocks_map(target=button):
+                logger.info(f'识海深潜等待 {button} 期间出现顶层画面，立即返回状态识别')
+                return False
+            if self.appear(button, offset=offset):
+                present += 1
+                if present >= settle:
+                    return True
+            else:
+                present = 0
+            if timer is not None and timer.reached():
+                logger.warning(f'wait_until_appear({button}) timeout')
+                return False
+        logger.warning(f'wait_until_appear({button}) timeout')
+        return False
+
+    def _read_summary_metrics(self, kind):
+        if not self._has_real_image():
+            return None, None
+        salvage = parse_int_digits(RUN_POINTS.ocr(self.device.image))
+        score = parse_int_digits(INTERRUPT_SCORE.ocr(self.device.image)) if kind == 'interrupted' else salvage
+        return score, salvage
+
+    def _commit_pending_summary(self, pending_summary, destination):
+        if pending_summary is None or pending_summary['claimed']:
+            return
+        pending_summary['claimed'] = True
+        self._summary_count += 1
+        self._last_summary_kind = pending_summary['kind']
+        self._last_summary_score = pending_summary['score']
+        self._last_summary_salvage_points = pending_summary['salvage']
+        logger.info(
+            f"识海深潜结算确认({pending_summary['kind']}->{destination}): "
+            f"结算分={pending_summary['score']}, 打捞积分={pending_summary['salvage']}, "
+            f"次数={self._summary_count}"
+        )
+
+    def _record_dive_trace(self, state, action, elapsed, force=False):
+        changed = (state != self._last_dive_state) or (action != self._last_dive_action)
+        self._last_dive_state = state
+        self._last_dive_action = action
+        self._last_dive_elapsed = round(float(elapsed), 3)
+        if changed or force:
+            logger.info(f'识海深潜状态={state} 动作={action} 耗时={elapsed:.1f}s')
+
+    def _raise_dive_stuck(self, reason, elapsed):
+        self._last_dive_elapsed = round(float(elapsed), 3)
+        logger.warning(
+            f'识海深潜推进中止: {reason} (状态={self._last_dive_state}, '
+            f'动作={self._last_dive_action}, 耗时={elapsed:.1f}s)'
+        )
+        raise GameStuckError(
+            f'{reason} (state={self._last_dive_state}, action={self._last_dive_action}, elapsed={elapsed:.1f}s)'
+        )
+
+    def _handle_interrupt_summary(self, pending_summary):
+        """Handle 探索中断 only when both interrupt title and continue prompt match."""
+        self._invalidate_map_state()
+        continue_btn = None
+        if self._see(a.DIVE_INTERRUPTED_CONTINUE):
+            continue_btn = a.DIVE_INTERRUPTED_CONTINUE
+        elif self._see(a.DIVE_SUMMARY_CONTINUE):
+            continue_btn = a.DIVE_SUMMARY_CONTINUE
+        if continue_btn is None:
+            return 'interrupt_summary_wait', 'wait', False, pending_summary
+        if pending_summary is None:
+            score, salvage = self._read_summary_metrics('interrupted')
+            pending_summary = {'kind': 'interrupted', 'score': score, 'salvage': salvage, 'claimed': False}
+        clicked = self._press(continue_btn)
+        return 'interrupt_summary', ('tap_interrupt_continue' if clicked else 'wait_cooldown'), clicked, pending_summary
+
+    def _handle_awaken_overlay(self):
+        """Exit 觉醒升构 only through the verified non-consuming back button."""
+        self._invalidate_map_state()
+        if not self._see_back_button():
+            return 'awaken_upgrade_no_back', 'wait_no_safe_exit', False
+        clicked = self._press(a.DIVE_BACK, similarity=0.82, offset=(8, 12))
+        return 'awaken_upgrade', ('awaken_back' if clicked else 'wait_cooldown'), clicked
+
     def _play_dive_until_hub(self):
         action_started = monotonic()
         overall_deadline = action_started + 2400
@@ -346,29 +496,84 @@ class ResonanceDeepDive(ResonanceUI):
         self._move_options = {}
         self._node_started = 0
         self._node_map_ready = Timer(1.2, count=2)
+        self._summary_count = 0
+        self._last_summary_kind = None
+        self._last_summary_score = None
+        self._last_summary_salvage_points = None
+        self._awaken_exit_count = 0
+        self._last_dive_state = 'init'
+        self._last_dive_action = 'none'
+        self._last_dive_elapsed = 0.0
         leaving = False
-        for _ in self.loop(skip_first=False):
-            self.device.stuck_record_clear()
-            if self._see(a.DIVE_HUB):
-                return leaving
-            now = monotonic()
-            if now - action_started > timeout or now > overall_deadline:
-                raise GameStuckError('识海深潜等待画面推进超时')
-            if leaving:
-                continue
-            if self.handle_dive_leave_dialog():
-                leaving = True
-                action_started = now
+        pending_summary = None
+        active_overlay = None
+        overlay_clicks = 0
+        awaken_reappears = 0
+
+        def leave_overlay(next_overlay, now_ts):
+            nonlocal active_overlay, overlay_clicks, action_started, timeout
+            if active_overlay is not None and active_overlay != next_overlay:
+                if active_overlay in ('awaken_upgrade', 'awaken_upgrade_no_back'):
+                    self._awaken_exit_count += 1
+                    self._invalidate_map_state()
+                active_overlay = next_overlay
+                overlay_clicks = 0
+                action_started = now_ts
                 timeout = 45
-                continue
+                return True
+            if active_overlay is None and next_overlay is not None:
+                active_overlay = next_overlay
+                overlay_clicks = 0
+            return False
+
+        def count_overlay_click(overlay_key, clicked, elapsed_ts):
+            nonlocal overlay_clicks
+            if clicked:
+                overlay_clicks += 1
+                if overlay_clicks > MAX_OVERLAY_RETRIES:
+                    self._raise_dive_stuck(f'识海深潜顶层界面 {overlay_key} 连续点击未退出', elapsed_ts)
+
+        def handle_topmost_overlay(now_ts):
+            """Recognize and handle topmost overlays before any map interaction.
+
+            Returns:
+                tuple[bool, bool, bool]: (matched, should_return_hub, reset_timer_monotonic)
+            """
+            nonlocal leaving, timeout, auto_confirmed, card_settle_until, pending_summary, awaken_reappears
+            nonlocal action_started
+            elapsed = now_ts - action_started
+            if self._see(a.DIVE_HUB):
+                self._commit_pending_summary(pending_summary, 'hub')
+                leave_overlay(None, now_ts)
+                self._record_dive_trace('hub', 'return_hub', elapsed)
+                return True, True, False
+            if leaving:
+                self._record_dive_trace('leaving', 'wait_hub', elapsed)
+                return True, False, False
+            if self._see(a.DIVE_LEAVE_TEMPORARILY):
+                leave_overlay('leave_dialog', now_ts)
+                clicked = self.handle_dive_leave_dialog()
+                action = 'leave_temporarily' if clicked else 'wait_cooldown'
+                self._record_dive_trace('leave_dialog', action, elapsed, force=clicked)
+                if clicked:
+                    leaving = True
+                    action_started = now_ts
+                    timeout = 45
+                return True, False, False
             if self._node_map_ready.started() and not self._see(a.DIVE_PLAYER):
                 self._node_map_ready.clear()
             if self._see(a.DIVE_BATTLE_LOADING):
+                leave_overlay(None, now_ts)
+                awaken_reappears = 0
                 timeout = 90
                 auto_off.clear()
-                continue
+                self._record_dive_trace('battle_loading', 'wait', elapsed)
+                return True, False, False
             if self._see(a.OP_PAUSE):
+                leave_overlay(None, now_ts)
+                awaken_reappears = 0
                 timeout = 265
+                action = 'battle_wait'
                 if not auto_confirmed:
                     if self.image_color_count(a.OP_AUTO_ON, (255, 255, 255), threshold=70, count=240):
                         auto_confirmed = self._see(a.OP_AUTO_ON, similarity=0.76)
@@ -377,58 +582,175 @@ class ResonanceDeepDive(ResonanceUI):
                           and self.image_color_count(a.OP_AUTO_OFF, (130, 130, 130), threshold=18, count=250)):
                         if auto_off.start().reached() and self._press(a.OP_AUTO_OFF, similarity=0.79, interval=4):
                             auto_off.clear()
+                            action = 'enable_auto'
                     else:
                         auto_off.clear()
-                continue
+                self._record_dive_trace('battle', action, elapsed)
+                return True, False, False
             auto_off.clear()
+            if self._see(a.DIVE_INTERRUPTED):
+                leave_overlay('interrupt_summary', now_ts)
+                state, action, clicked, pending_summary = self._handle_interrupt_summary(pending_summary)
+                self._record_dive_trace(state, action, elapsed, force=clicked)
+                count_overlay_click('interrupt_summary', clicked, elapsed)
+                return True, False, False
+            if self._see(a.DIVE_AWAKEN):
+                was_awaken = active_overlay == 'awaken_upgrade'
+                if not was_awaken:
+                    awaken_reappears += 1
+                    if awaken_reappears > MAX_OVERLAY_REAPPEARS:
+                        self._record_dive_trace('awaken_upgrade', 'reappear_limit', elapsed, force=True)
+                        self._raise_dive_stuck('识海深潜觉醒升构弹窗重复出现超限', elapsed)
+                leave_overlay('awaken_upgrade', now_ts)
+                state, action, clicked = self._handle_awaken_overlay()
+                self._record_dive_trace(state, action, elapsed, force=clicked)
+                count_overlay_click('awaken_upgrade', clicked, elapsed)
+                return True, False, False
             if self._see(a.DIVE_SUMMARY_CONTINUE):
-                logger.info(f'识海深潜本局打捞积分 {RUN_POINTS.ocr(self.device.image)}')
-                handled = self._press(a.DIVE_SUMMARY_CONTINUE)
-            elif self._see(a.DIVE_EVENT) or self._see(a.DIVE_EVENT_RESULT):
+                leave_overlay('summary_continue', now_ts)
+                self._invalidate_map_state()
+                if pending_summary is None:
+                    score, salvage = self._read_summary_metrics('complete')
+                    pending_summary = {'kind': 'complete', 'score': score, 'salvage': salvage, 'claimed': False}
+                    logger.info(f'识海深潜本局打捞积分 {salvage if salvage is not None else ""}')
+                clicked = self._press(a.DIVE_SUMMARY_CONTINUE)
+                action = 'tap_summary_continue' if clicked else 'wait_cooldown'
+                self._record_dive_trace('summary_continue', action, elapsed, force=clicked)
+                count_overlay_click('summary_continue', clicked, elapsed)
+                return True, False, False
+            if self._see(a.DIVE_SUMMARY_CONFIRM):
+                self._commit_pending_summary(pending_summary, 'summary_confirm')
+                leave_overlay('summary_confirm', now_ts)
+                self._invalidate_map_state()
+                clicked = self._press(a.DIVE_SUMMARY_CONFIRM)
+                action = 'tap_summary_confirm' if clicked else 'wait_cooldown'
+                self._record_dive_trace('summary_confirm', action, elapsed, force=clicked)
+                count_overlay_click('summary_confirm', clicked, elapsed)
+                return True, False, False
+            if self._see(a.DIVE_EVENT) or self._see(a.DIVE_EVENT_RESULT):
+                leave_overlay(None, now_ts)
+                awaken_reappears = 0
+                self._invalidate_map_state()
                 handled = self.handle_event()
-            elif self._see(a.DIVE_SHOP):
-                handled = self._press(a.DIVE_BACK, similarity=0.82, offset=(8, 12))
-            elif self._see(a.DIVE_BATTLE_WIN):
-                handled = self._press(a.DIVE_BATTLE_NEXT)
+                self._record_dive_trace('event', 'handle_event' if handled else 'wait', elapsed, force=handled)
+                return True, False, handled
+            if self._see(a.DIVE_SHOP):
+                leave_overlay('shop', now_ts)
+                self._invalidate_map_state()
+                clicked = self._press(a.DIVE_BACK, similarity=0.82, offset=(8, 12))
+                self._record_dive_trace('shop', 'shop_back' if clicked else 'wait_cooldown', elapsed, force=clicked)
+                count_overlay_click('shop', clicked, elapsed)
+                return True, False, False
+            if self._see(a.DIVE_BATTLE_WIN):
+                leave_overlay('battle_win', now_ts)
+                awaken_reappears = 0
+                self._invalidate_map_state()
+                clicked = self._press(a.DIVE_BATTLE_NEXT)
                 auto_confirmed = False
-            elif self._see(a.DIVE_BATTLE_LOSE):
-                handled = self._press(a.DIVE_LOSE_NEXT)
+                self._record_dive_trace('battle_win', 'battle_next' if clicked else 'wait_cooldown', elapsed, force=clicked)
+                count_overlay_click('battle_win', clicked, elapsed)
+                return True, False, False
+            if self._see(a.DIVE_BATTLE_LOSE):
+                leave_overlay('battle_lose', now_ts)
+                awaken_reappears = 0
+                self._invalidate_map_state()
+                clicked = self._press(a.DIVE_LOSE_NEXT)
                 auto_confirmed = False
-            elif self._see(a.DIVE_BATTLE_TEAM):
+                self._record_dive_trace('battle_lose', 'battle_lose_next' if clicked else 'wait_cooldown', elapsed, force=clicked)
+                count_overlay_click('battle_lose', clicked, elapsed)
+                return True, False, False
+            if self._see(a.DIVE_BATTLE_TEAM):
+                leave_overlay(None, now_ts)
+                awaken_reappears = 0
+                self._invalidate_map_state()
                 handled = self.start_battle()
-            elif self._see(a.DIVE_INTERVAL):
-                handled = self._press(a.DIVE_NEXT_PLANE)
-                self._fallback = {True: 0, False: 0}
-                self._next_action = None
-                self._scanned = False
-                self._scanned_boss = None
-                self._resetting_view = False
-                self._rejected_options.clear()
-            elif self._see(a.DIVE_TELEPORT):
-                handled = self._press(a.DIVE_TELEPORT_CONFIRM)
-            else:
-                card_action = self.handle_cards()
-                if card_action is not None:
-                    card_settle_until = now + 1.25
-                    handled = card_action
-                elif self._press(a.DIVE_SUMMARY_CONFIRM):
-                    handled = True
-                elif self._see(a.DIVE_ENEMY):
-                    self._next_action = None
-                    self._scanned = False
-                    self._scanned_boss = None
-                    self._resetting_view = False
-                    self._arrow_wait.clear()
-                    self._rotation_reopened = False
-                    self._rejected_options.clear()
+                self._record_dive_trace('battle_team', 'start_battle' if handled else 'wait', elapsed, force=handled)
+                return True, False, handled
+            if self._see(a.DIVE_INTERVAL):
+                leave_overlay('interval', now_ts)
+                awaken_reappears = 0
+                self._invalidate_map_state(reset_fallback=True)
+                clicked = self._press(a.DIVE_NEXT_PLANE)
+                self._record_dive_trace('interval', 'next_plane' if clicked else 'wait_cooldown', elapsed, force=clicked)
+                count_overlay_click('interval', clicked, elapsed)
+                return True, False, False
+            if self._see(a.DIVE_TELEPORT):
+                leave_overlay('teleport', now_ts)
+                clicked = self._press(a.DIVE_TELEPORT_CONFIRM)
+                self._record_dive_trace('teleport', 'teleport_confirm' if clicked else 'wait_cooldown', elapsed, force=clicked)
+                count_overlay_click('teleport', clicked, elapsed)
+                return True, False, False
+            card_action = self.handle_cards()
+            if card_action is not None:
+                leave_overlay('card_popup', now_ts)
+                card_settle_until = now_ts + 1.25
+                self._record_dive_trace('card_popup', 'card_action' if card_action else 'wait', elapsed, force=card_action)
+                count_overlay_click('card_popup', card_action, elapsed)
+                return True, False, False
+            if self._see(a.DIVE_ENEMY):
+                leave_overlay(None, now_ts)
+                self._invalidate_map_state()
+                self._record_dive_trace('enemy_turn', 'wait', elapsed)
+                return True, False, False
+            if self._has_real_image() and (
+                    self._network_reconnect_ready() is not None
+                    or self.appear_tap_blank(offset=(40, 100), similarity=0.80)):
+                leave_overlay('shared_modal', now_ts)
+                clicked = self.ui_additional()
+                self._record_dive_trace('shared_modal', 'ui_additional' if clicked else 'wait', elapsed, force=clicked)
+                count_overlay_click('shared_modal', clicked, elapsed)
+                return True, False, False
+            return False, False, False
+
+        for _ in self.loop(skip_first=False):
+            self.device.stuck_record_clear()
+            if self._see(a.DIVE_HUB):
+                self._commit_pending_summary(pending_summary, 'hub')
+                leave_overlay(None, action_started)
+                self._record_dive_trace('hub', 'return_hub', 0.0)
+                return leaving
+            now = monotonic()
+            elapsed = now - action_started
+            if elapsed > timeout or now > overall_deadline:
+                self._raise_dive_stuck('识海深潜等待画面推进超时', elapsed)
+            matched, should_return, reset_timer = handle_topmost_overlay(now)
+            if should_return:
+                return leaving
+            if matched:
+                if reset_timer:
+                    action_started = monotonic()
+                    timeout = 45
+                continue
+            if self._see(a.DIVE_PLANE) and self._see(a.DIVE_PLAYER):
+                leave_overlay(None, now)
+                if now < card_settle_until:
+                    self._record_dive_trace('map_card_settle', 'wait', elapsed)
                     continue
-                elif self._see(a.DIVE_PLANE) and self._see(a.DIVE_PLAYER):
-                    handled = now >= card_settle_until and self.play_turn()
-                else:
-                    handled = self.ui_additional()
+                handled = self.play_turn()
+                if handled:
+                    awaken_reappears = 0
+                    self._record_dive_trace('map', 'play_turn', elapsed, force=True)
+                    action_started = monotonic()
+                    timeout = 45
+                    continue
+                if self._overlay_blocks_map():
+                    self._record_dive_trace('map', 'overlay_during_wait', elapsed, force=True)
+                    matched, should_return, reset_timer = handle_topmost_overlay(now)
+                    if should_return:
+                        return leaving
+                    if matched and reset_timer:
+                        action_started = monotonic()
+                        timeout = 45
+                    continue
+                self._record_dive_trace('map', 'wait', elapsed)
+                continue
+            handled = self.ui_additional()
             if handled:
-                action_started = monotonic()
-                timeout = 45
+                leave_overlay('ui_additional', now)
+                self._record_dive_trace('ui_additional', 'ui_additional', elapsed, force=True)
+                count_overlay_click('ui_additional', True, elapsed)
+            else:
+                self._record_dive_trace('unknown', 'wait', elapsed)
 
     def wait_for_cube_view(self):
         previous = None
@@ -528,9 +850,12 @@ class ResonanceDeepDive(ResonanceUI):
             # Expose a new face while the move is still available.
             self._next_action = ('rotate' if rotate else 'move', -1, 0)
         moving = self._next_action[0] == 'move'
-        return (self._press(a.DIVE_MOVE if moving else a.DIVE_ROTATE, interval=3)
-                and self.wait_until_appear(a.DIVE_MOVE_ACTIVE if moving else a.DIVE_ROTATE_ACTIVE,
-                                           offset=OFFSET, timeout=3, settle=2))
+        if self._press(a.DIVE_MOVE if moving else a.DIVE_ROTATE, interval=3):
+            if self.wait_until_appear(a.DIVE_MOVE_ACTIVE if moving else a.DIVE_ROTATE_ACTIVE,
+                                      offset=OFFSET, timeout=3, settle=2):
+                return True
+            self._invalidate_map_state()
+        return False
 
     def look_behind(self, size, player_cell):
         # Each swipe turns the camera about 45°. Stop if a round banner or popup interrupts it.
