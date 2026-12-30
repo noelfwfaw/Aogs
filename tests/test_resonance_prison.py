@@ -8803,3 +8803,197 @@ class TestResonancePrison(unittest.TestCase):
         self.assertTrue(task_go.staff_and_arrange_workshop(target=18, workshop_role='剪'))
         self.assertTrue(task_go._picker_no_bad_traits)
         self.assertTrue(task_go._picker_exhausted_mfg)
+
+    def test_workshop_nav_fade_in_and_known_unlocked_guard(self):
+        import numpy as np
+        from module.resonance import assets
+        from module.resonance.page import page_resonance_prison_workshop
+        from module.resonance.prison import ResonancePrison
+        from module.resonance.prison_plan import workshop_nav_card_box
+
+        def make_nav(bright_slots):
+            img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+            for idx in bright_slots:
+                x0, _, x1, _ = workshop_nav_card_box(idx)
+                img[300:435, x0 + 10:x1 - 10] = (67, 92, 141)
+            return img
+
+        dark_nav = make_nav([0])
+        bright_nav = make_nav([0, 1])
+        wk_img = np.full((720, 1280, 3), 40, dtype=np.uint8)
+
+        # 1. Fade-in: frame 0 dark -> frame 1 bright -> enters workshop 2 cleanly.
+        task = ResonancePrison.__new__(ResonancePrison)
+        task.device = SimpleNamespace(
+            image=dark_nav,
+            stuck_record_add=lambda _: None,
+            click=lambda btn: setattr(task.device, 'image', wk_img),
+            screenshot=lambda: None,
+        )
+        task.interval_clear = lambda *a, **kw: None
+        task.appear = lambda btn, **kw: btn is assets.PRISON_WORKSHOP
+        task.ui_page_appear = lambda page, **kw: page is page_resonance_prison_workshop
+
+        def fade_loop(**kw):
+            yield dark_nav
+            task.device.image = bright_nav
+            yield bright_nav
+            task.device.image = wk_img
+            yield wk_img
+
+        task.loop = fade_loop
+        with patch('module.resonance.prison.WORKSHOP_NAV_TITLE.ocr', return_value='车间导航'), \
+                patch.object(task, 'current_workshop_index', return_value=1), \
+                patch.object(task, '_workshop_actions_non_empty', return_value=True):
+            self.assertTrue(task.switch_workshop_via_nav(1))
+        self.assertFalse(task._workshop_missing)
+        self.assertIn(1, task._known_unlocked_workshops)
+
+        # 2. Locked slot (index 5) stays dark across stable frames -> _workshop_missing=True.
+        task_locked = ResonancePrison.__new__(ResonancePrison)
+        task_locked.device = SimpleNamespace(
+            image=bright_nav,
+            stuck_record_add=lambda _: None,
+            click=lambda btn: None,
+            screenshot=lambda: None,
+        )
+        task_locked.interval_clear = lambda *a, **kw: None
+        task_locked.loop = lambda **kw: [bright_nav, bright_nav, bright_nav]
+        task_locked._close_workshop_nav = Mock(return_value=True)
+        task_locked._known_unlocked_workshops = {0, 1}
+        with patch('module.resonance.prison.WORKSHOP_NAV_TITLE.ocr', return_value='车间导航'):
+            self.assertFalse(task_locked.switch_workshop_via_nav(5))
+        self.assertTrue(task_locked._workshop_missing)
+        task_locked._close_workshop_nav.assert_called_once()
+
+        # 3. Known unlocked slot (index 1) remains dark -> warns and still attempts click.
+        clicks = []
+        task_known = ResonancePrison.__new__(ResonancePrison)
+        task_known.device = SimpleNamespace(
+            image=dark_nav,
+            stuck_record_add=lambda _: None,
+            click=lambda btn: (clicks.append(btn.name), setattr(task_known.device, 'image', wk_img)),
+            screenshot=lambda: None,
+        )
+        task_known.interval_clear = lambda *a, **kw: None
+        task_known.appear = lambda btn, **kw: btn is assets.PRISON_WORKSHOP
+        task_known.ui_page_appear = lambda page, **kw: page is page_resonance_prison_workshop
+        task_known.loop = lambda **kw: [dark_nav, dark_nav, dark_nav]
+        task_known._known_unlocked_workshops = {0, 1}
+        with patch('module.resonance.prison.WORKSHOP_NAV_TITLE.ocr', return_value='车间导航'), \
+                patch.object(task_known, 'current_workshop_index', return_value=1), \
+                patch.object(task_known, '_workshop_actions_non_empty', return_value=True):
+            self.assertTrue(task_known.switch_workshop_via_nav(1))
+        self.assertIn('PRISON_WORKSHOP_NAV_2', clicks)
+        self.assertFalse(task_known._workshop_missing)
+
+    def test_picker_days_slip_rewind_every_step_and_incomplete_commit(self):
+        import numpy as np
+        from module.resonance.prison import ResonancePrison
+
+        # 1. CARD_DAYS 710 re-reads tighter right crop -> 10.
+        task = ResonancePrison.__new__(ResonancePrison)
+        img = np.full((720, 1280, 3), 200, dtype=np.uint8)
+        with patch('module.resonance.prison._is_picker_card_stationed', return_value=False), \
+                patch('module.resonance.prison.CARD_STATUS.ocr', return_value=['']), \
+                patch('module.resonance.prison.CARD_DAYS.ocr', side_effect=[['710'], ['10']]), \
+                patch('module.resonance.prison.CARD_ROLE.ocr', return_value=['剪裁']), \
+                patch('module.resonance.prison.CARD_TRAIT.ocr', return_value=['热情']):
+            entry = task._read_picker_card(img, 100, 0, '剪', page_idx=0, detailed=False)
+        self.assertEqual(entry['days'], 10)
+
+        # 2. _rewind_to_top_or_target ignores false _picker_at_top when cur_idx >= 2 and scans every step.
+        task_rw = ResonancePrison.__new__(ResonancePrison)
+        task_rw._picker_at_top = Mock(return_value=True)
+        task_rw._timed_scroll_picker = Mock(return_value=True)
+        target = {'id': '000609', 'trait': '热情', 'job': '质量主管', 'days': 10, 'rate': 7}
+        pages = {
+            4: ([], True),
+            3: ([{'id': '000609', 'key': '000609', 'trait': '热情', 'job': '质量主管', 'days': 10, 'rate': 7}], True),
+        }
+        calls = []
+
+        def fake_page(role, page_idx, used):
+            calls.append(page_idx)
+            return pages.get(page_idx, ([], True))
+
+        task_rw._timed_picker_page = fake_page
+        ok, hit = task_rw._rewind_to_top_or_target('剪', set(), target, page_hint=2, cur_idx=5, remaining=[])
+        self.assertTrue(ok)
+        self.assertIsNotNone(hit)
+        self.assertEqual(calls, [4, 3])
+        self.assertEqual(hit[1], 3)
+
+        # 3. _commit_picked_seat accepts new 6-digit ID card when pool_complete=False.
+        task_cm = ResonancePrison.__new__(ResonancePrison)
+        task_cm.device = SimpleNamespace(click_record_clear=lambda: None)
+        used = set()
+        picked = {'id': '000609', 'key': '000609', 'trait': '热情', 'job': '质量主管', 'days': 10, 'rate': 7}
+        self.assertTrue(task_cm._commit_picked_seat((0, 0), picked, {}, {}, [], used, None, pool_complete=False))
+        self.assertIn('000609', used)
+        self.assertFalse(task_cm._commit_picked_seat((0, 1), picked, {}, {}, [], used, None, pool_complete=True))
+
+    def test_transfer_mistap_tolerates_subtle_jitter_and_rejects_scroll(self):
+        import numpy as np
+        from module.resonance.prison import _transfer_mistap
+
+        before, after = np.vsplit(load_image(self.fixtures / 'prison_shots/transfer_mistap.png'), 2)
+        rng = np.random.default_rng(7)
+        jitter = np.clip(after.astype(np.int16) + rng.integers(-3, 4, size=after.shape), 0, 255).astype(np.uint8)
+        self.assertEqual(_transfer_mistap(before, jitter), 374)
+        self.assertIsNone(_transfer_mistap(before, np.roll(after, 1, axis=0)))
+        self.assertIsNone(_transfer_mistap(before, np.roll(after, 20, axis=0)))
+
+    def test_warehouse_capacities_2x_and_pre_transfer_slip_guard(self):
+        import numpy as np
+        from module.resonance import assets
+        from module.resonance.prison import ResonancePrison, _is_single_digit_ocr_slip
+
+        self.assertTrue(_is_single_digit_ocr_slip(122, 1222))
+        self.assertFalse(_is_single_digit_ocr_slip(122, 1234))
+
+        # make_raw_space triggers 2x re-read when 1x drops a digit vs _raw_warehouse.
+        task = ResonancePrison.__new__(ResonancePrison)
+        task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=lambda btn: None)
+        task.ui_ensure = lambda *a, **kw: None
+        task.warehouses_connected = lambda: True
+        task.wait_until_still = lambda *a, **kw: None
+        task._raw_warehouse = (1222, 1600)
+        task.warehouse_capacities = Mock(return_value=((122, 1600), (730, 1600)))
+        task._warehouse_capacities_2x = Mock(return_value=((1222, 1600), (730, 1600)))
+        self.assertTrue(task.make_raw_space(100))
+        task._warehouse_capacities_2x.assert_called_once()
+
+        # try_warehouse_stack accepts pre-transfer slip 122 -> 1222 when finished increases by exact amount.
+        for after_caps, expect_ok in (
+            (((1192, 1600), (760, 1600)), True),
+            (((1192, 1600), (750, 1600)), False),
+        ):
+            t2 = ResonancePrison.__new__(ResonancePrison)
+            img = np.full((720, 1280, 3), 100, dtype=np.uint8)
+            img[162:178, 648:667] = np.arange(16 * 19 * 3, dtype=np.uint8).reshape(16, 19, 3) % 255
+            state = {'modal': False, 'caps': after_caps}
+            t2.device = SimpleNamespace(
+                image=img,
+                click=lambda btn, st=state: st.__setitem__('modal', btn.name == 'PRISON_STORE_ITEM'),
+            )
+            t2.appear = lambda btn, st=state, **kw: (
+                btn is assets.PRISON_STORE_AMOUNT if st['modal'] else btn is assets.PRISON_WAREHOUSE
+            )
+            t2.appear_then_click = lambda btn, st=state, **kw: (st.__setitem__('modal', False), True)[1]
+            t2.wait_until_appear = lambda *a, **kw: True
+            t2.wait_until_still = lambda *a, **kw: True
+            t2.interval_clear = lambda *a, **kw: None
+            t2.loop = lambda **kw: [0]
+            t2._reserved = {}
+            t2._material_needs = {}
+            t2._allow_move = True
+            t2._apply_raw_stock_delta = Mock()
+            t2.warehouse_capacities = Mock(return_value=after_caps)
+            t2._warehouse_capacities_2x = Mock(return_value=(None, None))
+            with patch('module.resonance.prison.STORE_NAME.ocr', return_value='西服面料'), \
+                    patch('module.resonance.prison.STORE_AMOUNT.ocr', side_effect=['1/30', '30/30']):
+                ok = t2.try_warehouse_stack(585, 97, 1508, (122, 1600), (730, 1600), {'西服面料'})
+            t2.warehouse_capacities.assert_called_once()
+            self.assertEqual(ok, expect_ok)
+            self.assertEqual(t2._allow_move, expect_ok)

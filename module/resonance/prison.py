@@ -175,6 +175,7 @@ PROCURE_AMOUNT = Ocr([], lang='cnocr', letter=(40, 40, 40), threshold=120,
 PROCURE_COUNT = Ocr([], lang='cnocr', letter=(80, 60, 60), threshold=130,
                     alphabet='0123456789/', name='Prison procure material count')
 STORE_CAPS = Ocr([], lang='cnocr', alphabet='0123456789/', name='Prison warehouses')
+STORE_CAPS_2X = Ocr([], lang='cnocr', alphabet='0123456789/', name='Prison warehouses 2x')
 STORE_AMOUNT = Ocr((550, 371, 730, 401), lang='cnocr', letter=(240, 240, 240), threshold=128,
                    alphabet='0123456789/', name='Prison transfer amount', use_preprocess=True)
 STORE_AMOUNT_2X = Ocr([], lang='cnocr', letter=(240, 240, 240), threshold=128,
@@ -370,7 +371,7 @@ def _transfer_mistap(before, after):
     y1, y2 = PRISON_RELEASE_VIEW[1], PRISON_RELEASE_VIEW[3]
     for x in (180, 665):
         diff = cv2.absdiff(before[y1:y2, x:x+340], after[y1:y2, x:x+340])
-        if (diff > 6).mean() > 0.04:
+        if diff.mean() > 6.0 or (diff > 15).mean() > 0.08:
             return None
 
     def blue_rows(image, x):
@@ -577,6 +578,15 @@ def _read_picker_card_id(card):
     if fallback_six:
         return fallback_six[0]
     return candidates[0] if candidates else ''
+
+
+def _is_single_digit_ocr_slip(a, b):
+    sa, sb = str(a), str(b)
+    if abs(len(sa) - len(sb)) != 1:
+        return False
+    short, long_ = (sa, sb) if len(sa) < len(sb) else (sb, sa)
+    it = iter(long_)
+    return all(ch in it for ch in short)
 
 
 def _card_matches_candidate(entry, target_cand):
@@ -1606,6 +1616,14 @@ class ResonancePrison(ResonanceProfile):
         values = STORE_CAPS.ocr([image[y:y + 23, 1145:1260] for y in (267, 603)], direct_ocr=True)
         return tuple(prison_fraction(value) for value in values)
 
+    def _warehouse_capacities_2x(self):
+        image = self.device.image
+        if image is None or getattr(image, 'shape', (0, 0))[0] < 626 or image.shape[1] < 1260:
+            return (None, None)
+        crops = [cv2.resize(image[y:y + 23, 1145:1260], None, fx=2, fy=2) for y in (267, 603)]
+        values = STORE_CAPS_2X.ocr(crops, direct_ocr=True)
+        return tuple(prison_fraction(value) for value in values)
+
     def warehouses_connected(self):
         return (self.appear(assets.PRISON_WAREHOUSE, offset=OFFSET)
                 and self.appear(assets.PRISON_STORE_CONNECT, offset=OFFSET))
@@ -1620,7 +1638,18 @@ class ResonancePrison(ResonanceProfile):
                                        skip_first_screenshot=False)
         if not self.warehouses_connected():
             return False
+        if hasattr(self, 'wait_until_still'):
+            self.wait_until_still((1145, 267, 1260, 290), timeout=0.6, skip_first_screenshot=False)
         raw, finished = self.warehouse_capacities()
+        prev_raw = getattr(self, '_raw_warehouse', None)
+        need_2x = (not raw or not finished) or (
+            isinstance(prev_raw, (list, tuple)) and len(prev_raw) == 2 and raw and prev_raw[1] == raw[1]
+            and (len(str(raw[0])) != len(str(prev_raw[0])) or abs(raw[0] - prev_raw[0]) >= 200)
+        )
+        if need_2x:
+            raw2, fin2 = self._warehouse_capacities_2x()
+            if raw2 and fin2:
+                raw, finished = raw2, fin2
         if not raw or not finished or output > (raw[1] - raw[0]) + (finished[1] - finished[0]):
             return False
         if output <= raw[1] - raw[0]:
@@ -1709,7 +1738,28 @@ class ResonancePrison(ResonanceProfile):
                     if self.wait_until_appear(assets.PRISON_WAREHOUSE, offset=OFFSET, timeout=6,
                                               skip_first_screenshot=False):
                         after = self.warehouse_capacities()
-                        if after[0] and after[1] and raw[0] - after[0][0] == after[1][0] - finished[0] == amount:
+                        confirmed = bool(
+                            after[0] and after[1]
+                            and raw[0] - after[0][0] == after[1][0] - finished[0] == amount
+                        )
+                        if not confirmed:
+                            after2 = self._warehouse_capacities_2x()
+                            if after2[0] and after2[1]:
+                                if raw[0] - after2[0][0] == after2[1][0] - finished[0] == amount:
+                                    after = after2
+                                    confirmed = True
+                                elif not (after[0] and after[1]):
+                                    after = after2
+                        if (not confirmed and after[0] and after[1]
+                                and after[1][0] - finished[0] == amount
+                                and 0 <= after[0][0] + amount <= after[0][1]
+                                and _is_single_digit_ocr_slip(raw[0], after[0][0] + amount)):
+                            logger.info(
+                                '调拨前原料仓读数疑似漏字（%d -> %d），成品仓已精确 +%d，确认双仓调拨 %s %d 件',
+                                raw[0], after[0][0] + amount, amount, name, amount,
+                            )
+                            confirmed = True
+                        if confirmed:
                             self._apply_raw_stock_delta(name, -amount)
                             logger.info('双仓调拨 %s %d 件，给待领原料腾出空间', name, amount)
                             return True
@@ -2936,9 +2986,20 @@ class ResonancePrison(ResonanceProfile):
                         self._weekly_deficits[name] = deficit
         return reserved
 
+    def _record_unlocked_workshop(self, index):
+        if isinstance(index, int) and 0 <= index < 6:
+            known = getattr(self, '_known_unlocked_workshops', None)
+            if known is None:
+                known = set()
+                self._known_unlocked_workshops = known
+            known.add(index)
+
     @cached_method_on_screenshot
     def current_workshop_index(self):
-        return parse_workshop_index(WORKSHOP_HEADER.ocr(self.device.image))
+        idx = parse_workshop_index(WORKSHOP_HEADER.ocr(self.device.image))
+        if idx is not None:
+            self._record_unlocked_workshop(idx)
+        return idx
 
     def _workshop_nav_open(self, image):
         box = workshop_nav_card_box(0)
@@ -2955,8 +3016,40 @@ class ResonancePrison(ResonanceProfile):
         if box is None:
             return False
         x0, _, x1, _ = box
+        if image is None or getattr(image, 'shape', (0, 0))[0] < 435 or image.shape[1] < x1:
+            return False
         card = image[300:435, x0 + 10:x1 - 10]
         return float(card[:, :, 2].mean() - card[:, :, 0].mean()) > 25.0
+
+    def _confirm_workshop_nav_slot_unlocked(self, index, timeout=1.2):
+        if self._workshop_nav_slot_unlocked(self.device.image, index):
+            return True
+        box = workshop_nav_card_box(index)
+        if box is None:
+            return False
+        x0, _, x1, _ = box
+        image = self.device.image
+        if image is None or getattr(image, 'shape', (0, 0))[0] < 435 or image.shape[1] < x1:
+            return False
+        prev = image[300:435, x0 + 10:x1 - 10].copy()
+        stable = 0
+        for _ in self.loop(skip_first=False, timeout=timeout):
+            cur_img = self.device.image
+            if not self._workshop_nav_open(cur_img):
+                return None
+            if self._workshop_nav_slot_unlocked(cur_img, index):
+                return True
+            if cur_img is None or getattr(cur_img, 'shape', (0, 0))[0] < 435 or cur_img.shape[1] < x1:
+                continue
+            card = cur_img[300:435, x0 + 10:x1 - 10]
+            if float(cv2.absdiff(prev, card).mean()) < 2.0:
+                stable += 1
+                if stable >= 2:
+                    return False
+            else:
+                prev = card.copy()
+                stable = 0
+        return self._workshop_nav_slot_unlocked(self.device.image, index)
 
     def _close_workshop_nav(self):
         blank = prison_button('PRISON_WORKSHOP_NAV_CLOSE', (640, 140, 680, 180))
@@ -3034,11 +3127,17 @@ class ResonancePrison(ResonanceProfile):
                     continue
             if not opened:
                 return False
-        if not self._workshop_nav_slot_unlocked(self.device.image, index):
-            self._workshop_missing = True
-            self._close_workshop_nav()
-            logger.info('车间导航显示 %d号生产车间暂未开启', index + 1)
+        slot_state = self._confirm_workshop_nav_slot_unlocked(index)
+        if slot_state is None:
             return False
+        if slot_state is False:
+            if index in getattr(self, '_known_unlocked_workshops', ()):
+                logger.warning('车间导航未能确认已知开启的 %d号生产车间状态，仍尝试切换', index + 1)
+            else:
+                self._workshop_missing = True
+                self._close_workshop_nav()
+                logger.info('车间导航显示 %d号生产车间暂未开启', index + 1)
+                return False
         x0, _, x1, _ = workshop_nav_card_box(index)
         if (self._workshop_nav_open(self.device.image)
                 and (self.appear(assets.PRISON_WORKSHOP, offset=OFFSET)
@@ -3054,10 +3153,12 @@ class ResonancePrison(ResonanceProfile):
                 cur = self.current_workshop_index()
                 if cur == index:
                     self._wait_workshop_actions_ready(timeout=1.5)
+                    self._record_unlocked_workshop(index)
                     self._workshop_missing = False
                     return True
                 if cur is None and fallback_timer.reached() and self._workshop_actions_non_empty(image):
                     self._wait_workshop_actions_ready(timeout=1.5)
+                    self._record_unlocked_workshop(index)
                     self._workshop_missing = False
                     return True
             if wait_close.reached() and self._workshop_nav_open(image):
@@ -3065,6 +3166,7 @@ class ResonancePrison(ResonanceProfile):
                 if (self._page_visible(page_resonance_prison_workshop)
                         and self.current_workshop_index() == index):
                     self._wait_workshop_actions_ready(timeout=1.5)
+                    self._record_unlocked_workshop(index)
                     self._workshop_missing = False
                     return True
                 return False
@@ -3131,6 +3233,7 @@ class ResonancePrison(ResonanceProfile):
         if returned_to_ws or self._page_visible(page_resonance_prison_workshop):
             if not self._workshop_nav_open(self.device.image) and self.current_workshop_index() == index:
                 self._wait_workshop_actions_ready(timeout=1.5)
+                self._record_unlocked_workshop(index)
                 self._workshop_missing = False
                 return True
             return self.switch_workshop_via_nav(index)
@@ -3186,6 +3289,7 @@ class ResonancePrison(ResonanceProfile):
                     break
         self._wait_workshop_actions_ready(timeout=1.5)
         if cur == index or (index == 0 and cur is None):
+            self._record_unlocked_workshop(index)
             self._workshop_missing = False
             return True
         return self.switch_workshop_via_nav(index)
@@ -3358,6 +3462,12 @@ class ResonancePrison(ResonanceProfile):
         if any(word in stat for word in ('生产中', '生病', '已选中', '工位')):
             return None
         days = prison_number(CARD_DAYS.ocr([cv2.resize(card[4:30, 128:168], None, fx=2, fy=2)], direct_ocr=True)[0])
+        if days is not None and days > 99:
+            tight_days = prison_number(
+                CARD_DAYS.ocr([cv2.resize(card[4:30, 136:168], None, fx=2, fy=2)], direct_ocr=True)[0]
+            )
+            if tight_days is not None and 0 < tight_days <= 99:
+                days = tight_days
         if detailed and days is None:
             return {'days': None}
         if days is None or days <= 1:
@@ -3424,7 +3534,7 @@ class ResonancePrison(ResonanceProfile):
         before_edges = _picker_edges(before)
         if rewind:
             name = 'PRISON_PICKER_REWIND'
-            start, end = (640, 220), (640, 560)
+            start, end = (640, 220), (640, 480)
         else:
             name = 'PRISON_PICKER_SCROLL'
             start, end = (640, 480), (640, 230)
@@ -3560,23 +3670,22 @@ class ResonancePrison(ResonanceProfile):
     def _rewind_to_top_or_target(self, role_char, used, target, page_hint, cur_idx, remaining):
         """Rewind to top, optionally checking intermediate pages if target likely shifted slightly up."""
         if (target is None or not isinstance(page_hint, int)
-                or not isinstance(cur_idx, int) or cur_idx <= 1):
+                or not isinstance(cur_idx, int) or cur_idx < 1):
             return self._rewind_picker_top(steps=6), None
-        for _ in range(6):
-            if self._picker_at_top():
+        for _ in range(8):
+            if cur_idx <= 1 and self._picker_at_top():
                 return True, None
             moved = self._timed_scroll_picker(rewind=True)
             if not moved:
                 return (moved is False), None
             cur_idx = max(0, cur_idx - 1)
-            if cur_idx > 0 and cur_idx <= page_hint:
-                cards, _ = self._timed_picker_page(role_char, cur_idx, used)
-                if remaining is not None:
-                    _update_remaining_page_hints(remaining, cards, cur_idx)
-                for card in cards:
-                    if _card_matches_candidate(card, target):
-                        self._last_picker_page = cur_idx
-                        return True, ([card], cur_idx, False, [card])
+            cards, _ = self._timed_picker_page(role_char, cur_idx, used)
+            if remaining is not None:
+                _update_remaining_page_hints(remaining, cards, cur_idx)
+            for card in cards:
+                if _card_matches_candidate(card, target):
+                    self._last_picker_page = cur_idx
+                    return True, ([card], cur_idx, False, [card])
         return True, None
 
     def _scan_picker_candidates(self, role_char, used=(), target=None, page_hint=None,
@@ -4294,7 +4403,7 @@ class ResonancePrison(ResonanceProfile):
                 continue
             evicted_any = evicted_any or (pos in grid)
             placed += 1
-            if not self._commit_picked_seat(pos, picked, grid, kept, remaining, used, m):
+            if not self._commit_picked_seat(pos, picked, grid, kept, remaining, used, m, pool_complete=complete):
                 complete = False
                 cache_clean = False
                 _record_staff_reason(m, 'commit_unmatched')
@@ -4318,7 +4427,7 @@ class ResonancePrison(ResonanceProfile):
         last_page = getattr(self, '_last_picker_page', None)
         return picked, (last_page if isinstance(last_page, int) else current_page)
 
-    def _commit_picked_seat(self, pos, picked, grid, kept, remaining, used, metrics):
+    def _commit_picked_seat(self, pos, picked, grid, kept, remaining, used, metrics, pool_complete=True):
         if metrics is not None:
             metrics['picked'] += 1
         grid[pos] = kept[pos] = dict(_strip_candidate_coords(picked), busy=False, is_leader=False)
@@ -4331,6 +4440,8 @@ class ResonancePrison(ResonanceProfile):
             match = next((c for c in remaining if _card_matches_candidate(c, picked)), None)
         if match is not None:
             remaining.remove(match)
+            return True
+        if not pool_complete and len(str(picked.get('id', ''))) == 6:
             return True
         return False
 
@@ -5567,10 +5678,15 @@ class ResonancePrison(ResonanceProfile):
             settled = self.wait_until_still(PRISON_RELEASE_VIEW, timeout=4, skip_first_screenshot=False)
             visible = self.appear(modal, offset=OFFSET, similarity=0.92)
             after = self.device.image
+            undo_delta = _transfer_scroll_delta(before[y1:y2, x1:x2], after[y1:y2, x1:x2], direction)
+            undo_stationary = (
+                undo_delta == 0
+                or (undo_delta is None and cv2.absdiff(before[y1:y2, 665:1005], after[y1:y2, 665:1005]).mean() < 2.5)
+            )
             if (not settled or not visible
                     or cv2.absdiff(fee, after[594:625, 697:796]).mean() >= 1
                     or cv2.absdiff(before[y-16:y+16, 575:628], after[y-16:y+16, 575:628]).mean() >= 3
-                    or _transfer_scroll_delta(before[y1:y2, x1:x2], after[y1:y2, x1:x2], direction) != 0):
+                    or not undo_stationary):
                 break
             self.device.click_record_remove('PRISON_TRANSFER_UNDO')
         if delta is not None:
@@ -6316,6 +6432,7 @@ class ResonancePrison(ResonanceProfile):
             getattr(prison_cfg, 'TransferStorage', True)
         )
         self._workshop_missing = False
+        self._known_unlocked_workshops = set()
         self._picker_no_good_traits = False
         self._picker_no_bad_traits = False
         self._picker_exhausted_mfg = False
