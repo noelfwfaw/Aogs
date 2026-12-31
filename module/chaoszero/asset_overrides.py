@@ -46,6 +46,8 @@ ROGUE_BATTLE_AUTO_OFF = Button(area={'chaoszero': (1040, 15, 1090, 60)}, color={
 
 ROGUE_BATTLE_SPEED_OFF = Button(area={'chaoszero': (1125, 15, 1172, 60)}, color={'chaoszero': (73, 86, 95)}, button={'chaoszero': (1125, 15, 1172, 60)}, file={'chaoszero': './assets/chaoszero/chaoszero/ROGUE_BATTLE_SPEED_OFF.png'})
 
+ROGUE_STORY_AUTO_OFF = Button(area={'chaoszero': (1040, 15, 1090, 60)}, color={'chaoszero': (47, 44, 47)}, button={'chaoszero': (1040, 15, 1090, 60)}, file={'chaoszero': './assets/chaoszero/chaoszero/ROGUE_STORY_AUTO_OFF.png'})
+
 ROGUE_FATE = Button(area={'chaoszero': (515, 655, 790, 692)}, color={'chaoszero': (61, 63, 66)}, button={'chaoszero': (515, 655, 790, 692)}, file={'chaoszero': './assets/chaoszero/chaoszero/ROGUE_FATE.png'})
 
 ROGUE_STORY = Button(area={'chaoszero': (1188, 608, 1214, 638)}, color={'chaoszero': (35, 33, 37)}, button={'chaoszero': (1188, 608, 1214, 638)}, file={'chaoszero': './assets/chaoszero/chaoszero/ROGUE_STORY.png'})

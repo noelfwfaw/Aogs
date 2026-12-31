@@ -12,7 +12,7 @@ from module.config.server import set_server
 
 set_server('chaoszero')
 
-from module.chaoszero.rogue.task import BATTLE_SETTINGS, BATTLE_SETTING_TRIES, ChaoszeroRogue
+from module.chaoszero.rogue.task import BATTLE_SETTINGS, BATTLE_SETTING_TRIES, ChaoszeroRogue, STORY_SETTINGS
 from module.exception import TaskFailed
 
 
@@ -120,6 +120,97 @@ class BattleSettingsTest(unittest.TestCase):
             task.handle_rogue_battle_settings(press)
         self.assertEqual(task.tap_point.call_count, BATTLE_SETTING_TRIES)
         task.rogue_dump_unknown.assert_called_once()
+
+
+class StorySettingsTest(unittest.TestCase):
+    def _make_story_task(self, fixture_name):
+        path = FIXTURES / fixture_name
+        if not path.is_file():
+            raise unittest.SkipTest(f'{path.name} is missing')
+        image = np.array(Image.open(str(path)).convert('RGB'))
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.device = SimpleNamespace(
+            image=image, stuck_record_add=Mock(), click_record_clear=Mock()
+        )
+        task.story_setting_tries = {}
+        task.tap_point = Mock()
+        return task
+
+    def test_enable_story_auto_then_speed_without_toggling_back_off(self):
+        task = self._make_story_task('rogue_story_auto_off.png')
+        press = Mock()
+        press.reached.return_value = True
+        self.assertTrue(task.handle_rogue_story_settings(press))
+        task.tap_point.assert_called_once_with(1064, 38, name='ROGUE_STORY_AUTO_ON')
+
+        # Simulate (▶) turning gold (ON)
+        ax1, ay1, ax2, ay2 = STORY_SETTINGS[0][1].area
+        task.device.image[ay1:ay2, ax1:ax2] = (230, 190, 80)
+        self.assertTrue(task.handle_rogue_story_settings(press))
+        task.tap_point.assert_called_with(1148, 38, name='ROGUE_SPEED_ON')
+        self.assertNotIn('story_auto', task.story_setting_tries)
+
+        # Simulate 2x speed turning gold (ON)
+        sx1, sy1, sx2, sy2 = STORY_SETTINGS[1][1].area
+        task.device.image[sy1:sy2, sx1:sx2] = (230, 190, 80)
+        for _ in range(5):
+            self.assertFalse(task.handle_rogue_story_settings(press))
+        self.assertEqual(task.tap_point.call_count, 2)
+        self.assertEqual(task.story_setting_tries, {})
+
+    def test_event_with_speed_on_only_enables_story_auto(self):
+        task = self._make_story_task('rogue_story_event_auto_off.png')
+        press = Mock()
+        press.reached.return_value = True
+        self.assertTrue(task.handle_rogue_story_settings(press))
+        task.tap_point.assert_called_once_with(1064, 38, name='ROGUE_STORY_AUTO_ON')
+
+        ax1, ay1, ax2, ay2 = STORY_SETTINGS[0][1].area
+        task.device.image[ay1:ay2, ax1:ax2] = (230, 190, 80)
+        self.assertFalse(task.handle_rogue_story_settings(press))
+        self.assertEqual(task.tap_point.call_count, 1)
+
+    def test_already_on_herald_and_dimmed_screen_are_ignored(self):
+        herald_path = Path(__file__).resolve().parents[1] / 'assets' / 'chaoszero' / 'chaoszero' / 'ROGUE_HERALD.png'
+        if herald_path.is_file():
+            task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+            task.device = SimpleNamespace(
+                image=np.array(Image.open(str(herald_path)).convert('RGB')),
+                stuck_record_add=Mock(),
+                click_record_clear=Mock(),
+            )
+            task.story_setting_tries = {}
+            task.tap_point = Mock()
+            self.assertFalse(task.handle_rogue_story_settings(Mock()))
+            task.tap_point.assert_not_called()
+
+        dimmed = self._make_story_task('rogue_story_auto_off.png')
+        dimmed.device.image[:80] = (dimmed.device.image[:80] * 0.5).astype(np.uint8)
+        self.assertFalse(dimmed.handle_rogue_story_settings(Mock()))
+        dimmed.tap_point.assert_not_called()
+
+    def test_battle_frame_is_skipped(self):
+        task = make_task('off')
+        task.story_setting_tries = {}
+        self.assertFalse(task.handle_rogue_story_settings(Mock()))
+        task.tap_point.assert_not_called()
+
+    def test_cooldown_is_respected(self):
+        task = self._make_story_task('rogue_story_auto_off.png')
+        press = Mock()
+        press.reached.return_value = False
+        self.assertTrue(task.handle_rogue_story_settings(press))
+        task.tap_point.assert_not_called()
+        press.reset.assert_not_called()
+
+    def test_failed_clicks_are_bounded_and_do_not_raise(self):
+        task = self._make_story_task('rogue_story_auto_off.png')
+        press = Mock()
+        press.reached.return_value = True
+        for _ in range(BATTLE_SETTING_TRIES * 2):
+            self.assertTrue(task.handle_rogue_story_settings(press))
+        self.assertFalse(task.handle_rogue_story_settings(press))
+        self.assertEqual(task.tap_point.call_count, BATTLE_SETTING_TRIES * 2)
 
 
 if __name__ == '__main__':

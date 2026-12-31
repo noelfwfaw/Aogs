@@ -195,6 +195,7 @@ from module.chaoszero.asset_overrides import (
     ROGUE_SHOP_REMOVE,
     ROGUE_SHOP_SOLD,
     ROGUE_STORY,
+    ROGUE_STORY_AUTO_OFF,
     ROGUE_TEAM_ENTER,
     ROGUE_TRANSFORM,
     ROGUE_TREASURE_CARD,

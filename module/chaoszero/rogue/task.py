@@ -37,7 +37,7 @@ from module.chaoszero.assets import (
     ROGUE_PANEL, ROGUE_PREVIEW, ROGUE_PROMPT, ROGUE_PURE_WHITE_MEMORY, ROGUE_REMOVE,
     ROGUE_REMOVE_DONE, ROGUE_REMOVE_SKIP, ROGUE_REST, ROGUE_REST_SHOP, ROGUE_RESUME,
     ROGUE_RETREAT, ROGUE_REWARD_LEVEL, ROGUE_SAVE_TITLE, ROGUE_SCULPT_ENTRY, ROGUE_SCULPT_SUCCESS,
-    ROGUE_SCULPT_TITLE, ROGUE_STORY, ROGUE_TASK_COMPLETE, ROGUE_TRANSFORM, ROGUE_TURN,
+    ROGUE_SCULPT_TITLE, ROGUE_STORY, ROGUE_STORY_AUTO_OFF, ROGUE_TASK_COMPLETE, ROGUE_TRANSFORM, ROGUE_TURN,
     ROGUE_ZOOM_OUT, SIM_RESUME, TEAM_TITLE,
 )
 from module.chaoszero.chaoszero_ui import ChaoszeroUI
@@ -60,6 +60,13 @@ from module.logger import logger
 BATTLE_SETTINGS = (
     ('speed', ROGUE_BATTLE_SPEED_OFF, (1148, 38)),
     ('auto', ROGUE_BATTLE_AUTO_OFF, (1064, 38)),
+)
+# 非战斗场景（剧情/事件/探索）右上角控制：
+# (1064, 38) 是自动对话 (▶)，与战斗自动按钮图标不同且开关状态独立；
+# (1148, 38) 是 2 倍速 (>>)，与战斗共享，进首战前若未开也可一并点亮。
+STORY_SETTINGS = (
+    ('story_auto', ROGUE_STORY_AUTO_OFF, (1064, 38)),
+    ('speed', ROGUE_BATTLE_SPEED_OFF, (1148, 38)),
 )
 # 用户开/关截图：金色 111/129 vs 0/0，白色 0/0 vs 262/200。
 BATTLE_SETTING_GOLD = 40
@@ -734,6 +741,43 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     logger.info('Rogue battle %s is off, enable it (try %s/%s)'
                                 % (name, tries + 1, BATTLE_SETTING_TRIES))
                     self.tap_point(*point, name='ROGUE_BATTLE_%s_ON' % name.upper())
+                return True
+        return False
+
+    def handle_rogue_story_settings(self, press):
+        """Enable visibly off Auto-Dialogue (▶) and 2x speed on non-battle Rogue scenes."""
+        if self.rogue_battle_appear() or not self.ui_battle_appear():
+            return False
+        tries_map = getattr(self, 'story_setting_tries', None)
+        if tries_map is None:
+            tries_map = {}
+            self.story_setting_tries = tries_map
+        for name, button, point in STORY_SETTINGS:
+            area = button.area
+            gold = self.ui_gold_count(area)
+            if gold >= BATTLE_SETTING_GOLD:
+                if tries_map.pop(name, 0):
+                    logger.info('Rogue %s is enabled (gold=%s)' % (name, gold))
+                continue
+            if self.rogue_count(area, 'white', threshold=210) < BATTLE_SETTING_WHITE:
+                continue
+            if self.appear(button, offset=(2, 2), similarity=0.85):
+                count = tries_map.get(name, 0)
+                if count >= BATTLE_SETTING_TRIES:
+                    if count == BATTLE_SETTING_TRIES:
+                        tries_map[name] = count + 1
+                        logger.warning(
+                            'Rogue %s did not light up after %s tries, continue with manual fallback'
+                            % (name, BATTLE_SETTING_TRIES)
+                        )
+                    continue
+                if press.reached():
+                    press.reset()
+                    tries_map[name] = count + 1
+                    self.device.click_record_clear()
+                    logger.info('Rogue %s is off, enable it (try %s/%s)'
+                                % (name, count + 1, BATTLE_SETTING_TRIES))
+                    self.tap_point(*point, name='ROGUE_%s_ON' % name.upper())
                 return True
         return False
 
@@ -5003,6 +5047,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.panel_tries = 0
         self.panel_stall = 0
         self.battle_setting_tries = {}
+        self.story_setting_tries = {}
         self.option_pending = None
         self.event_page = None
         self.event_index = None
@@ -5365,6 +5410,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             # A chooser can still cover the battle HUD after a flash selection.
             if self.rogue_battle_appear() and not (
                     self.spark_pending and (self.rogue_flash_appear() or self.rogue_god_appear())):
+                self.story_setting_tries.clear()
                 self.rogue_cook_reset_visit()
                 self.rogue_spark_confirm()
                 if self.handle_rogue_battle_settings(press):
@@ -5378,6 +5424,9 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     self.tap_point(x, y, name='ROGUE_PANEL')
                 continue
             self.panel_stall = 0
+
+            if self.handle_rogue_story_settings(press):
+                continue
 
             # 1.4 带神闪的灵光三选一：底部有 `靈光一閃：<神名>`，标题可能没有。
             #     神闪卡面不固定（用户 2026-11-14），先按品红描述区猜，猜不出就按
