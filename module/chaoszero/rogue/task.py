@@ -270,8 +270,8 @@ FLASH_CONFIRM_POINT = (1153, 666)
 # ❗复制卡页**只复制这一张**（用户 2026-11-17：「复制卡牌设定为只复制一号位的剑雨」）。
 # 认不出它（分数不够 / 领先不够）就点「跳過」，一张都不拿 —— 复制会直接把卡塞进
 # 牌堆，认错一张就是往牌堆里加垃圾。
-# ❗神闪选卡页（`請選擇1張要賦予神之靈光一閃的卡牌。`）按灵闪状态分级：
-#   0=未灵闪 → 1=普通灵闪（未神闪） → 2=已神闪；同级再优先这张卡，找不到点同级第一张。
+# ❗神闪选卡页（`請選擇 N 張要賦予神之靈光一閃的卡牌。`）按灵闪状态分级：
+#   0=未灵闪 → 1=普通灵闪（未神闪） → 2=已神闪；已达成目标神闪的毕业卡直接排除，宁可给其他卡或跳過也不覆盖。
 GOD_CARD_NAME = '劍之雨'
 GOD_CARD_MATCH = 0.55
 FLASH_BADGE_ASSET = './assets/chaoszero/chaoszero/ROGUE_GOD_CARD_TITLE.png'
@@ -3471,9 +3471,13 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             key = (rank, -match_score, idx)
             ranked.append((key, x, y, match_name, match_score, tier, is_copy, already_desired, ocr_name))
 
-        ranked.sort(key=lambda item: item[0])
+        eligible = [item for item in ranked if not item[7]]
+        if not eligible:
+            logger.info('God-card picker: every visible card already has its preferred god spark, skip')
+            return []
+        eligible.sort(key=lambda item: item[0])
         chosen = []
-        for key, x, y, match_name, match_score, tier, is_copy, already_desired, ocr_name in ranked[:count]:
+        for key, x, y, match_name, match_score, tier, is_copy, already_desired, ocr_name in eligible[:count]:
             logger.info(
                 'God-card picker: rank %s tier %s %s (copy=%s, satisfied=%s) at (%s, %s) %.2f OCR=%r'
                 % (key[0], tier, match_name or '-', is_copy, already_desired, x, y, match_score, (ocr_name or '')[:12])
@@ -5634,8 +5638,16 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                         continue
                     required = self.rogue_flash_card_required()
                     if is_god:
-                        picked = self.rogue_god_card_picks(points, count=required) or list(points[:required])
+                        picked = self.rogue_god_card_picks(points, count=required)
                         label = 'god-card'
+                        if not picked:
+                            skip = self.rogue_secondary_point()
+                            if skip and press.reached():
+                                press.reset()
+                                self.card_tries = 0
+                                logger.info('God-card picker, no eligible card (all graduated) -> skip at (%s, %s)' % skip)
+                                self.tap_point(skip[0], skip[1], name='ROGUE_SECONDARY')
+                            continue
                     else:
                         picked = self.rogue_flash_card_picks(points, count=required)
                         label = 'flash-card'

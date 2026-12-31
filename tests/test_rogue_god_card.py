@@ -164,3 +164,92 @@ class GodCardPriorityTest(unittest.TestCase):
         )
         picks3 = task_spark.rogue_flash_card_picks(points, count=3)
         self.assertEqual([p[:2] for p in picks3], [(878, 222), (454, 507), (454, 222)])
+
+    def test_graduated_god_spark_cards_are_never_picked_and_page_skips_when_all_graduated(self):
+        from unittest.mock import patch
+        from module.chaoszero.rogue import task as rogue_mod
+
+        points = [
+            (454, 222, 82, 360, 188, 280),
+            (667, 222, 82, 573, 188, 280),
+            (878, 222, 82, 784, 188, 280),
+        ]
+        # 1. All visible cards are tier=2 carrying their preferred god spark -> returns empty / None.
+        task_all_grad = make_task(
+            copy_card='劍之共鳴',
+            god_filter='劍之共鳴 = 此卡牌費用減少1\n明滅劍 = 常態弱點攻擊',
+        )
+        task_all_grad.rogue_card_flash_tier = Mock(return_value=2)
+        task_all_grad.card_reader = SimpleNamespace(
+            read_name=Mock(side_effect=['劍之共鳴', '明滅劍', '劍之共鳴']),
+            read_block=Mock(side_effect=['此卡牌費用減少1', '常態弱點攻擊', '此卡牌費用減少1']),
+        )
+        self.assertEqual(task_all_grad.rogue_god_card_picks(points, count=1), [])
+        task_all_grad.card_reader.read_name.side_effect = ['劍之共鳴', '明滅劍', '劍之共鳴']
+        task_all_grad.card_reader.read_block.side_effect = ['此卡牌費用減少1', '常態弱點攻擊', '此卡牌費用減少1']
+        self.assertIsNone(task_all_grad.rogue_god_card_pick(points))
+
+        # 2. Multi-card count=2 with 1 other character's card and 2 graduated cards -> picks ONLY the 1 other card.
+        task_one_other = make_task(
+            copy_card='劍之共鳴',
+            god_filter='劍之共鳴 = 此卡牌費用減少1\n明滅劍 = 常態弱點攻擊',
+        )
+        task_one_other.rogue_card_flash_tier = Mock(return_value=2)
+        task_one_other.card_reader = SimpleNamespace(
+            read_name=Mock(side_effect=['劍之共鳴', '盛放推進器', '明滅劍']),
+            read_block=Mock(side_effect=['此卡牌費用減少1', '常態弱點攻擊']),
+        )
+        picks = task_one_other.rogue_god_card_picks(points, count=2)
+        self.assertEqual([p[:2] for p in picks], [(667, 222)])
+
+        # 3. Inside rogue_run() on a god-card picker when no eligible card exists -> clicks ROGUE_SECONDARY (跳過).
+        task_run = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task_run.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(
+            RogueCure=False, RogueSaveKeep=0, RogueCopyCard='劍之共鳴',
+            RogueGodSparkFilter='劍之共鳴 = 此卡牌費用減少1',
+            RogueSparkFilter='', RogueSparkCheck=False,
+        ))
+        task_run.interval_timer = {}
+        task_run.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8), has_cached_image=True, click_record=[])
+        task_run.tap_point = Mock()
+        task_run.loop = lambda **_kw: iter([None])
+        task_run.rogue_state_load = lambda _k, default: default
+        task_run.rogue_spark_filter = Mock(return_value={})
+        task_run.rogue_god_spark_filter = Mock(return_value={'劍之共鳴': ['此卡牌費用減少1']})
+        task_run.rogue_secondary_point = Mock(return_value=(916, 669))
+        task_run.rogue_god_card_appear = Mock(return_value=True)
+        task_run.rogue_flash_card_appear = Mock(return_value=True)
+        task_run.rogue_flash_card_points = Mock(return_value=points)
+        task_run.rogue_flash_card_required = Mock(return_value=1)
+        task_run.rogue_god_card_picks = Mock(return_value=[])
+        for name in (
+            'rogue_outside_appear', 'rogue_dialog_point', 'rogue_confirm_point',
+            'rogue_primary_point', 'rogue_purple_point', 'rogue_item_appear',
+            'rogue_handle_dream_notice', 'rogue_resume_appear', 'handle_rogue_remove',
+            'rogue_modal_appear', 'rogue_prompt_appear', 'rogue_battle_appear',
+            'rogue_god_appear', 'rogue_flash_appear', 'handle_rogue_memory_choose',
+            'handle_rogue_card_reward', 'rogue_card_acquire_appear',
+            'rogue_transform_appear', 'rogue_copy_card_appear', 'handle_rogue_fate',
+            'rogue_story_appear', 'handle_rogue_meditate', 'handle_rogue_equip',
+            'rogue_map_appear', 'rogue_rest_appear', 'rogue_shop_appear',
+            'rogue_shop_sold_appear', 'rogue_loot_appear', 'rogue_loading_appear',
+            'rogue_settlement_point', 'rogue_option_points', 'rogue_herald_appear',
+            'rogue_choice_appear', 'rogue_dice_appear', 'rogue_dice_result_appear',
+            'rogue_guide_appear', 'rogue_season_popup_appear', 'rogue_cooking_appear',
+            'rogue_enemy_info_appear', 'handle_rogue_story_settings',
+            'rogue_stuck_check', 'appear',
+        ):
+            if hasattr(task_run, name):
+                setattr(task_run, name, Mock(return_value=[] if name == 'rogue_option_points' else False))
+        task_run.rogue_crash_appear = Mock(return_value=False)
+        task_run.rogue_cure_appear = Mock(return_value=False)
+        task_run.rogue_remove_card_points = Mock(return_value=[])
+        real_timer = rogue_mod.Timer
+        with patch.object(
+            rogue_mod, 'Timer',
+            side_effect=lambda limit, count=0: (
+                real_timer(0, count=0) if limit == 2 else real_timer(limit, count=count)
+            ),
+        ):
+            task_run.rogue_run(fresh_run=False)
+        task_run.tap_point.assert_called_once_with(916, 669, name='ROGUE_SECONDARY')
