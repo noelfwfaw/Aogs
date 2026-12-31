@@ -14,7 +14,8 @@ set_server('chaoszero')
 from module.chaoszero.rogue.task import CUTSCENE_POINT, ChaoszeroRogue, FLASH_BODY_BOXES, FLASH_DETAIL_CLOSE
 
 
-def make_task(image=None, copy_card='劍之雨', god_filter=''):
+def make_task(image=None, copy_card='劍之雨', god_filter='',
+              save_keep=0, slot1='', slot2='', slot3='', delete_filter=''):
     task = ChaoszeroRogue.__new__(ChaoszeroRogue)
     task.device = SimpleNamespace(
         image=image if image is not None else np.zeros((720, 1280, 3), dtype=np.uint8)
@@ -25,6 +26,11 @@ def make_task(image=None, copy_card='劍之雨', god_filter=''):
         ChaoszeroRogue=SimpleNamespace(
             RogueCopyCard=copy_card,
             RogueGodSparkFilter=god_filter,
+            RogueSaveKeep=save_keep,
+            RogueSlot1Member=slot1,
+            RogueSlot2Member=slot2,
+            RogueSlot3Member=slot3,
+            RogueDeleteFilter=delete_filter,
         ),
     )
     return task
@@ -259,3 +265,62 @@ class GodCardPriorityTest(unittest.TestCase):
         ):
             task_run.rogue_run(fresh_run=False)
         task_run.tap_point.assert_called_once_with(916, 669, name='ROGUE_SECONDARY')
+
+    def test_save_keep_character_strictly_outranks_other_characters(self):
+        points = [
+            (454, 222, 82, 360, 188, 280),
+            (667, 222, 82, 573, 188, 280),
+            (878, 222, 82, 784, 188, 280),
+        ]
+        # 1. Save-slot character (30134) unsatisfied tier=2 劍之共鳴 beats Slot2 (30138) tier=0 盛放推進器.
+        task = make_task(
+            copy_card='劍之共鳴',
+            god_filter='劍之共鳴 = 此卡牌費用減少1\n明滅劍 = 常態弱點攻擊',
+            save_keep=1, slot1='30134', slot2='30138', slot3='30136',
+            delete_filter='立劍 = 1\n循環之刃 = 1',
+        )
+        task.rogue_card_flash_tier = Mock(side_effect=[0, 2, 0])
+        task.card_reader = SimpleNamespace(
+            read_name=Mock(side_effect=['盛放推進器', '劍之共鳴', '野花']),
+            read_block=Mock(side_effect=['常態弱點攻擊']),
+        )
+        self.assertEqual(task.rogue_god_card_pick(points)[:2], (667, 222))
+
+        # 2. When 劍之共鳴 is graduated and 循環之刃 is scheduled for deletion,
+        #    pick Slot2's non-delete card over 循環之刃 and never touch graduated 劍之共鳴.
+        task2 = make_task(
+            copy_card='劍之共鳴',
+            god_filter='劍之共鳴 = 此卡牌費用減少1',
+            save_keep=1, slot1='30134', slot2='30138', slot3='30136',
+            delete_filter='立劍 = 1\n循環之刃 = 1',
+        )
+        task2.rogue_card_flash_tier = Mock(side_effect=[2, 0, 0])
+        task2.card_reader = SimpleNamespace(
+            read_name=Mock(side_effect=['劍之共鳴', '循環之刃', '盛放推進器']),
+            read_block=Mock(side_effect=['此卡牌費用減少1']),
+        )
+        self.assertEqual(task2.rogue_god_card_pick(points)[:2], (878, 222))
+
+        # 3. Empty RogueGodSparkFilter + RogueSaveKeep=1: Slot1 tier=1 beats Slot2 tier=0.
+        task3 = make_task(
+            copy_card='', god_filter='',
+            save_keep=1, slot1='30134', slot2='30138', slot3='30136',
+        )
+        task3.rogue_card_flash_tier = Mock(side_effect=[0, 1, 0])
+        task3.card_reader = SimpleNamespace(
+            read_name=Mock(side_effect=['盛放推進器', '明滅劍', '野花']),
+        )
+        self.assertEqual(task3.rogue_god_card_pick(points)[:2], (667, 222))
+
+        # 4. Normal 1-card flash picker also prioritizes RogueSaveKeep=1 character over Slot2.
+        task4 = make_task(
+            copy_card='劍之共鳴', god_filter='',
+            save_keep=1, slot1='30134', slot2='30138', slot3='30136',
+            delete_filter='循環之刃 = 1',
+        )
+        task4.rogue_spark_filter = Mock(return_value={'明滅劍': ['5']})
+        task4.rogue_pick_index = Mock(return_value=1)
+        task4.card_reader = SimpleNamespace(
+            read_name=Mock(side_effect=['盛放推進器', '循環之刃', '明滅劍']),
+        )
+        self.assertEqual(task4.rogue_flash_card_picks(points, count=1)[0][:2], (878, 222))

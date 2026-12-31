@@ -3390,16 +3390,52 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         g_desc, _gr, _gp = self.god_spark_library.match(raw_desc, base_raw=base_raw, specs=specs)
         return bool(g_desc and self.god_spark_library.matches_preferred(g_desc, preferred) is not None)
 
+    def rogue_keep_slot_spark_cards(self):
+        """Return spark-card names belonging to the `RogueSaveKeep` slot character."""
+        keep = self.rogue_keep_slot_index()
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if not keep or rogue_cfg is None:
+            return set()
+        cid = str(getattr(rogue_cfg, 'RogueSlot%sMember' % keep, '') or '').strip()
+        if not cid:
+            return set()
+        return set(rogue_cards.character_spark_cards(cid))
+
+    def _rogue_delete_card_names(self):
+        """Return card names configured for deletion in `RogueDeleteFilter`."""
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        text = str(getattr(rogue_cfg, 'RogueDeleteFilter', '') or '') if rogue_cfg is not None else ''
+        if not text:
+            return set()
+        return {name for name, cnt in rogue_cards.parse_delete_filter(text) if cnt > 0}
+
     @staticmethod
-    def _god_card_rank(tier, is_copy, has_pref, already_desired):
-        """Lower rank wins: copy+pref (0/1) > other pref/copy (0/1) > ordinary (0/1) > unsatisfied tier 2."""
-        if tier == 0:
-            return 0 if (is_copy and has_pref) else (2 if (has_pref or is_copy) else 4)
-        if tier == 1:
-            return 1 if (is_copy and has_pref) else (3 if (has_pref or is_copy) else 5)
+    def _god_card_rank(tier, is_copy, has_pref, already_desired, is_keep=True, is_delete=False):
+        """Lower rank wins: save-slot character cards strictly outrank other characters;
+        graduated cards are excluded by caller, and delete-scheduled cards drop to the bottom.
+        """
         if already_desired:
-            return 9
-        return 6 if (is_copy and has_pref) else (7 if has_pref else 8)
+            return 99
+        t = min(max(int(tier or 0), 0), 2)
+        if is_keep:
+            if has_pref or is_copy:
+                if t == 0:
+                    return 0 if (is_copy and has_pref) else 2
+                if t == 1:
+                    return 1 if (is_copy and has_pref) else 3
+                return 4 if (is_copy and has_pref) else 5
+            if is_delete:
+                return 18 + t
+            return 6 + t
+        if is_delete and not has_pref:
+            return 18 + t
+        if has_pref or is_copy:
+            if t == 0:
+                return 9 if (is_copy and has_pref) else 11
+            if t == 1:
+                return 10 if (is_copy and has_pref) else 12
+            return 13 if (is_copy and has_pref) else 14
+        return 15 + t
 
     def rogue_god_card_picks(self, points=None, count=1):
         """Return up to `count` best distinct cards `(x, y, name, score)` on the god-flash picker."""
@@ -3414,8 +3450,10 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
         copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or GOD_CARD_NAME).strip()
         god_rules = self.rogue_god_spark_filter()
+        keep_cards = self.rogue_keep_slot_spark_cards()
+        delete_cards = self._rogue_delete_card_names()
 
-        if not god_rules:
+        if not god_rules and not keep_cards:
             by_tier = {}
             for idx, (box, tier) in enumerate(zip(points, tiers)):
                 by_tier.setdefault(tier, []).append((idx, box))
@@ -3460,12 +3498,15 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             x, y, top, left, width, height = box
             area = (left + 20, top + 6, left + width - 10, top + 40)
             ocr_name = self.card_reader.read_name(image, area, 1.5 if width < 230 else 1.0)
-            rule_name, rule_score = self._match_rule_card(ocr_name, god_rules)
+            rule_name, rule_score = self._match_rule_card(ocr_name, god_rules) if god_rules else ('', 0.0)
             preferred = god_rules.get(rule_name) if rule_name else None
             copy_score = rogue_cards.name_score(ocr_name, copy_card) if copy_card else 0.0
             is_copy = copy_score >= GOD_CARD_MATCH
+            is_keep = (not keep_cards) or bool(self._match_rule_card(ocr_name, keep_cards)[0])
+            is_delete = bool(delete_cards and self._match_rule_card(ocr_name, delete_cards)[0])
             already_desired = self._god_card_has_preferred(image, box, rule_name, preferred) if tier == 2 and preferred else False
-            rank = self._god_card_rank(tier, is_copy, bool(preferred), already_desired)
+            rank = self._god_card_rank(tier, is_copy, bool(preferred), already_desired,
+                                       is_keep=is_keep, is_delete=is_delete)
             match_name = rule_name or (copy_card if is_copy else '')
             match_score = max(rule_score, copy_score if is_copy else 0.0)
             key = (rank, -match_score, idx)
@@ -3495,29 +3536,54 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         if not points:
             return []
         count = max(1, min(int(count or 1), len(points)))
-        if count == 1:
-            index = min(self.rogue_pick_index(), len(points))
-            return [points[index - 1]]
-        # Multi-card spark (e.g. Disaster 3-card spark): prioritize copy target & spark-filtered cards,
-        # then fill remaining slots in row-major order (Slot 1 is the top row).
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
         copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or '').strip()
         spark_rules = self.rogue_spark_filter() if hasattr(self, 'rogue_spark_filter') else {}
+        keep_cards = self.rogue_keep_slot_spark_cards()
+        delete_cards = self._rogue_delete_card_names()
         image = getattr(getattr(self, 'device', None), 'image', None)
-        if not (copy_card or spark_rules) or image is None or getattr(image, 'ndim', 0) != 3:
+        if (not (keep_cards or copy_card or spark_rules)
+                or image is None or getattr(image, 'ndim', 0) != 3):
+            if count == 1:
+                index = min(self.rogue_pick_index(), len(points))
+                return [points[index - 1]]
             return list(points[:count])
+        if count == 1 and not (keep_cards or spark_rules):
+            index = min(self.rogue_pick_index(), len(points))
+            return [points[index - 1]]
         if self.card_reader is None:
             self.card_reader = rogue_cards.CardReader()
         scored = []
+        any_keep_hit = False
         for idx, box in enumerate(points):
             x, y, top, left, width, height = box
             area = (left + 20, top + 6, left + width - 10, top + 36)
             ocr_name = self.card_reader.read_name(image, area, 1.5 if width < 230 else 1.0) or ''
             is_copy = bool(copy_card and rogue_cards.name_score(ocr_name, copy_card) >= GOD_CARD_MATCH)
             rule_name, _ = self._match_rule_card(ocr_name, spark_rules) if spark_rules else ('', 0.0)
-            prio = 0 if is_copy else (1 if rule_name else 2)
+            is_spark = bool(rule_name)
+            is_keep_hit = bool(keep_cards and self._match_rule_card(ocr_name, keep_cards)[0])
+            if is_keep_hit:
+                any_keep_hit = True
+            is_keep = (not keep_cards) or is_keep_hit
+            is_delete = bool(delete_cards and self._match_rule_card(ocr_name, delete_cards)[0])
+            if is_delete and not is_copy and not is_spark:
+                prio = 5
+            elif is_keep and is_copy:
+                prio = 0
+            elif is_keep and is_spark:
+                prio = 1
+            elif keep_cards and is_keep and not is_delete:
+                prio = 2
+            elif is_copy or is_spark:
+                prio = 3
+            else:
+                prio = 4
             scored.append((prio, idx, box))
         scored.sort(key=lambda item: (item[0], item[1]))
+        if count == 1 and scored[0][0] >= 4 and not any_keep_hit:
+            index = min(self.rogue_pick_index(), len(points))
+            return [points[index - 1]]
         return [item[2] for item in scored[:count]]
 
 
