@@ -3392,11 +3392,11 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
 
     @staticmethod
     def _god_card_rank(tier, is_copy, has_pref, already_desired):
-        """Lower rank wins: copy target (tier 0/1) > other tier 0 > other tier 1 > unsatisfied tier 2."""
+        """Lower rank wins: copy+pref (0/1) > other pref/copy (0/1) > ordinary (0/1) > unsatisfied tier 2."""
         if tier == 0:
-            return 0 if (is_copy and has_pref) else (2 if (has_pref or is_copy) else 3)
+            return 0 if (is_copy and has_pref) else (2 if (has_pref or is_copy) else 4)
         if tier == 1:
-            return 1 if (is_copy and has_pref) else (4 if (has_pref or is_copy) else 5)
+            return 1 if (is_copy and has_pref) else (3 if (has_pref or is_copy) else 5)
         if already_desired:
             return 9
         return 6 if (is_copy and has_pref) else (7 if has_pref else 8)

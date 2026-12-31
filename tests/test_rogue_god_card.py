@@ -90,11 +90,17 @@ class GodCardPriorityTest(unittest.TestCase):
         self.assertEqual(picked[:2], (660, 220))
         self.assertEqual(picked[2], '劍之雨')
 
-        # Non-copy target card at tier 1 does not beat tier 0 ordinary card
+        # Non-copy preferred card at tier 1 (rank 3) also beats ordinary tier 0 (rank 4).
         task_non_copy = make_task(copy_card='劍之雨', god_filter='萬人的英雄 = 獲得AP1')
         task_non_copy.rogue_card_flash_tier = Mock(side_effect=[0, 1, 0])
         task_non_copy.card_reader = SimpleNamespace(read_name=Mock(side_effect=['展開極光', '萬人的英雄', '致命射擊']))
-        self.assertEqual(task_non_copy.rogue_god_card_pick(points)[:2], (450, 220))
+        self.assertEqual(task_non_copy.rogue_god_card_pick(points)[:2], (660, 220))
+
+        # Copy+pref target still beats non-copy preferred card at tier 0/1.
+        task_copy_beats = make_task(copy_card='劍之雨', god_filter='劍之雨 = 獲得AP1\n萬人的英雄 = 獲得AP1')
+        task_copy_beats.rogue_card_flash_tier = Mock(side_effect=[0, 1, 1])
+        task_copy_beats.card_reader = SimpleNamespace(read_name=Mock(side_effect=['展開極光', '萬人的英雄', '劍之雨']))
+        self.assertEqual(task_copy_beats.rogue_god_card_pick(points)[:2], (870, 220))
 
     def test_real_copy_title2_skips_satisfied_tier2_copy_card_and_falls_back_when_all_tier2(self):
         img = np.array(Image.open('assets/chaoszero/chaoszero/ROGUE_COPY_TITLE2.png').convert('RGB'))
