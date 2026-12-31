@@ -130,6 +130,10 @@ def test_frontend_inline_trade_market_and_profit_cards():
     node_res = _run_node_queue_ui_script(r"""
   const h = createHarness('/config/demo');
   await new Promise((r) => setImmediate(r));
+  // createHarness ships a minimal prison card without card-content; remove it
+  // so this test exercises the full card-header/card-content DOM layout.
+  const stalePrison = h.document.querySelector('[data-group-key="card-ResonancePrison-ResonancePrison"]');
+  if (stalePrison) stalePrison.remove();
 
   const wrapper = h.document.createElement('div');
   wrapper.setAttribute('data-group-key', 'card-ResonanceTrade-ResonanceTrade');
@@ -236,3 +240,82 @@ def test_frontend_inline_trade_market_and_profit_cards():
     ]
     assert '行情达标，正常跑商' in node_res['refreshedText']
     assert '85.5 分位' in node_res['refreshedText']
+
+
+def test_resonance_inline_panel_positions_match_algs():
+    from tests.test_deploy_updater import _run_node_queue_ui_script
+
+    node_res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/config/demo');
+  await new Promise((r) => setImmediate(r));
+  // createHarness ships a minimal prison card without card-content; remove it
+  // so this test exercises the full card-header/card-content DOM layout.
+  const stalePrison = h.document.querySelector('[data-group-key="card-ResonancePrison-ResonancePrison"]');
+  if (stalePrison) stalePrison.remove();
+
+  function makeCard(groupKey) {
+    const wrapper = h.document.createElement('div');
+    wrapper.setAttribute('data-group-key', groupKey);
+    const card = h.document.createElement('div');
+    card.setAttribute('data-slot', 'card');
+    const header = h.document.createElement('div');
+    header.setAttribute('data-slot', 'card-header');
+    const content = h.document.createElement('div');
+    content.setAttribute('data-slot', 'card-content');
+    content.className = 'arg-card-content';
+    card.appendChild(header);
+    card.appendChild(content);
+    wrapper.appendChild(card);
+    h.document.body.appendChild(wrapper);
+    return card;
+  }
+
+  const tradeCard = makeCard('card-ResonanceTrade-ResonanceTrade');
+  const prisonCard = makeCard('card-ResonancePrison-ResonancePrison');
+  const wtCard = makeCard('card-ResonanceWinterTower-ResonanceWinterTower');
+  const dispatchCard = makeCard('card-ResonanceDispatch-ResonanceDispatch');
+  const plannerCard = makeCard('card-ResonanceMaterialPlanner-ResonanceMaterialPlanner');
+
+  h.api.setState({
+    toolsData: { config: 'demo', market: null, profit: null, prison: null, winter_tower: null, dispatch: null, planner: null },
+    toolsLoading: false,
+    lastResonanceFetchAt: Date.now(),
+  });
+  h.api.renderInlineTradePanels();
+  h.api.renderInlinePrisonPanels();
+  h.api.renderInlineWinterTowerPanel();
+  h.api.renderInlineDispatchPanel();
+  h.api.renderInlineMaterialPlannerPanel();
+
+  const summarize = (card) => card.children.map((ch) => ({
+    slot: ch.getAttribute('data-slot') || '',
+    cls: ch.className || '',
+    isTop: ch.classList.contains('aogs-inline-panel-top'),
+  }));
+
+  result.trade = summarize(tradeCard);
+  result.prison = summarize(prisonCard);
+  result.wt = summarize(wtCard);
+  result.dispatch = summarize(dispatchCard);
+  result.planner = summarize(plannerCard);
+""")
+    for top_key, panel_cls in (
+        ('trade', 'aogs-trade-inline-panel'),
+        ('prison', 'aogs-prison-inline-panel'),
+        ('wt', 'aogs-wt-inline-panel'),
+    ):
+        children = node_res[top_key]
+        assert children[0]['slot'] == 'card-header'
+        assert panel_cls in children[1]['cls']
+        assert children[1]['isTop'] is True
+        assert children[2]['slot'] == 'card-content'
+
+    for bottom_key, panel_cls in (
+        ('dispatch', 'aogs-dispatch-inline-panel'),
+        ('planner', 'aogs-planner-inline-panel'),
+    ):
+        children = node_res[bottom_key]
+        assert children[0]['slot'] == 'card-header'
+        assert children[1]['slot'] == 'card-content'
+        assert panel_cls in children[2]['cls']
+        assert children[2]['isTop'] is False

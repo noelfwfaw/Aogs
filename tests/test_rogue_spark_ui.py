@@ -453,6 +453,185 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
         ])
         self.assertTrue(any(c['url'] == '/api/aogs/chaoszero-rogue/seen-events/clear' for c in node_res['calls']))
 
+    def test_frontend_rogue_inline_section_and_widget_order(self):
+        import json
+        from pathlib import Path
+        from tests.test_deploy_updater import _run_node_queue_ui_script
+
+        root = Path(__file__).resolve().parents[1]
+        cfg = json.loads((root / 'module/config/chaoszero/chaoszero_config.json').read_text(encoding='utf-8'))
+        i18n = json.loads((root / 'module/config/chaoszero/chaoszero_i18n.json').read_text(encoding='utf-8'))
+        arg_keys = list(cfg['card-ChaoszeroRogue-ChaoszeroRogue']['ChaoszeroRogue'].keys())
+
+        expected_order = [
+            'sec-route',
+            'RogueWorld', 'RogueSeasonDifficulty', 'RogueSeasonSavePt', 'RogueDreamMode',
+            'RogueDistortionAdapt', 'RogueRoute', 'RogueAvoidElite', 'RogueHerald',
+            'sec-cooking',
+            'RogueCookingDish1', 'RogueCookingDish2', 'RogueCookingPriority',
+            'RogueCookingSlot1', 'RogueCookingSlot2', 'RogueCookingSlot3',
+            'sec-build',
+            'RogueMember',
+            'mount-slots-spark',
+            'RogueGodSparkFirst', 'RogueSparkCheck',
+            'mount-spark-check',
+            'RogueRemoveMember',
+            'mount-remove',
+            'RogueMeditate', 'RogueCopyMember', 'RogueCopyCard',
+            'RogueSeasonMemoryCard', 'RogueSeasonMemoryMember', 'RogueSeasonMemoryFallbackMember',
+            'RogueEquipFilter', 'RoguePick',
+            'sec-fate',
+            'RogueFateMainFilter', 'RogueFateCoreFilter', 'RogueFateCapture',
+            'sec-events',
+            'mount-event-selector',
+            'RogueEventPick', 'RogueEventCapture',
+            'mount-event-recorder',
+            'sec-settlement',
+            'RogueSaveKeep', 'RogueRuns', 'RogueLoop', 'RogueStopBeacon', 'RogueCure',
+        ]
+
+        for lang in ('zh-CN', 'en-US'):
+            with self.subTest(lang=lang):
+                rows_meta = [
+                    {'key': k, 'label': i18n['ChaoszeroRogue'][k][lang]['name']}
+                    for k in arg_keys
+                ]
+                script = f"""
+  const rowsMeta = {json.dumps(rows_meta, ensure_ascii=False)};
+  const h = createHarness('/config/demo');
+  await new Promise((r) => setImmediate(r));
+
+  const wrapper = h.document.createElement('div');
+  wrapper.setAttribute('data-group-key', 'card-ChaoszeroRogue-ChaoszeroRogue');
+  const card = h.document.createElement('div');
+  card.setAttribute('data-slot', 'card');
+  const header = h.document.createElement('div');
+  header.setAttribute('data-slot', 'card-header');
+  const content = h.document.createElement('div');
+  content.setAttribute('data-slot', 'card-content');
+  content.className = 'arg-card-content';
+  const hr = h.document.createElement('hr');
+  const rowsBox = h.document.createElement('div');
+  for (const row of rowsMeta) {{
+    const rowEl = h.document.createElement('div');
+    rowEl.setAttribute('data-test-arg', row.key);
+    const lbl = h.document.createElement('span');
+    lbl.className = 'font-medium';
+    lbl.textContent = row.label;
+    rowEl.appendChild(lbl);
+    rowsBox.appendChild(rowEl);
+  }}
+  content.appendChild(hr);
+  content.appendChild(rowsBox);
+  card.appendChild(header);
+  card.appendChild(content);
+  wrapper.appendChild(card);
+  h.document.body.appendChild(wrapper);
+
+  const state = {{
+    ok: true,
+    config: 'demo',
+    lang: {json.dumps(lang)},
+    characters: [
+      {{ id: '1003', name: '妮雅' }},
+      {{ id: '1004', name: '凛' }},
+    ],
+    slots: ['1003', '', ''],
+    remove_member: 1,
+    spark_groups: [
+      {{
+        slot: 1,
+        cid: '1003',
+        name: '妮雅',
+        cards: [
+          {{
+            id: 'c_gchord',
+            name: 'G和弦',
+            raw_val: '3',
+            current: '3',
+            is_custom: false,
+            summary: '③ 效果',
+            forms: [{{ index: 1, desc: '形态一' }}, {{ index: 3, desc: '形态三' }}],
+            selected_gods: [],
+            available_gods: [],
+          }},
+        ],
+      }},
+    ],
+    spark_check_card: '',
+    spark_check_options: [{{ value: 'G和弦', label: 'G和弦 · ③ 效果' }}],
+    remove_groups: [
+      {{
+        slot: 1,
+        cid: '1003',
+        name: '妮雅',
+        is_priority: true,
+        cards: [{{ id: 'r_amp', name: '增幅治療', kind: 'basic', max_count: 2, current: 0 }}],
+      }},
+    ],
+    raw: {{ spark_filter: 'G和弦 = 3', god_spark_filter: '', delete_filter: '' }},
+    seen_events: {{ total_seen: 1, total_all: 30, worlds: [] }},
+  }};
+
+  const calls = [];
+  h.setFetchHandler(async (url, opts) => {{
+    calls.push({{ url, body: opts && opts.body ? JSON.parse(opts.body) : null }});
+    return {{ ok: true, status: 200, json: async () => state }};
+  }});
+
+  h.api.setState({{ latestData: {{ lang: {json.dumps(lang)} }}, rogueStateData: state }});
+  h.api.renderInlineRogueSelector();
+  // Call a second time to verify idempotency and no duplicated mounts
+  h.api.renderInlineRogueSelector();
+
+  result.hasFallbackPanel = !!card.querySelector(':scope > .aogs-rogue-inline-panel');
+  result.childOrder = rowsBox.children.map((ch) => (
+    ch.getAttribute('data-aogs-rogue-mount') || ch.getAttribute('data-test-arg')
+  ));
+  result.slotsInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-slots-spark"] select[data-rogue-slot="2"]');
+  result.sparkInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-slots-spark"] select[data-rogue-spark-card="c_gchord"]');
+  result.checkInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-spark-check"] select[data-rogue-spark-check="1"]');
+  result.removeInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-remove"] select[data-rogue-remove-card="r_amp"]');
+  result.eventSelInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-event-selector"] button.aogs-q-primary-btn');
+  result.eventRecInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-event-recorder"] button.aogs-rogue-rec-clear');
+
+  const slot2 = rowsBox.querySelector('[data-aogs-rogue-mount="mount-slots-spark"] select[data-rogue-slot="2"]');
+  slot2.value = '1004';
+  slot2.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const checkSel = rowsBox.querySelector('[data-aogs-rogue-mount="mount-spark-check"] select[data-rogue-spark-check="1"]');
+  checkSel.value = 'G和弦';
+  checkSel.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const remSel = rowsBox.querySelector('[data-aogs-rogue-mount="mount-remove"] select[data-rogue-remove-card="r_amp"]');
+  remSel.value = '1';
+  remSel.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  result.actions = calls.filter((c) => c.url === '/api/aogs/chaoszero-rogue/update').map((c) => c.body.action);
+  result.secRouteText = rowsBox.querySelector('[data-aogs-rogue-mount="sec-route"]').textContent;
+  result.secSettlementText = rowsBox.querySelector('[data-aogs-rogue-mount="sec-settlement"]').textContent;
+"""
+                node_res = _run_node_queue_ui_script(script)
+                self.assertFalse(node_res['hasFallbackPanel'])
+                self.assertEqual(node_res['childOrder'], expected_order)
+                self.assertTrue(node_res['slotsInMount'])
+                self.assertTrue(node_res['sparkInMount'])
+                self.assertTrue(node_res['checkInMount'])
+                self.assertTrue(node_res['removeInMount'])
+                self.assertTrue(node_res['eventSelInMount'])
+                self.assertTrue(node_res['eventRecInMount'])
+                self.assertEqual(node_res['actions'], ['set_slot', 'set_spark_check_card', 'set_remove_card'])
+                if lang == 'zh-CN':
+                    self.assertEqual(node_res['secRouteText'], '开局与路线')
+                    self.assertEqual(node_res['secSettlementText'], '结算与调度')
+                else:
+                    self.assertEqual(node_res['secRouteText'], 'Start and route')
+                    self.assertEqual(node_res['secSettlementText'], 'Settlement and schedule')
+
 
 if __name__ == '__main__':
     unittest.main()

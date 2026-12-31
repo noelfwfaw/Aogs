@@ -1429,6 +1429,42 @@
 }
 
 /* Inline Rogue visual picker & event selector inside ChaoszeroRogue card */
+.aogs-rogue-section-divider {
+  margin-top: 14px;
+  padding-top: 12px;
+  padding-bottom: 2px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.aogs-rogue-section-divider[data-aogs-rogue-mount="sec-route"] {
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.aogs-rogue-inline-mount {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 6px 0 8px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--card));
+}
+
+.aogs-trade-inline-panel.aogs-inline-panel-top,
+.aogs-prison-inline-panel.aogs-inline-panel-top,
+.aogs-wt-inline-panel.aogs-inline-panel-top {
+  margin-top: 12px;
+  margin-bottom: 4px;
+  padding: 0 var(--card-spacing, 24px) 4px;
+  border-top: 0;
+}
+
 .aogs-rogue-inline-panel {
   display: flex;
   flex-direction: column;

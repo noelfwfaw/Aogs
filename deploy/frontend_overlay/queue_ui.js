@@ -235,6 +235,12 @@
       rogueRecorderRefresh: '刷新',
       rogueRecorderClear: '清空记录',
       rogueRecorderCleared: '已清空事件记录',
+      rogueSecRoute: '开局与路线',
+      rogueSecCooking: '赛季料理（播种进化）',
+      rogueSecBuild: '卡牌与装备',
+      rogueSecFate: '命运优先级',
+      rogueSecEvents: '事件选择',
+      rogueSecSettlement: '结算与调度',
       dispatchLabels: { drill: '战斗演习', enhance: '强化材料', collect: '思维搜集', materialize: '思维具现' },
       toolsCliTitle: '独立工具（手动按需启动）',
       toolsCliDesc: '独立工具不进自动排期，使用当前实例配置直接启动 / 停止；也可复制下方命令在终端运行：',
@@ -528,6 +534,12 @@
       rogueRecorderRefresh: 'Refresh',
       rogueRecorderClear: 'Clear',
       rogueRecorderCleared: 'Event records cleared',
+      rogueSecRoute: 'Start and route',
+      rogueSecCooking: 'Season Cooking (Sowing Evolution)',
+      rogueSecBuild: 'Cards and equipment',
+      rogueSecFate: 'Fate priority',
+      rogueSecEvents: 'Event choices',
+      rogueSecSettlement: 'Settlement and schedule',
       dispatchLabels: { drill: 'Drill', enhance: 'Enhance', collect: 'Collect', materialize: 'Materialize' },
       toolsCliTitle: 'Standalone Tools (On Demand)',
       toolsCliDesc: 'Excluded from auto-scheduling. Start or stop directly using the current instance config, or copy the CLI command:',
@@ -2858,6 +2870,409 @@
     }
   }
 
+  function mountInlineCardPanel(host, className, position) {
+    let panel = host.querySelector(`:scope > .${className}`);
+    if (!panel) {
+      panel = el('div', className);
+    }
+    if (position === 'top') {
+      const content = host.querySelector(':scope > [data-slot="card-content"], :scope > .arg-card-content');
+      if (content) {
+        panel.classList.add('aogs-inline-panel-top');
+        if (panel.parentElement !== host || panel.nextElementSibling !== content) {
+          host.insertBefore(panel, content);
+        }
+        return panel;
+      }
+    }
+    panel.classList.remove('aogs-inline-panel-top');
+    if (panel.parentElement !== host || panel.nextElementSibling !== null) {
+      host.appendChild(panel);
+    }
+    return panel;
+  }
+
+  function ensureChildBefore(parent, node, ref) {
+    if (node.parentElement !== parent || node.nextElementSibling !== ref) {
+      parent.insertBefore(node, ref);
+    }
+  }
+
+  function findRogueRowsBox(host) {
+    const content = host.querySelector(':scope > [data-slot="card-content"], :scope > .arg-card-content');
+    if (!content) return null;
+    const candidates = Array.from(content.children).filter(
+      (child) => child.tagName === 'DIV' && !child.getAttribute('data-aogs-rogue-mount'),
+    );
+    let best = null;
+    let bestCount = 0;
+    for (const box of candidates) {
+      const nativeRows = Array.from(box.children).filter(
+        (child) => child.tagName === 'DIV' && !child.getAttribute('data-aogs-rogue-mount'),
+      );
+      if (nativeRows.length >= 30 && nativeRows.length > bestCount) {
+        best = { rowsBox: box, nativeRows };
+        bestCount = nativeRows.length;
+      } else if (!best && nativeRows.some((r) => {
+        const txt = String(r.textContent || '').trim();
+        return txt.startsWith('目标世界') || txt.startsWith('World');
+      })) {
+        best = { rowsBox: box, nativeRows };
+        bestCount = nativeRows.length;
+      }
+    }
+    return best;
+  }
+
+  function findRogueAnchorRow(nativeRows, titles, fallbackIdx) {
+    for (const row of nativeRows) {
+      const labelEl = row.querySelector('.font-medium');
+      const labelText = labelEl ? String(labelEl.textContent || '').trim() : '';
+      if (labelText && titles.includes(labelText)) return row;
+    }
+    for (const row of nativeRows) {
+      const rowText = String(row.textContent || '').trim();
+      if (titles.some((t) => rowText.startsWith(t))) return row;
+    }
+    if (fallbackIdx >= 0 && fallbackIdx < nativeRows.length) {
+      return nativeRows[fallbackIdx];
+    }
+    return null;
+  }
+
+  function buildRogueSlotsSection(dataForCfg, controlsDisabled, labels) {
+    const slotsSec = el('div', 'aogs-rogue-section');
+    const slotsHead = el('div', 'aogs-rogue-section-head');
+    slotsHead.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueSlotsTitle));
+    if (rogueStateError) {
+      slotsHead.appendChild(el('span', 'aogs-rogue-status-err', `${labels.saveFailed}${rogueStateError}`));
+    } else if (rogueStateNotice) {
+      slotsHead.appendChild(el('span', 'aogs-rogue-status-ok', rogueStateNotice));
+    } else if (rogueStateLoading && !dataForCfg) {
+      slotsHead.appendChild(el('span', 'aogs-q-muted', labels.loading));
+    }
+    slotsSec.appendChild(slotsHead);
+    slotsSec.appendChild(el('div', 'aogs-q-muted', labels.rogueSlotsHint));
+
+    const slotsGrid = el('div', 'aogs-rogue-slots-grid');
+    const charList = (dataForCfg && Array.isArray(dataForCfg.characters)) ? dataForCfg.characters : [];
+    const slotValues = (dataForCfg && Array.isArray(dataForCfg.slots)) ? dataForCfg.slots : ['', '', ''];
+    const charOptions = [{ value: '', label: labels.rogueUnselected }].concat(
+      charList.map((c) => ({ value: c.id, label: c.name })),
+    );
+    for (let i = 1; i <= 3; i += 1) {
+      const slotItem = el('div', 'aogs-rogue-slot-item');
+      slotItem.appendChild(el('div', 'aogs-rogue-field-label', labels.rogueSlotLabel(i)));
+      const sel = makeRogueSelect(
+        charOptions,
+        slotValues[i - 1] || '',
+        'aogs-rogue-select aogs-rogue-slot-select',
+        controlsDisabled,
+        (val) => postRogueUpdate({ action: 'set_slot', slot: i, cid: val }),
+      );
+      sel.setAttribute('data-rogue-slot', String(i));
+      slotItem.appendChild(sel);
+      slotsGrid.appendChild(slotItem);
+    }
+    slotsSec.appendChild(slotsGrid);
+    return slotsSec;
+  }
+
+  function buildRogueSparkSection(dataForCfg, controlsDisabled, labels) {
+    const sparkSec = el('div', 'aogs-rogue-section');
+    sparkSec.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueSparkPickerTitle));
+    const sparkGroups = (dataForCfg && Array.isArray(dataForCfg.spark_groups)) ? dataForCfg.spark_groups : [];
+    if (!dataForCfg) {
+      sparkSec.appendChild(el('div', 'aogs-q-muted', rogueStateLoading ? labels.loading : labels.toolsNoData));
+    } else if (!sparkGroups.length) {
+      sparkSec.appendChild(el('div', 'aogs-q-muted', labels.rogueSparkPickerEmpty));
+    } else {
+      const circled = ['①', '②', '③', '④', '⑤', '⑥'];
+      for (const group of sparkGroups) {
+        const groupBox = el('div', 'aogs-rogue-char-box');
+        groupBox.appendChild(el('div', 'aogs-rogue-char-title', `${labels.rogueSlotLabel(group.slot)} · ${group.name}`));
+        for (const card of (group.cards || [])) {
+          const cardBox = el('div', 'aogs-rogue-card-item');
+          cardBox.appendChild(el('div', 'aogs-rogue-card-name', card.name));
+          const formOpts = [{ value: '', label: labels.rogueSparkFormAuto }];
+          for (const f of (card.forms || [])) {
+            const badge = circled[f.index - 1] || String(f.index);
+            formOpts.push({ value: String(f.index), label: `${badge} ${f.desc}` });
+          }
+          formOpts.push({ value: '6', label: labels.rogueSparkFormNeutral });
+          if (card.is_custom) {
+            formOpts.push({ value: '__custom__', label: `${labels.rogueSparkFormCustom}: ${card.raw_val}` });
+          }
+          const formSel = makeRogueSelect(
+            formOpts,
+            card.current || '',
+            'aogs-rogue-select aogs-rogue-spark-select',
+            controlsDisabled,
+            (val) => {
+              if (val === '__custom__') return;
+              postRogueUpdate({ action: 'set_spark_form', card_name: card.name, choice: val });
+            },
+          );
+          formSel.setAttribute('data-rogue-spark-card', card.id);
+          cardBox.appendChild(formSel);
+
+          const selectedGods = Array.isArray(card.selected_gods) ? card.selected_gods : [];
+          const availGods = Array.isArray(card.available_gods) ? card.available_gods : [];
+          const godWrap = el('div', 'aogs-rogue-god-wrap');
+          godWrap.appendChild(el('div', 'aogs-rogue-field-label', `${card.name} · ${labels.rogueGodSparkTitle}`));
+          const godOpts = [{ value: '', label: labels.rogueGodSparkAdd }].concat(
+            availGods.map((entry) => {
+              const tags = [];
+              if (entry.god_name) tags.push(entry.god_name);
+              if (entry.is_sortie) tags.push(labels.rogueGodSparkSortie);
+              return {
+                value: entry.desc,
+                label: tags.length ? `${entry.desc} (${tags.join(' · ')})` : entry.desc,
+              };
+            }),
+          );
+          const godSel = makeRogueSelect(
+            godOpts,
+            '',
+            'aogs-rogue-select aogs-rogue-god-select',
+            controlsDisabled || !availGods.length,
+            (val) => {
+              if (!val) return;
+              postRogueUpdate({ action: 'add_god_spark', card_name: card.name, affix: val });
+            },
+          );
+          godSel.setAttribute('data-rogue-god-add', card.id);
+          godWrap.appendChild(godSel);
+
+          if (selectedGods.length) {
+            const orderText = selectedGods.map((item, idx) => `${idx + 1}. ${item}`).join(' > ');
+            godWrap.appendChild(el('div', 'aogs-q-muted aogs-rogue-god-help', labels.rogueGodSparkOrderPrefix(orderText)));
+            const chipRow = el('div', 'aogs-rogue-chip-row');
+            selectedGods.forEach((affix, idx) => {
+              const chip = el('span', 'aogs-rogue-chip');
+              if (idx > 0) {
+                const upBtn = el('button', 'aogs-rogue-chip-btn', `↑${idx + 1}`);
+                upBtn.type = 'button';
+                upBtn.disabled = controlsDisabled;
+                upBtn.setAttribute('data-rogue-god-up', `${card.id}:${idx}`);
+                upBtn.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'up', index: idx });
+                });
+                chip.appendChild(upBtn);
+              }
+              const delBtn = el('button', 'aogs-rogue-chip-btn aogs-rogue-chip-del', `× ${idx + 1}. ${affix}`);
+              delBtn.type = 'button';
+              delBtn.disabled = controlsDisabled;
+              delBtn.setAttribute('data-rogue-god-del', `${card.id}:${idx}`);
+              delBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'del', index: idx });
+              });
+              chip.appendChild(delBtn);
+              chipRow.appendChild(chip);
+            });
+            if (selectedGods.length >= 2) {
+              const clrBtn = el('button', 'aogs-q-action-btn aogs-sq-btn-danger aogs-rogue-mini-btn', labels.rogueGodSparkClear);
+              clrBtn.type = 'button';
+              clrBtn.disabled = controlsDisabled;
+              clrBtn.setAttribute('data-rogue-god-clear', card.id);
+              clrBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'clear' });
+              });
+              chipRow.appendChild(clrBtn);
+            }
+            godWrap.appendChild(chipRow);
+          } else {
+            godWrap.appendChild(el('div', 'aogs-q-muted aogs-rogue-god-help', labels.rogueGodSparkHelpEmpty));
+          }
+          cardBox.appendChild(godWrap);
+          groupBox.appendChild(cardBox);
+        }
+        sparkSec.appendChild(groupBox);
+      }
+    }
+    return sparkSec;
+  }
+
+  function buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels) {
+    const checkWrap = el('div', 'aogs-rogue-check-wrap');
+    checkWrap.appendChild(el('div', 'aogs-rogue-field-label', labels.rogueSparkCheckTitle));
+    const checkOpts = [{ value: '', label: labels.rogueUnselected }].concat(
+      (dataForCfg && Array.isArray(dataForCfg.spark_check_options)) ? dataForCfg.spark_check_options : [],
+    );
+    const checkSel = makeRogueSelect(
+      checkOpts,
+      (dataForCfg && dataForCfg.spark_check_card) || '',
+      'aogs-rogue-select aogs-rogue-check-select',
+      controlsDisabled,
+      (val) => postRogueUpdate({ action: 'set_spark_check_card', card_name: val }),
+    );
+    checkSel.setAttribute('data-rogue-spark-check', '1');
+    checkWrap.appendChild(checkSel);
+    checkWrap.appendChild(el('div', 'aogs-q-muted', labels.rogueSparkCheckHelp));
+    return checkWrap;
+  }
+
+  function buildRogueRemoveSection(dataForCfg, controlsDisabled, labels) {
+    const remSec = el('div', 'aogs-rogue-section');
+    remSec.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueRemovePickerTitle));
+    const removeGroups = (dataForCfg && Array.isArray(dataForCfg.remove_groups)) ? dataForCfg.remove_groups : [];
+    if (!dataForCfg) {
+      remSec.appendChild(el('div', 'aogs-q-muted', rogueStateLoading ? labels.loading : labels.toolsNoData));
+    } else if (!removeGroups.length) {
+      remSec.appendChild(el('div', 'aogs-q-muted', labels.rogueRemovePickerEmpty));
+    } else {
+      for (const group of removeGroups) {
+        const groupBox = el('div', 'aogs-rogue-char-box');
+        const gTitle = group.is_priority
+          ? `${labels.rogueSlotLabel(group.slot)} · ${group.name}（${labels.roguePriorityTag}）`
+          : `${labels.rogueSlotLabel(group.slot)} · ${group.name}`;
+        groupBox.appendChild(el('div', 'aogs-rogue-char-title', gTitle));
+        const remGrid = el('div', 'aogs-rogue-remove-grid');
+        for (const card of (group.cards || [])) {
+          const item = el('div', 'aogs-rogue-remove-item');
+          const meta = el('div', 'aogs-rogue-remove-meta');
+          meta.appendChild(el('div', 'aogs-rogue-card-name', card.name));
+          meta.appendChild(el('div', 'aogs-q-muted', formatRogueCardKind(card.kind, card.max_count, labels)));
+          item.appendChild(meta);
+          const cntOpts = [{ value: '0', label: labels.rogueRemoveKeep }];
+          for (let n = 1; n <= Number(card.max_count || 1); n += 1) {
+            cntOpts.push({
+              value: String(n),
+              label: n === 1 ? labels.rogueRemoveOne : labels.rogueRemoveCount(n),
+            });
+          }
+          const remSel = makeRogueSelect(
+            cntOpts,
+            String(card.current || 0),
+            'aogs-rogue-select aogs-rogue-remove-select',
+            controlsDisabled,
+            (val) => postRogueUpdate({ action: 'set_remove_card', card_name: card.name, count: Number(val) }),
+          );
+          remSel.setAttribute('data-rogue-remove-card', card.id);
+          item.appendChild(remSel);
+          remGrid.appendChild(item);
+        }
+        groupBox.appendChild(remGrid);
+        remSec.appendChild(groupBox);
+      }
+    }
+
+    if (dataForCfg && dataForCfg.raw) {
+      const rawDetails = document.createElement('details');
+      rawDetails.className = 'aogs-rogue-details';
+      rawDetails.open = rogueRawPreviewOpen;
+      rawDetails.addEventListener('toggle', () => {
+        rogueRawPreviewOpen = !!rawDetails.open;
+      });
+      const rawSummary = document.createElement('summary');
+      rawSummary.textContent = labels.rogueRawPreviewTitle;
+      rawDetails.appendChild(rawSummary);
+      const rawBody = el('div', 'aogs-rogue-raw-body');
+      for (const [lbl, val] of [
+        [labels.rogueRawSparkLabel, dataForCfg.raw.spark_filter],
+        [labels.rogueRawGodLabel, dataForCfg.raw.god_spark_filter],
+        [labels.rogueRawDeleteLabel, dataForCfg.raw.delete_filter],
+      ]) {
+        rawBody.appendChild(el('div', 'aogs-rogue-field-label', lbl));
+        rawBody.appendChild(el('pre', 'aogs-rogue-raw-pre', val ? String(val) : labels.rogueRawEmpty));
+      }
+      rawDetails.appendChild(rawBody);
+      remSec.appendChild(rawDetails);
+    }
+    return remSec;
+  }
+
+  function buildRogueEventSelectorSection(labels) {
+    const evSelSec = el('div', 'aogs-rogue-section');
+    const head = el('div', 'aogs-rogue-inline-head');
+    head.appendChild(el('div', 'aogs-rogue-inline-title', labels.toolsRogueTitle));
+    head.appendChild(el('div', 'aogs-q-muted', labels.toolsRogueDesc));
+    evSelSec.appendChild(head);
+
+    const rogueActions = el('div', 'aogs-q-rogue-actions');
+    const rogueBtn = el('button', 'aogs-q-primary-btn', rogueIframeOpen ? labels.toolsRogueClose : labels.toolsRogueOpen);
+    rogueBtn.type = 'button';
+    rogueBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      rogueIframeOpen = !rogueIframeOpen;
+      renderInlineRogueSelector();
+    });
+    rogueActions.appendChild(rogueBtn);
+
+    const popoutBtn = el('button', 'aogs-q-action-btn', labels.toolsRoguePopout);
+    popoutBtn.type = 'button';
+    popoutBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.open('/api/aogs/rogue-events/', '_blank', 'noopener,noreferrer');
+    });
+    rogueActions.appendChild(popoutBtn);
+    evSelSec.appendChild(rogueActions);
+
+    if (rogueIframeOpen) {
+      const frameWrap = el('div', 'aogs-q-rogue-frame-wrap');
+      const frame = document.createElement('iframe');
+      frame.className = 'aogs-q-rogue-frame';
+      frame.src = '/api/aogs/rogue-events/';
+      frame.title = labels.toolsRogueTitle;
+      frameWrap.appendChild(frame);
+      evSelSec.appendChild(frameWrap);
+    }
+    return evSelSec;
+  }
+
+  function buildRogueEventRecorderSection(dataForCfg, controlsDisabled, labels) {
+    const recBox = el('div', 'aogs-rogue-recorder');
+    const seenInfo = (dataForCfg && dataForCfg.seen_events) || { total_seen: 0, total_all: 0, worlds: [] };
+    recBox.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueRecorderTitle));
+    recBox.appendChild(el('div', 'aogs-q-muted', labels.rogueRecorderHelp(seenInfo.total_seen || 0, seenInfo.total_all || 0)));
+    const recActions = el('div', 'aogs-q-rogue-actions');
+    const refBtn = el('button', 'aogs-q-action-btn aogs-rogue-rec-refresh', labels.rogueRecorderRefresh);
+    refBtn.type = 'button';
+    refBtn.disabled = rogueStateLoading || rogueStateBusy;
+    refBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      refreshRogueSeenEvents();
+    });
+    recActions.appendChild(refBtn);
+    const clrRecBtn = el('button', 'aogs-q-action-btn aogs-sq-btn-danger aogs-rogue-rec-clear', labels.rogueRecorderClear);
+    clrRecBtn.type = 'button';
+    clrRecBtn.disabled = rogueStateLoading || rogueStateBusy;
+    clrRecBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearRogueSeenEvents();
+    });
+    recActions.appendChild(clrRecBtn);
+    recBox.appendChild(recActions);
+
+    for (const w of (seenInfo.worlds || [])) {
+      const wd = document.createElement('details');
+      wd.className = 'aogs-rogue-details';
+      wd.open = rogueOpenWorlds.has(w.world);
+      wd.addEventListener('toggle', () => {
+        if (wd.open) rogueOpenWorlds.add(w.world);
+        else rogueOpenWorlds.delete(w.world);
+      });
+      const ws = document.createElement('summary');
+      ws.textContent = `${w.world}　${w.seen} / ${w.total}`;
+      wd.appendChild(ws);
+      const listEl = el('div', 'aogs-rogue-seen-list');
+      for (const ev of (w.events || [])) {
+        const mark = ev.seen ? '✓' : '○';
+        listEl.appendChild(el(
+          'div',
+          ev.seen ? 'aogs-rogue-seen-row is-seen' : 'aogs-rogue-seen-row',
+          `${mark} ${ev.name} (${ev.id})`,
+        ));
+      }
+      wd.appendChild(listEl);
+      recBox.appendChild(wd);
+    }
+    return recBox;
+  }
+
   function renderInlineRogueSelector() {
     const cfg = parseConfigName();
     if (!cfg) return;
@@ -2868,7 +3283,7 @@
       host.dataset.aogsRogueWatch = '1';
       host.addEventListener('change', (e) => {
         const tgt = e && e.target;
-        if (tgt && tgt.closest && tgt.closest('.aogs-rogue-inline-panel')) return;
+        if (tgt && tgt.closest && tgt.closest('.aogs-rogue-inline-panel, .aogs-rogue-inline-mount')) return;
         if (rogueSyncWatchTimer) clearTimeout(rogueSyncWatchTimer);
         rogueSyncWatchTimer = setTimeout(() => {
           rogueSyncWatchTimer = null;
@@ -2877,21 +3292,38 @@
       });
     }
 
-    let panel = host.querySelector(':scope > .aogs-rogue-inline-panel');
-    if (!panel) {
-      panel = el('div', 'aogs-rogue-inline-panel');
-      host.appendChild(panel);
-    } else if (panel.nextElementSibling !== null) {
-      host.appendChild(panel);
-    }
-
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
     const dataForCfg = rogueStateData && (!rogueStateData.config || rogueStateData.config === cfg)
       ? rogueStateData
       : null;
     const stateSig = rogueStateSignature(dataForCfg);
+
+    const rowsHit = findRogueRowsBox(host);
+    const anchors = rowsHit ? {
+      world: findRogueAnchorRow(rowsHit.nativeRows, ['目标世界', 'World'], 0),
+      cooking: findRogueAnchorRow(rowsHit.nativeRows, ['目标料理 1（书签 1）', 'Target Dish 1 (Bookmark 1)'], 8),
+      member: findRogueAnchorRow(rowsHit.nativeRows, ['人物灵光优先位', 'Preferred slot for character flash'], 14),
+      godSparkFirst: findRogueAnchorRow(rowsHit.nativeRows, ['神闪页优先按神闪词条选列', 'Prioritize god sparks over flash form'], 15),
+      removeMember: findRogueAnchorRow(rowsHit.nativeRows, ['优先移除卡牌位', 'Preferred slot for card removal'], 17),
+      meditate: findRogueAnchorRow(rowsHit.nativeRows, ['冥想重掷', 'Meditation rerolls'], 18),
+      fateMain: findRogueAnchorRow(rowsHit.nativeRows, ['第一面命运', 'First map fates'], 26),
+      eventPick: findRogueAnchorRow(rowsHit.nativeRows, ['按配置自动选择事件', 'Choose events from rules'], 29),
+      saveKeep: findRogueAnchorRow(rowsHit.nativeRows, ['结算保留的存档', 'Save to keep at settlement'], 31),
+    } : null;
+
+    const canInline = !!(
+      rowsHit
+      && anchors.world
+      && anchors.godSparkFirst
+      && anchors.removeMember
+      && anchors.meditate
+      && anchors.eventPick
+      && anchors.saveKeep
+    );
+
     const sig = [
+      canInline ? 'inline:1' : 'inline:0',
       cfg,
       lang,
       rogueIframeOpen ? 1 : 0,
@@ -2904,339 +3336,97 @@
       stateSig,
     ].join('||');
 
-    if (panel.dataset.sig !== sig) {
-      panel.dataset.sig = sig;
-      panel.innerHTML = '';
+    if (canInline) {
+      const staleFallback = host.querySelector(':scope > .aogs-rogue-inline-panel');
+      if (staleFallback) staleFallback.remove();
 
-      const controlsDisabled = !dataForCfg || rogueStateBusy;
-
-      // 1) Party Character Slots (1–3)
-      const slotsSec = el('div', 'aogs-rogue-section');
-      const slotsHead = el('div', 'aogs-rogue-section-head');
-      slotsHead.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueSlotsTitle));
-      if (rogueStateError) {
-        slotsHead.appendChild(el('span', 'aogs-rogue-status-err', `${labels.saveFailed}${rogueStateError}`));
-      } else if (rogueStateNotice) {
-        slotsHead.appendChild(el('span', 'aogs-rogue-status-ok', rogueStateNotice));
-      } else if (rogueStateLoading && !dataForCfg) {
-        slotsHead.appendChild(el('span', 'aogs-q-muted', labels.loading));
-      }
-      slotsSec.appendChild(slotsHead);
-      slotsSec.appendChild(el('div', 'aogs-q-muted', labels.rogueSlotsHint));
-
-      const slotsGrid = el('div', 'aogs-rogue-slots-grid');
-      const charList = (dataForCfg && Array.isArray(dataForCfg.characters)) ? dataForCfg.characters : [];
-      const slotValues = (dataForCfg && Array.isArray(dataForCfg.slots)) ? dataForCfg.slots : ['', '', ''];
-      const charOptions = [{ value: '', label: labels.rogueUnselected }].concat(
-        charList.map((c) => ({ value: c.id, label: c.name })),
-      );
-      for (let i = 1; i <= 3; i += 1) {
-        const slotItem = el('div', 'aogs-rogue-slot-item');
-        slotItem.appendChild(el('div', 'aogs-rogue-field-label', labels.rogueSlotLabel(i)));
-        const sel = makeRogueSelect(
-          charOptions,
-          slotValues[i - 1] || '',
-          'aogs-rogue-select aogs-rogue-slot-select',
-          controlsDisabled,
-          (val) => postRogueUpdate({ action: 'set_slot', slot: i, cid: val }),
-        );
-        sel.setAttribute('data-rogue-slot', String(i));
-        slotItem.appendChild(sel);
-        slotsGrid.appendChild(slotItem);
-      }
-      slotsSec.appendChild(slotsGrid);
-      panel.appendChild(slotsSec);
-
-      // 2) Spark Form & God-Spark Priority Picker + First-Floor Retry Target
-      const sparkSec = el('div', 'aogs-rogue-section');
-      sparkSec.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueSparkPickerTitle));
-      const sparkGroups = (dataForCfg && Array.isArray(dataForCfg.spark_groups)) ? dataForCfg.spark_groups : [];
-      if (!dataForCfg) {
-        sparkSec.appendChild(el('div', 'aogs-q-muted', rogueStateLoading ? labels.loading : labels.toolsNoData));
-      } else if (!sparkGroups.length) {
-        sparkSec.appendChild(el('div', 'aogs-q-muted', labels.rogueSparkPickerEmpty));
-      } else {
-        const circled = ['①', '②', '③', '④', '⑤', '⑥'];
-        for (const group of sparkGroups) {
-          const groupBox = el('div', 'aogs-rogue-char-box');
-          groupBox.appendChild(el('div', 'aogs-rogue-char-title', `${labels.rogueSlotLabel(group.slot)} · ${group.name}`));
-          for (const card of (group.cards || [])) {
-            const cardBox = el('div', 'aogs-rogue-card-item');
-            cardBox.appendChild(el('div', 'aogs-rogue-card-name', card.name));
-            const formOpts = [{ value: '', label: labels.rogueSparkFormAuto }];
-            for (const f of (card.forms || [])) {
-              const badge = circled[f.index - 1] || String(f.index);
-              formOpts.push({ value: String(f.index), label: `${badge} ${f.desc}` });
-            }
-            formOpts.push({ value: '6', label: labels.rogueSparkFormNeutral });
-            if (card.is_custom) {
-              formOpts.push({ value: '__custom__', label: `${labels.rogueSparkFormCustom}: ${card.raw_val}` });
-            }
-            const formSel = makeRogueSelect(
-              formOpts,
-              card.current || '',
-              'aogs-rogue-select aogs-rogue-spark-select',
-              controlsDisabled,
-              (val) => {
-                if (val === '__custom__') return;
-                postRogueUpdate({ action: 'set_spark_form', card_name: card.name, choice: val });
-              },
-            );
-            formSel.setAttribute('data-rogue-spark-card', card.id);
-            cardBox.appendChild(formSel);
-
-            const selectedGods = Array.isArray(card.selected_gods) ? card.selected_gods : [];
-            const availGods = Array.isArray(card.available_gods) ? card.available_gods : [];
-            const godWrap = el('div', 'aogs-rogue-god-wrap');
-            godWrap.appendChild(el('div', 'aogs-rogue-field-label', `${card.name} · ${labels.rogueGodSparkTitle}`));
-            const godOpts = [{ value: '', label: labels.rogueGodSparkAdd }].concat(
-              availGods.map((entry) => {
-                const tags = [];
-                if (entry.god_name) tags.push(entry.god_name);
-                if (entry.is_sortie) tags.push(labels.rogueGodSparkSortie);
-                return {
-                  value: entry.desc,
-                  label: tags.length ? `${entry.desc} (${tags.join(' · ')})` : entry.desc,
-                };
-              }),
-            );
-            const godSel = makeRogueSelect(
-              godOpts,
-              '',
-              'aogs-rogue-select aogs-rogue-god-select',
-              controlsDisabled || !availGods.length,
-              (val) => {
-                if (!val) return;
-                postRogueUpdate({ action: 'add_god_spark', card_name: card.name, affix: val });
-              },
-            );
-            godSel.setAttribute('data-rogue-god-add', card.id);
-            godWrap.appendChild(godSel);
-
-            if (selectedGods.length) {
-              const orderText = selectedGods.map((item, idx) => `${idx + 1}. ${item}`).join(' > ');
-              godWrap.appendChild(el('div', 'aogs-q-muted aogs-rogue-god-help', labels.rogueGodSparkOrderPrefix(orderText)));
-              const chipRow = el('div', 'aogs-rogue-chip-row');
-              selectedGods.forEach((affix, idx) => {
-                const chip = el('span', 'aogs-rogue-chip');
-                if (idx > 0) {
-                  const upBtn = el('button', 'aogs-rogue-chip-btn', `↑${idx + 1}`);
-                  upBtn.type = 'button';
-                  upBtn.disabled = controlsDisabled;
-                  upBtn.setAttribute('data-rogue-god-up', `${card.id}:${idx}`);
-                  upBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'up', index: idx });
-                  });
-                  chip.appendChild(upBtn);
-                }
-                const delBtn = el('button', 'aogs-rogue-chip-btn aogs-rogue-chip-del', `× ${idx + 1}. ${affix}`);
-                delBtn.type = 'button';
-                delBtn.disabled = controlsDisabled;
-                delBtn.setAttribute('data-rogue-god-del', `${card.id}:${idx}`);
-                delBtn.addEventListener('click', (e) => {
-                  e.stopPropagation();
-                  postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'del', index: idx });
-                });
-                chip.appendChild(delBtn);
-                chipRow.appendChild(chip);
-              });
-              if (selectedGods.length >= 2) {
-                const clrBtn = el('button', 'aogs-q-action-btn aogs-sq-btn-danger aogs-rogue-mini-btn', labels.rogueGodSparkClear);
-                clrBtn.type = 'button';
-                clrBtn.disabled = controlsDisabled;
-                clrBtn.setAttribute('data-rogue-god-clear', card.id);
-                clrBtn.addEventListener('click', (e) => {
-                  e.stopPropagation();
-                  postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'clear' });
-                });
-                chipRow.appendChild(clrBtn);
-              }
-              godWrap.appendChild(chipRow);
-            } else {
-              godWrap.appendChild(el('div', 'aogs-q-muted aogs-rogue-god-help', labels.rogueGodSparkHelpEmpty));
-            }
-            cardBox.appendChild(godWrap);
-            groupBox.appendChild(cardBox);
-          }
-          sparkSec.appendChild(groupBox);
+      const { rowsBox } = rowsHit;
+      const getMount = (key, cls) => {
+        let node = rowsBox.querySelector(`:scope > [data-aogs-rogue-mount="${key}"]`);
+        if (!node) {
+          node = el('div', cls);
+          node.setAttribute('data-aogs-rogue-mount', key);
         }
+        return node;
+      };
+
+      const secRoute = getMount('sec-route', 'aogs-rogue-section-divider');
+      const secCooking = getMount('sec-cooking', 'aogs-rogue-section-divider');
+      const secBuild = getMount('sec-build', 'aogs-rogue-section-divider');
+      const secFate = getMount('sec-fate', 'aogs-rogue-section-divider');
+      const secEvents = getMount('sec-events', 'aogs-rogue-section-divider');
+      const secSettlement = getMount('sec-settlement', 'aogs-rogue-section-divider');
+
+      const mountSlotsSpark = getMount('mount-slots-spark', 'aogs-rogue-inline-mount');
+      const mountSparkCheck = getMount('mount-spark-check', 'aogs-rogue-inline-mount');
+      const mountRemove = getMount('mount-remove', 'aogs-rogue-inline-mount');
+      const mountEventSelector = getMount('mount-event-selector', 'aogs-rogue-inline-mount');
+      const mountEventRecorder = getMount('mount-event-recorder', 'aogs-rogue-inline-mount');
+
+      ensureChildBefore(rowsBox, secRoute, anchors.world);
+      if (anchors.cooking) ensureChildBefore(rowsBox, secCooking, anchors.cooking);
+      if (anchors.member) ensureChildBefore(rowsBox, secBuild, anchors.member);
+      ensureChildBefore(rowsBox, mountSlotsSpark, anchors.godSparkFirst);
+      ensureChildBefore(rowsBox, mountSparkCheck, anchors.removeMember);
+      ensureChildBefore(rowsBox, mountRemove, anchors.meditate);
+      if (anchors.fateMain) ensureChildBefore(rowsBox, secFate, anchors.fateMain);
+      // Reverse order for adjacent pairs sharing the same anchor row
+      ensureChildBefore(rowsBox, mountEventSelector, anchors.eventPick);
+      ensureChildBefore(rowsBox, secEvents, mountEventSelector);
+      ensureChildBefore(rowsBox, secSettlement, anchors.saveKeep);
+      ensureChildBefore(rowsBox, mountEventRecorder, secSettlement);
+
+      if (host.dataset.aogsRogueSig !== sig) {
+        host.dataset.aogsRogueSig = sig;
+        const controlsDisabled = !dataForCfg || rogueStateBusy;
+
+        secRoute.textContent = labels.rogueSecRoute;
+        secCooking.textContent = labels.rogueSecCooking;
+        secBuild.textContent = labels.rogueSecBuild;
+        secFate.textContent = labels.rogueSecFate;
+        secEvents.textContent = labels.rogueSecEvents;
+        secSettlement.textContent = labels.rogueSecSettlement;
+
+        mountSlotsSpark.innerHTML = '';
+        mountSlotsSpark.appendChild(buildRogueSlotsSection(dataForCfg, controlsDisabled, labels));
+        mountSlotsSpark.appendChild(buildRogueSparkSection(dataForCfg, controlsDisabled, labels));
+
+        mountSparkCheck.innerHTML = '';
+        mountSparkCheck.appendChild(buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels));
+
+        mountRemove.innerHTML = '';
+        mountRemove.appendChild(buildRogueRemoveSection(dataForCfg, controlsDisabled, labels));
+
+        mountEventSelector.innerHTML = '';
+        mountEventSelector.appendChild(buildRogueEventSelectorSection(labels));
+
+        mountEventRecorder.innerHTML = '';
+        mountEventRecorder.appendChild(buildRogueEventRecorderSection(dataForCfg, controlsDisabled, labels));
+      }
+    } else {
+      let panel = host.querySelector(':scope > .aogs-rogue-inline-panel');
+      if (!panel) {
+        panel = el('div', 'aogs-rogue-inline-panel');
+        host.appendChild(panel);
+      } else if (panel.nextElementSibling !== null) {
+        host.appendChild(panel);
       }
 
-      // First-floor retry target selector
-      if (dataForCfg) {
-        const checkWrap = el('div', 'aogs-rogue-check-wrap');
-        checkWrap.appendChild(el('div', 'aogs-rogue-field-label', labels.rogueSparkCheckTitle));
-        const checkOpts = [{ value: '', label: labels.rogueUnselected }].concat(
-          Array.isArray(dataForCfg.spark_check_options) ? dataForCfg.spark_check_options : [],
-        );
-        const checkSel = makeRogueSelect(
-          checkOpts,
-          dataForCfg.spark_check_card || '',
-          'aogs-rogue-select aogs-rogue-check-select',
-          controlsDisabled,
-          (val) => postRogueUpdate({ action: 'set_spark_check_card', card_name: val }),
-        );
-        checkSel.setAttribute('data-rogue-spark-check', '1');
-        checkWrap.appendChild(checkSel);
-        checkWrap.appendChild(el('div', 'aogs-q-muted', labels.rogueSparkCheckHelp));
-        sparkSec.appendChild(checkWrap);
+      if (panel.dataset.sig !== sig || host.dataset.aogsRogueSig !== sig) {
+        host.dataset.aogsRogueSig = sig;
+        panel.dataset.sig = sig;
+        panel.innerHTML = '';
+        const controlsDisabled = !dataForCfg || rogueStateBusy;
+
+        panel.appendChild(buildRogueSlotsSection(dataForCfg, controlsDisabled, labels));
+        const sparkSec = buildRogueSparkSection(dataForCfg, controlsDisabled, labels);
+        sparkSec.appendChild(buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels));
+        panel.appendChild(sparkSec);
+        panel.appendChild(buildRogueRemoveSection(dataForCfg, controlsDisabled, labels));
+        const evSec = buildRogueEventSelectorSection(labels);
+        evSec.appendChild(buildRogueEventRecorderSection(dataForCfg, controlsDisabled, labels));
+        panel.appendChild(evSec);
       }
-      panel.appendChild(sparkSec);
-
-      // 3) Deck Card Removal Picker
-      const remSec = el('div', 'aogs-rogue-section');
-      remSec.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueRemovePickerTitle));
-      const removeGroups = (dataForCfg && Array.isArray(dataForCfg.remove_groups)) ? dataForCfg.remove_groups : [];
-      if (!dataForCfg) {
-        remSec.appendChild(el('div', 'aogs-q-muted', rogueStateLoading ? labels.loading : labels.toolsNoData));
-      } else if (!removeGroups.length) {
-        remSec.appendChild(el('div', 'aogs-q-muted', labels.rogueRemovePickerEmpty));
-      } else {
-        for (const group of removeGroups) {
-          const groupBox = el('div', 'aogs-rogue-char-box');
-          const gTitle = group.is_priority
-            ? `${labels.rogueSlotLabel(group.slot)} · ${group.name}（${labels.roguePriorityTag}）`
-            : `${labels.rogueSlotLabel(group.slot)} · ${group.name}`;
-          groupBox.appendChild(el('div', 'aogs-rogue-char-title', gTitle));
-          const remGrid = el('div', 'aogs-rogue-remove-grid');
-          for (const card of (group.cards || [])) {
-            const item = el('div', 'aogs-rogue-remove-item');
-            const meta = el('div', 'aogs-rogue-remove-meta');
-            meta.appendChild(el('div', 'aogs-rogue-card-name', card.name));
-            meta.appendChild(el('div', 'aogs-q-muted', formatRogueCardKind(card.kind, card.max_count, labels)));
-            item.appendChild(meta);
-            const cntOpts = [{ value: '0', label: labels.rogueRemoveKeep }];
-            for (let n = 1; n <= Number(card.max_count || 1); n += 1) {
-              cntOpts.push({
-                value: String(n),
-                label: n === 1 ? labels.rogueRemoveOne : labels.rogueRemoveCount(n),
-              });
-            }
-            const remSel = makeRogueSelect(
-              cntOpts,
-              String(card.current || 0),
-              'aogs-rogue-select aogs-rogue-remove-select',
-              controlsDisabled,
-              (val) => postRogueUpdate({ action: 'set_remove_card', card_name: card.name, count: Number(val) }),
-            );
-            remSel.setAttribute('data-rogue-remove-card', card.id);
-            item.appendChild(remSel);
-            remGrid.appendChild(item);
-          }
-          groupBox.appendChild(remGrid);
-          remSec.appendChild(groupBox);
-        }
-      }
-
-      if (dataForCfg && dataForCfg.raw) {
-        const rawDetails = document.createElement('details');
-        rawDetails.className = 'aogs-rogue-details';
-        rawDetails.open = rogueRawPreviewOpen;
-        rawDetails.addEventListener('toggle', () => {
-          rogueRawPreviewOpen = !!rawDetails.open;
-        });
-        const rawSummary = document.createElement('summary');
-        rawSummary.textContent = labels.rogueRawPreviewTitle;
-        rawDetails.appendChild(rawSummary);
-        const rawBody = el('div', 'aogs-rogue-raw-body');
-        for (const [lbl, val] of [
-          [labels.rogueRawSparkLabel, dataForCfg.raw.spark_filter],
-          [labels.rogueRawGodLabel, dataForCfg.raw.god_spark_filter],
-          [labels.rogueRawDeleteLabel, dataForCfg.raw.delete_filter],
-        ]) {
-          rawBody.appendChild(el('div', 'aogs-rogue-field-label', lbl));
-          rawBody.appendChild(el('pre', 'aogs-rogue-raw-pre', val ? String(val) : labels.rogueRawEmpty));
-        }
-        rawDetails.appendChild(rawBody);
-        remSec.appendChild(rawDetails);
-      }
-      panel.appendChild(remSec);
-
-      // 4) Event Selector iframe + Event Recorder (Debug)
-      const evSec = el('div', 'aogs-rogue-section');
-      const head = el('div', 'aogs-rogue-inline-head');
-      head.appendChild(el('div', 'aogs-rogue-inline-title', labels.toolsRogueTitle));
-      head.appendChild(el('div', 'aogs-q-muted', labels.toolsRogueDesc));
-      evSec.appendChild(head);
-
-      const rogueActions = el('div', 'aogs-q-rogue-actions');
-      const rogueBtn = el('button', 'aogs-q-primary-btn', rogueIframeOpen ? labels.toolsRogueClose : labels.toolsRogueOpen);
-      rogueBtn.type = 'button';
-      rogueBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        rogueIframeOpen = !rogueIframeOpen;
-        renderInlineRogueSelector();
-      });
-      rogueActions.appendChild(rogueBtn);
-
-      const popoutBtn = el('button', 'aogs-q-action-btn', labels.toolsRoguePopout);
-      popoutBtn.type = 'button';
-      popoutBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        window.open('/api/aogs/rogue-events/', '_blank', 'noopener,noreferrer');
-      });
-      rogueActions.appendChild(popoutBtn);
-      evSec.appendChild(rogueActions);
-
-      if (rogueIframeOpen) {
-        const frameWrap = el('div', 'aogs-q-rogue-frame-wrap');
-        const frame = document.createElement('iframe');
-        frame.className = 'aogs-q-rogue-frame';
-        frame.src = '/api/aogs/rogue-events/';
-        frame.title = labels.toolsRogueTitle;
-        frameWrap.appendChild(frame);
-        evSec.appendChild(frameWrap);
-      }
-
-      const recBox = el('div', 'aogs-rogue-recorder');
-      const seenInfo = (dataForCfg && dataForCfg.seen_events) || { total_seen: 0, total_all: 0, worlds: [] };
-      recBox.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueRecorderTitle));
-      recBox.appendChild(el('div', 'aogs-q-muted', labels.rogueRecorderHelp(seenInfo.total_seen || 0, seenInfo.total_all || 0)));
-      const recActions = el('div', 'aogs-q-rogue-actions');
-      const refBtn = el('button', 'aogs-q-action-btn aogs-rogue-rec-refresh', labels.rogueRecorderRefresh);
-      refBtn.type = 'button';
-      refBtn.disabled = rogueStateLoading || rogueStateBusy;
-      refBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        refreshRogueSeenEvents();
-      });
-      recActions.appendChild(refBtn);
-      const clrRecBtn = el('button', 'aogs-q-action-btn aogs-sq-btn-danger aogs-rogue-rec-clear', labels.rogueRecorderClear);
-      clrRecBtn.type = 'button';
-      clrRecBtn.disabled = rogueStateLoading || rogueStateBusy;
-      clrRecBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        clearRogueSeenEvents();
-      });
-      recActions.appendChild(clrRecBtn);
-      recBox.appendChild(recActions);
-
-      for (const w of (seenInfo.worlds || [])) {
-        const wd = document.createElement('details');
-        wd.className = 'aogs-rogue-details';
-        wd.open = rogueOpenWorlds.has(w.world);
-        wd.addEventListener('toggle', () => {
-          if (wd.open) rogueOpenWorlds.add(w.world);
-          else rogueOpenWorlds.delete(w.world);
-        });
-        const ws = document.createElement('summary');
-        ws.textContent = `${w.world}　${w.seen} / ${w.total}`;
-        wd.appendChild(ws);
-        const listEl = el('div', 'aogs-rogue-seen-list');
-        for (const ev of (w.events || [])) {
-          const mark = ev.seen ? '✓' : '○';
-          listEl.appendChild(el(
-            'div',
-            ev.seen ? 'aogs-rogue-seen-row is-seen' : 'aogs-rogue-seen-row',
-            `${mark} ${ev.name} (${ev.id})`,
-          ));
-        }
-        wd.appendChild(listEl);
-        recBox.appendChild(wd);
-      }
-      evSec.appendChild(recBox);
-      panel.appendChild(evSec);
     }
 
     if (!dataForCfg && (!rogueStateLoading || rogueStateInFlightCfg !== cfg)) {
@@ -3648,13 +3838,7 @@
     const host = document.querySelector('[data-group-key="card-ResonanceTrade-ResonanceTrade"] [data-slot="card"]');
     if (!host) return;
 
-    let panel = host.querySelector(':scope > .aogs-trade-inline-panel');
-    if (!panel) {
-      panel = el('div', 'aogs-trade-inline-panel');
-      host.appendChild(panel);
-    } else if (panel.nextElementSibling !== null) {
-      host.appendChild(panel);
-    }
+    const panel = mountInlineCardPanel(host, 'aogs-trade-inline-panel', 'top');
 
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
@@ -3718,13 +3902,7 @@
     const host = document.querySelector('[data-group-key="card-ResonancePrison-ResonancePrison"] [data-slot="card"]');
     if (!host) return;
 
-    let panel = host.querySelector(':scope > .aogs-prison-inline-panel');
-    if (!panel) {
-      panel = el('div', 'aogs-prison-inline-panel');
-      host.appendChild(panel);
-    } else if (panel.nextElementSibling !== null) {
-      host.appendChild(panel);
-    }
+    const panel = mountInlineCardPanel(host, 'aogs-prison-inline-panel', 'top');
 
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
@@ -3865,13 +4043,7 @@
     const host = document.querySelector('[data-group-key="card-ResonanceMaterialPlanner-ResonanceMaterialPlanner"] [data-slot="card"]');
     if (!host) return;
 
-    let panel = host.querySelector(':scope > .aogs-planner-inline-panel');
-    if (!panel) {
-      panel = el('div', 'aogs-planner-inline-panel');
-      host.appendChild(panel);
-    } else if (panel.nextElementSibling !== null) {
-      host.appendChild(panel);
-    }
+    const panel = mountInlineCardPanel(host, 'aogs-planner-inline-panel', 'bottom');
 
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
@@ -4050,13 +4222,7 @@
     const host = document.querySelector('[data-group-key="card-ResonanceDispatch-ResonanceDispatch"] [data-slot="card"]');
     if (!host) return;
 
-    let panel = host.querySelector(':scope > .aogs-dispatch-inline-panel');
-    if (!panel) {
-      panel = el('div', 'aogs-dispatch-inline-panel');
-      host.appendChild(panel);
-    } else if (panel.nextElementSibling !== null) {
-      host.appendChild(panel);
-    }
+    const panel = mountInlineCardPanel(host, 'aogs-dispatch-inline-panel', 'bottom');
 
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
@@ -4120,13 +4286,7 @@
     const host = document.querySelector('[data-group-key="card-ResonanceWinterTower-ResonanceWinterTower"] [data-slot="card"]');
     if (!host) return;
 
-    let panel = host.querySelector(':scope > .aogs-wt-inline-panel');
-    if (!panel) {
-      panel = el('div', 'aogs-wt-inline-panel');
-      host.appendChild(panel);
-    } else if (panel.nextElementSibling !== null) {
-      host.appendChild(panel);
-    }
+    const panel = mountInlineCardPanel(host, 'aogs-wt-inline-panel', 'top');
 
     const lang = (latestData && latestData.lang) || detectLang();
     const labels = getLabels(lang);
