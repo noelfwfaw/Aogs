@@ -51,262 +51,6 @@
       }
     }
   },
-  "promilia": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "蓝色星原：旅谣",
-        "en-US": "Azur Promilia"
-      }
-    },
-    "card-PromiliaActivity-PromiliaActivity": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "星原活跃度奖励",
-        "en-US": "Promilia: Activity Rewards"
-      }
-    }
-  },
-  "starsavior": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "星之救援者",
-        "en-US": "Star Savior"
-      }
-    },
-    "card-Starsavior2-Starsavior2": {
-      "i18n": {
-        "zh-CN": "星救刷初始",
-        "en-US": "Star Savior: Reroll"
-      }
-    }
-  },
-  "browndust": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "棕色尘埃2",
-        "en-US": "Brown Dust II"
-      }
-    },
-    "card-BrowndustManager-BrowndustManager": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "棕尘每日结算",
-        "en-US": "Brown Dust: Daily Settlement"
-      }
-    },
-    "card-BrowndustMail-BrowndustMail": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "棕尘邮箱领取",
-        "en-US": "Brown Dust: Mail"
-      }
-    },
-    "card-BrowndustEvent-BrowndustEvent": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "棕尘活动",
-        "en-US": "Brown Dust: Event"
-      }
-    },
-    "card-BrowndustPass-BrowndustPass": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "棕尘通行证领取",
-        "en-US": "Brown Dust: Pass Rewards"
-      }
-    },
-    "card-BrowndustRedeem-BrowndustRedeem": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "棕尘兑换码",
-        "en-US": "Brown Dust: Coupon Codes"
-      }
-    }
-  },
-  "crosscore": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "交错战线",
-        "en-US": "Cross Core"
-      }
-    },
-    "card-CrosscoreMain-CrosscoreMain": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错启动游戏",
-        "en-US": "Cross Core: Launch Game"
-      }
-    },
-    "card-CrosscoreRedeem-CrosscoreRedeem": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错兑换码",
-        "en-US": "Cross Core: Coupon Codes"
-      }
-    },
-    "card-CrosscoreMail-CrosscoreMail": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错邮箱",
-        "en-US": "Cross Core: Mail"
-      }
-    },
-    "card-CrosscoreTask-CrosscoreTask": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错任务",
-        "en-US": "Cross Core: Tasks"
-      }
-    },
-    "card-CrosscorePass-CrosscorePass": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错通行证",
-        "en-US": "Cross Core: Pass"
-      }
-    },
-    "card-CrosscoreEvent-CrosscoreEvent": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错活动（年终狂想曲）",
-        "en-US": "Cross Core: Winter Chaos Event"
-      }
-    },
-    "card-CrosscoreExplore-CrosscoreExplore": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错每日探索",
-        "en-US": "Cross Core: Daily Explore"
-      }
-    },
-    "card-CrosscoreChip-CrosscoreChip": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错芯片分解",
-        "en-US": "Cross Core: Chip Dismantling"
-      }
-    },
-    "card-CrosscoreExercise-CrosscoreExercise": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错模拟军演",
-        "en-US": "Cross Core: Simulation Exercise"
-      }
-    },
-    "card-CrosscoreWeekly-CrosscoreWeekly": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错周本",
-        "en-US": "Cross Core: Weekly Phantom"
-      }
-    },
-    "card-CrosscoreBase-CrosscoreBase": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "交错基地",
-        "en-US": "Cross Core: Base"
-      }
-    }
-  },
-  "trickcal": {
-    "_info": {
-      "i18n": {
-        "zh-CN": "嘟嘟脸恶作剧",
-        "en-US": "Trickcal"
-      }
-    },
-    "card-TrickcalLogin-TrickcalLogin": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟登录",
-        "en-US": "Trickcal: Login"
-      }
-    },
-    "card-TrickcalMail-TrickcalMail": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟邮箱",
-        "en-US": "Trickcal: Mail"
-      }
-    },
-    "card-TrickcalFriend-TrickcalFriend": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟好友",
-        "en-US": "Trickcal: Friends"
-      }
-    },
-    "card-TrickcalOrder-TrickcalOrder": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟圣团",
-        "en-US": "Trickcal: Order"
-      }
-    },
-    "card-TrickcalDoll-TrickcalDoll": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟娃娃怪破坏者",
-        "en-US": "Trickcal: Doll Buster"
-      }
-    },
-    "card-TrickcalEvent-TrickcalEvent": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟活动",
-        "en-US": "Trickcal: Event"
-      }
-    },
-    "card-TrickcalDungeon-TrickcalDungeon": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟副本",
-        "en-US": "Trickcal: Dungeon"
-      }
-    },
-    "card-TrickcalClass-TrickcalClass": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟短期速成班",
-        "en-US": "Trickcal: Short Class"
-      }
-    },
-    "card-TrickcalPvp-TrickcalPvp": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟巅峰对决",
-        "en-US": "Trickcal: Arena"
-      }
-    },
-    "card-TrickcalTask-TrickcalTask": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟任务",
-        "en-US": "Trickcal: Tasks"
-      }
-    },
-    "card-TrickcalShop-TrickcalShop": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟尊享商店",
-        "en-US": "Trickcal: Shop"
-      }
-    },
-    "card-TrickcalNormalShop-TrickcalNormalShop": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟普通商店",
-        "en-US": "Trickcal: Normal Shop"
-      }
-    },
-    "card-TrickcalPass-TrickcalPass": {
-      "scheduler": true,
-      "i18n": {
-        "zh-CN": "嘟嘟通行证",
-        "en-US": "Trickcal: Pass"
-      }
-    }
-  },
   "hazeworld": {
     "_info": {
       "i18n": {
@@ -568,6 +312,49 @@
       }
     }
   },
+  "browndust": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "棕色尘埃2",
+        "en-US": "Brown Dust II"
+      }
+    },
+    "card-BrowndustManager-BrowndustManager": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "棕尘每日结算",
+        "en-US": "Brown Dust: Daily Settlement"
+      }
+    },
+    "card-BrowndustMail-BrowndustMail": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "棕尘邮箱领取",
+        "en-US": "Brown Dust: Mail"
+      }
+    },
+    "card-BrowndustEvent-BrowndustEvent": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "棕尘活动",
+        "en-US": "Brown Dust: Event"
+      }
+    },
+    "card-BrowndustPass-BrowndustPass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "棕尘通行证领取",
+        "en-US": "Brown Dust: Pass Rewards"
+      }
+    },
+    "card-BrowndustRedeem-BrowndustRedeem": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "棕尘兑换码",
+        "en-US": "Brown Dust: Coupon Codes"
+      }
+    }
+  },
   "chaoszero": {
     "_info": {
       "i18n": {
@@ -636,6 +423,204 @@
       "i18n": {
         "zh-CN": "卡厄思肉鸽",
         "en-US": "Chaos Zero: Roguelike"
+      }
+    }
+  },
+  "crosscore": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "交错战线",
+        "en-US": "Cross Core"
+      }
+    },
+    "card-CrosscoreMain-CrosscoreMain": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错启动游戏",
+        "en-US": "Cross Core: Launch Game"
+      }
+    },
+    "card-CrosscoreRedeem-CrosscoreRedeem": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错兑换码",
+        "en-US": "Cross Core: Coupon Codes"
+      }
+    },
+    "card-CrosscoreMail-CrosscoreMail": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错邮箱",
+        "en-US": "Cross Core: Mail"
+      }
+    },
+    "card-CrosscoreTask-CrosscoreTask": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错任务",
+        "en-US": "Cross Core: Tasks"
+      }
+    },
+    "card-CrosscorePass-CrosscorePass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错通行证",
+        "en-US": "Cross Core: Pass"
+      }
+    },
+    "card-CrosscoreEvent-CrosscoreEvent": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错活动（年终狂想曲）",
+        "en-US": "Cross Core: Winter Chaos Event"
+      }
+    },
+    "card-CrosscoreExplore-CrosscoreExplore": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错每日探索",
+        "en-US": "Cross Core: Daily Explore"
+      }
+    },
+    "card-CrosscoreChip-CrosscoreChip": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错芯片分解",
+        "en-US": "Cross Core: Chip Dismantling"
+      }
+    },
+    "card-CrosscoreExercise-CrosscoreExercise": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错模拟军演",
+        "en-US": "Cross Core: Simulation Exercise"
+      }
+    },
+    "card-CrosscoreWeekly-CrosscoreWeekly": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错周本",
+        "en-US": "Cross Core: Weekly Phantom"
+      }
+    },
+    "card-CrosscoreBase-CrosscoreBase": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "交错基地",
+        "en-US": "Cross Core: Base"
+      }
+    }
+  },
+  "starsavior": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "星之救援者",
+        "en-US": "Star Savior"
+      }
+    },
+    "card-Starsavior2-Starsavior2": {
+      "i18n": {
+        "zh-CN": "星救刷初始",
+        "en-US": "Star Savior: Reroll"
+      }
+    }
+  },
+  "trickcal": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "嘟嘟脸恶作剧",
+        "en-US": "Trickcal"
+      }
+    },
+    "card-TrickcalLogin-TrickcalLogin": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟登录",
+        "en-US": "Trickcal: Login"
+      }
+    },
+    "card-TrickcalMail-TrickcalMail": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟邮箱",
+        "en-US": "Trickcal: Mail"
+      }
+    },
+    "card-TrickcalFriend-TrickcalFriend": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟好友",
+        "en-US": "Trickcal: Friends"
+      }
+    },
+    "card-TrickcalOrder-TrickcalOrder": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟圣团",
+        "en-US": "Trickcal: Order"
+      }
+    },
+    "card-TrickcalDoll-TrickcalDoll": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟娃娃怪破坏者",
+        "en-US": "Trickcal: Doll Buster"
+      }
+    },
+    "card-TrickcalEvent-TrickcalEvent": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟活动",
+        "en-US": "Trickcal: Event"
+      }
+    },
+    "card-TrickcalDungeon-TrickcalDungeon": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟副本",
+        "en-US": "Trickcal: Dungeon"
+      }
+    },
+    "card-TrickcalClass-TrickcalClass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟短期速成班",
+        "en-US": "Trickcal: Short Class"
+      }
+    },
+    "card-TrickcalPvp-TrickcalPvp": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟巅峰对决",
+        "en-US": "Trickcal: Arena"
+      }
+    },
+    "card-TrickcalTask-TrickcalTask": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟任务",
+        "en-US": "Trickcal: Tasks"
+      }
+    },
+    "card-TrickcalShop-TrickcalShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟尊享商店",
+        "en-US": "Trickcal: Shop"
+      }
+    },
+    "card-TrickcalNormalShop-TrickcalNormalShop": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟普通商店",
+        "en-US": "Trickcal: Normal Shop"
+      }
+    },
+    "card-TrickcalPass-TrickcalPass": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "嘟嘟通行证",
+        "en-US": "Trickcal: Pass"
       }
     }
   },
@@ -763,6 +748,21 @@
       "i18n": {
         "zh-CN": "雷索跑商",
         "en-US": "Resonance: Trading"
+      }
+    }
+  },
+  "promilia": {
+    "_info": {
+      "i18n": {
+        "zh-CN": "蓝色星原：旅谣",
+        "en-US": "Azur Promilia"
+      }
+    },
+    "card-PromiliaActivity-PromiliaActivity": {
+      "scheduler": true,
+      "i18n": {
+        "zh-CN": "星原活跃度奖励",
+        "en-US": "Promilia: Activity Rewards"
       }
     }
   }

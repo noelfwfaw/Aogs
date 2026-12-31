@@ -34,129 +34,6 @@ class ConfigGenerated(AlasioConfigBase):
     DropRecord: "alas.DropRecord"
 
     """
-    ========== nav: promilia ==========
-    """
-    # ----- PromiliaActivity -----
-    # Scheduler: "alas.SchedulerU05"
-
-    """
-    ========== nav: starsavior ==========
-    """
-    # ----- Starsavior2 -----
-    Starsavior2: "starsavior.Starsavior2"
-
-    """
-    ========== nav: browndust ==========
-    """
-    # ----- BrowndustManager -----
-    # Scheduler: "alas.SchedulerU08"
-    BrowndustManager: "browndust.BrowndustManager"
-
-    # ----- BrowndustMail -----
-    # Scheduler: "alas.SchedulerU08"
-
-    # ----- BrowndustEvent -----
-    # Scheduler: "alas.SchedulerU08"
-    BrowndustEvent: "browndust.BrowndustEvent"
-
-    # ----- BrowndustPass -----
-    # Scheduler: "alas.SchedulerU08"
-
-    # ----- BrowndustRedeem -----
-    # Scheduler: "alas.SchedulerU08"
-    Coupon: "alas.Coupon"
-
-    """
-    ========== nav: crosscore ==========
-    """
-    # ----- CrosscoreMain -----
-    # Scheduler: "alas.SchedulerU05"
-
-    # ----- CrosscoreRedeem -----
-    # Scheduler: "alas.SchedulerU05"
-    # Coupon: "alas.Coupon"
-
-    # ----- CrosscoreMail -----
-    # Scheduler: "alas.SchedulerU05"
-
-    # ----- CrosscoreTask -----
-    # Scheduler: "alas.SchedulerU05"
-
-    # ----- CrosscorePass -----
-    # Scheduler: "alas.SchedulerU05"
-
-    # ----- CrosscoreEvent -----
-    # Scheduler: "alas.SchedulerU05"
-    CrosscoreEvent: "crosscore.CrosscoreEvent"
-
-    # ----- CrosscoreExplore -----
-    # Scheduler: "alas.SchedulerU05"
-    CrosscoreExplore: "crosscore.CrosscoreExplore"
-
-    # ----- CrosscoreChip -----
-    # Scheduler: "alas.SchedulerU05"
-    CrosscoreChip: "crosscore.CrosscoreChip"
-
-    # ----- CrosscoreExercise -----
-    # Scheduler: "alas.SchedulerU05"
-
-    # ----- CrosscoreWeekly -----
-    # Scheduler: "alas.SchedulerU05"
-    CrosscoreWeekly: "crosscore.CrosscoreWeekly"
-
-    # ----- CrosscoreBase -----
-    # Scheduler: "alas.SchedulerU05"
-    CrosscoreBase: "crosscore.CrosscoreBase"
-    Storage: "chaoszero.Storage"
-
-    """
-    ========== nav: trickcal ==========
-    """
-    # ----- TrickcalLogin -----
-    # Scheduler: "alas.SchedulerU05"
-
-    # ----- TrickcalMail -----
-    # Scheduler: "alas.SchedulerU0518"
-
-    # ----- TrickcalFriend -----
-    # Scheduler: "alas.SchedulerU0518"
-
-    # ----- TrickcalOrder -----
-    # Scheduler: "alas.SchedulerU0518"
-
-    # ----- TrickcalDoll -----
-    # Scheduler: "alas.SchedulerU05"
-    TrickcalDoll: "trickcal.TrickcalDoll"
-
-    # ----- TrickcalEvent -----
-    # Scheduler: "alas.SchedulerU0518"
-    TrickcalEvent: "trickcal.TrickcalEvent"
-
-    # ----- TrickcalDungeon -----
-    # Scheduler: "alas.SchedulerU0518"
-    TrickcalDungeon: "trickcal.TrickcalDungeon"
-
-    # ----- TrickcalClass -----
-    # Scheduler: "alas.SchedulerU05"
-    TrickcalClass: "trickcal.TrickcalClass"
-
-    # ----- TrickcalPvp -----
-    # Scheduler: "alas.SchedulerU05"
-    TrickcalPvp: "trickcal.TrickcalPvp"
-
-    # ----- TrickcalTask -----
-    # Scheduler: "alas.SchedulerU0518"
-
-    # ----- TrickcalShop -----
-    # Scheduler: "alas.SchedulerU05"
-
-    # ----- TrickcalNormalShop -----
-    # Scheduler: "alas.SchedulerU05"
-
-    # ----- TrickcalPass -----
-    # Scheduler: "alas.SchedulerU0518"
-
-    """
     ========== nav: hazeworld ==========
     """
     # ----- HazeworldMail -----
@@ -285,6 +162,27 @@ class ConfigGenerated(AlasioConfigBase):
 
     # ----- LostswordRedeem -----
     # Scheduler: "alas.SchedulerU23"
+    Coupon: "alas.Coupon"
+
+    """
+    ========== nav: browndust ==========
+    """
+    # ----- BrowndustManager -----
+    # Scheduler: "alas.SchedulerU08"
+    BrowndustManager: "browndust.BrowndustManager"
+
+    # ----- BrowndustMail -----
+    # Scheduler: "alas.SchedulerU08"
+
+    # ----- BrowndustEvent -----
+    # Scheduler: "alas.SchedulerU08"
+    BrowndustEvent: "browndust.BrowndustEvent"
+
+    # ----- BrowndustPass -----
+    # Scheduler: "alas.SchedulerU08"
+
+    # ----- BrowndustRedeem -----
+    # Scheduler: "alas.SchedulerU08"
     # Coupon: "alas.Coupon"
 
     """
@@ -293,7 +191,7 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- ChaoszeroArk -----
     # Scheduler: "alas.SchedulerU05"
     ChaoszeroArk: "chaoszero.ChaoszeroArk"
-    # Storage: "chaoszero.Storage"
+    Storage: "chaoszero.Storage"
 
     # ----- ChaoszeroSimulation -----
     # Scheduler: "alas.SchedulerU05"
@@ -322,6 +220,102 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- ChaoszeroRogue -----
     # Scheduler: "alas.SchedulerU05"
     ChaoszeroRogue: "chaoszero.ChaoszeroRogue"
+
+    """
+    ========== nav: crosscore ==========
+    """
+    # ----- CrosscoreMain -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- CrosscoreRedeem -----
+    # Scheduler: "alas.SchedulerU05"
+    # Coupon: "alas.Coupon"
+
+    # ----- CrosscoreMail -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- CrosscoreTask -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- CrosscorePass -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- CrosscoreEvent -----
+    # Scheduler: "alas.SchedulerU05"
+    CrosscoreEvent: "crosscore.CrosscoreEvent"
+
+    # ----- CrosscoreExplore -----
+    # Scheduler: "alas.SchedulerU05"
+    CrosscoreExplore: "crosscore.CrosscoreExplore"
+
+    # ----- CrosscoreChip -----
+    # Scheduler: "alas.SchedulerU05"
+    CrosscoreChip: "crosscore.CrosscoreChip"
+
+    # ----- CrosscoreExercise -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- CrosscoreWeekly -----
+    # Scheduler: "alas.SchedulerU05"
+    CrosscoreWeekly: "crosscore.CrosscoreWeekly"
+
+    # ----- CrosscoreBase -----
+    # Scheduler: "alas.SchedulerU05"
+    CrosscoreBase: "crosscore.CrosscoreBase"
+    # Storage: "chaoszero.Storage"
+
+    """
+    ========== nav: starsavior ==========
+    """
+    # ----- Starsavior2 -----
+    Starsavior2: "starsavior.Starsavior2"
+
+    """
+    ========== nav: trickcal ==========
+    """
+    # ----- TrickcalLogin -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- TrickcalMail -----
+    # Scheduler: "alas.SchedulerU0518"
+
+    # ----- TrickcalFriend -----
+    # Scheduler: "alas.SchedulerU0518"
+
+    # ----- TrickcalOrder -----
+    # Scheduler: "alas.SchedulerU0518"
+
+    # ----- TrickcalDoll -----
+    # Scheduler: "alas.SchedulerU05"
+    TrickcalDoll: "trickcal.TrickcalDoll"
+
+    # ----- TrickcalEvent -----
+    # Scheduler: "alas.SchedulerU0518"
+    TrickcalEvent: "trickcal.TrickcalEvent"
+
+    # ----- TrickcalDungeon -----
+    # Scheduler: "alas.SchedulerU0518"
+    TrickcalDungeon: "trickcal.TrickcalDungeon"
+
+    # ----- TrickcalClass -----
+    # Scheduler: "alas.SchedulerU05"
+    TrickcalClass: "trickcal.TrickcalClass"
+
+    # ----- TrickcalPvp -----
+    # Scheduler: "alas.SchedulerU05"
+    TrickcalPvp: "trickcal.TrickcalPvp"
+
+    # ----- TrickcalTask -----
+    # Scheduler: "alas.SchedulerU0518"
+
+    # ----- TrickcalShop -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- TrickcalNormalShop -----
+    # Scheduler: "alas.SchedulerU05"
+
+    # ----- TrickcalPass -----
+    # Scheduler: "alas.SchedulerU0518"
 
     """
     ========== nav: resonance ==========
@@ -389,3 +383,9 @@ class ConfigGenerated(AlasioConfigBase):
     # ----- ResonanceTrade -----
     # Scheduler: "alas.SchedulerU05"
     ResonanceTrade: "resonance.ResonanceTrade"
+
+    """
+    ========== nav: promilia ==========
+    """
+    # ----- PromiliaActivity -----
+    # Scheduler: "alas.SchedulerU05"
