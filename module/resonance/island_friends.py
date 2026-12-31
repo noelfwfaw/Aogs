@@ -16,6 +16,7 @@ from module.resonance.resonance_ui import _TransitFreezeGuard
 
 
 OFFSET = (5, 5)
+FRIEND_TAB_CLICK_INTERVAL = 5
 FRIEND_ASSIST_OCR = Ocr((815, 88, 940, 134), threshold=128, alphabet='0123456789/', name='Friend assists')
 FRIEND_CLEAN_OCR = Ocr((955, 88, 1070, 134), threshold=128, alphabet='0123456789/', name='Friend clean')
 FRIEND_MONSTER_OCR = Ocr((325, 650, 385, 678), letter=(30, 30, 50), threshold=128, alphabet='0123456789xX', name='Friend monsters')
@@ -193,8 +194,9 @@ def _open_friend_and_visit_first(ui, sort_tab, require_clean=False, skip_current
     sort_settle = Timer(0.6)
     visit_timer = Timer(2.0)
     empty_timer = Timer(3.0).start()
+    drawer_seen = False
     drawer_close = _box_button((860, 360, 940, 420), 'FRIEND_DRAWER_CLOSE')
-    for _ in ui.loop(skip_first=False, timeout=25):
+    for _ in ui.loop(skip_first=False, timeout=35):
         if closing:
             if ui.appear(assets.ISLAND_BEACH_CHECK, offset=OFFSET) or ui.appear(assets.ISLAND_FRIEND_CHECK, offset=OFFSET):
                 return False
@@ -203,6 +205,7 @@ def _open_friend_and_visit_first(ui, sort_tab, require_clean=False, skip_current
                 visit_timer.reset()
             continue
         if ui.appear(assets.ISLAND_FRIEND_LIST, offset=OFFSET):
+            drawer_seen = True
             if not sorted_done:
                 if is_friend_sort_active(ui.device.image, sort_tab):
                     sorted_done = sort_settled = True
@@ -248,10 +251,12 @@ def _open_friend_and_visit_first(ui, sort_tab, require_clean=False, skip_current
             return selected_row if return_row else True
         if sorted_done and not sort_settled and not sort_settle.reached():
             continue
-        if not visited and ui.appear_then_click(assets.ISLAND_FRIEND_TAB, offset=OFFSET, interval=2):
+        if not visited and ui.appear_then_click(assets.ISLAND_FRIEND_TAB, offset=OFFSET, interval=FRIEND_TAB_CLICK_INTERVAL):
             continue
-        if not visited and ui.appear_then_click(assets.ISLAND_FRIEND_TAB_VISIT, offset=OFFSET, interval=2):
+        if not visited and ui.appear_then_click(assets.ISLAND_FRIEND_TAB_VISIT, offset=OFFSET, interval=FRIEND_TAB_CLICK_INTERVAL):
             continue
+    if not drawer_seen:
+        raise GameStuckError('海岛好友列表未打开')
     return False
 
 

@@ -661,9 +661,22 @@ class TestResonanceIsland(unittest.TestCase):
 
         task2 = _new_island_task()
         task2.device.image = beach
-        with patch('module.resonance.island.read_beach_income', return_value=0):
+        task2.device.screenshot.side_effect = lambda: setattr(task2.device, 'image', beach)
+        with patch('module.resonance.island.read_beach_income', return_value=0), \
+             patch('module.base.timer.time', side_effect=count(100, 1.0)):
             task2.collect_daily_income()
         task2.device.click.assert_not_called()
+
+        # Delayed income population (0 -> 0 -> 190512) must not skip collection.
+        task3 = _new_island_task()
+        task3.device.image = beach
+        frames3 = iter([beach, beach, revenue, reward, revenue])
+        task3.device.screenshot.side_effect = lambda: setattr(task3.device, 'image', next(frames3))
+        with patch('module.resonance.island.read_beach_income', side_effect=[0, 0, 190512]), \
+             patch('module.base.timer.time', side_effect=count(100, 1.0)):
+            task3.collect_daily_income()
+        clicked3 = [getattr(c[0][0], 'name', str(c[0][0])) for c in task3.device.click.call_args_list]
+        self.assertEqual(clicked3, ['ISLAND_REVENUE_COLLECT', 'LOGIN_REWARD'])
 
     def test_friend_fight_and_clean_abort_on_full_toast(self):
         from module.resonance import assets
@@ -2137,3 +2150,114 @@ class TestResonanceIsland(unittest.TestCase):
 
         clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in ui.device.click.call_args_list]
         self.assertEqual(clicked, ['ARREST_MAX', 'ARREST_CONFIRM', 'ARREST_CONFIRM', 'ARREST_CANCEL'])
+
+    def test_goto_island_hub_does_not_reclick_expanded_biz_tab_while_loading(self):
+        from module.base.button import Button
+        from module.resonance import assets
+
+        term_collapsed = _blank_with(assets.OP_BACK)
+        term_expanded = _blank_with(assets.OP_BACK)
+        term_loading = _blank_with(assets.OP_BACK)
+        hub = _blank_with(assets.ISLAND_HUB_CHECK)
+
+        biz_bottom = Button(area=(140, 671, 232, 697), color=(), button=(140, 671, 232, 697),
+                            name='TEMPLATE_TERMINAL_BIZ_TAB')
+        biz_top = Button(area=(140, 250, 232, 276), color=(), button=(140, 250, 232, 276),
+                         name='TEMPLATE_TERMINAL_BIZ_TAB')
+        island_card = Button(area=(26, 362, 186, 430), color=(), button=(26, 362, 186, 430),
+                             name='TEMPLATE_ISLAND_ENTRY_TAB')
+
+        # Frame sequence:
+        # 1. Collapsed biz tab at bottom -> clicks biz_bottom
+        # 2. Expanded biz tab at top + island card -> clicks island_card
+        # 3-6. Card disappears while biz tab stays at top (>2s elapsed) -> must NOT reclick biz_top
+        # 7. Hub appears -> returns cleanly
+        frames = [term_collapsed, term_expanded, term_expanded, term_loading, term_loading, term_loading, term_loading, hub]
+        idx = [0]
+        now = [100.0]
+
+        def screenshot():
+            now[0] += 1.0
+            if idx[0] < len(frames) - 1:
+                idx[0] += 1
+            task.device.image = frames[idx[0]]
+
+        def fake_find(_image, template, roi):
+            img = task.device.image
+            if template is assets.TEMPLATE_ISLAND_ENTRY_TAB:
+                return island_card if img is term_expanded else None
+            if template is assets.TEMPLATE_TERMINAL_BIZ_TAB:
+                if img is term_collapsed:
+                    return biz_bottom
+                if img is term_expanded or img is term_loading:
+                    return biz_top
+            return None
+
+        task = _new_island_task()
+        task.device.image = frames[0]
+        task.device.screenshot.side_effect = screenshot
+
+        with patch('module.resonance.island.find_sidebar_template', side_effect=fake_find), \
+             patch('module.base.timer.time', side_effect=lambda: now[0]):
+            task.goto_island_hub()
+
+        clicked = [(c[0][0].name, c[0][0].button[1]) for c in task.device.click.call_args_list]
+        self.assertEqual(
+            clicked,
+            [('TEMPLATE_TERMINAL_BIZ_TAB', 671), ('TEMPLATE_ISLAND_ENTRY_TAB', 362)],
+        )
+        task.device.swipe.assert_not_called()
+
+    def test_open_friend_waits_for_slow_drawer_and_raises_if_never_opens(self):
+        from module.exception import GameStuckError
+        from module.resonance import assets
+        from module.resonance.island_friends import _open_friend_and_visit_first
+
+        beach = _blank_with(assets.ISLAND_BEACH_CHECK, assets.ISLAND_FRIEND_TAB)
+        flist = _blank_with(
+            assets.ISLAND_FRIEND_LIST,
+            assets.ISLAND_FRIEND_SORT_SEC,
+            assets.ISLAND_FRIEND_VISIT_0,
+        )
+        f_mon = _make_friend_island(next_enabled=True, with_monster=True)
+
+        # Case 1: Drawer takes ~3.5s to open after clicking ISLAND_FRIEND_TAB.
+        # Must NOT re-click ISLAND_FRIEND_TAB within 5s.
+        task_slow = _new_island_task()
+        now = [100.0]
+        # 0.0: beach (click #1), 0.7..3.5: still beach (wait), 4.2: flist (click sort), 4.9: flist (visit), 5.6: f_mon
+        slow_frames = [beach, beach, beach, beach, beach, beach, flist, flist, f_mon]
+        s_idx = [0]
+
+        def slow_shot():
+            now[0] += 0.7
+            if s_idx[0] < len(slow_frames) - 1:
+                s_idx[0] += 1
+            task_slow.device.image = slow_frames[s_idx[0]]
+
+        task_slow.device.image = slow_frames[0]
+        task_slow.device.screenshot.side_effect = slow_shot
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertTrue(_open_friend_and_visit_first(task_slow, assets.ISLAND_FRIEND_SORT_SEC))
+        clicked_slow = [getattr(c[0][0], 'name', str(c[0][0])) for c in task_slow.device.click.call_args_list]
+        self.assertEqual(
+            clicked_slow,
+            ['ISLAND_FRIEND_TAB', 'ISLAND_FRIEND_SORT_SEC', 'ISLAND_FRIEND_VISIT_0'],
+        )
+
+        # Case 2: Drawer never opens before timeout -> raises GameStuckError (not 12-click GameTooManyClickError).
+        task_stuck = _new_island_task()
+        now2 = [200.0]
+
+        def stuck_shot():
+            now2[0] += 0.25
+            task_stuck.device.image = beach
+
+        task_stuck.device.image = beach
+        task_stuck.device.screenshot.side_effect = stuck_shot
+        with patch('module.base.timer.time', side_effect=lambda: now2[0]):
+            with self.assertRaises(GameStuckError):
+                _open_friend_and_visit_first(task_stuck, assets.ISLAND_FRIEND_SORT_SEC)
+        tab_clicks = [c for c in task_stuck.device.click.call_args_list
+                      if getattr(c[0][0], 'name', '') == 'ISLAND_FRIEND_TAB']
+        self.assertLess(len(tab_clicks), 10)

@@ -221,6 +221,8 @@ class ResonanceIsland(ResonanceUI):
             return
         self.ui_ensure(page_resonance_terminal, skip_first_screenshot=False)
         click_timer = Timer(1.5)
+        card_wait = Timer(5.0)
+        card_clicked = False
         swipe_timer = Timer(1.5).start()
         for _ in self.loop(timeout=30):
             if self.appear(assets.ISLAND_HUB_CHECK, offset=OFFSET):
@@ -228,12 +230,18 @@ class ResonanceIsland(ResonanceUI):
             if self.appear(assets.OP_BACK, offset=OFFSET):
                 card = find_sidebar_template(self.device.image, assets.TEMPLATE_ISLAND_ENTRY_TAB, ISLAND_CARD_ROI)
                 if card is not None:
+                    swipe_timer.reset()
                     if click_timer.reached():
                         self.device.click(card)
                         click_timer.reset()
+                        card_clicked = True
+                        card_wait.reset()
                     continue
+                if card_clicked and not card_wait.reached():
+                    continue
+                card_clicked = False
                 biz = find_sidebar_template(self.device.image, assets.TEMPLATE_TERMINAL_BIZ_TAB, SIDEBAR_ROI)
-                if biz is not None:
+                if biz is not None and biz.button[1] >= 400:
                     if click_timer.reached():
                         self.device.click(biz)
                         click_timer.reset()
@@ -361,10 +369,14 @@ class ResonanceIsland(ResonanceUI):
             out: page_resonance_island_beach
         """
         self.ui_ensure(page_resonance_island_beach, skip_first_screenshot=False)
-        income = read_beach_income(self.device.image)
-        if income == 0:
-            logger.info('海岛今日收益为 0，跳过收钱')
-            return
+        zero_settle = Timer(2.5, count=3).start()
+        for _ in self.loop(skip_first=False, timeout=5):
+            income = read_beach_income(self.device.image)
+            if income is None or income > 0:
+                break
+            if zero_settle.reached():
+                logger.info('海岛今日收益为 0，跳过收钱')
+                return
         self.ui_ensure(page_resonance_island_revenue, skip_first_screenshot=False)
         collected = False
         settle = Timer(6.0).start()
