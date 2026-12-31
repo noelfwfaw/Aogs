@@ -9,6 +9,7 @@ from module.base.utils import load_image
 from module.config import server
 
 PASS_SHOT = 'dev_tools/fixtures/chaoszero/boot/pass_page_20261221.png'
+PASS_UPGRADE_SHOT = 'assets/chaoszero/chaoszero/PASS_UPGRADE_CLOSE.png'
 SIM_RESUME_SHOT = 'assets/chaoszero/chaoszero/SIM_RESUME.png'
 ROGUE_RESUME_SHOT = 'assets/chaoszero/chaoszero/ROGUE_RESUME.png'
 
@@ -50,7 +51,7 @@ class ChaoszeroBootPassPageTest(unittest.TestCase):
         self.addCleanup(server.set_server, server.server)
         server.set_server('chaoszero')
         from module.chaoszero import assets
-        for btn in (assets.PASS_TITLE, assets.SIM_RESUME, assets.ROGUE_RESUME,
+        for btn in (assets.PASS_TITLE, assets.PASS_UPGRADE_CLOSE, assets.SIM_RESUME, assets.ROGUE_RESUME,
                     assets.RESULT_CONFIRM, assets.ROGUE_DEFEAT_TIP, assets.MAIN_MENU_STORY):
             self.addCleanup(btn.clear_offset)
 
@@ -116,6 +117,97 @@ class ChaoszeroBootPassPageTest(unittest.TestCase):
         self.assertTrue(ui.ui_additional())
         ui.tap_point.assert_called_once_with(45, 33, name='CHAOSZERO_PASS_BACK')
         self.assertIsNotNone(assets.PASS_TITLE)
+
+    def test_pass_upgrade_template_matches_only_upgrade_screen(self):
+        from module.chaoszero import assets
+
+        upgrade = load_image(PASS_UPGRADE_SHOT)
+        pass_page = load_image(PASS_SHOT)
+        self.assertTrue(assets.PASS_UPGRADE_CLOSE.match(upgrade, offset=(20, 20)))
+        self.assertFalse(assets.PASS_TITLE.match(upgrade, offset=(20, 20)))
+        self.assertFalse(assets.PANEL_CLOSE.match(upgrade, offset=(20, 20)))
+        self.assertFalse(assets.PASS_UPGRADE_CLOSE.match(pass_page, offset=(20, 20)))
+
+    def test_handle_pass_upgrade_clicks_x_and_throttles(self):
+        from module.chaoszero import assets
+
+        ui = _new_ui()
+        ui.device.image = load_image(PASS_UPGRADE_SHOT)
+        now = [100.0]
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertTrue(ui.handle_pass_upgrade())
+            self.assertTrue(ui.handle_pass_upgrade())
+            now[0] += 2.1
+            self.assertTrue(ui.handle_pass_upgrade())
+
+        self.assertEqual([c.args[0] for c in ui.device.click.call_args_list],
+                         [assets.PASS_UPGRADE_CLOSE, assets.PASS_UPGRADE_CLOSE])
+        self.assertEqual(ui.device.click_record_clear.call_count, 2)
+
+    def test_boot_walks_from_pass_upgrade_to_pass_to_lobby(self):
+        from module.chaoszero import assets
+        from module.chaoszero.page import page_main
+
+        ui = _new_ui()
+        upgrade_frame = load_image(PASS_UPGRADE_SHOT)
+        pass_frame = load_image(PASS_SHOT)
+        lobby_frame = _lobby_frame()
+
+        now = [100.0]
+        state = ['upgrade']
+        actions = []
+
+        def on_click(btn):
+            actions.append(btn.name)
+            if btn is assets.PASS_UPGRADE_CLOSE and state[0] == 'upgrade':
+                state[0] = 'pass'
+            else:
+                raise AssertionError(f'Unexpected device.click({btn}) in state {state[0]}')
+
+        def on_tap(x, y, name=None):
+            actions.append(name or f'CHAOSZERO_TAP_{x}_{y}')
+            if name == 'CHAOSZERO_PASS_BACK' and state[0] == 'pass':
+                state[0] = 'lobby'
+            else:
+                raise AssertionError(f'Unexpected tap_point({x}, {y}, {name}) in state {state[0]}')
+
+        def screenshot():
+            now[0] += 0.5
+            ui.device.image = {
+                'upgrade': upgrade_frame,
+                'pass': pass_frame,
+                'lobby': lobby_frame,
+            }[state[0]]
+
+        ui.device.image = upgrade_frame
+        ui.device.has_cached_image = True
+        ui.device.click.side_effect = on_click
+        ui.tap_point = Mock(side_effect=on_tap)
+        ui.device.screenshot.side_effect = screenshot
+        ui.ui_page_appear = Mock(
+            side_effect=lambda page, **kw: page is page_main and ui.device.image is lobby_frame)
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertTrue(ui.handle_app_boot())
+
+        self.assertEqual(actions, ['PASS_UPGRADE_CLOSE', 'CHAOSZERO_PASS_BACK'])
+
+    def test_ui_additional_closes_pass_upgrade_screen(self):
+        from module.chaoszero import assets
+
+        ui = _new_ui()
+        ui.device.image = load_image(PASS_UPGRADE_SHOT)
+        ui.handle_maintenance = Mock(return_value=False)
+        ui.handle_policy_result = Mock(return_value=False)
+        ui.handle_download_confirm = Mock(return_value=False)
+        ui.handle_connect_failed = Mock(return_value=False)
+        ui.handle_announce = Mock(return_value=False)
+        ui.handle_checkin_popup = Mock(return_value=False)
+        ui.handle_click_close = Mock(return_value=False)
+        ui.handle_sim_resume = Mock(return_value=False)
+
+        self.assertTrue(ui.ui_additional())
+        ui.device.click.assert_called_once_with(assets.PASS_UPGRADE_CLOSE)
 
     def test_boot_hands_off_rogue_resume_dialog_when_allowed(self):
         from module.chaoszero.rogue.entry import RESUME_CONTINUE_POINT

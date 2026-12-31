@@ -35,6 +35,7 @@ from module.chaoszero.assets import (LOBBY_ARK, PASS_CLAIM_ALL, PASS_MENU_ITEM,
                                      PASS_REWARD_VIEW, PASS_TASK_VIEW, PASS_TITLE)
 from module.chaoszero.chaoszero_ui import ChaoszeroUI
 from module.chaoszero.page import page_main
+from module.exception import TaskFailed
 from module.logger import logger
 
 # 主界面右上角那三条横线。和 daily.py 是同一个键，那个任务也是从这里进的。
@@ -168,7 +169,7 @@ class ChaoszeroPass(ChaoszeroUI):
             logger.warning('Can not open the 通行證 page')
             return False
 
-    def pass_switch(self, point, button, name, timeout=8):
+    def pass_switch(self, point, button, name, timeout=12):
         """
         Switch between the 任務 and 獎勵 views with the icons on the left rail.
 
@@ -192,6 +193,8 @@ class ChaoszeroPass(ChaoszeroUI):
 
         for _ in self.loop(timeout=timeout):
             if self.reward_appear():
+                continue
+            if self.handle_pass_upgrade():
                 continue
             if self.appear(button, offset=(20, 20)):
                 return True
@@ -227,6 +230,8 @@ class ChaoszeroPass(ChaoszeroUI):
                 if tap.reached():
                     tap.reset()
                     self.reward_close()
+                continue
+            if self.handle_pass_upgrade():
                 continue
             if self.appear(LOBBY_ARK, offset=(20, 20)):
                 return True
@@ -283,6 +288,8 @@ class ChaoszeroPass(ChaoszeroUI):
                 if tap.reached():
                     tap.reset()
                     self.reward_close()
+                continue
+            if self.handle_pass_upgrade():
                 continue
             if seen:
                 clear_frames += 1
@@ -346,11 +353,21 @@ class ChaoszeroPass(ChaoszeroUI):
         for _ in self.loop(timeout=timeout):
             if self.reward_appear():
                 continue
+            if self.handle_pass_upgrade():
+                continue
             if not self.pass_gold_rows():
                 logger.info('Pass task buttons are grey now')
                 return len(gold)
         logger.warning('Some pass task buttons are still coloured')
         return len(gold)
+
+    def _retry_pass(self, reason):
+        self.config.task_delay(minute=15)
+        if self.ui_page_appear(page_main):
+            raise TaskFailed(reason)
+        if self.device.app_is_running():
+            self.device.app_stop()
+        raise TaskFailed(reason)
 
     @alasio_task('ChaoszeroPass')
     def run(self):
@@ -371,17 +388,20 @@ class ChaoszeroPass(ChaoszeroUI):
             self.ui_quit_to_main()
 
         if not self.pass_open():
-            self.config.task_delay(minute=15)
-            return
+            self._retry_pass('Can not open the 通行證 page')
 
         tasks = rows = levels = 0
-        if self.pass_switch(TASK_VIEW_POINT, PASS_TASK_VIEW, '任務'):
+        task_ok = self.pass_switch(TASK_VIEW_POINT, PASS_TASK_VIEW, '任務')
+        if task_ok:
             tasks = int(self.pass_claim_all())
             rows = self.pass_claim_rows()
-        if self.pass_switch(REWARD_VIEW_POINT, PASS_REWARD_VIEW, '獎勵'):
+        reward_ok = self.pass_switch(REWARD_VIEW_POINT, PASS_REWARD_VIEW, '獎勵')
+        if reward_ok:
             levels = int(self.pass_claim_all(expect_reward=True))
 
-        self.pass_quit()
+        quit_ok = self.pass_quit()
         logger.info(f'Pass claimed: 全部領取 {tasks}, 任务行 {rows}, 等级奖励 {levels}')
+        if not (task_ok and reward_ok and quit_ok):
+            self._retry_pass('Pass claim did not complete cleanly')
         # 任务每天 05:00 刷新，每周任务周一刷新，赛季任务整季一次；每天跑一次就够。
         self.config.task_delay(server_update=True)

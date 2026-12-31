@@ -20,6 +20,8 @@ PASS_TASK_VIEW = Button(area={'chaoszero': (462, 196, 556, 234)}, color={'chaosz
 
 PASS_TITLE = Button(area={'chaoszero': (110, 20, 310, 46)}, color={'chaoszero': (166, 167, 164)}, button={'chaoszero': (110, 20, 310, 46)}, file={'chaoszero': './assets/chaoszero/chaoszero/PASS_TITLE.png'})
 
+PASS_UPGRADE_CLOSE = Button(area={'chaoszero': (1040, 206, 1168, 242)}, color={'chaoszero': (251, 230, 175)}, button={'chaoszero': (1180, 18, 1220, 54)}, file={'chaoszero': './assets/chaoszero/chaoszero/PASS_UPGRADE_CLOSE.png'})
+
 SHOP_LOCK = Button(area={'chaoszero': (572, 500, 664, 532)}, color={'chaoszero': (78, 67, 42)}, button={'chaoszero': (572, 500, 664, 532)}, file={'chaoszero': './assets/chaoszero/chaoszero/SHOP_LOCK.png'})
 
 SHOP_SOLD = Button(area={'chaoszero': (572, 190, 664, 222)}, color={'chaoszero': (69, 67, 81)}, button={'chaoszero': (572, 190, 664, 222)}, file={'chaoszero': './assets/chaoszero/chaoszero/SHOP_SOLD.png'})

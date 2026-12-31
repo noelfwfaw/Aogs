@@ -13,7 +13,7 @@ from module.config import server
 server.set_server('chaoszero')
 
 from module.chaoszero.ark import ARK_WAR_OK_AREA, CAFE_ORDER_BADGE, ChaoszeroArk  # noqa: E402
-from module.chaoszero.assets import ARK_WAR_AUTO, ARK_WAR_TARGET, POLICY_APPROVED, POLICY_STAMP, POLICY_TITLE  # noqa: E402
+from module.chaoszero.assets import ARK_WAR_AUTO, ARK_WAR_TARGET, POLICY_APPROVED, POLICY_STAMP, POLICY_TITLE, RESULT_CONFIRM  # noqa: E402
 from module.exception import GameStuckError, TaskFailed  # noqa: E402
 
 
@@ -327,6 +327,79 @@ class TestChaoszeroArkCafe(unittest.TestCase):
             self.task.run()
         self.task.shop_run.assert_called_once()
         self.task.config.task_delay.assert_called_once_with(success=False)
+
+
+class TestChaoszeroArkWarResultClose(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(server.set_server, server.server)
+        server.set_server('chaoszero')
+        self.addCleanup(RESULT_CONFIRM.clear_offset)
+        self.task = _new_ark_task()
+        self.result_frame = _frame_with(RESULT_CONFIRM)
+        self.blank_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+    def test_war_result_close_retries_swallowed_first_tap(self):
+        now = [100.0]
+        state = ['result']
+        clicks = [0]
+
+        def on_click(btn):
+            self.assertIs(btn, RESULT_CONFIRM)
+            clicks[0] += 1
+            if clicks[0] >= 2:
+                state[0] = 'gone'
+
+        def screenshot():
+            now[0] += 1.0
+            self.task.device.image = self.result_frame if state[0] == 'result' else self.blank_frame
+
+        self.task.device.image = self.result_frame
+        self.task.device.click.side_effect = on_click
+        self.task.device.screenshot.side_effect = screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertTrue(self.task.war_result_close(timeout=20))
+
+        self.assertEqual(clicks[0], 2)
+        self.assertEqual(self.task.device.click_record_clear.call_count, 2)
+
+    def test_war_result_close_succeeds_on_first_tap(self):
+        now = [100.0]
+        state = ['result']
+        clicks = [0]
+
+        def on_click(btn):
+            self.assertIs(btn, RESULT_CONFIRM)
+            clicks[0] += 1
+            state[0] = 'gone'
+
+        def screenshot():
+            now[0] += 0.5
+            self.task.device.image = self.result_frame if state[0] == 'result' else self.blank_frame
+
+        self.task.device.image = self.result_frame
+        self.task.device.click.side_effect = on_click
+        self.task.device.screenshot.side_effect = screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertTrue(self.task.war_result_close(timeout=20))
+
+        self.assertEqual(clicks[0], 1)
+
+    def test_war_result_close_times_out_after_retries(self):
+        now = [100.0]
+
+        def screenshot():
+            now[0] += 1.5
+            self.task.device.image = self.result_frame
+
+        self.task.device.image = self.result_frame
+        self.task.device.screenshot.side_effect = screenshot
+
+        with patch('module.base.timer.time', side_effect=lambda: now[0]):
+            self.assertFalse(self.task.war_result_close(timeout=10))
+
+        self.assertGreaterEqual(self.task.device.click.call_count, 2)
 
 
 if __name__ == '__main__':

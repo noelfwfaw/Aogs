@@ -213,13 +213,27 @@ class ChaoszeroArk(ChaoszeroUI):
         Returns:
             bool: If the result page is gone.
         """
-        logger.info('災難修復作戰 result, press 確認')
         if self.appear(RESULT_CONFIRM, offset=(20, 20)):
-            self.device.click(RESULT_CONFIRM)
-            if self.wait_until_disappear(RESULT_CONFIRM, offset=(20, 20), timeout=timeout, settle=2):
-                return True
-            logger.warning('The 災難修復作戰 result page did not close')
-            return False
+            logger.info('災難修復作戰 result, press 確認')
+            timeout = Timer(timeout, count=3).start()
+            press = Timer(2.5, count=2)
+            gone_frames = 0
+
+            for _ in self.loop(skip_first=True, timeout=timeout):
+                self.device.stuck_record_clear()
+                if self.appear(RESULT_CONFIRM, offset=(20, 20)):
+                    gone_frames = 0
+                    if press.reached():
+                        press.reset()
+                        self.device.click_record_clear()
+                        self.device.click(RESULT_CONFIRM)
+                    continue
+                gone_frames += 1
+                if gone_frames >= 2:
+                    return True
+            else:
+                logger.warning('The 災難修復作戰 result page did not close')
+                return False
         logger.warning('The result page is already gone')
         return True
 

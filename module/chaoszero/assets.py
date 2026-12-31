@@ -122,6 +122,7 @@ from module.chaoszero.asset_overrides import (
     PASS_REWARD_VIEW,
     PASS_TASK_VIEW,
     PASS_TITLE,
+    PASS_UPGRADE_CLOSE,
     REDEEM_ACCOUNT_TAB,
     REDEEM_CLOSE,
     REDEEM_CONFIRM,

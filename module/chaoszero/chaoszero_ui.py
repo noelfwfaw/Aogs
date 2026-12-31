@@ -40,7 +40,7 @@ from module.base.timer import Timer
 from module.chaoszero.assets import (ANNOUNCE_CLOSE, ARK_TITLE, ARK_WAR_AUTO, ARK_WAR_TARGET,
                                      BOOT_CONNECT_FAILED, BOOT_DOWNLOAD_CONFIRM, BOOT_TOUCH_START,
                                      CHECKIN_CLAIM, CHECKIN_CLOSE,
-                                     PANEL_CLOSE, PASS_TITLE, POLICY_APPROVED, POLICY_TITLE,
+                                     PANEL_CLOSE, PASS_TITLE, PASS_UPGRADE_CLOSE, POLICY_APPROVED, POLICY_TITLE,
                                      RESULT_CONFIRM, REWARD_HINT,
                                      ROGUE_CLICK_CLOSE, ROGUE_DEFEAT_TIP, ROGUE_DISASTER_TEAM_BADGE,
                                      ROGUE_BATTLE_AUTO_OFF, ROGUE_BATTLE_SPEED_OFF,
@@ -469,6 +469,9 @@ class ChaoszeroUI(Maintenance, UI):
             # 通行證（阿爾基亞農補給）：整屏任务页，没有右上 ✕，只有左上返回箭头。
             # 停在这一页时旧逻辑当成未知屏，一直点顶部直到 300 秒超时
             # （2026-12-21 19:58 真机日志）。
+            elif self.handle_pass_upgrade():
+                pass
+
             elif self.handle_pass_page():
                 pass
 
@@ -595,6 +598,26 @@ class ChaoszeroUI(Maintenance, UI):
                         break
             return True
 
+        return False
+
+    def handle_pass_upgrade(self):
+        """
+        Close the 通行證 upgrade promo screen (特殊資料 / 零之資料).
+
+        The client can pop this full-screen promo over the pass page. It has no
+        top-left back arrow, only a top-right ✕ at ~(1199, 35). Left open, it
+        blocked pass view switches, `pass_quit()`, and the next task's
+        `handle_app_boot()` until the 300 s boot timeout (2026-12-31 17:13-17:18).
+
+        Returns:
+            bool: If the pass upgrade promo screen was on screen.
+        """
+        if self.appear(PASS_UPGRADE_CLOSE, offset=(20, 20)):
+            if self.get_interval_timer(PASS_UPGRADE_CLOSE, 2).reached_and_reset():
+                logger.info('通行證 upgrade promo is open, press its X')
+                self.device.click_record_clear()
+                self.device.click(PASS_UPGRADE_CLOSE)
+            return True
         return False
 
     def handle_pass_page(self):
@@ -833,6 +856,9 @@ class ChaoszeroUI(Maintenance, UI):
             return True
 
         if self.handle_sim_resume():
+            return True
+
+        if self.handle_pass_upgrade():
             return True
 
         if self.handle_pass_page():
