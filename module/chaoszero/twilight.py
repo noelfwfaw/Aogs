@@ -26,7 +26,7 @@ import numpy as np
 
 from module.base.timer import Timer
 from module.chaoszero.assets import (
-    BATTLE_AUTO, DIALOG_CONFIRM, DIALOG_ENTER, DIALOG_HIGHER_ENTER, RESULT_CONFIRM,
+    DIALOG_CONFIRM, DIALOG_ENTER, DIALOG_HIGHER_ENTER, RESULT_CONFIRM,
     ROGUE_CLICK_CLOSE, ROGUE_DEFEAT_TIP, SIM_PAGE, SIM_TITLE, TWILIGHT_ENTER,
     TWILIGHT_MAP_TITLE, TWILIGHT_MODE_ENTRY, TWILIGHT_REWARD_TITLE,
     TWILIGHT_SAVE_TITLE, TWILIGHT_STAGE_CONFIG, TWILIGHT_SUPPORT_CONFIRM_1,
@@ -38,7 +38,7 @@ from module.chaoszero.chaoszero_ui import (
 )
 from module.chaoszero.ocr import ChaoszeroOcr
 from module.chaoszero.simulation import (
-    SIM_AUTO_AREA, SIM_AUTO_GOLD, SIM_ENTRY, ChaoszeroSimulation,
+    SIM_ENTRY, ChaoszeroSimulation,
 )
 from module.exception import GameStuckError
 from module.logger import logger
@@ -521,7 +521,8 @@ class ChaoszeroTwilight(ChaoszeroSimulation):
         ocr_check = Timer(3)
         pressed = 1
         in_battle = False
-        auto = False
+        battle_ctrl_press = Timer(2)
+        battle_ctrl_tries = {}
 
         for _ in self.loop():
             self.device.stuck_record_clear()
@@ -598,28 +599,12 @@ class ChaoszeroTwilight(ChaoszeroSimulation):
                 battle_absent.clear()
                 continue
 
-            # Battle screen: turn on auto battle once if off.
+            # Battle screen: keep auto battle and 2x speed enabled via off-icon + gold check.
             if self.ui_battle_appear():
                 in_battle = True
                 started.reset()
                 battle_absent.clear()
-                if not auto:
-                    auto = True
-                    if self.ui_gold_count(SIM_AUTO_AREA) < SIM_AUTO_GOLD:
-                        logger.info('Auto battle is off, turn it on')
-                        for attempt in range(3):
-                            self.device.click_record_clear()
-                            self.device.click(BATTLE_AUTO)  # alas-lint: allow - inside ui_battle_appear() branch
-                            for _ in self.loop_state(skip_first=False, timeout=Timer(5, count=3)):
-                                self.device.stuck_record_clear()
-                                if self.ui_gold_count(SIM_AUTO_AREA) >= SIM_AUTO_GOLD:
-                                    break
-                            if self.ui_gold_count(SIM_AUTO_AREA) >= SIM_AUTO_GOLD:
-                                logger.info('Auto battle is on')
-                                break
-                            logger.info(f'Auto battle did not light up, press again ({attempt + 1}/3)')
-                        else:
-                            logger.info('Auto battle light not detected, the battle decides')
+                self.ui_ensure_battle_controls(battle_ctrl_press, battle_ctrl_tries)
                 continue
 
             # Returned directly after battle without matching a result banner.

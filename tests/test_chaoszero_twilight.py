@@ -338,6 +338,7 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
                     assets.TWILIGHT_SUPPORT_EMPTY_1, assets.TWILIGHT_SUPPORT_EMPTY_2,
                     assets.TWILIGHT_SUPPORT_CONFIRM_1, assets.TWILIGHT_SUPPORT_CONFIRM_2,
                     assets.REWARD_HINT, assets.ROGUE_CLICK_CLOSE,
+                    assets.ROGUE_BATTLE_AUTO_OFF, assets.ROGUE_BATTLE_SPEED_OFF,
                     assets.SIM_PAGE, assets.SIM_RESUME, assets.SIM_TITLE, assets.MAIN_MENU_STORY):
             self.addCleanup(btn.clear_offset)
 
@@ -585,6 +586,30 @@ class ChaoszeroTwilightActionTests(unittest.TestCase):
             mock_timer.return_value = t_inst
             self.assertEqual(task.twilight_fight_once(), 'not_started')
         self.assertEqual(task.device.click.call_count, 3)
+
+    def test_fight_once_enables_auto_on_real_bar_before_victory(self):
+        from module.chaoszero import assets
+        from module.chaoszero.chaoszero_ui import CHAOSZERO_HP_BAR
+
+        fixture_bar = Path(__file__).resolve().parents[1] / 'dev_tools' / 'fixtures' / 'chaoszero' / 'sim_battle_auto_off_speed_on.png'
+        battle = np.zeros((720, 1280, 3), dtype=np.uint8)
+        x1, y1, x2, y2 = CHAOSZERO_HP_BAR
+        battle[y1:y2, x1:x2] = (0, 200, 0)
+        battle[0:80, 950:1280] = load_image(str(fixture_bar))
+        vic = _blank_with_buttons(assets.TWILIGHT_VICTORY, assets.RESULT_CONFIRM)
+
+        task = _new_task()
+        task.ui_additional = Mock(return_value=False)
+        task.wait_until_appear = Mock(return_value=True)
+        task.wait_until_still = Mock(return_value=True)
+        task.wait_until_disappear = Mock(return_value=True)
+        task.tap_point = Mock()
+        task.device.image = _blank_with_buttons(assets.TWILIGHT_ENTER)
+        frames = iter([battle, vic])
+        task.device.screenshot = Mock(side_effect=lambda: setattr(task.device, 'image', next(frames)))
+
+        self.assertEqual(task.twilight_fight_once(), 'victory')
+        task.tap_point.assert_called_once_with(1064, 38, name='CHAOSZERO_BATTLE_AUTO_ON')
 
     def test_run_clears_all_claims_and_schedules_reset(self):
         from module.chaoszero.twilight import TWILIGHT_NODES

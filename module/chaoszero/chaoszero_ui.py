@@ -43,6 +43,7 @@ from module.chaoszero.assets import (ANNOUNCE_CLOSE, ARK_TITLE, ARK_WAR_AUTO, AR
                                      PANEL_CLOSE, PASS_TITLE, POLICY_APPROVED, POLICY_TITLE,
                                      RESULT_CONFIRM, REWARD_HINT,
                                      ROGUE_CLICK_CLOSE, ROGUE_DEFEAT_TIP, ROGUE_DISASTER_TEAM_BADGE,
+                                     ROGUE_BATTLE_AUTO_OFF, ROGUE_BATTLE_SPEED_OFF,
                                      ROGUE_DISASTER_TEAM_TITLE, ROGUE_DREAM_ON,
                                      ROGUE_DISTORTION_LABEL, ROGUE_MODE_ENTRY, ROGUE_RESUME,
                                      ROGUE_SEASON_HUB, ROGUE_SEASON_HUB_S6, ROGUE_SEASON_REROLL,
@@ -94,6 +95,17 @@ CHAOSZERO_BOOT_TIMEOUT = 300
 # 战斗页左上角那条血量条的判定区与阈值（实测战斗 1865，其它页 0）。
 CHAOSZERO_HP_BAR = (0, 0, 360, 30)
 CHAOSZERO_HP_GREEN = 500
+
+# 战斗页右上角两个开关（肉鸽 / 战斗训练 / 周本 / 次元黄昏统一排布，2026-12-31 实机校验）：
+# 自动战斗 (1040, 15, 1090, 60) + 二倍速 (1125, 15, 1172, 60)。
+# 开=亮金（gold>=40, white=0），关=纯白图标（gold=0, white>=80 + 模板匹配）。
+BATTLE_CONTROLS = (
+    ('auto', ROGUE_BATTLE_AUTO_OFF, (1064, 38)),
+    ('speed', ROGUE_BATTLE_SPEED_OFF, (1148, 38)),
+)
+BATTLE_CONTROL_GOLD = 40
+BATTLE_CONTROL_WHITE = 80
+BATTLE_CONTROL_TRIES = 3
 
 # "什么都不认识"时隔多久点一下画面。闲置立绘只认得出"没有 UI"，没有正面判据，
 # 所以这个节流就是它的处理方式；8 秒足够让游戏的转场动画先走完。
@@ -207,6 +219,55 @@ class ChaoszeroUI(Maintenance, UI):
         image = self.image_crop(area)
         r, g, b = image[:, :, 0], image[:, :, 1], image[:, :, 2]
         return int(np.count_nonzero((r > 180) & (g > 110) & (g < 230) & (b < 170)))
+
+    def ui_white_count(self, area, threshold=210):
+        """Count bright near-white pixels in `area` (used for off-state battle icons)."""
+        image = self.image_crop(area)
+        r, g, b = image[:, :, 0], image[:, :, 1], image[:, :, 2]
+        return int(np.count_nonzero((r > threshold) & (g > threshold) & (b > threshold)))
+
+    def ui_ensure_battle_controls(self, press, tries):
+        """
+        Enable visibly off auto-battle / speed controls on the battle screen.
+
+        Checks gold pixels first (already on -> never click), then white pixels
+        plus exact off-icon template match (obscured/dimmed/different layout ->
+        never click), and re-checks on later battle frames so swallowed opening
+        taps are retried cleanly without toggling an enabled control back off.
+
+        Args:
+            press (Timer): Cooldown timer between taps (e.g. `Timer(2)`).
+            tries (dict[str, int]): Per-battle click counter keyed by control name.
+
+        Returns:
+            bool: True if a control is visibly off (tapped or waiting cooldown).
+        """
+        for name, button, point in BATTLE_CONTROLS:
+            area = button.area
+            gold = self.ui_gold_count(area)
+            if gold >= BATTLE_CONTROL_GOLD:
+                if tries.pop(name, 0):
+                    logger.info(f'Battle {name} is on (gold={gold})')
+                continue
+            if self.ui_white_count(area) < BATTLE_CONTROL_WHITE:
+                continue
+            if self.appear(button, offset=(2, 2), similarity=0.85):
+                count = tries.get(name, 0)
+                if count >= BATTLE_CONTROL_TRIES:
+                    if count == BATTLE_CONTROL_TRIES:
+                        tries[name] = count + 1
+                        logger.warning(
+                            f'Battle {name} did not light up after {BATTLE_CONTROL_TRIES} tries, skip'
+                        )
+                    continue
+                if press.reached():
+                    press.reset()
+                    tries[name] = count + 1
+                    self.device.click_record_clear()
+                    logger.info(f'Battle {name} is off, turn it on ({count + 1}/{BATTLE_CONTROL_TRIES})')
+                    self.tap_point(*point, name=f'CHAOSZERO_BATTLE_{name.upper()}_ON')
+                return True
+        return False
 
     def ui_colored_ratio(self, area, threshold=CHAOSZERO_CLAIM_SATURATION):
         """
