@@ -7,6 +7,7 @@ import numpy as np
 
 from module.base.button import Button
 from module.base.timer import Timer
+from module.base.utils import rgb2luma
 from module.exception import GameStuckError
 from module.logger import logger
 from module.resonance.assets import (
@@ -49,7 +50,7 @@ from module.resonance.page import (
     page_resonance_prison_procure, page_resonance_prison_release_list, page_resonance_prison_transfer,
     page_resonance_prison_weekly, page_resonance_prison_weekly_amount,
     page_resonance_local_shop, page_resonance_mail, page_resonance_profile_drawer,
-    page_resonance_ranking, page_resonance_revenue_report,
+    page_resonance_ranking, page_resonance_revenue_report, page_resonance_tiger_ranking,
     page_resonance_map_station, page_resonance_operation_detail, page_resonance_operation_team,
     page_resonance_operations, page_resonance_pass, page_resonance_prep, page_resonance_regional_operations,
     page_resonance_rest_area,
@@ -101,6 +102,10 @@ NETWORK_RECONNECT_OFFSET = (20, 20)
 NETWORK_RECONNECT_TIMEOUT = 10
 LOGIN_BOOT_IDLE_TIMEOUT = 90
 LOGIN_BOOT_MAX_TIMEOUT = 300
+LOGIN_ENTER_LOADING_BOX = (440, 625, 840, 705)
+LOGIN_ENTER_LOADING_LUMA = 220
+LOGIN_ENTER_LOADING_PIXELS = 500
+LOGIN_ENTER_CLICK_INTERVAL = 4
 TRANSIT_FREEZE_TIMEOUT = 60
 TRANSIT_FREEZE_DIFF = 0.5
 TRANSIT_FREEZE_MIN_FRAMES = 20
@@ -366,7 +371,7 @@ class ResonanceUI(UI):
     page_main = page_main
     pages = (
         page_daily, page_resonance_terminal, page_resonance_dispatch,
-        page_resonance_revenue_report, page_resonance_ranking,
+        page_resonance_revenue_report, page_resonance_ranking, page_resonance_tiger_ranking,
         page_resonance_prep, page_resonance_survey, page_resonance_regional_operations,
         page_resonance_operations, page_resonance_operation_detail,
         page_resonance_operation_team, page_resonance_pass, page_resonance_shop, page_resonance_local_shop,
@@ -801,6 +806,20 @@ class ResonanceUI(UI):
         return any(self.appear_then_click(button, interval=interval, **kwargs)
                    for button in (TAP_BLANK_EXIT, TAP_BLANK_EXIT_DARK))
 
+    def _is_login_enter_loading(self):
+        """Detect the white loading spinner/text below LOGIN_ENTER after tapping enter."""
+        patch = self.image_crop(LOGIN_ENTER_LOADING_BOX)
+        return int(np.count_nonzero(rgb2luma(patch) > LOGIN_ENTER_LOADING_LUMA)) >= LOGIN_ENTER_LOADING_PIXELS
+
+    def handle_login_enter(self):
+        """Click LOGIN_ENTER, or wait without spamming while post-click loading is active."""
+        if self.appear(LOGIN_ENTER, offset=(5, 5)):
+            if self._is_login_enter_loading():
+                self.device.click_record_clear()
+                return True
+            return self.appear_then_click(LOGIN_ENTER, offset=(5, 5), interval=LOGIN_ENTER_CLICK_INTERVAL)
+        return False
+
     def ui_additional(self):
         if (self.handle_network_reconnect() or self.handle_operation_defeat()
                 or self.handle_dive_leave_dialog() or self.handle_book_maze_gate_unlock()
@@ -818,9 +837,11 @@ class ResonanceUI(UI):
                 or self.handle_operation_victory()
                 or self.handle_shop_preview() or self.handle_trade_report() or self.handle_trade_modal()):
             return True
+        if self.handle_login_enter():
+            return True
         if any(
             self.appear_then_click(button, offset=(5, 5), interval=2)
-            for button in (LOGIN_DAILY_CHECK_IN, LOGIN_START, LOGIN_ENTER, PREP_REWARD_MODAL, DISPATCH_REPORT)
+            for button in (LOGIN_DAILY_CHECK_IN, LOGIN_START, PREP_REWARD_MODAL, DISPATCH_REPORT)
         ):
             return True
         # The deep-dive task claims its points rewards before dismissing this overlay.

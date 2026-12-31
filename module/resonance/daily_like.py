@@ -14,7 +14,7 @@ from module.resonance.resonance_ui import ResonanceUI
 
 
 LIKE_QUOTA = ResonanceOcr(
-    (680, 216, 713, 237), threshold=55, use_preprocess=True, alphabet='0123456789/', name='Ranking likes',
+    (676, 216, 716, 238), threshold=80, use_preprocess=True, alphabet='0123456789/', name='Ranking likes',
 )
 TOP_RANKS = (DAILY_LIKE_RANK_1, DAILY_LIKE_RANK_2, DAILY_LIKE_RANK_3)
 TOP_THUMBS = (DAILY_LIKE_THUMB_1, DAILY_LIKE_THUMB_2, DAILY_LIKE_THUMB_3, DAILY_LIKE_THUMB_4)

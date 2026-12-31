@@ -43,20 +43,50 @@ class TestResonanceDailyLike(unittest.TestCase):
         self.assertEqual(clicks, [name for name, _ in steps])
 
     def test_pages_and_reward_titles_from_redacted_originals(self):
-        from module.resonance.assets import DAILY_LIKE_ALL_ACTIVE, DAILY_LIKE_ALL_INACTIVE, LOGIN_REWARD
+        from module.resonance.assets import (
+            DAILY_LIKE_ALL_ACTIVE, DAILY_LIKE_ALL_INACTIVE, DAILY_LIKE_RANKING_ENTRY, LOGIN_REWARD,
+        )
         from module.resonance.daily_like import LIKE_QUOTA
-        from module.resonance.page import page_main, page_resonance_ranking, page_resonance_revenue_report
+        from module.resonance.page import (
+            page_main, page_resonance_ranking, page_resonance_revenue_report, page_resonance_tiger_ranking,
+        )
 
+        self.assertEqual(DAILY_LIKE_RANKING_ENTRY.button, (1215, 52, 1256, 82))
         for name, frame in self.frames.items():
             self.task.device.image = frame
             with self.subTest(name=name):
                 self.assertEqual(self.task.ui_page_appear(page_main), name == 'main')
                 self.assertEqual(self.task.ui_page_appear(page_resonance_revenue_report), name == 'report')
-                self.assertEqual(self.task.ui_page_appear(page_resonance_ranking), name in ('friends', 'all_players'))
-                self.assertEqual(DAILY_LIKE_ALL_ACTIVE.match(frame, offset=(5, 5)), name == 'all_players')
-                self.assertEqual(DAILY_LIKE_ALL_INACTIVE.match(frame, offset=(5, 5)), name == 'friends')
+                self.assertEqual(
+                    self.task.ui_page_appear(page_resonance_ranking),
+                    name in ('friends', 'all_players', 'quota_0_4'),
+                )
+                self.assertEqual(self.task.ui_page_appear(page_resonance_tiger_ranking), name == 'tiger_ranking')
+                self.assertEqual(
+                    DAILY_LIKE_ALL_ACTIVE.match(frame, offset=(5, 5)),
+                    name in ('all_players', 'quota_0_4'),
+                )
+                self.assertEqual(
+                    DAILY_LIKE_ALL_INACTIVE.match(frame, offset=(5, 5)),
+                    name in ('friends', 'tiger_ranking'),
+                )
                 self.assertEqual(LOGIN_REWARD.match(frame, offset=(5, 5)), name.startswith('reward_'))
         self.assertEqual(LIKE_QUOTA.ocr(self.frames['all_players']), '0/3')
+        self.assertEqual(LIKE_QUOTA.ocr(self.frames['quota_0_4']), '0/4')
+
+    def test_recovers_from_tiger_ranking_back_to_daily_like_ranking(self):
+        self.play('tiger_ranking', [
+            ('DAILY_LIKE_RANKING_ENTRY', 'friends'),
+            ('DAILY_LIKE_ALL_INACTIVE', 'all_players'),
+            ('DAILY_LIKE_THUMB_1', 'reward_1'),
+            ('LOGIN_REWARD', 'all_players'),
+            ('DAILY_LIKE_THUMB_2', 'reward_2'),
+            ('LOGIN_REWARD', 'all_players'),
+            ('DAILY_LIKE_THUMB_3', 'reward_3'),
+            ('LOGIN_REWARD', 'all_players'),
+            ('DAILY_HOME', 'main'),
+        ])
+        self.task.config.task_delay.assert_called_once_with(server_update=True)
 
     def test_navigates_and_confirms_each_like_through_its_reward(self):
         self.play('main', [

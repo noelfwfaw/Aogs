@@ -91,6 +91,42 @@ class TestResonanceLogin(unittest.TestCase):
         ui.device.click.assert_called_once_with(LOGIN_ENTER)
         self.assertIs(ui.ui_current, ui.page_main)
 
+    def test_login_enter_waits_while_post_click_loading_is_visible(self):
+        self.addCleanup(server.set_server, server.server)
+        server.set_server('resonance')
+        from module.exception import GameStuckError
+        from module.resonance.assets import LOGIN_ENTER, MAIN_CHECK
+        from module.resonance.resonance_ui import LOGIN_ENTER_LOADING_BOX, ResonanceUI
+
+        loading = load_image(LOGIN_ENTER.file).copy()
+        x1, y1, _, _ = LOGIN_ENTER_LOADING_BOX
+        loading[y1 + 20:y1 + 40, x1 + 80:x1 + 200] = (255, 255, 255)
+        main_img = load_image(MAIN_CHECK.file)
+
+        ui = ResonanceUI.__new__(ResonanceUI)
+        ui.device = Mock()
+        ui.interval_timer = {}
+        frames = iter([loading] * 15 + [main_img])
+        ui.device.screenshot.side_effect = lambda: setattr(ui.device, 'image', next(frames))
+        clock = [100.0]
+        with patch('module.base.timer.time', side_effect=lambda: (clock.__setitem__(0, clock[0] + 2.0) or clock[0])):
+            ui.app_start()
+
+        self.assertIs(ui.ui_current, ui.page_main)
+        ui.device.click.assert_not_called()
+        ui.device.click_record_clear.assert_called()
+
+        # Persistent loading beyond LOGIN_BOOT_MAX_TIMEOUT still raises GameStuckError.
+        ui_stuck = ResonanceUI.__new__(ResonanceUI)
+        ui_stuck.device = Mock()
+        ui_stuck.interval_timer = {}
+        ui_stuck.device.screenshot.side_effect = lambda: setattr(ui_stuck.device, 'image', loading)
+        clock2 = [100.0]
+        with patch('module.base.timer.time', side_effect=lambda: (clock2.__setitem__(0, clock2[0] + 40.0) or clock2[0])):
+            with self.assertRaises(GameStuckError):
+                ui_stuck.app_start()
+        ui_stuck.device.click.assert_not_called()
+
     def test_update_popup_screenshot_and_login_download_flow(self):
         if not os.path.isfile(UPDATE_SHOT):
             self.skipTest('Local login_update_popup screenshot not present')
