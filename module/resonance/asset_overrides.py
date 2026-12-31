@@ -62,6 +62,8 @@ TAP_BLANK_EXIT = Button(area={'resonance': (574, 624, 708, 646)}, color={'resona
 
 TAP_BLANK_EXIT_DARK = Button(area={'resonance': (568, 668, 708, 696)}, color={'resonance': (84, 82, 80)}, button={'resonance': (568, 668, 708, 696)}, file={'resonance': './assets/resonance/resonance/TAP_BLANK_EXIT_DARK.png'})
 
+TRADE_BARGAIN_EXIT_MODAL = Button(area={'resonance': (490, 345, 855, 382)}, color={'resonance': (71, 75, 78)}, button={'resonance': (898, 480, 1018, 526)}, file={'resonance': './assets/resonance/resonance/TRADE_BARGAIN_EXIT_MODAL.png'})
+
 VB_ATTEMPT_ADDED = Button(area={'resonance': (530, 335, 760, 368)}, color={'resonance': (72, 73, 73)}, button=(), file={'resonance': './assets/resonance/resonance/VB_ATTEMPT_ADDED.png'})
 
 VB_ITEM_DETAIL = Button(area={'resonance': (520, 215, 645, 242)}, color={'resonance': (101, 103, 107)}, button=(), file={'resonance': './assets/resonance/resonance/VB_ITEM_DETAIL.png'})

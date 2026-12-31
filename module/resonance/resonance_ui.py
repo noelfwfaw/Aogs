@@ -28,7 +28,8 @@ from module.resonance.assets import (
     PRISON_CRAFT_COMPLETE, PRISON_DAILY_REPORT, PRISON_LEVEL_UP, PRISON_RELEASE_CONFIRM, PRISON_WEEKLY_ACCEPT_CANCEL,
     REST_AREA_SILVER_CANCEL, REST_AREA_SILVER_MODAL,
     SERVER_RETRY_CONFIRM, SERVER_RETRY_MODAL,
-    PREP_REWARD_MODAL, SHOP_CANCEL, SHOP_MAX, SHOP_MODAL_PRICE, TAP_BLANK_EXIT, TAP_BLANK_EXIT_DARK, TRADE_BUY_REPORT,
+    PREP_REWARD_MODAL, SHOP_CANCEL, SHOP_MAX, SHOP_MODAL_PRICE, TAP_BLANK_EXIT, TAP_BLANK_EXIT_DARK,
+    TRADE_BARGAIN_EXIT_MODAL, TRADE_BUY_REPORT,
     TRADE_ITEMS_MODAL, TRADE_RESTOCK_CANCEL, TRADE_RESTOCK_MODAL, TRADE_SELL_REPORT,
 )
 from module.resonance.ocr import ResonanceOcr
@@ -758,6 +759,11 @@ class ResonanceUI(UI):
     def handle_trade_modal(self):
         """Dismiss trade restock, use-item, fatigue confirm, prestige, or assist modal overlays."""
         offset = (5, 5)
+        if (self.appear(TRADE_BARGAIN_EXIT_MODAL, offset=offset, similarity=0.90)
+                and self.appear(CLARITY_PROMPT_CONFIRM, offset=(10, 10))):
+            if self.appear_then_click(CLARITY_PROMPT_CONFIRM, offset=(10, 10), interval=2):
+                logger.info('雷索纳斯交易退出确认弹窗（议价幅度重置）已点击确认')
+            return True
         if self.appear(TRADE_RESTOCK_MODAL, offset=offset) and self.appear(TRADE_RESTOCK_CANCEL, offset=offset):
             return self.appear_then_click(TRADE_RESTOCK_CANCEL, offset=offset, interval=2)
         if self.appear(FATIGUE_CONFIRM_MODAL, offset=offset) and self.appear(FATIGUE_CONFIRM_CANCEL, offset=offset):

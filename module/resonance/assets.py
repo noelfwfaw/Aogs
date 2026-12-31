@@ -671,6 +671,7 @@ from module.resonance.asset_overrides import (
     OP_WIN_ARREST,
     TAP_BLANK_EXIT,
     TAP_BLANK_EXIT_DARK,
+    TRADE_BARGAIN_EXIT_MODAL,
     VB_ATTEMPT_ADDED,
     VB_ITEM_DETAIL,
     VB_ITEM_EMPTY,

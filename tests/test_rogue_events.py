@@ -1340,6 +1340,45 @@ class EventSelectionTest(unittest.TestCase):
                 self.assertEqual(self.task.event_pending_choice['id'], dis_id)
                 self.assertEqual(self.task.event_index, dis_pick)
 
+    def test_single_title_random_portal_resolves_and_multi_card_duplicate_stays_ambiguous(self):
+        self.task.event_library = EventLibrary()
+        self.task.event_picks = None
+        self.task.event_followups = set()
+        with TemporaryDirectory() as directory:
+            missing = Path(directory) / 'none.json'
+            with patch('module.chaoszero.rogue.event_ui.EVENT_PICKS_FILE', str(missing)), \
+                    patch('module.chaoszero.rogue.event_ui.EVENT_PICKS_LEGACY', str(missing)):
+                self.task.option_pending = None
+                self.task.event_page = None
+                self.task.event_index = None
+                self.task.event_pending_choice = None
+                self.feed(['進入傳送門內部'])
+                self.assertTrue(self.step())
+                self.assertEqual(self.task.event_index, 1)
+                self.assertEqual(self.task.event_pending_choice['id'], 'uk_evt_s01_01')
+                self.assertEqual(self.task.event_pending_choice['order'], 1)
+
+                self.task.rogue_event_confirmed()
+                self.assertEqual(self.task.event_followups, {'uk_evt_s01_01-1'})
+
+                self.task.option_pending = None
+                self.task.event_page = None
+                self.task.event_index = None
+                self.task.event_pending_choice = None
+                self.feed(['離開'])
+                self.assertTrue(self.step())
+                self.assertEqual(self.task.event_index, 1)
+                self.assertEqual(self.task.event_pending_choice['target'], '離開')
+
+        # Multi-card duplicate-title encounter (option_count == 3) must remain guarded.
+        self.task.event_picks = {'uk_401_s01_05a-1': [1]}
+        self.task.event_visit = {}
+        choice, missing = self.task._rogue_resolve_event_choice(
+            'uk_401_s01_05a-1', '記憶小偷', ['查看袋子', '查看袋子', '查看袋子'], self.task.event_picks
+        )
+        self.assertIsNone(choice)
+        self.assertFalse(missing)
+
 
 if __name__ == '__main__':
     unittest.main()

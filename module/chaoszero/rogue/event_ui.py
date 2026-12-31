@@ -693,7 +693,8 @@ class RogueEventUI:
         round_index = self.event_visit.get(enc_id, 0)
         priority = isinstance(rule, dict)
         orders = rule['priority'] if priority else [rule[min(round_index, len(rule) - 1)]]
-        options = self.event_library.records[enc_id]['options']
+        record = self.event_library.records[enc_id]
+        options = record['options']
         titles = [rogue_cards.normalize(option.get('flavor')) for option in options]
         stages = EVENT_GUIDED_VARIANTS.get(enc_id, ())
         disaster_set = set(disaster_cards or ())
@@ -712,9 +713,20 @@ class RogueEventUI:
                 option, target = matches[0]
                 guided_variant = not priority and round_index < len(stages) and order in stages[round_index]
                 if titles.count(target) != 1 and not guided_variant:
-                    logger.warning('Ambiguous event option %s for %s; reselect it in the event selector'
-                                   % (order, enc_id))
-                    continue
+                    non_attack_titles = {
+                        title for opt, title in zip(options, titles)
+                        if title and opt.get('order') != 9999
+                        and 'ATTACK' not in (opt.get('select_type'), opt.get('option_type'))
+                    }
+                    single_title_card = (
+                        record.get('option_count') == 1
+                        and len(texts) == 1
+                        and non_attack_titles == {target}
+                    )
+                    if not single_title_card:
+                        logger.warning('Ambiguous event option %s for %s; reselect it in the event selector'
+                                       % (order, enc_id))
+                        continue
                 matching = [option]
             if not target or any(option.get('order') == 9999
                                  or 'ATTACK' in (option.get('select_type'), option.get('option_type'))

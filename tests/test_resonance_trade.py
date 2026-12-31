@@ -2494,3 +2494,31 @@ class TestResonanceTrade(unittest.TestCase):
         with patch.object(CARGO_OCR, 'ocr', return_value=['338+324/1100']):
             unchanged = task._compute_cargo(blank_frame)
         self.assertEqual(unchanged, (338, 324, 1100))
+
+    def test_trade_bargain_exit_modal_confirms_and_does_not_false_match(self):
+        from module.resonance import assets
+        from module.resonance.resonance_ui import ResonanceUI
+
+        ui = ResonanceUI.__new__(ResonanceUI)
+        ui.device = Mock()
+        ui.interval_timer = {}
+        ui.device.image = load_image(FIXTURES / 'trade_bargain_exit_modal.png')
+
+        self.assertTrue(ui.handle_trade_modal())
+        ui.device.click.assert_called_once_with(assets.CLARITY_PROMPT_CONFIRM)
+
+        ui.device.reset_mock()
+        ui.interval_timer = {}
+        self.assertTrue(ui.ui_additional())
+        ui.device.click.assert_called_once_with(assets.CLARITY_PROMPT_CONFIRM)
+
+        sell_frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        sell_tpl = load_image(assets.TRADE_SELL_CHECK.file)
+        sell_frame = np.where(sell_tpl > 0, sell_tpl, sell_frame)
+        for frame in (
+            load_image(FIXTURES / 'trade_city.png'),
+            load_image(FIXTURES / 'trade_hub.png'),
+            sell_frame,
+        ):
+            ui.device.image = frame
+            self.assertFalse(ui.appear(assets.TRADE_BARGAIN_EXIT_MODAL, offset=(5, 5), similarity=0.90))
