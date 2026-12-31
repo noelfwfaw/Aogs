@@ -392,22 +392,32 @@ class TestRoute(unittest.TestCase):
         task.tap_point.assert_called_once_with(*rogue.NODE_FALLBACK, name='ROGUE_NODE')
 
     def test_dream_notice_ticks_hide_box_before_confirm(self):
+        normal = cv2.cvtColor(cv2.imread(assets.ROGUE_DREAM_NOTICE.file), cv2.COLOR_BGR2RGB)
         task = ChaoszeroRogue.__new__(ChaoszeroRogue)
-        task.appear = Mock(side_effect=lambda btn, **_: btn is assets.ROGUE_DREAM_NOTICE)
+        task.interval_timer = {}
         task.tap_point = Mock()
-        task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), click=Mock())
+        task.device = Mock(image=normal.copy(), has_cached_image=True)
         press = Mock()
         press.reached.return_value = True
 
-        # Unchecked: ticks 一週內不再顯示 before clicking confirm
+        # Unchecked white checkbox present: ticks 一週內不再顯示 before clicking confirm
         self.assertTrue(task.rogue_handle_dream_notice(press))
         task.tap_point.assert_called_once_with(*rogue_entry.DREAM_HIDE_POINT, name='ROGUE_DREAM_HIDE')
         task.device.click.assert_not_called()
 
         # Checked (orange box): closes with ROGUE_DREAM_OK
         task.tap_point.reset_mock()
+        task.device.click.reset_mock()
         x1, y1, x2, y2 = rogue_entry.DREAM_HIDE_BOX
         task.device.image[y1:y2, x1:x2] = (239, 130, 50)
+        self.assertTrue(task.rogue_handle_dream_notice(press))
+        task.tap_point.assert_not_called()
+        task.device.click.assert_called_once_with(assets.ROGUE_DREAM_OK)
+
+        # Forced-trauma notice (no checkbox at all): confirms directly without tapping blank space
+        task.tap_point.reset_mock()
+        task.device.click.reset_mock()
+        task.device.image = capture('dream_notice_trauma.png')
         self.assertTrue(task.rogue_handle_dream_notice(press))
         task.tap_point.assert_not_called()
         task.device.click.assert_called_once_with(assets.ROGUE_DREAM_OK)

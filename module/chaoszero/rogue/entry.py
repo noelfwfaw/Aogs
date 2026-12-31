@@ -22,6 +22,10 @@ from module.logger import logger
 DREAM_HIDE_BOX = (771, 646, 800, 675)
 DREAM_HIDE_POINT = (785, 660)
 DREAM_HIDE_ORANGE_MIN = 100
+# 未勾选的圆框为亮白（实测 ROGUE_DREAM_NOTICE.png 为 582px）；
+# 深层创伤强制梦境说明页没有该勾选框（0px），不能点击空白处避免把弹窗关回队伍页。
+DREAM_HIDE_WHITE_THRESHOLD = 180
+DREAM_HIDE_WHITE_MIN = 150
 
 # 大厅右侧竖排菜单（故事 / 出征 / 模擬 / 卡厄思 / 方舟都市 / 戰鬥員 / 救援）里
 # 「卡厄思」那一条的图标中心。2026-11-14 实机逐项对齐过：故事 122 / 出擊 200 /
@@ -244,11 +248,17 @@ class RogueEntry:
                 or self.appear(ROGUE_SEASON_TITLE, offset=(20, 20), similarity=0.88))
 
     def rogue_handle_dream_notice(self, press):
-        """Tick `一週內不再顯示` on the Dream Mode notice before confirming."""
+        """Tick `一週內不再顯示` on the Dream Mode notice when present, then confirm."""
         if self.appear(ROGUE_DREAM_NOTICE, offset=(20, 20), similarity=0.9):
             if press.reached():
                 press.reset()
-                if self.rogue_count(DREAM_HIDE_BOX, 'orange') < DREAM_HIDE_ORANGE_MIN:
+                has_unchecked_hide = (
+                    self.rogue_count(DREAM_HIDE_BOX, 'orange') < DREAM_HIDE_ORANGE_MIN
+                    and self.rogue_count(
+                        DREAM_HIDE_BOX, 'white', threshold=DREAM_HIDE_WHITE_THRESHOLD
+                    ) >= DREAM_HIDE_WHITE_MIN
+                )
+                if has_unchecked_hide:
                     logger.info('Check 一週內不再顯示 on the dream mode notice')
                     self.tap_point(*DREAM_HIDE_POINT, name='ROGUE_DREAM_HIDE')
                 else:
