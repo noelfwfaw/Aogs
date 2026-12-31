@@ -113,6 +113,7 @@ def _build_rogue_state_sync(config_name: str, mod, lang: str = 'zh-CN') -> dict:
     spark_groups = []
     spark_check_options = []
     valid_check_values: set[str] = set()
+    card_has_god: dict[str, bool] = {}
     for slot_idx, cid, cname in unique_selected:
         if cid not in spark_by_char:
             continue
@@ -138,17 +139,20 @@ def _build_rogue_state_sync(config_name: str, mod, lang: str = 'zh-CN') -> dict:
             else:
                 current = ''
 
-            if spark_rules.get(card_name) and summary:
-                spark_check_options.append({
-                    'value': card_name,
-                    'label': f'{card_name} · {summary}',
-                })
-                valid_check_values.add(card_name)
-
             selected_gods = list(
                 god_rules.get(card_name)
                 or norm_god_rules.get(sc.normalize(card_name), ())
             )
+            card_has_god[card_name] = bool(selected_gods)
+            if spark_rules.get(card_name) and summary:
+                spark_check_options.append({
+                    'value': card_name,
+                    'label': f'{card_name} · {summary}',
+                    'has_god_sparks': bool(selected_gods),
+                    'god_sparks': selected_gods,
+                })
+                valid_check_values.add(card_name)
+
             available_gods = [
                 {
                     'desc': str(entry['desc']),
@@ -206,6 +210,27 @@ def _build_rogue_state_sync(config_name: str, mod, lang: str = 'zh-CN') -> dict:
             'cards': card_entries,
         })
 
+    parsed_checks = sc.parse_spark_check_cards(spark_check_raw)
+    spark_check_slots = []
+    for entry in parsed_checks:
+        c_name = entry['card']
+        if c_name not in valid_check_values:
+            continue
+        has_god = bool(card_has_god.get(c_name))
+        spark_check_slots.append({
+            'card': c_name,
+            'require_god': bool(entry['require_god'] and has_god),
+            'has_god_sparks': has_god,
+        })
+        if len(spark_check_slots) >= sc.SPARK_CHECK_MAX_SLOTS:
+            break
+    while len(spark_check_slots) < sc.SPARK_CHECK_MAX_SLOTS:
+        spark_check_slots.append({
+            'card': '',
+            'require_god': False,
+            'has_god_sparks': False,
+        })
+
     return {
         'ok': True,
         'config': config_name,
@@ -214,8 +239,9 @@ def _build_rogue_state_sync(config_name: str, mod, lang: str = 'zh-CN') -> dict:
         'slots': slots,
         'remove_member': remove_member,
         'spark_groups': spark_groups,
-        'spark_check_card': spark_check_raw if spark_check_raw in valid_check_values else '',
+        'spark_check_card': spark_check_slots[0]['card'],
         'spark_check_card_raw': spark_check_raw,
+        'spark_check_slots': spark_check_slots,
         'spark_check_options': spark_check_options,
         'remove_groups': remove_groups,
         'raw': {
@@ -337,6 +363,38 @@ def _apply_rogue_update_sync(config_name: str, mod, lang: str, body: dict) -> di
             group='ChaoszeroRogue',
             arg='RogueSparkCheckCard',
             value=card_name,
+        ))
+    elif action == 'set_spark_check_slot':
+        try:
+            index = int(body.get('index'))
+        except (TypeError, ValueError) as exc:
+            raise ValueError('Invalid index') from exc
+        if not 0 <= index < sc.SPARK_CHECK_MAX_SLOTS:
+            raise ValueError(f'index must be 0..{sc.SPARK_CHECK_MAX_SLOTS - 1}')
+        cur_entries = sc.parse_spark_check_cards(cfg.get('RogueSparkCheckCard') or '')
+        slots_data = [dict(item) for item in cur_entries[:sc.SPARK_CHECK_MAX_SLOTS]]
+        while len(slots_data) < sc.SPARK_CHECK_MAX_SLOTS:
+            slots_data.append({'card': '', 'require_god': False})
+        if 'card_name' in body:
+            card_name = str(body.get('card_name') or '').strip()
+            norm_new = sc.normalize(card_name) if card_name else ''
+            if norm_new:
+                for i, other in enumerate(slots_data):
+                    if i != index and other['card'] and sc.normalize(other['card']) == norm_new:
+                        other['card'] = ''
+                        other['require_god'] = False
+            prev_norm = sc.normalize(slots_data[index]['card']) if slots_data[index]['card'] else ''
+            slots_data[index]['card'] = card_name
+            if not card_name or prev_norm != norm_new:
+                slots_data[index]['require_god'] = False
+        if 'require_god' in body:
+            slots_data[index]['require_god'] = bool(body.get('require_god')) if slots_data[index]['card'] else False
+        serialized = sc.format_spark_check_cards(slots_data)
+        events.append(ConfigSetEvent(
+            task='ChaoszeroRogue',
+            group='ChaoszeroRogue',
+            arg='RogueSparkCheckCard',
+            value=serialized,
         ))
     elif action == 'set_remove_card':
         card_name = str(body.get('card_name') or '').strip()

@@ -214,8 +214,10 @@
       rogueGodSparkOrderPrefix: (items) => `当前顺位：${items}`,
       rogueGodSparkClear: '清空',
       rogueGodSparkSortie: '出擊',
-      rogueSparkCheckTitle: '重刷目标卡牌',
-      rogueSparkCheckHelp: '从已指定灵光形态的队伍卡牌中选一张。留空时跳过检查。',
+      rogueSparkCheckTitle: '重刷目标卡牌（最多 4 张）',
+      rogueSparkCheckSlotLabel: (n) => `目标卡牌 ${n}`,
+      rogueSparkCheckGodLabel: '未达到要的神闪时也重刷',
+      rogueSparkCheckHelp: '可选择 1~4 张已指定灵光形态的队伍卡牌；全部留空时跳过检查。若所选卡牌在上方配置了优先神闪，会出现第二项神闪需求选项。',
       rogueRemovePickerTitle: '指定要移除的卡牌',
       rogueRemovePickerEmpty: '在上方选择 1~3 号位角色后，这里会列出对应角色的卡牌以设置每局要删除的张数。',
       rogueRemoveKeep: '不删除',
@@ -513,8 +515,10 @@
       rogueGodSparkOrderPrefix: (items) => `Priority order: ${items}`,
       rogueGodSparkClear: 'Clear',
       rogueGodSparkSortie: 'Sortie',
-      rogueSparkCheckTitle: 'Target card for retry',
-      rogueSparkCheckHelp: 'Select one party card with a specified flash form. Leave blank to skip the check.',
+      rogueSparkCheckTitle: 'Target cards for retry (up to 4)',
+      rogueSparkCheckSlotLabel: (n) => `Target card ${n}`,
+      rogueSparkCheckGodLabel: 'Also retry if preferred god spark is missing',
+      rogueSparkCheckHelp: 'Select 1–4 party cards with a specified flash form; leave all blank to skip. The god-spark requirement only appears for cards with preferred god sparks configured above.',
       rogueRemovePickerTitle: 'Cards to remove each run',
       rogueRemovePickerEmpty: 'Select characters in slots 1–3 above to choose which cards and copies to remove each run.',
       rogueRemoveKeep: 'Keep',
@@ -2691,12 +2695,15 @@
     const evSig = Array.isArray(ev.worlds)
       ? ev.worlds.map((w) => `${w.world}:${w.seen}/${w.total}`).join(',')
       : '';
+    const checkSig = Array.isArray(data.spark_check_slots)
+      ? data.spark_check_slots.map((s) => `${s.card || ''}:${s.require_god ? 1 : 0}:${s.has_god_sparks ? 1 : 0}`).join(',')
+      : (data.spark_check_card || '');
     return [
       data.config || '',
       data.lang || '',
       slots,
       data.remove_member || 1,
-      data.spark_check_card || '',
+      checkSig,
       raw.spark_filter || '',
       raw.god_spark_filter || '',
       raw.delete_filter || '',
@@ -3099,18 +3106,72 @@
   function buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels) {
     const checkWrap = el('div', 'aogs-rogue-check-wrap');
     checkWrap.appendChild(el('div', 'aogs-rogue-field-label', labels.rogueSparkCheckTitle));
-    const checkOpts = [{ value: '', label: labels.rogueUnselected }].concat(
-      (dataForCfg && Array.isArray(dataForCfg.spark_check_options)) ? dataForCfg.spark_check_options : [],
-    );
-    const checkSel = makeRogueSelect(
-      checkOpts,
-      (dataForCfg && dataForCfg.spark_check_card) || '',
-      'aogs-rogue-select aogs-rogue-check-select',
-      controlsDisabled,
-      (val) => postRogueUpdate({ action: 'set_spark_check_card', card_name: val }),
-    );
-    checkSel.setAttribute('data-rogue-spark-check', '1');
-    checkWrap.appendChild(checkSel);
+    const allOpts = (dataForCfg && Array.isArray(dataForCfg.spark_check_options)) ? dataForCfg.spark_check_options : [];
+    const optMap = {};
+    for (const opt of allOpts) {
+      if (opt && opt.value) optMap[String(opt.value)] = opt;
+    }
+    const rawSlots = (dataForCfg && Array.isArray(dataForCfg.spark_check_slots)) ? dataForCfg.spark_check_slots : null;
+    const slots = [];
+    for (let i = 0; i < 4; i += 1) {
+      if (rawSlots && rawSlots[i]) {
+        const cur = rawSlots[i];
+        const card = String(cur.card || '');
+        const hasGod = cur.has_god_sparks !== undefined
+          ? !!cur.has_god_sparks
+          : !!(card && optMap[card] && optMap[card].has_god_sparks);
+        slots.push({ card, require_god: !!(cur.require_god && hasGod), has_god_sparks: hasGod });
+      } else if (i === 0 && dataForCfg && dataForCfg.spark_check_card) {
+        const card = String(dataForCfg.spark_check_card);
+        const hasGod = !!(optMap[card] && optMap[card].has_god_sparks);
+        slots.push({ card, require_god: false, has_god_sparks: hasGod });
+      } else {
+        slots.push({ card: '', require_god: false, has_god_sparks: false });
+      }
+    }
+
+    const listEl = el('div', 'aogs-rogue-check-slots');
+    for (let idx = 0; idx < 4; idx += 1) {
+      const slot = slots[idx];
+      const otherSelected = new Set();
+      for (let j = 0; j < 4; j += 1) {
+        if (j !== idx && slots[j].card) otherSelected.add(slots[j].card);
+      }
+      const row = el('div', 'aogs-rogue-check-row');
+      row.appendChild(el('span', 'aogs-rogue-check-slot-label', labels.rogueSparkCheckSlotLabel(idx + 1)));
+      const slotOpts = [{ value: '', label: labels.rogueUnselected }].concat(
+        allOpts.filter((opt) => opt && opt.value && (opt.value === slot.card || !otherSelected.has(opt.value))),
+      );
+      const checkSel = makeRogueSelect(
+        slotOpts,
+        slot.card,
+        'aogs-rogue-select aogs-rogue-check-select',
+        controlsDisabled,
+        (val) => postRogueUpdate({ action: 'set_spark_check_slot', index: idx, card_name: val }),
+      );
+      if (idx === 0) checkSel.setAttribute('data-rogue-spark-check', '1');
+      checkSel.setAttribute('data-rogue-spark-check-slot', String(idx));
+      row.appendChild(checkSel);
+      if (slot.card && slot.has_god_sparks) {
+        const godLabel = document.createElement('label');
+        godLabel.className = 'aogs-rogue-check-god';
+        const godBox = document.createElement('input');
+        godBox.type = 'checkbox';
+        godBox.checked = !!slot.require_god;
+        godBox.disabled = !!controlsDisabled;
+        godBox.setAttribute('data-rogue-spark-check-god', String(idx));
+        godBox.addEventListener('change', (e) => {
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          const checked = !!(e && e.target && e.target.checked !== undefined ? e.target.checked : godBox.checked);
+          postRogueUpdate({ action: 'set_spark_check_slot', index: idx, require_god: checked });
+        });
+        godLabel.appendChild(godBox);
+        godLabel.appendChild(el('span', '', labels.rogueSparkCheckGodLabel));
+        row.appendChild(godLabel);
+      }
+      listEl.appendChild(row);
+    }
+    checkWrap.appendChild(listEl);
     checkWrap.appendChild(el('div', 'aogs-q-muted', labels.rogueSparkCheckHelp));
     return checkWrap;
   }

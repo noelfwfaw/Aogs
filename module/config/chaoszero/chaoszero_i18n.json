@@ -721,11 +721,11 @@
     "RogueSparkCheck": {
       "zh-CN": {
         "name": "第一层缺目标灵闪时重刷",
-        "help": "第一层 Boss 奖励领完后，检查下方所选卡牌是否拿到了指定形态。没拿到就撤退，分解本局的三份存档，并按现有局数设置重开。人物灵闪、卡牌灵闪和冥想拿到的目标形态均有效。接管已开始的局时跳过检查。"
+        "help": "第一层 Boss 奖励领完后，先检查下方最多 4 张所选卡牌是否都拿到了指定灵光形态，再检查勾选了神闪要求的卡牌是否拿到优先神闪。任一项未达成就会撤退、分解本局三份存档并按局数设置重开。人物灵闪、卡牌灵闪和冥想均有效；接管已开始的局时跳过检查。"
       },
       "en-US": {
         "name": "Retry if first-floor target flash is missing",
-        "help": "After collecting the first boss rewards, check whether the card selected below has its specified flash form. If it is missing, retreat, decompose all three saves from this run, and retry within the run limit. Character flash, card flash, and meditation all count. Resumed runs skip the check."
+        "help": "After collecting the first boss rewards, check whether all selected target cards (up to 4) obtained their specified flash form, and then whether any cards with the god-spark requirement also obtained a preferred god spark. If any check fails, retreat, decompose all three saves, and retry within the run limit. Resumed runs skip the check."
       }
     },
     "RogueRemoveMember": {

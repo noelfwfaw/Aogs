@@ -1661,8 +1661,42 @@
 .aogs-rogue-check-wrap {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   padding-top: 6px;
+}
+
+.aogs-rogue-check-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.aogs-rogue-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.aogs-rogue-check-slot-label {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  min-width: 68px;
+  flex-shrink: 0;
+}
+
+.aogs-rogue-check-select {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+
+.aogs-rogue-check-god {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
 .aogs-rogue-remove-grid {

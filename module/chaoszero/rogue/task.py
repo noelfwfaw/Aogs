@@ -1748,6 +1748,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             int: 1-based column, or None when nothing can be recognised.
         """
         self.spark_selected = None
+        self.spark_god_selected = None
         self.spark_visible_card = None
         self.flash_god_column = None
         table = self.rogue_spark_filter()
@@ -1943,6 +1944,12 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         column, ratio, index, raw = picked
         if matched_form and card in table and table[card] == getattr(self, 'spark_targets', {}).get(card):
             self.spark_selected = card
+            if god and used_analyze:
+                want_gods = (getattr(self, 'spark_god_targets', None) or {}).get(card)
+                picked_god_desc = col_info.get(column, {}).get('god_desc')
+                if (want_gods and picked_god_desc
+                        and self.god_spark_library.matches_preferred(picked_god_desc, want_gods) is not None):
+                    self.spark_god_selected = card
         form_label = 'neutral' if index == rogue_cards.NEUTRAL_FORM_INDEX else 'library form %s' % (index + 1)
         logger.info('Flash card %s, take column %s (%s, %.2f) %s'
                     % (card, column + 1, form_label, ratio, raw[:24]))
@@ -1983,22 +1990,36 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 self._queue_meditate_card(wrong[0])
             if self.spark_selected:
                 self.spark_pending = self.spark_selected
+            if getattr(self, 'spark_god_selected', None):
+                self.spark_god_pending = self.spark_god_selected
 
     def rogue_spark_confirm(self):
         if getattr(self, 'spark_pending', None):
             self.spark_obtained.add(self.spark_pending)
             logger.info('Obtained target flash for %s' % self.spark_pending)
             self.spark_pending = None
+        if getattr(self, 'spark_god_pending', None):
+            if not hasattr(self, 'spark_god_obtained'):
+                self.spark_god_obtained = set()
+            self.spark_god_obtained.add(self.spark_god_pending)
+            logger.info('Obtained preferred god spark for %s' % self.spark_god_pending)
+            self.spark_god_pending = None
 
     def rogue_spark_restart_on_core_map(self):
         if not self.spark_boss_pending:
             return False
         self.spark_boss_pending = False
-        missing = self.spark_targets.keys() - self.spark_obtained
+        missing_flash = self.spark_targets.keys() - self.spark_obtained
+        god_targets = getattr(self, 'spark_god_targets', None) or {}
+        missing_god = god_targets.keys() - getattr(self, 'spark_god_obtained', set())
         self.spark_targets = {}
-        if not missing:
+        self.spark_god_targets = {}
+        if not missing_flash and not missing_god:
             return False
-        logger.info('Missing target flash after the first boss: %s' % ', '.join(sorted(missing)))
+        if missing_flash:
+            logger.info('Missing target flash after the first boss: %s' % ', '.join(sorted(missing_flash)))
+        if missing_god:
+            logger.info('Missing preferred god spark after the first boss: %s' % ', '.join(sorted(missing_god)))
         if not self.rogue_quit(timeout=300, discard_saves=True):
             logger.warning('Spark reroll retreat did not reach the lobby or team, stop for review')
             self.stopped_by_stuck = True
@@ -5090,19 +5111,42 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.floor3_started = self.rogue_state_load('floor3_started', False)
         # Only track complete runs started by this invocation.
         self.spark_targets = {}
+        self.spark_god_targets = {}
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
         if fresh_run and getattr(rogue_cfg, 'RogueSparkCheck', False):
-            card = getattr(rogue_cfg, 'RogueSparkCheckCard', '')
-            if card and any(
-                card in rogue_cards.character_spark_cards(
-                    getattr(rogue_cfg, 'RogueSlot%sMember' % slot, ''))
-                for slot in (1, 2, 3)
-            ):
-                rules = self.rogue_spark_filter().get(card)
-                if rules:
-                    self.spark_targets[card] = rules
+            check_entries = rogue_cards.parse_spark_check_cards(
+                getattr(rogue_cfg, 'RogueSparkCheckCard', '')
+            )
+            if check_entries:
+                party_cards = set()
+                for slot in (1, 2, 3):
+                    party_cards.update(rogue_cards.character_spark_cards(
+                        getattr(rogue_cfg, 'RogueSlot%sMember' % slot, '')
+                    ))
+                spark_table = self.rogue_spark_filter()
+                norm_spark = {rogue_cards.normalize(k): (k, v) for k, v in spark_table.items()}
+                god_table = self.rogue_god_spark_filter()
+                norm_god = {rogue_cards.normalize(k): v for k, v in god_table.items()}
+                for entry in check_entries:
+                    card = entry['card']
+                    if card not in party_cards:
+                        continue
+                    rules = spark_table.get(card)
+                    canon_card = card
+                    if rules is None:
+                        hit = norm_spark.get(rogue_cards.normalize(card))
+                        if hit:
+                            canon_card, rules = hit
+                    if rules:
+                        self.spark_targets[canon_card] = rules
+                        if entry['require_god']:
+                            preferred = god_table.get(canon_card) or norm_god.get(rogue_cards.normalize(canon_card))
+                            if preferred:
+                                self.spark_god_targets[canon_card] = preferred
         self.spark_obtained = set()
+        self.spark_god_obtained = set()
         self.spark_pending = None
+        self.spark_god_pending = None
         self.spark_boss_pending = False
         self.card_library = None
         self.card_reader = None

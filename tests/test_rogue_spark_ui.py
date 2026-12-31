@@ -195,18 +195,42 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
                 self.assertIn('劍之雨 = 2', store['RogueSparkFilter'])
                 self.assertIn('慢板 = 自訂關鍵詞', store['RogueSparkFilter'])
 
-                # Retry check options & selection
+                # Retry check options & selection (4-slot multi-card + conditional god spark)
                 opt_vals = [o['value'] for o in state['spark_check_options']]
                 self.assertCountEqual(opt_vals, ['G和弦', '慢板', '連續擊發'])
+                self.assertEqual(len(state['spark_check_slots']), 4)
+                self.assertFalse(all(o['has_god_sparks'] for o in state['spark_check_options']))
+
+                # Legacy single-card setter stays backward compatible
                 state = api_chaoszero_rogue._apply_rogue_update_sync(
                     'demo', mod, 'zh-CN', {'action': 'set_spark_check_card', 'card_name': 'G和弦'}
                 )
                 self.assertEqual(state['spark_check_card'], 'G和弦')
+                self.assertEqual(state['spark_check_slots'][0]['card'], 'G和弦')
+                self.assertFalse(state['spark_check_slots'][0]['has_god_sparks'])
 
                 # God spark add / reorder / delete / clear
                 state = api_chaoszero_rogue._apply_rogue_update_sync(
                     'demo', mod, 'zh-CN', {'action': 'add_god_spark', 'card_name': 'G和弦', 'affix': '獲得AP1'}
                 )
+                # Now G和弦 has preferred god sparks -> slot 0 exposes has_god_sparks=True
+                self.assertTrue(state['spark_check_slots'][0]['has_god_sparks'])
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_spark_check_slot', 'index': 0, 'require_god': True}
+                )
+                self.assertTrue(state['spark_check_slots'][0]['require_god'])
+                self.assertEqual(store['RogueSparkCheckCard'], 'G和弦 | god')
+                # Adding a second card & deduplicating moves cleanly
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_spark_check_slot', 'index': 1, 'card_name': '連續擊發'}
+                )
+                self.assertEqual(store['RogueSparkCheckCard'], 'G和弦 | god\n連續擊發')
+                # Selecting G和弦 on slot 2 clears duplicate from slot 0 and resets require_god
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_spark_check_slot', 'index': 2, 'card_name': 'G和弦'}
+                )
+                self.assertEqual(store['RogueSparkCheckCard'], '連續擊發\nG和弦')
+
                 state = api_chaoszero_rogue._apply_rogue_update_sync(
                     'demo', mod, 'zh-CN', {'action': 'add_god_spark', 'card_name': 'G和弦', 'affix': '此卡牌費用減少1'}
                 )
@@ -219,10 +243,11 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
                     'demo', mod, 'zh-CN', {'action': 'god_spark_action', 'card_name': 'G和弦', 'op': 'del', 'index': 0}
                 )
                 self.assertEqual(store['RogueGodSparkFilter'], 'G和弦 = 獲得AP1')
-                api_chaoszero_rogue._apply_rogue_update_sync(
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
                     'demo', mod, 'zh-CN', {'action': 'god_spark_action', 'card_name': 'G和弦', 'op': 'clear'}
                 )
                 self.assertEqual(store['RogueGodSparkFilter'], '')
+                self.assertFalse(any(s['has_god_sparks'] for s in state['spark_check_slots']))
 
                 # Remove card & priority slot reorder
                 state = api_chaoszero_rogue._apply_rogue_update_sync(
@@ -353,8 +378,17 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
         ],
       },
     ],
-    spark_check_card: '',
-    spark_check_options: [{ value: 'G和弦', label: 'G和弦 · ③ 效果' }],
+    spark_check_card: 'G和弦',
+    spark_check_slots: [
+      { card: 'G和弦', require_god: false, has_god_sparks: true },
+      { card: '慢板', require_god: false, has_god_sparks: false },
+      { card: '', require_god: false, has_god_sparks: false },
+      { card: '', require_god: false, has_god_sparks: false },
+    ],
+    spark_check_options: [
+      { value: 'G和弦', label: 'G和弦 · ③ 效果', has_god_sparks: true },
+      { value: '慢板', label: '慢板 · ② 效果', has_god_sparks: false },
+    ],
     remove_groups: [
       {
         slot: 1,
@@ -418,8 +452,18 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
   await new Promise((r) => setImmediate(r));
 
   const checkSel = panel.querySelector('select[data-rogue-spark-check="1"]');
+  result.checkSlotCount = panel.querySelectorAll('select[data-rogue-spark-check-slot]').length;
+  result.godCb0 = !!panel.querySelector('input[data-rogue-spark-check-god="0"]');
+  result.godCb1 = !!panel.querySelector('input[data-rogue-spark-check-god="1"]');
+  result.godCb2 = !!panel.querySelector('input[data-rogue-spark-check-god="2"]');
   checkSel.value = 'G和弦';
   checkSel.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  const godCb = panel.querySelector('input[data-rogue-spark-check-god="0"]');
+  godCb.checked = true;
+  godCb.dispatchEvent('change');
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
 
@@ -442,13 +486,18 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
         self.assertIn('藍壺　1 / 30', node_res['text'])
         self.assertIn('賦予此卡牌開戰 (維托 · 出擊)', node_res['text'])
         self.assertEqual(node_res['frameSrc'], '/api/aogs/rogue-events/')
+        self.assertEqual(node_res['checkSlotCount'], 4)
+        self.assertTrue(node_res['godCb0'])
+        self.assertFalse(node_res['godCb1'])
+        self.assertFalse(node_res['godCb2'])
         actions = [c['body']['action'] for c in node_res['calls'] if c['url'] == '/api/aogs/chaoszero-rogue/update']
         self.assertEqual(actions, [
             'set_slot',
             'set_spark_form',
             'add_god_spark',
             'god_spark_action',
-            'set_spark_check_card',
+            'set_spark_check_slot',
+            'set_spark_check_slot',
             'set_remove_card',
         ])
         self.assertTrue(any(c['url'] == '/api/aogs/chaoszero-rogue/seen-events/clear' for c in node_res['calls']))
@@ -624,7 +673,7 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
                 self.assertTrue(node_res['removeInMount'])
                 self.assertTrue(node_res['eventSelInMount'])
                 self.assertTrue(node_res['eventRecInMount'])
-                self.assertEqual(node_res['actions'], ['set_slot', 'set_spark_check_card', 'set_remove_card'])
+                self.assertEqual(node_res['actions'], ['set_slot', 'set_spark_check_slot', 'set_remove_card'])
                 if lang == 'zh-CN':
                     self.assertEqual(node_res['secRouteText'], '开局与路线')
                     self.assertEqual(node_res['secSettlementText'], '结算与调度')

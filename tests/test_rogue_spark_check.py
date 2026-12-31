@@ -362,6 +362,196 @@ class SparkCheckTest(unittest.TestCase):
         task.tap_point.assert_called_once_with(*rogue_entry.TEAM_ENTER_POINT, name='ROGUE_TEAM_ENTER')
         self.assertEqual(stage, 'fate')
 
+    def test_parse_and_format_spark_check_cards_backward_compat(self):
+        sc = rogue.rogue_cards
+        self.assertEqual(sc.parse_spark_check_cards(''), [])
+        self.assertEqual(
+            sc.parse_spark_check_cards('劍之雨'),
+            [{'card': '劍之雨', 'require_god': False}],
+        )
+        self.assertEqual(sc.format_spark_check_cards([{'card': '劍之雨', 'require_god': False}]), '劍之雨')
+        entries = sc.parse_spark_check_cards('劍之雨 | god\n展開極光\n劍之雨\nG和弦 | god\n慢板\n第五張')
+        self.assertEqual(entries, [
+            {'card': '劍之雨', 'require_god': True},
+            {'card': '展開極光', 'require_god': False},
+            {'card': 'G和弦', 'require_god': True},
+            {'card': '慢板', 'require_god': False},
+        ])
+        self.assertEqual(
+            sc.format_spark_check_cards(entries),
+            '劍之雨 | god\n展開極光\nG和弦 | god\n慢板',
+        )
+
+    def _replay_multi(self, frames, rules='劍之雨 = 2\n展開極光 = 2',
+                      god_rules='', target='劍之雨\n展開極光',
+                      god_first=False, god_desc_by_frame=None):
+        task = rogue.ChaoszeroRogue.__new__(rogue.ChaoszeroRogue)
+        task.config = SimpleNamespace(
+            config_name='spark-check-multi',
+            ChaoszeroRogue=SimpleNamespace(
+                RogueSparkFilter=rules,
+                RogueGodSparkFilter=god_rules,
+                RogueGodSparkFirst=god_first,
+                RogueSparkCheck=True,
+                RogueSparkCheckCard=target,
+                RogueSlot1Member='30093',
+                RogueSlot2Member='',
+                RogueSlot3Member='',
+                RogueCure=False,
+                RogueRuns=0,
+                RogueLoop=False,
+            ),
+            task_delay=Mock(),
+        )
+        task.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+        frame = 'lobby'
+        calls = []
+
+        def replay_loop(**_):
+            nonlocal frame
+            task.route_step = rogue.LOOT_MIN_STEP
+            for frame in frames:
+                yield
+
+        task.loop = replay_loop
+        task.rogue_quit = Mock(side_effect=lambda **_: calls.append(('retreat', frame)) or True)
+        task.rogue_enter = Mock(return_value=True)
+        task.ui_page_appear = lambda _: frame == 'lobby'
+        task.appear = lambda button, **_: False
+        task.rogue_team_appear = lambda: False
+        task.rogue_state_load = lambda key, default: default
+        task.rogue_state_save = Mock()
+        task.rogue_route_plan = lambda: calls.append(('walk', frame)) or True
+        task.tap_point = Mock(side_effect=lambda *args, name: calls.append((name, frame)))
+        for name in (
+            'rogue_stuck_check', 'rogue_checkpoint_appear', 'rogue_resume_appear',
+            'handle_rogue_remove', 'rogue_meditate_appear', 'rogue_detail_appear',
+            'rogue_deck_appear', 'rogue_panel_appear', 'rogue_click_stuck',
+            'rogue_copy_appear', 'rogue_card_reward_appear', 'rogue_flash_card_appear',
+            'rogue_copy_card_appear', 'rogue_transform_appear', 'handle_rogue_fate',
+            'rogue_story_appear', 'rogue_herald_appear', 'rogue_member_appear',
+            'rogue_shop_appear', 'rogue_shop_sold_appear', 'rogue_rest_appear',
+            'rogue_prompt_appear', 'rogue_god_pick', 'rogue_crash_appear',
+            '_rogue_meditate_allows', 'rogue_god_text',
+        ):
+            setattr(task, name, Mock(return_value=False if name != 'rogue_god_text' else ''))
+        task.rogue_item_appear = lambda: False
+        task.rogue_modal_appear = lambda: False
+        task.rogue_primary_point = lambda: (1, 1) if frame == 'loot' else None
+        task.rogue_dialog_point = lambda: None
+        task.rogue_purple_point = lambda: None
+        task.rogue_battle_appear = lambda: frame == 'battle'
+        task.handle_rogue_battle_settings = Mock(return_value=True)
+        task.rogue_flash_appear = lambda: frame in ('rain_flash', 'aurora_flash')
+        task.rogue_god_appear = lambda: frame in ('rain_god_ok', 'rain_god_bad', 'rain_god_wrong_form')
+        task.rogue_loot_appear = lambda: frame == 'loot'
+        task.rogue_map_appear = lambda: frame == 'map'
+        task.rogue_map_preview_appear = lambda: False
+        task.rogue_card_page_record = Mock()
+        rain_forms, _ = rogue.rogue_cards.CardLibrary().forms('劍之雨')
+        aurora_forms, _ = rogue.rogue_cards.CardLibrary().forms('展開極光')
+        god_map = god_desc_by_frame or {}
+
+        reader = Mock()
+        reader.read_all.side_effect = lambda *_, **__: (
+            aurora_forms[:3] if frame == 'aurora_flash' else rain_forms[:3]
+        )
+
+        def fake_analyze(texts, raw_texts, card, god_lib, god=False, god_type=None):
+            cols = [(0, 1.0, 0), (1, 1.0, 1), (2, 1.0, 2)]
+            desc = god_map.get(frame)
+            if god and desc:
+                return cols, {0: {'god_desc': desc[0]}, 1: {'god_desc': desc[1]}, 2: {'god_desc': desc[2]}}
+            return cols, {}
+
+        real_lib = rogue.rogue_cards.CardLibrary()
+        timer = Mock()
+        timer.start.return_value = timer
+        with patch.object(rogue, 'Timer', return_value=timer), \
+                patch.object(rogue.rogue_route, 'read_cards', return_value=[Mock()]), \
+                patch.object(rogue.rogue_equipment, 'Equipment') as equipment, \
+                patch.object(rogue.rogue_cards, 'CardReader', side_effect=lambda: setattr(reader, 'last_raw', ['', '', '']) or reader), \
+                patch.object(rogue.rogue_cards.CardLibrary, 'analyze_columns', side_effect=fake_analyze):
+            equipment.return_value.handle.return_value = False
+            task.rogue_run(fresh_run=True)
+        return task, calls
+
+    def test_multi_card_flash_check_requires_all_selected_cards(self):
+        # Only 1 of 2 cards got its target flash -> retreat
+        t1, c1 = self._replay_multi(['rain_flash', 'battle', 'loot', 'map'])
+        self.assertEqual(t1.spark_obtained, {'劍之雨'})
+        self.assertEqual(c1[-1], ('retreat', 'map'))
+
+        # Both cards got their target flash -> continue to floor 2
+        t2, c2 = self._replay_multi(['rain_flash', 'battle', 'aurora_flash', 'battle', 'loot', 'map'])
+        self.assertEqual(t2.spark_obtained, {'劍之雨', '展開極光'})
+        t2.rogue_quit.assert_not_called()
+        self.assertEqual(c2[-1], ('walk', 'map'))
+
+    def test_multi_card_with_god_spark_requirement(self):
+        god_rules = '劍之雨 = 獲得AP1'
+        god_desc_map = {
+            'rain_god_ok': [None, '獲得AP1', None],
+            'rain_god_bad': [None, '抽取1', None],
+            'rain_god_wrong_form': ['獲得AP1', '抽取1', None],
+        }
+
+        # 1. Both got target flash form, but rain did NOT get preferred god spark -> retreat
+        t1, c1 = self._replay_multi(
+            ['rain_flash', 'battle', 'aurora_flash', 'battle', 'loot', 'map'],
+            god_rules=god_rules,
+            target='劍之雨 | god\n展開極光',
+            god_desc_by_frame=god_desc_map,
+        )
+        self.assertEqual(t1.spark_obtained, {'劍之雨', '展開極光'})
+        self.assertEqual(t1.spark_god_obtained, set())
+        self.assertEqual(c1[-1], ('retreat', 'map'))
+
+        # 2. Rain got target flash form on god-flash, but wrong god spark -> retreat
+        t2, c2 = self._replay_multi(
+            ['rain_god_bad', 'battle', 'aurora_flash', 'battle', 'loot', 'map'],
+            god_rules=god_rules,
+            target='劍之雨 | god\n展開極光',
+            god_desc_by_frame=god_desc_map,
+        )
+        self.assertEqual(t2.spark_obtained, {'劍之雨', '展開極光'})
+        self.assertEqual(t2.spark_god_obtained, set())
+        self.assertEqual(c2[-1], ('retreat', 'map'))
+
+        # 3. Rain got target flash form + preferred god spark, aurora got target flash -> continue!
+        t3, c3 = self._replay_multi(
+            ['rain_god_ok', 'battle', 'aurora_flash', 'battle', 'loot', 'map'],
+            god_rules=god_rules,
+            target='劍之雨 | god\n展開極光',
+            god_desc_by_frame=god_desc_map,
+        )
+        self.assertEqual(t3.spark_obtained, {'劍之雨', '展開極光'})
+        self.assertEqual(t3.spark_god_obtained, {'劍之雨'})
+        t3.rogue_quit.assert_not_called()
+        self.assertEqual(c3[-1], ('walk', 'map'))
+
+        # 4. RogueGodSparkFirst picked preferred god spark on WRONG flash form -> retreat!
+        t4, c4 = self._replay_multi(
+            ['rain_god_wrong_form', 'battle', 'aurora_flash', 'battle', 'loot', 'map'],
+            god_rules=god_rules,
+            target='劍之雨 | god\n展開極光',
+            god_first=True,
+            god_desc_by_frame=god_desc_map,
+        )
+        self.assertEqual(t4.spark_obtained, {'展開極光'})
+        self.assertEqual(t4.spark_god_obtained, set())
+        self.assertEqual(c4[-1], ('retreat', 'map'))
+
+        # 5. If RogueGodSparkFilter was cleared, `| god` gracefully degrades to flash-form check only.
+        t5, c5 = self._replay_multi(
+            ['rain_flash', 'battle', 'aurora_flash', 'battle', 'loot', 'map'],
+            god_rules='',
+            target='劍之雨 | god\n展開極光',
+            god_desc_by_frame=god_desc_map,
+        )
+        t5.rogue_quit.assert_not_called()
+        self.assertEqual(c5[-1], ('walk', 'map'))
+
 
 if __name__ == '__main__':
     unittest.main()

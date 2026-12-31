@@ -468,3 +468,83 @@ def prioritize_delete_rules(rules, slot_cids, preferred_slot=1):
         return cid_rank.get(cid, len(slot_order))
 
     return [item for _, item in sorted(enumerate(rules), key=lambda pair: (_rule_rank(pair[1]), pair[0]))]
+
+
+SPARK_CHECK_MAX_SLOTS = 4
+
+
+def parse_spark_check_cards(text):
+    """Parse `RogueSparkCheckCard` text into up to 4 deduplicated check entries.
+
+    Supports legacy single card name (`'劍之雨'`), newline-separated multi-card
+    lists, and optional god-spark requirement suffix (`'劍之雨 | god'`).
+
+    Returns:
+        list[dict]: `[{'card': card_name, 'require_god': bool}, ...]` (max 4).
+    """
+    raw_text = str(text or '').strip()
+    if not raw_text:
+        return []
+    parts = []
+    for raw_line in raw_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if '|' in line:
+            parts.append(line)
+        else:
+            for item in re.split(r'[,，;；]+', line):
+                if item.strip():
+                    parts.append(item.strip())
+    entries = []
+    seen = {}
+    for part in parts:
+        require_god = False
+        if '|' in part:
+            card_part, flag_part = part.split('|', 1)
+            card_name = card_part.strip()
+            flags = {tok.strip().lower() for tok in re.split(r'[,，;；|\s]+', flag_part) if tok.strip()}
+            require_god = 'god' in flags
+        else:
+            card_name = part.strip()
+        if not card_name:
+            continue
+        key = normalize(card_name) or card_name
+        if key in seen:
+            if require_god:
+                entries[seen[key]]['require_god'] = True
+            continue
+        if len(entries) >= SPARK_CHECK_MAX_SLOTS:
+            break
+        seen[key] = len(entries)
+        entries.append({'card': card_name, 'require_god': require_god})
+    return entries
+
+
+def format_spark_check_cards(entries):
+    """Serialize spark-check entries back into `RogueSparkCheckCard` text.
+
+    A single card with `require_god=False` serializes identically to legacy
+    plain-string format (`'劍之雨'`).
+    """
+    lines = []
+    seen = set()
+    for entry in entries or ():
+        if isinstance(entry, str):
+            card_name = entry.strip()
+            require_god = False
+        elif isinstance(entry, dict):
+            card_name = str(entry.get('card') or '').strip()
+            require_god = bool(entry.get('require_god'))
+        else:
+            continue
+        if not card_name:
+            continue
+        key = normalize(card_name) or card_name
+        if key in seen:
+            continue
+        seen.add(key)
+        lines.append(f'{card_name} | god' if require_god else card_name)
+        if len(lines) >= SPARK_CHECK_MAX_SLOTS:
+            break
+    return '\n'.join(lines)
