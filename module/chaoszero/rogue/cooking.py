@@ -17,8 +17,8 @@ import numpy as np
 from module.base.timer import Timer
 from module.chaoszero.assets import (
     ROGUE_COOK_ASSIGN, ROGUE_COOK_BOOKMARK_TITLE, ROGUE_COOK_CONFIRM, ROGUE_COOK_TITLE,
-    ROGUE_COOK_UPGRADE, ROGUE_DISPATCH_TITLE, ROGUE_GATHER_TITLE, ROGUE_MATERIAL_DETAIL,
-    ROGUE_REST_COOK, ROGUE_SAVE_MATERIAL,
+    ROGUE_COOK_UPGRADE, ROGUE_DISPATCH_TITLE, ROGUE_ENEMY_INFO, ROGUE_GATHER_TITLE,
+    ROGUE_MATERIAL_DETAIL, ROGUE_REST_COOK, ROGUE_SAVE_MATERIAL,
 )
 from module.chaoszero.rogue import DATA_DIR, cards as rogue_cards
 from module.logger import logger
@@ -59,7 +59,9 @@ GATHER_PREVIEW_TEXT_AREA = (15, 615, 565, 670)
 
 # Dispatch support screen (`派遣支援`)
 DISPATCH_CARD_XS = (260, 640, 1020)
-DISPATCH_CARD_Y = 320
+# y=100..260 is the non-clickable mission title/description area, well above
+# `登場怪物` portraits (y=322..392) and `完成獎勵` icons (y=408..540).
+DISPATCH_CARD_Y = 180
 DISPATCH_REWARD_AREAS = (
     (105, 425, 415, 515),
     (485, 425, 795, 515),
@@ -112,6 +114,7 @@ UPGRADE_LIST_DRAG = ((600, 560), (600, 220))
 SAVE_MATERIAL_AUTO_POINT = (676, 670)
 SAVE_MATERIAL_MAX_AUTO = 3
 MATERIAL_DETAIL_CLOSE_POINT = (1055, 199)
+ENEMY_INFO_CLOSE_POINT = (1239, 35)
 
 # Dish rarities (blue -> orange -> purple)
 RARITY_NONE = 0
@@ -474,6 +477,9 @@ class RogueCooking:
 
     def rogue_dispatch_appear(self):
         return self.appear(ROGUE_DISPATCH_TITLE, offset=(20, 20), similarity=0.88)
+
+    def rogue_enemy_info_appear(self):
+        return bool(self.appear(ROGUE_ENEMY_INFO, offset=(20, 20), similarity=0.88))
 
     def rogue_rest_cook_appear(self):
         return self.appear(ROGUE_REST_COOK, offset=(20, 20), similarity=0.86)
@@ -1196,6 +1202,14 @@ class RogueCooking:
                 self.device.click_record_clear()
                 logger.info('Close cooking material detail popup')
                 self.tap_point(*MATERIAL_DETAIL_CLOSE_POINT, name='ROGUE_MATERIAL_DETAIL_CLOSE')
+            return True
+        if self.rogue_enemy_info_appear():
+            if press.reached():
+                press.reset()
+                self.cook_dispatch_selected = None
+                self.device.click_record_clear()
+                logger.info('Close 敵人資訊 popup')
+                self.tap_point(*ENEMY_INFO_CLOSE_POINT, name='ROGUE_ENEMY_INFO_CLOSE')
             return True
         if self.handle_rogue_cook_confirm(press):
             return True

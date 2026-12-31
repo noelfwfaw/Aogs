@@ -344,6 +344,42 @@ class RogueCookingTest(unittest.TestCase):
         task.rogue_dialog_point = lambda: (849, 473)
         self.assertFalse(task.handle_rogue_cooking(press))
 
+    def test_dispatch_avoids_monsters_and_closes_enemy_info_popup(self):
+        press = Timer(0, count=0)
+        self.assertLessEqual(rogue_cooking.DISPATCH_CARD_Y, 250)
+
+        def load_png(name):
+            path = os.path.join(FIXTURES, name)
+            bgr = cv2.imread(path)
+            assert bgr is not None, f'Missing fixture: {path}'
+            return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+
+        dispatch_img = load_png('dispatch_3monsters.png')
+        enemy_img = load_png('enemy_info.png')
+
+        task = _make_task()
+        task.device.image = dispatch_img
+        self.assertFalse(task.rogue_enemy_info_appear())
+        self.assertEqual(task.rogue_dispatch_scores(dispatch_img), [2, 0, 0])
+        self.assertTrue(task.handle_rogue_cooking(press))
+        self.assertEqual(task.taps[-1], ('ROGUE_DISPATCH_CARD', 260, rogue_cooking.DISPATCH_CARD_Y))
+
+        for fname in ('bookmark_ready.jpg', 'dispatch_3card.jpg', 'cook_craftable.jpg', 'rest_before.jpg'):
+            task.device.image = _load(fname)
+            self.assertFalse(task.rogue_enemy_info_appear(), fname)
+
+        # If `敵人資訊` ever opens, close it via top-right ✕, clear selection, and re-pick safely.
+        task.device.image = enemy_img
+        task.cook_dispatch_selected = 0
+        self.assertTrue(task.rogue_enemy_info_appear())
+        self.assertTrue(task.handle_rogue_cooking(press))
+        self.assertIsNone(task.cook_dispatch_selected)
+        self.assertEqual(task.taps[-1], ('ROGUE_ENEMY_INFO_CLOSE', *rogue_cooking.ENEMY_INFO_CLOSE_POINT))
+
+        task.device.image = dispatch_img
+        self.assertTrue(task.handle_rogue_cooking(press))
+        self.assertEqual(task.taps[-1], ('ROGUE_DISPATCH_CARD', 260, rogue_cooking.DISPATCH_CARD_Y))
+
 
 if __name__ == '__main__':
     unittest.main()

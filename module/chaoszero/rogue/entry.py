@@ -790,6 +790,14 @@ class RogueEntry:
                     logger.info('Close the Season Chaos popup, tap (%s, %s)' % SEASON_POPUP_CLOSE)
                     self.tap_point(*SEASON_POPUP_CLOSE, name='ROGUE_SEASON_POPUP')
                 continue
+            if hasattr(self, 'rogue_enemy_info_appear') and self.rogue_enemy_info_appear():
+                idle.reset()
+                if press.reached():
+                    press.reset()
+                    self.device.click_record_clear()
+                    logger.info('Close 敵人資訊 popup')
+                    self.tap_point(1239, 35, name='ROGUE_ENEMY_INFO_CLOSE')
+                continue
 
             page = self._rogue_detect_entry_page()
             if page == 'team':

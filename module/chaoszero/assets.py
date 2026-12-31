@@ -154,6 +154,7 @@ from module.chaoszero.asset_overrides import (
     ROGUE_DICE_TAP,
     ROGUE_DREAM_NOTICE,
     ROGUE_DREAM_OK,
+    ROGUE_ENEMY_INFO,
     ROGUE_EQUIP,
     ROGUE_EQUIP_EMPTY_SLOTS,
     ROGUE_EQUIP_SALVAGE,

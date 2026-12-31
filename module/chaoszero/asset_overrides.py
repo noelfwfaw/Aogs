@@ -80,6 +80,8 @@ ROGUE_DETAIL = Button(area={'chaoszero': (575, 36, 706, 74)}, color={'chaoszero'
 
 ROGUE_DECK = Button(area={'chaoszero': (145, 16, 346, 60)}, color={'chaoszero': (60, 61, 62)}, button={'chaoszero': (145, 16, 346, 60)}, file={'chaoszero': './assets/chaoszero/chaoszero/ROGUE_DECK.png'})
 
+ROGUE_ENEMY_INFO = Button(area={'chaoszero': (22, 14, 196, 60)}, color={'chaoszero': (61, 65, 63)}, button={'chaoszero': (1225, 21, 1254, 50)}, file={'chaoszero': './assets/chaoszero/chaoszero/ROGUE_ENEMY_INFO.png'})
+
 ROGUE_REMOVE = Button(area={'chaoszero': (105, 12, 430, 58)}, color={'chaoszero': (129, 51, 66)}, button={'chaoszero': (105, 12, 430, 58)}, file={'chaoszero': './assets/chaoszero/chaoszero/ROGUE_REMOVE.png'})
 
 ROGUE_TRANSFORM = Button(area={'chaoszero': (105, 12, 430, 58)}, color={'chaoszero': (129, 51, 66)}, button={'chaoszero': (105, 12, 430, 58)}, file={'chaoszero': './assets/chaoszero/chaoszero/ROGUE_TRANSFORM.png'})
