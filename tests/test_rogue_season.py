@@ -38,7 +38,7 @@ LOCAL_FRAMES = Path(__file__).resolve().parents[1] / 'screenshots' / 'chaoszero'
 ENTRY_FRAMES = {
     'lobby', 'season_hub', 'season_diff', 'team_on', 'team_off', 'locked', 'save_130',
     's6_hub', 's6_diff', 's6_reroll_dialog', 's6_reroll_hide_dialog', 's6_task_complete',
-    's6_explore_unlock', 's6_guide_confirm', 's6_guide_next',
+    's6_explore_unlock', 's6_guide_confirm', 's6_guide_next', 's6_team_light',
 }
 
 
@@ -132,6 +132,7 @@ class SeasonEntryTest(unittest.TestCase):
             'season_diff': ('season-diff', False, True, False, False),
             'team_on': ('team', False, False, True, True),
             'team_off': ('team', False, False, True, True),
+            's6_team_light': ('team', False, False, True, True),
         }
         for key, (page, hub, diff, team, s_team) in expected.items():
             task = make_task(key)
@@ -145,6 +146,11 @@ class SeasonEntryTest(unittest.TestCase):
 
         locked_task = make_task('locked')
         self.assertTrue(locked_task._season_locked_popup_appear())
+
+        s6_light = make_task('s6_team_light')
+        self.assertFalse(s6_light.rogue_disaster_team_appear())
+        self.assertIs(s6_light.rogue_dream_state(), False)
+        self.assertIs(s6_light.rogue_distortion_state(), True)
 
     def test_dream_and_distortion_toggles(self):
         for key, dist_val in (('team_on', True), ('team_off', False)):
@@ -315,9 +321,15 @@ class SeasonEntryOcrTest(unittest.TestCase):
         task_130 = make_task('save_130')
         self.assertEqual(task_130.rogue_season_read_save_pt(), 130)
 
-        # Team page bottom-right save cap OCR
+        # Team page bottom-right save cap OCR (dark + light themes)
+        from module.chaoszero.assets import ROGUE_TEAM_ENTER
         self.assertEqual(make_task('team_on').rogue_season_read_team_save_pt(), 110)
         self.assertEqual(make_task('team_off').rogue_season_read_team_save_pt(), 110)
+        self.assertEqual(make_task('s6_team_light').rogue_season_read_team_save_pt(), 170)
+        t_normal_light = make_task('s6_team_light')
+        t_normal_light.device.image = cv2.cvtColor(
+            cv2.imread(str(Path(ROGUE_TEAM_ENTER.file).resolve())), cv2.COLOR_BGR2RGB)
+        self.assertEqual(t_normal_light.rogue_season_read_team_save_pt(), 100)
 
         # Dissenting tight outlier without cht agreement must return None (not blindly override)
         stub = Mock()

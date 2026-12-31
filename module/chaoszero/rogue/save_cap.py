@@ -10,7 +10,7 @@ from module.chaoszero.rogue import cards as rogue_cards
 
 SEASON_SAVE_PT_AREA = (885, 274, 1200, 310)
 SEASON_SAVE_PT_SCAN_YS = (235, 255, 274, 295, 315, 335)
-SEASON_TEAM_SAVE_PT_AREA = (1150, 570, 1224, 604)
+SEASON_TEAM_SAVE_PT_AREA = (1165, 576, 1224, 602)
 
 
 class RogueSaveCap:
@@ -175,20 +175,27 @@ class RogueSaveCap:
         if not crop.size:
             return None
         blue = crop[:, :, 2].astype(np.float32)
-        lo = float(np.percentile(blue, 15))
-        hi = float(np.percentile(blue, 99.5))
-        st = np.clip((blue - lo) / max(1.0, hi - lo) * 255.0, 0, 255).astype(np.uint8)
+        if float(np.median(crop)) > 140:
+            # 浅色主题（梦境关闭）：橙字白底，低蓝通道为文字。
+            lo = float(np.percentile(blue, 1))
+            hi = float(np.percentile(blue, 85))
+            bw = np.clip((blue - lo) / max(1.0, hi - lo) * 255.0, 0, 255).astype(np.uint8)
+        else:
+            # 深色主题（梦境开启/旧暗底）：浅色字暗底，高蓝通道为文字，取反成黑字白底。
+            lo = float(np.percentile(blue, 15))
+            hi = float(np.percentile(blue, 99.5))
+            bw = 255 - np.clip((blue - lo) / max(1.0, hi - lo) * 255.0, 0, 255).astype(np.uint8)
         votes = []
         cht = self.card_reader._get_cht() if hasattr(self.card_reader, '_get_cht') else None
         if cht is not None:
-            for item in cht.lines([st, 255 - st]):
+            for item in cht.lines([bw, 255 - bw]):
                 text = item.get('text', '') if isinstance(item, dict) else item
                 val = self._parse_save_pt_text(text)
                 if val is not None:
                     votes.append(val)
         if not votes:
             buf = self.device.image.copy()
-            buf[y1:y2, x1:x2] = np.stack([255 - st] * 3, axis=2)
+            buf[y1:y2, x1:x2] = np.stack([bw] * 3, axis=2)
             text = self.card_reader.read_name(buf, SEASON_TEAM_SAVE_PT_AREA, scale=2, raw=True)
             val = self._parse_save_pt_text(text)
             if val is not None:
