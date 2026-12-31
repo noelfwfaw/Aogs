@@ -820,13 +820,13 @@
     if (!isEmbeddedDesktopHost() || typeof ResizeObserver !== 'function' || !actionsInner) return;
     if (observedActionsEl === actionsInner) return;
     if (actionsResizeObserver) {
-      try { actionsResizeObserver.disconnect(); } catch {}
+      try { actionsResizeObserver.disconnect(); } catch { }
     }
     actionsResizeObserver = new ResizeObserver(() => scheduleDesktopDragSync(false));
     try {
       actionsResizeObserver.observe(actionsInner);
       observedActionsEl = actionsInner;
-    } catch {}
+    } catch { }
   }
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -1508,7 +1508,7 @@
           navigator.clipboard.writeText(data.entry_point).then(() => {
             copyBtn.textContent = labels.toolsCopied;
             setTimeout(() => { copyBtn.textContent = labels.remoteCopyUrlBtn; }, 1200);
-          }).catch(() => {});
+          }).catch(() => { });
         }
       });
       urlBox.appendChild(copyBtn);
