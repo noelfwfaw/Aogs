@@ -1,4 +1,4 @@
-"""日常领取：當日行程的「全部領取」+ 信箱的「全部領取」。
+"""日常领取：當日行程 + 每週行程 + 信箱。
 
 两个入口都藏在主界面右上角那三条横线里（不是顶栏那排图标）：
 
@@ -8,6 +8,9 @@
       │   → 「日常任務」(990, 168) 打开的是「作戰」总览，标签停在上次那页，
       │     还要点左侧第二个标签「當日行程」(65, 153)
       │   → 左下「全部領取」→「獲得道具」→ 点一下关掉
+      │   → 再点左侧第三个标签「每週行程」(74, 239)
+      │     → 先领下方橙色「達成目標」行程点数（无弹窗，可向右滚动多领）
+      │     → 再点上方可领取的进度奖励框（一次领全部，弹「獲得道具」，可向右滚动）
       └→ 菜单一开，屏幕**最右侧会多出一列竖排按钮**（信封/主页/铃铛/S/?/齿轮/电源），
          信封 (1231, 203) 就是信箱
           → 「全部領取」→「獲得道具」→ 点一下关掉
@@ -21,11 +24,13 @@
 这个任务只负责领、不负责做：當日行程里那些任务由 模擬 / 方舟都市 去完成，
 所以调度排在它们后面。
 """
+import numpy as np
+
 from alasio.base.scheduler.task_entry import alasio_task
 
 from module.base.timer import Timer
 from module.chaoszero.assets import (DAILY_CLAIM, DAILY_MENU_ITEM, DAILY_TITLE,
-                                     LOBBY_ARK, MAIL_CLAIM, MAIL_TITLE)
+                                     LOBBY_ARK, MAIL_CLAIM, MAIL_TITLE, WEEKLY_TITLE)
 from module.chaoszero.chaoszero_ui import ChaoszeroUI
 from module.chaoszero.page import page_main
 from module.logger import logger
@@ -37,9 +42,25 @@ MAIL_BTN = (1231, 203)
 # 「日常任務」打开的其实是「作戰」总览页，落到哪个标签看它上次停在哪，
 # 所以进去以后还要点一下左侧那排里的第二个（日历 = 當日行程）。
 DAILY_TAB = (65, 153)
+# 左侧第三个标签（日历 7 = 每週行程）。
+WEEKLY_TAB = (74, 239)
 # 两个面板的关闭键不在同一个高度：作戰那个在 (1208, 82)，信箱那个在 (1202, 67)。
 DAILY_CLOSE = (1217, 82)
 MAIL_CLOSE = (1202, 67)
+
+# 每週行程下方「達成目標」按钮行与向右滚动（拖动：右 -> 左）。
+WEEKLY_CARD_BTN_AREA = (350, 600, 1200, 653)
+WEEKLY_CARD_BTN_Y = 626
+WEEKLY_CARD_BTN_MIN_W = 60
+WEEKLY_CARD_SCROLL = ((1050, 470), (420, 470))
+WEEKLY_CARD_MAX_SCROLLS = 3
+
+# 每週行程上方里程碑奖励框：橙色亮边且内部未变暗打勾 = 可领取。
+WEEKLY_REWARD_TOP_AREA = (340, 110, 1200, 120)
+WEEKLY_REWARD_CLICK_Y = 152
+WEEKLY_REWARD_MIN_W = 60
+WEEKLY_REWARD_SCROLL = ((1050, 152), (420, 152))
+WEEKLY_REWARD_MAX_SCROLLS = 3
 
 # 两枚「全部領取」的判定区。2026-11-11 维护后 當日行程 的版面变了：按钮往下
 # 挪了 30px（(138,548,431,600) → (142,574)-(340,630)），也不再和「100」
@@ -73,6 +94,14 @@ class ChaoszeroDaily(ChaoszeroUI):
     def daily_appear(self):
         """Returns: bool: 「當日行程」面板开着。"""
         return bool(self.appear(DAILY_TITLE, offset=(20, 20)))
+
+    def weekly_appear(self):
+        """Returns: bool: 「每週行程」面板开着。"""
+        return bool(self.appear(WEEKLY_TITLE, offset=(20, 20), similarity=0.88))
+
+    def schedule_appear(self):
+        """Returns: bool: 「當日行程」或「每週行程」任一页签开着。"""
+        return self.daily_appear() or self.weekly_appear()
 
     def mail_appear(self):
         """Returns: bool: 「信箱」面板开着。"""
@@ -366,6 +395,244 @@ class ChaoszeroDaily(ChaoszeroUI):
             logger.warning('The 全部領取 button is not on screen')
         return False
 
+    # ---------------------------------------------------------------- 每週行程
+
+    def weekly_open(self, timeout=20):
+        """
+        Switch from 當日行程 to the 每週行程 tab inside the 作戰 panel.
+
+        Pages:
+            in: 當日行程 / 每週行程
+            out: 每週行程
+        """
+        timeout = Timer(timeout, count=3).start()
+        tab = Timer(1.5, count=2)
+        for _ in self.loop(timeout=timeout):
+            if self.weekly_appear():
+                logger.info('每週行程 is open')
+                return True
+            if self.ui_additional():
+                continue
+            if self.daily_appear() and tab.reached():
+                tab.reset()
+                self.device.click_record_clear()
+                logger.info('Switch to 每週行程')
+                self.tap_point(*WEEKLY_TAB, name='CHAOSZERO_WEEKLY_TAB')
+        else:
+            logger.warning('Can not switch to 每週行程')
+            return False
+
+    def weekly_task_claim_points(self, image=None):
+        """
+        Find bottom orange `達成目標` button centers on 每週行程.
+
+        Returns:
+            list[tuple[int, int]]: `(x, y)` click targets from left to right.
+        """
+        if image is None:
+            image = self.device.image
+        x1, y1, x2, y2 = WEEKLY_CARD_BTN_AREA
+        band = image[y1:y2, x1:x2].astype(int)
+        sat = (band.max(axis=2) - band.min(axis=2)) > 60
+        cols = sat.sum(axis=0) > 20
+        points = []
+        in_span = False
+        start = 0
+        for i, active in enumerate(cols):
+            if active and not in_span:
+                start, in_span = i, True
+            elif not active and in_span:
+                if i - start >= WEEKLY_CARD_BTN_MIN_W:
+                    points.append(((start + i) // 2 + x1, WEEKLY_CARD_BTN_Y))
+                in_span = False
+        if in_span and len(cols) - start >= WEEKLY_CARD_BTN_MIN_W:
+            points.append(((start + len(cols)) // 2 + x1, WEEKLY_CARD_BTN_Y))
+        return points
+
+    def weekly_reward_claim_points(self, image=None):
+        """
+        Find top claimable milestone reward box centers on 每週行程.
+
+        A claimable milestone box has a bright orange top edge and is not dimmed
+        with a checkmark inside. Clicking any one claimable box collects all
+        reached rewards in a single 「獲得道具」 popup.
+
+        Returns:
+            list[tuple[int, int]]: `(x, y)` click targets from left to right.
+        """
+        if image is None:
+            image = self.device.image
+        x1, y1, x2, y2 = WEEKLY_REWARD_TOP_AREA
+        band = image[y1:y2, x1:x2].astype(int)
+        orange = (
+            (band[:, :, 0] > 230)
+            & (band[:, :, 1] > 140)
+            & (band[:, :, 1] < 215)
+            & (band[:, :, 2] < 110)
+        )
+        cols = orange.any(axis=0)
+        spans = []
+        in_span = False
+        start = 0
+        gap = 0
+        for i, active in enumerate(cols):
+            if active:
+                if not in_span:
+                    start, in_span = i, True
+                gap = 0
+            elif in_span:
+                gap += 1
+                if gap > 8:
+                    if (i - gap) - start >= WEEKLY_REWARD_MIN_W:
+                        spans.append((start + x1, i - gap + x1))
+                    in_span = False
+        if in_span and (len(cols) - gap) - start >= WEEKLY_REWARD_MIN_W:
+            spans.append((start + x1, len(cols) - gap + x1))
+
+        points = []
+        for bx1, bx2 in spans:
+            inner = image[125:185, bx1 + 4:bx2 - 4]
+            if not inner.size:
+                continue
+            chk = inner[25:50].astype(int)
+            chk_px = int(np.count_nonzero((chk[:, :, 0] > 200) & (chk[:, :, 0] - chk[:, :, 2] > 80)))
+            if float(inner.mean()) >= 125 and chk_px < 50:
+                points.append(((bx1 + bx2) // 2, WEEKLY_REWARD_CLICK_Y))
+        return points
+
+    def weekly_claim_tasks(self, timeout=40, max_scrolls=WEEKLY_CARD_MAX_SCROLLS):
+        """
+        Claim all bottom `達成目標` weekly schedule points (no popup), scrolling right if needed.
+
+        Pages:
+            in: 每週行程
+            out: 每週行程
+        """
+        timeout = Timer(timeout, count=3).start()
+        press = Timer(1.2, count=2)
+        claimed = 0
+        scrolls = 0
+        clear_frames = 0
+        last_sig = None
+
+        for _ in self.loop(timeout=timeout):
+            if self.reward_appear():
+                self.reward_close()
+                continue
+            if not self.weekly_appear():
+                continue
+            points = self.weekly_task_claim_points()
+            if points:
+                clear_frames = 0
+                if press.reached():
+                    press.reset()
+                    claimed += 1
+                    x, y = points[0]
+                    logger.info(f'Claim weekly schedule task #{claimed} at ({x}, {y})')
+                    self.device.click_record_clear()
+                    self.tap_point(x, y, name='CHAOSZERO_WEEKLY_TASK_CLAIM')
+                continue
+
+            clear_frames += 1
+            if clear_frames < 2:
+                continue
+            clear_frames = 0
+            sig = self.device.image[320:655, 350:1200][::12, ::12].tobytes()
+            if last_sig is not None and sig == last_sig:
+                logger.info(f'Reached end of weekly task list (claimed={claimed})')
+                return claimed
+            if scrolls >= max_scrolls:
+                logger.info(f'Finished weekly task claims (claimed={claimed}, scrolls={scrolls})')
+                return claimed
+            last_sig = sig
+            scrolls += 1
+            logger.info(f'Scroll weekly tasks right ({scrolls}/{max_scrolls})')
+            self.device.click_record_clear()
+            self.device.drag(WEEKLY_CARD_SCROLL[0], WEEKLY_CARD_SCROLL[1],
+                             name='CHAOSZERO_WEEKLY_TASK_SCROLL')
+            self.wait_until_still((350, 320, 1200, 655), timeout=1.5, skip_first_screenshot=False)
+
+        logger.warning(f'Timed out claiming weekly tasks (claimed={claimed})')
+        return claimed
+
+    def weekly_claim_rewards(self, timeout=30, max_scrolls=WEEKLY_REWARD_MAX_SCROLLS):
+        """
+        Claim reached top milestone rewards on 每週行程 (one tap collects all, pops 「獲得道具」).
+
+        Scrolls the reward bar right if no claimable box is currently visible.
+
+        Pages:
+            in: 每週行程
+            out: 每週行程
+        """
+        timeout = Timer(timeout, count=3).start()
+        claim_tap = Timer(2, count=2)
+        popup_tap = Timer(2, count=2)
+        seen_reward = False
+        clicked = False
+        clear_frames = 0
+        scrolls = 0
+        last_sig = None
+
+        for _ in self.loop(timeout=timeout):
+            if self.reward_appear():
+                seen_reward = True
+                clear_frames = 0
+                if popup_tap.reached():
+                    popup_tap.reset()
+                    self.reward_close()
+                continue
+            if seen_reward:
+                clear_frames += 1
+                if clear_frames >= 2:
+                    logger.info('Weekly milestone reward window closed')
+                    return True
+                continue
+            if not self.weekly_appear():
+                continue
+
+            points = self.weekly_reward_claim_points()
+            if points:
+                clear_frames = 0
+                if not clicked and claim_tap.reached():
+                    claim_tap.reset()
+                    clicked = True
+                    x, y = points[0]
+                    logger.info(f'Claim all weekly milestone rewards at ({x}, {y})')
+                    self.device.click_record_clear()
+                    self.tap_point(x, y, name='CHAOSZERO_WEEKLY_REWARD_CLAIM')
+                continue
+
+            clear_frames += 1
+            if clear_frames < 2:
+                continue
+            if clicked:
+                logger.info('Weekly milestone rewards claimed, no reward window showed up')
+                return True
+            clear_frames = 0
+            sig = self.device.image[105:215, 350:1200][::8, ::8].tobytes()
+            if last_sig is not None and sig == last_sig:
+                logger.info('No claimable weekly milestone rewards')
+                return True
+            if scrolls >= max_scrolls:
+                logger.info('No claimable weekly milestone rewards after scrolling right')
+                return True
+            last_sig = sig
+            scrolls += 1
+            logger.info(f'Scroll weekly milestones right ({scrolls}/{max_scrolls})')
+            self.device.click_record_clear()
+            self.device.drag(WEEKLY_REWARD_SCROLL[0], WEEKLY_REWARD_SCROLL[1],
+                             name='CHAOSZERO_WEEKLY_REWARD_SCROLL')
+            self.wait_until_still((350, 105, 1200, 215), timeout=1.5, skip_first_screenshot=False)
+
+        logger.warning('Timed out claiming weekly milestone rewards')
+        return clicked
+
+    def weekly_claim(self):
+        """Claim weekly schedule task points first (no popup), then top milestone rewards."""
+        self.weekly_claim_tasks()
+        return self.weekly_claim_rewards()
+
     # ---------------------------------------------------------------- 信箱
 
     def mail_open(self, timeout=60):
@@ -472,12 +739,16 @@ class ChaoszeroDaily(ChaoszeroUI):
             logger.info('Not at the lobby, walk back first')
             self.ui_quit_to_main()
 
-        # 1. 當日行程
+        # 1. 當日行程 + 每週行程（同一个作戰面板内切标签，省一次开关面板）
         if self.daily_open():
             self.daily_claim()
-            self.panel_quit(DAILY_CLOSE, self.daily_appear)
+            if self.weekly_open():
+                self.weekly_claim()
+            else:
+                logger.warning('Skip 每週行程, it did not open')
+            self.panel_quit(DAILY_CLOSE, self.schedule_appear)
         else:
-            logger.warning('Skip 當日行程, it did not open')
+            logger.warning('Skip 當日行程 / 每週行程, it did not open')
 
         # 2. 信箱。第一步走砸了也照做：两处的奖励是分开的。
         if self.mail_open():

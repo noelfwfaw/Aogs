@@ -205,3 +205,5 @@ ROGUE_SCULPT_TITLE = Button(area={'chaoszero': (584, 76, 700, 108)}, color={'cha
 SIM_RESUME = Button(area={'chaoszero': (515, 298, 762, 331)}, color={'chaoszero': (207, 208, 211)}, button={'chaoszero': (335, 530, 605, 574)}, file={'chaoszero': './assets/chaoszero/chaoszero/SIM_RESUME.png'})
 
 TRAINING_TITLE = Button(area={'chaoszero': (102, 14, 212, 54)}, color={'chaoszero': (82, 85, 92)}, button={'chaoszero': (102, 14, 212, 54)}, file={'chaoszero': './assets/chaoszero/chaoszero/TRAINING_TITLE.png'})
+
+WEEKLY_TITLE = Button(area={'chaoszero': (144, 66, 246, 98)}, color={'chaoszero': (195, 193, 197)}, button={'chaoszero': (144, 66, 246, 98)}, file={'chaoszero': './assets/chaoszero/chaoszero/WEEKLY_TITLE.png'})

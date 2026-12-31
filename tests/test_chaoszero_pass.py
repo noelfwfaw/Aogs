@@ -247,5 +247,111 @@ class TestChaoszeroPassUpgradeAndRetry(unittest.TestCase):
         task.device.app_stop.assert_not_called()
 
 
+class TestChaoszeroWeeklySchedule(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(server.set_server, server.server)
+        server.set_server('chaoszero')
+        from module.chaoszero import assets
+        for btn in (assets.DAILY_TITLE, assets.WEEKLY_TITLE, assets.REWARD_HINT):
+            self.addCleanup(btn.clear_offset)
+        self.daily_done = load_image('dev_tools/fixtures/chaoszero/daily/daily_done.png')
+        self.weekly_claimable = load_image('dev_tools/fixtures/chaoszero/daily/weekly_claimable.png')
+        self.weekly_ready = load_image('dev_tools/fixtures/chaoszero/daily/weekly_reward_ready.png')
+        self.weekly_popup = load_image('dev_tools/fixtures/chaoszero/daily/weekly_reward_popup.png')
+        self.weekly_claimed = load_image('dev_tools/fixtures/chaoszero/daily/weekly_scrolled_claimed.png')
+
+    def _new_daily_task(self, image):
+        from module.chaoszero.daily import ChaoszeroDaily
+
+        task = ChaoszeroDaily.__new__(ChaoszeroDaily)
+        task.device = Mock()
+        task.device.image = image.copy()
+        task.device.click_record_clear = Mock()
+        task.device.stuck_record_clear = Mock()
+        task.config = Mock()
+        task.interval_timer = {}
+        task.wait_until_still = Mock(return_value=True)
+        return task
+
+    def test_weekly_detection_on_real_fixtures(self):
+        task = self._new_daily_task(self.daily_done)
+        self.assertTrue(task.daily_appear())
+        self.assertFalse(task.weekly_appear())
+        self.assertTrue(task.schedule_appear())
+        self.assertEqual(task.weekly_task_claim_points(), [])
+        self.assertEqual(task.weekly_reward_claim_points(), [])
+
+        task.device.image = self.weekly_claimable
+        self.assertFalse(task.daily_appear())
+        self.assertTrue(task.weekly_appear())
+        self.assertEqual(len(task.weekly_task_claim_points()), 4)
+        self.assertEqual(task.weekly_reward_claim_points(), [])
+
+        task.device.image = self.weekly_ready
+        self.assertTrue(task.weekly_appear())
+        self.assertEqual(task.weekly_task_claim_points(), [])
+        self.assertEqual(task.weekly_reward_claim_points(), [(518, 152), (698, 152), (878, 152)])
+
+        task.device.image = self.weekly_claimed
+        self.assertTrue(task.weekly_appear())
+        self.assertEqual(task.weekly_task_claim_points(), [])
+        self.assertEqual(task.weekly_reward_claim_points(), [])
+
+    def test_weekly_open_switches_from_daily_to_weekly(self):
+        task = self._new_daily_task(self.daily_done)
+        frames = iter([self.daily_done, self.weekly_claimable])
+        task.device.screenshot.side_effect = lambda: setattr(
+            task.device, 'image', next(frames, self.weekly_claimable)
+        )
+        with patch('module.base.timer.time', side_effect=count(100, 1.0)):
+            self.assertTrue(task.weekly_open())
+        names = [c[0][0].name for c in task.device.click.call_args_list]
+        self.assertEqual(names, ['CHAOSZERO_WEEKLY_TAB'])
+
+    def test_weekly_claim_tasks_claims_then_scrolls_right_and_stops_at_end(self):
+        task = self._new_daily_task(self.weekly_claimable)
+        seq = [
+            self.weekly_claimable,
+            self.weekly_ready,
+            self.weekly_ready,
+            self.weekly_ready,
+        ]
+        idx = {'i': 0}
+
+        def next_shot():
+            idx['i'] = min(idx['i'] + 1, len(seq) - 1)
+            task.device.image = seq[idx['i']]
+
+        task.device.screenshot.side_effect = next_shot
+        with patch('module.base.timer.time', side_effect=count(100, 1.5)):
+            claimed = task.weekly_claim_tasks(max_scrolls=2)
+        self.assertEqual(claimed, 1)
+        self.assertEqual(task.device.click.call_count, 1)
+        self.assertEqual(task.device.click.call_args_list[0][0][0].name, 'CHAOSZERO_WEEKLY_TASK_CLAIM')
+        # Should scroll right once, then see unchanged screen and stop
+        self.assertEqual(task.device.drag.call_count, 1)
+
+    def test_weekly_claim_rewards_one_click_and_dismisses_popup(self):
+        task = self._new_daily_task(self.weekly_ready)
+        seq = [
+            self.weekly_ready,
+            self.weekly_popup,
+            self.weekly_popup,
+            self.weekly_claimed,
+            self.weekly_claimed,
+        ]
+        idx = {'i': 0}
+
+        def next_shot():
+            idx['i'] = min(idx['i'] + 1, len(seq) - 1)
+            task.device.image = seq[idx['i']]
+
+        task.device.screenshot.side_effect = next_shot
+        with patch('module.base.timer.time', side_effect=count(100, 1.5)):
+            self.assertTrue(task.weekly_claim_rewards())
+        names = [c[0][0].name for c in task.device.click.call_args_list]
+        self.assertEqual(names, ['CHAOSZERO_WEEKLY_REWARD_CLAIM', 'CHAOSZERO_REWARD_CLOSE'])
+
+
 if __name__ == '__main__':
     unittest.main()

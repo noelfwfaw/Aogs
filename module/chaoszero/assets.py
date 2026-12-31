@@ -215,4 +215,5 @@ from module.chaoszero.asset_overrides import (
     SHOP_SOLD,
     SIM_RESUME,
     TRAINING_TITLE,
+    WEEKLY_TITLE,
 )
