@@ -44,7 +44,7 @@ from module.chaoszero.assets import (ANNOUNCE_CLOSE, ARK_TITLE, ARK_WAR_AUTO, AR
                                      RESULT_CONFIRM, REWARD_HINT,
                                      ROGUE_CLICK_CLOSE, ROGUE_DEFEAT_TIP, ROGUE_DISASTER_TEAM_BADGE,
                                      ROGUE_BATTLE_AUTO_OFF, ROGUE_BATTLE_SPEED_OFF,
-                                     ROGUE_DISASTER_TEAM_TITLE, ROGUE_DREAM_ON,
+                                     ROGUE_DISASTER_TEAM_TITLE, ROGUE_DREAM_OFF, ROGUE_DREAM_ON,
                                      ROGUE_DISTORTION_LABEL, ROGUE_MODE_ENTRY, ROGUE_RESUME,
                                      ROGUE_SEASON_HUB, ROGUE_SEASON_HUB_S6, ROGUE_SEASON_REROLL,
                                      ROGUE_SEASON_TITLE,
@@ -82,6 +82,10 @@ REWARD_CLOSE_POINT = (640, 600)
 # "点任意处"，而画面正中永远不会落在「資源修復」或右上角那排系统键上。
 CHAOSZERO_TAP_CENTRE = Button(area=(540, 300, 740, 420), color=(0, 0, 0),  # alas-lint: allow - a point to tap, there is no image to match
                               button=(540, 300, 740, 420), name='CHAOSZERO_TAP_CENTRE')
+
+# 赛季卡厄思「配置隊伍」页的梦境模式开关相对普通卡厄思右移了约 180px（x=1120..1258）。
+# 普通卡厄思在 x=940..1078，右侧 offset 从 +140 起覆盖 x=1080..1280，与普通版零重叠。
+SEASON_DREAM_OFFSET = (140, -20, 210, 20)
 
 # 唤醒闲置立绘用的点：画面顶部中间。停手二十秒后整个 UI 会收起来只剩一张全屏
 # 立绘，这时候点哪儿都只是"唤醒"，但**正中是人物**，点上去会进角色互动，界面
@@ -308,6 +312,9 @@ class ChaoszeroUI(Maintenance, UI):
             self.appear(ROGUE_TEAM_MODE, offset=(20, 20), similarity=0.9)
             or self.appear(ROGUE_TEAM_MODE_DARK, offset=(20, 20), similarity=0.9)
             or self.appear(ROGUE_DREAM_ON, offset=(20, 20), similarity=0.9)
+            or self.appear(ROGUE_DREAM_OFF, offset=(20, 20), similarity=0.9)
+            or self.appear(ROGUE_DREAM_ON, offset=SEASON_DREAM_OFFSET, similarity=0.9)
+            or self.appear(ROGUE_DREAM_OFF, offset=SEASON_DREAM_OFFSET, similarity=0.9)
             or self.appear(ROGUE_DISTORTION_LABEL, offset=(20, 20), similarity=0.88))
 
     def app_start(self):

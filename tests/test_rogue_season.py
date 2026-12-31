@@ -869,6 +869,199 @@ class SeasonRunReplayTest(unittest.TestCase):
         self.assertTrue(task_norm.rogue_season_difficulty_set(8))
         self.assertEqual([name for name, _ in task_norm.device.clicks], ['ROGUE_SEASON_TAB_NORMAL'])
 
+    def test_no_double_tap_on_season_enter_after_slow_reroll(self):
+        from unittest.mock import patch
+
+        clock = {'t': 100.0}
+        diff_img = frame('s6_diff').copy()
+        team_img = frame('team_on').copy()
+        task = make_task('s6_diff', RogueSeasonDifficulty=8, RogueSeasonSavePt='170pt')
+        task.rogue_season_read_team_save_pt = Mock(return_value=180)
+        task.rogue_dream_set = Mock(return_value=True)
+        task.rogue_distortion_set = Mock(return_value=True)
+
+        def fake_diff_set(diff):
+            clock['t'] += 4.5
+            return True
+
+        def fake_reroll(target_pt, force_reroll=False):
+            clock['t'] += 27.0
+            return True
+
+        task.rogue_season_difficulty_set = Mock(side_effect=fake_diff_set)
+        task.rogue_season_reroll_pt = Mock(side_effect=fake_reroll)
+
+        def replay():
+            # Frame 1: s6_diff detected (`last = 'season-diff'`, resets `press`).
+            yield
+            # Frame 2: +2.1s, `press` ready -> triggers difficulty + reroll (+31.5s) + ROGUE_SEASON_ENTER.
+            clock['t'] += 2.1
+            yield
+            # Frame 3: 0.6s later, still on s6_diff fading out — MUST NOT double-tap.
+            clock['t'] += 0.6
+            yield
+            # Frame 4: 0.6s later, still on s6_diff — still within 2s cooldown.
+            clock['t'] += 0.6
+            yield
+            # Frame 5: transition completes to team_on.
+            clock['t'] += 0.6
+            task.device.image = team_img
+            yield
+
+        task.device.image = diff_img
+        task.loop = Mock(side_effect=lambda **kwargs: replay())
+        with patch('module.base.timer.time', side_effect=lambda: clock['t']):
+            self.assertTrue(task.rogue_enter_team(reselect_world=True))
+
+        enter_clicks = [c for c in task.device.clicks if c[0] == 'ROGUE_SEASON_ENTER']
+        self.assertEqual(len(enter_clicks), 1)
+
+    def test_season_light_team_dream_off_detection_and_toggle(self):
+        from module.chaoszero.assets import ROGUE_DREAM_OFF, ROGUE_TEAM_ENTER
+        from module.chaoszero.rogue.entry import SEASON_DREAM_POINT
+
+        def load_rgb(path):
+            img = cv2.imread(str(path))
+            return cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+
+        # Normal Chaos light team page: rogue_team_appear=True, rogue_season_team_appear=False.
+        normal_light = load_rgb(Path(ROGUE_TEAM_ENTER.file).resolve())
+        t_norm = make_task('s6_diff')
+        t_norm.device.image = normal_light
+        self.assertTrue(t_norm.rogue_team_appear())
+        self.assertFalse(t_norm.rogue_season_team_appear())
+
+        # Simulation/Weekly team page (only TEAM_TITLE, no Chaos markers): both False.
+        from module.chaoszero.assets import TEAM_TITLE
+        sim_team = np.full((720, 1280, 3), 235, dtype=np.uint8)
+        TEAM_TITLE.ensure_template()
+        x1, y1, x2, y2 = TEAM_TITLE.area
+        sim_team[y1:y2, x1:x2] = TEAM_TITLE.image
+        t_sim = make_task('s6_diff')
+        t_sim.device.image = sim_team
+        self.assertFalse(t_sim.rogue_team_appear())
+        self.assertFalse(t_sim.rogue_season_team_appear())
+
+        # Synthetic Season Chaos light-theme team page (Dream Mode OFF, no dark ROGUE_DISTORTION_LABEL).
+        season_light = normal_light.copy()
+        # Erase normal Chaos mode badge (869..981, 64..88) and normal Dream switch (942..1078, 15..56).
+        season_light[10:92, 860:1085] = season_light[10:92, 760:860].mean(axis=(0, 1)).astype(np.uint8)
+        ROGUE_DREAM_OFF.ensure_template()
+        ox1, oy1, ox2, oy2 = ROGUE_DREAM_OFF.area
+        w, h = ox2 - ox1, oy2 - oy1
+        season_light[oy1:oy1 + h, 1122:1122 + w] = ROGUE_DREAM_OFF.image
+
+        t_season = make_task('s6_diff', RogueDreamMode='開啟', RogueDistortionAdapt=False, RogueSeasonSavePt='關閉')
+        t_season.device.image = season_light
+        self.assertTrue(t_season.rogue_team_appear())
+        self.assertTrue(t_season.rogue_season_team_appear())
+        self.assertIs(t_season.rogue_dream_state(), False)
+
+        # Full transition: s6_diff -> light-theme Season team -> toggle Dream ON -> team_on.
+        t_season.device.image = paint_glow_at(frame('s6_diff'), SEASON_TIER_Y[8])
+        t_season.wait_until_still = Mock(return_value=True)
+        t_season.rogue_season_read_team_save_pt = Mock(return_value=180)
+
+        def on_click(btn):
+            if btn.name == 'ROGUE_SEASON_ENTER':
+                t_season.device.image = season_light.copy()
+            elif btn.name == 'ROGUE_DREAM':
+                t_season.device.image = frame('team_on').copy()
+
+        t_season.device.on_click = on_click
+        self.assertTrue(t_season.rogue_enter_team(reselect_world=True))
+        dream_clicks = [b for name, b in t_season.device.clicks if name == 'ROGUE_DREAM']
+        self.assertEqual(len(dream_clicks), 1)
+        cx = (dream_clicks[0][0] + dream_clicks[0][2]) // 2
+        cy = (dream_clicks[0][1] + dream_clicks[0][3]) // 2
+        self.assertTrue(abs(cx - SEASON_DREAM_POINT[0]) <= 10)
+        self.assertTrue(abs(cy - SEASON_DREAM_POINT[1]) <= 10)
+
+    def test_entry_modals_confirm_dialogs_and_unknown_dump(self):
+        from unittest.mock import patch
+        from module.chaoszero.assets import DIALOG_CONFIRM, DIALOG_ENTER, DIALOG_HIGHER_ENTER
+
+        # 1. rogue_enter_team() advances guide modals and closes season popups before reaching team_on.
+        pages = ['s6_guide_next', 's6_guide_confirm', 's6_task_complete', 'team_on']
+        task = make_task(pages[0], RogueSeasonSavePt='關閉', RogueDistortionAdapt=False)
+        task.rogue_dream_set = Mock(return_value=True)
+        task.rogue_distortion_set = Mock(return_value=True)
+
+        def on_modal_click(btn):
+            if btn.name == 'ROGUE_GUIDE_NEXT':
+                task.device.image = frame('s6_guide_confirm').copy()
+            elif btn.name == 'ROGUE_GUIDE_CONFIRM':
+                task.device.image = frame('s6_task_complete').copy()
+            elif btn.name == 'ROGUE_SEASON_POPUP':
+                task.device.image = frame('team_on').copy()
+
+        task.device.on_click = on_modal_click
+        self.assertTrue(task.rogue_enter_team(reselect_world=False))
+        self.assertEqual(
+            [name for name, _ in task.device.clicks],
+            ['ROGUE_GUIDE_NEXT', 'ROGUE_GUIDE_CONFIRM', 'ROGUE_SEASON_POPUP'],
+        )
+
+        # 2. rogue_enter() confirms DIALOG_ENTER, DIALOG_CONFIRM, and DIALOG_HIGHER_ENTER before run starts.
+        def synth_dialog(btn):
+            img = np.zeros((720, 1280, 3), dtype=np.uint8)
+            btn.ensure_template()
+            x1, y1, x2, y2 = btn.area
+            img[y1:y2, x1:x2] = btn.image
+            return img
+
+        dlg_enter_img = synth_dialog(DIALOG_ENTER)
+        dlg_confirm_img = synth_dialog(DIALOG_CONFIRM)
+        dlg_higher_img = synth_dialog(DIALOG_HIGHER_ENTER)
+        in_run_img = np.zeros((720, 1280, 3), dtype=np.uint8)
+
+        t_enter = make_task('team_on')
+        t_enter.rogue_enter_team = Mock(return_value=True)
+        t_enter.rogue_handle_dream_notice = Mock(return_value=False)
+        t_enter.rogue_outside_appear = Mock(return_value=False)
+        t_enter.rogue_primary_point = Mock(side_effect=lambda: (1180, 660) if t_enter.device.image is in_run_img else None)
+        for name in ('rogue_story_appear', 'rogue_choice_appear', 'rogue_battle_appear',
+                     'rogue_herald_appear', 'rogue_option_points', 'rogue_equip_appear',
+                     'rogue_rest_appear', 'rogue_copy_appear', 'rogue_remove_appear',
+                     'rogue_season_popup_appear', 'rogue_guide_appear', 'rogue_cooking_appear',
+                     'rogue_map_appear'):
+            setattr(t_enter, name, Mock(return_value=False))
+
+        seq = [frame('team_on').copy(), dlg_enter_img, dlg_confirm_img, dlg_higher_img, in_run_img]
+        def enter_replay():
+            for img in seq:
+                t_enter.device.image = img
+                yield
+
+        t_enter.loop = Mock(side_effect=lambda **kwargs: enter_replay())
+        with patch('module.chaoszero.rogue.entry.Timer'):
+            self.assertTrue(t_enter.rogue_enter())
+        self.assertEqual(
+            [name for name, _ in t_enter.device.clicks],
+            ['ROGUE_TEAM_ENTER', 'DIALOG_ENTER', 'DIALOG_CONFIRM', 'DIALOG_HIGHER_ENTER'],
+        )
+
+        # 3. Both rogue_enter_team() and rogue_enter() call rogue_dump_unknown() on WAKE_TRIES abort.
+        blank = np.zeros((720, 1280, 3), dtype=np.uint8)
+        t_unk = make_task('team_on')
+        t_unk.device.image = blank
+        t_unk.rogue_dump_unknown = Mock()
+        t_unk.loop = Mock(side_effect=lambda **kwargs: (None for _ in range(10)))
+        with patch('module.chaoszero.rogue.entry.Timer'):
+            self.assertFalse(t_unk.rogue_enter_team())
+        t_unk.rogue_dump_unknown.assert_called_once()
+
+        t_unk2 = make_task('team_on')
+        t_unk2.device.image = blank
+        t_unk2.rogue_enter_team = Mock(return_value=True)
+        t_unk2.rogue_handle_dream_notice = Mock(return_value=False)
+        t_unk2.rogue_outside_appear = Mock(return_value=True)
+        t_unk2.rogue_dump_unknown = Mock()
+        t_unk2.loop = Mock(side_effect=lambda **kwargs: (None for _ in range(10)))
+        with patch('module.chaoszero.rogue.entry.Timer'):
+            self.assertFalse(t_unk2.rogue_enter())
+        t_unk2.rogue_dump_unknown.assert_called_once()
+
 
 if __name__ == '__main__':
     unittest.main()

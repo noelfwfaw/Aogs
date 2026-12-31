@@ -6,12 +6,13 @@ import numpy as np
 
 from module.base.timer import Timer
 from module.chaoszero.assets import (
-    DIALOG_ENTER, ROGUE_DISTORTION_LABEL, ROGUE_DREAM_NOTICE, ROGUE_DREAM_OFF, ROGUE_DREAM_OK,
-    ROGUE_DREAM_ON, ROGUE_MODE_ENTRY, ROGUE_SEASON_HUB, ROGUE_SEASON_HUB_S6, ROGUE_SEASON_REROLL,
-    ROGUE_SEASON_TITLE, ROGUE_WORLD_ENTER, ROGUE_WORLD_JIANGLIN, ROGUE_WORLD_LANHU,
-    ROGUE_WORLD_LIST, ROGUE_WORLD_SHENPAN, ROGUE_WORLD_SHUANG, ROGUE_WORLD_WUZHI, TEAM_TITLE,
+    DIALOG_CONFIRM, DIALOG_ENTER, DIALOG_HIGHER_ENTER, ROGUE_DISTORTION_LABEL, ROGUE_DREAM_NOTICE,
+    ROGUE_DREAM_OFF, ROGUE_DREAM_OK, ROGUE_DREAM_ON, ROGUE_MODE_ENTRY, ROGUE_SEASON_HUB,
+    ROGUE_SEASON_HUB_S6, ROGUE_SEASON_REROLL, ROGUE_SEASON_TITLE, ROGUE_WORLD_ENTER,
+    ROGUE_WORLD_JIANGLIN, ROGUE_WORLD_LANHU, ROGUE_WORLD_LIST, ROGUE_WORLD_SHENPAN,
+    ROGUE_WORLD_SHUANG, ROGUE_WORLD_WUZHI, TEAM_TITLE,
 )
-from module.chaoszero.chaoszero_ui import CHAOSZERO_WAKE
+from module.chaoszero.chaoszero_ui import CHAOSZERO_WAKE, SEASON_DREAM_OFFSET
 from module.chaoszero.page import page_main
 from module.chaoszero.rogue.events import SEASON_WORLDS
 from module.exception import RequestHumanTakeover
@@ -118,6 +119,7 @@ DISTORTION_POINT = (764, 61)
 DISTORTION_ORANGE_MIN = 400
 DISTORTION_TRIES = 4
 SEASON_DREAM_POINT = (1189, 35)
+SEASON_POPUP_CLOSE = (640, 668)
 
 # 客户端断线恢复弹窗：`撤退`(470,508) 会弃掉这一局，只点 `繼續進行`(815,508)。
 RESUME_CONTINUE_POINT = (815, 551)
@@ -225,9 +227,11 @@ class RogueEntry:
         return False
 
     def rogue_season_team_appear(self):
-        """Whether the Season Chaos 配置隊伍 screen (with 扭曲適應) is up."""
-        return (self.appear(TEAM_TITLE, offset=(20, 20), similarity=0.9)
-                and self.appear(ROGUE_DISTORTION_LABEL, offset=(20, 20), similarity=0.88))
+        """Whether the Season Chaos 配置隊伍 screen is up (扭曲適應 or right-shifted Dream switch)."""
+        return self.appear(TEAM_TITLE, offset=(20, 20), similarity=0.9) and (
+            self.appear(ROGUE_DISTORTION_LABEL, offset=(20, 20), similarity=0.88)
+            or self.appear(ROGUE_DREAM_ON, offset=SEASON_DREAM_OFFSET, similarity=0.9)
+            or self.appear(ROGUE_DREAM_OFF, offset=SEASON_DREAM_OFFSET, similarity=0.9))
 
     def rogue_season_hub_appear(self):
         """Whether the Season Chaos hub (< 銀河系災害 / 關於不朽的假說) is on screen."""
@@ -262,7 +266,7 @@ class RogueEntry:
                 None when the switch is not on screen (page still painting, or
                 the mode is not unlocked yet).
         """
-        offset = (200, 20) if self.rogue_season_team_appear() else (20, 20)
+        offset = SEASON_DREAM_OFFSET if self.rogue_season_team_appear() else (20, 20)
         if self.appear(ROGUE_DREAM_ON, offset=offset, similarity=0.9):
             return True
         if self.appear(ROGUE_DREAM_OFF, offset=offset, similarity=0.9):
@@ -763,15 +767,28 @@ class RogueEntry:
         for _ in self.loop(timeout=Timer(timeout, count=1)):
             self.device.stuck_record_clear()
             if self.ui_additional():
+                idle.reset()
                 continue
             if self.rogue_handle_dream_notice(press):
+                idle.reset()
                 continue
             if self.rogue_resume_appear():
+                idle.reset()
                 if press.reached():
                     press.reset()
                     logger.info('Client reconnected, continue the run')
                     self.tap_point(RESUME_CONTINUE_POINT[0], RESUME_CONTINUE_POINT[1],
                                    name='ROGUE_RESUME')
+                continue
+            if self.handle_rogue_guide(press):
+                idle.reset()
+                continue
+            if self.rogue_season_popup_appear():
+                idle.reset()
+                if press.reached():
+                    press.reset()
+                    logger.info('Close the Season Chaos popup, tap (%s, %s)' % SEASON_POPUP_CLOSE)
+                    self.tap_point(*SEASON_POPUP_CLOSE, name='ROGUE_SEASON_POPUP')
                 continue
 
             page = self._rogue_detect_entry_page()
@@ -790,6 +807,7 @@ class RogueEntry:
                         return True
                     last = None
                     press.reset()
+                    idle.reset()
                     continue
 
             if page != last:
@@ -803,6 +821,7 @@ class RogueEntry:
                     idle.reset()
                     wakes += 1
                     if wakes > WAKE_TRIES:
+                        self.rogue_dump_unknown()
                         logger.warning('The screen is not on the entry chain, stop walking')
                         return False
                     logger.info('No page recognized, wake the screen')
@@ -810,13 +829,17 @@ class RogueEntry:
                 continue
             if not press.reached():
                 continue
-            press.reset()
 
             if is_season:
                 self._rogue_act_entry_season(page, state)
             else:
                 self._rogue_act_entry_normal(page, world, state)
+            # Reset after blocking sub-actions (difficulty/reroll/world select) so a
+            # long sub-loop cannot leave `press` expired and double-tap the next button.
+            press.reset()
+            idle.reset()
 
+        self.rogue_dump_unknown()
         logger.warning('Never got to the team page, the entry chain moved')
         return False
 
@@ -853,7 +876,11 @@ class RogueEntry:
 
             page = None
             if self.appear(DIALOG_ENTER, offset=(20, 20), similarity=0.92):
-                page = 'dialog'
+                page = 'dialog-enter'
+            elif self.appear(DIALOG_CONFIRM, offset=(20, 20), similarity=0.92):
+                page = 'dialog-confirm'
+            elif self.appear(DIALOG_HIGHER_ENTER, offset=(20, 20), similarity=0.92):
+                page = 'dialog-higher'
             elif self.rogue_team_appear():
                 page = 'team'
 
@@ -882,6 +909,7 @@ class RogueEntry:
                     idle.reset()
                     wakes += 1
                     if wakes > WAKE_TRIES:
+                        self.rogue_dump_unknown()
                         logger.warning('The screen is not on the entry chain, stop entering')
                         return False
                     logger.info('No page recognized, wake the screen')
@@ -893,8 +921,13 @@ class RogueEntry:
 
             if page == 'team':
                 self.tap_point(*TEAM_ENTER_POINT, name='ROGUE_TEAM_ENTER')
-            else:
+            elif page == 'dialog-enter':
                 self.device.click(DIALOG_ENTER)  # alas-lint: allow - guarded by the appear() that chose this branch
+            elif page == 'dialog-confirm':
+                self.device.click(DIALOG_CONFIRM)  # alas-lint: allow - guarded by the appear() that chose this branch
+            elif page == 'dialog-higher':
+                self.device.click(DIALOG_HIGHER_ENTER)  # alas-lint: allow - guarded by the appear() that chose this branch
 
+        self.rogue_dump_unknown()
         logger.warning('Never got into a run, the entry chain moved')
         return False

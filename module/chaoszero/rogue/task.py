@@ -43,7 +43,7 @@ from module.chaoszero.assets import (
 from module.chaoszero.chaoszero_ui import ChaoszeroUI
 from module.chaoszero.page import page_main
 from module.chaoszero.rogue.cooking import RogueCooking
-from module.chaoszero.rogue.entry import RESUME_CONTINUE_POINT, RogueEntry
+from module.chaoszero.rogue.entry import RESUME_CONTINUE_POINT, SEASON_POPUP_CLOSE, RogueEntry
 from module.chaoszero.rogue.event_ui import RogueEventUI
 from module.chaoszero.rogue.events import SEASON_WORLDS
 from module.chaoszero.ocr import ChaoszeroOcr
@@ -353,7 +353,6 @@ FATE_OK_POINT = (1103, 669)
 # 装备页三行战斗员（y≈216/352/489），点行选中再点確認。
 TEAM_POINTS = ((936, 216), (936, 352), (936, 489))
 
-SEASON_POPUP_CLOSE = (640, 668)
 ENGRAVE_CARD_POINT = (640, 610)
 ENGRAVE_CONFIRM_POINT = (640, 688)
 ENGRAVE_CHECK_AREA = (620, 670, 660, 706)
