@@ -54,6 +54,7 @@ MANAGER_REWARD_TAP = Button(area=(600, 660, 640, 700), color=(0, 0, 0),  # alas-
 
 MANAGER_BUTTON_TIMEOUT = 5
 MANAGER_REWARD_TIMEOUT = 15
+MANAGER_POST_RUN_TIMEOUT = 10
 MANAGER_RUN_TIMEOUT = 180
 MANAGER_TAP_INTERVAL = 2
 MANAGER_RESULT_TIMEOUT = 30
@@ -206,12 +207,18 @@ class BrowndustManager(ManagerHuntMixin, BrowndustUI):
         clicks = 1
         tap = Timer(MANAGER_TAP_INTERVAL).start()
         retry = Timer(MANAGER_RETRY_INTERVAL).start()
+        dimmed = Timer(MANAGER_REWARD_TIMEOUT, count=5)
+        post_run = Timer(MANAGER_POST_RUN_TIMEOUT, count=5)
 
         for _ in self.loop(skip_first=False, timeout=MANAGER_RUN_TIMEOUT):
             if self.handle_payment_error() or self.handle_abnormal_battle():
+                dimmed.clear()
+                post_run.clear()
                 continue
             if self.appear(HUNT_REWARD, offset=(20, 20)):
                 reward_seen = True
+                dimmed.clear()
+                post_run.clear()
                 self.device.stuck_record_clear()
                 if tap.reached():
                     tap.reset()
@@ -220,26 +227,42 @@ class BrowndustManager(ManagerHuntMixin, BrowndustUI):
                 continue
             if self.manager_is_running():
                 running_seen = True
+                dimmed.clear()
+                post_run.clear()
                 self.device.stuck_record_clear()
                 retry.reset()
                 continue
             if self.ui_page_appear(page_manager, offset=(20, 20)):
-                if reward_seen or running_seen:
+                if reward_seen:
                     self.wait_until_still(MANAGER_PILL_LEFT_AREA, timeout=1)
                     if self.manager_is_running() or self.appear(HUNT_REWARD, offset=(20, 20)):
                         continue
                     return True
-                if not self.manager_claim_available():
+                if running_seen:
+                    post_run.start()
+                    if post_run.reached():
+                        logger.info('No reward screen after 每日结算 finished running')
+                        return True
+                    continue
+                if (
+                    self.appear(MANAGER_CLAIM, offset=MANAGER_CLAIM_OFFSET)
+                    and self.ui_bright_count(MANAGER_CLAIM.button, MANAGER_CLAIM_LUMA) >= MANAGER_CLAIM_PIXELS
+                ):
+                    dimmed.clear()
+                    if retry.reached():
+                        if clicks >= MANAGER_EXECUTE_RETRIES:
+                            logger.warning('一键进行 did not take effect after retries')
+                            return False
+                        clicks += 1
+                        retry.reset()
+                        logger.info(f'Retry pressing 一键进行 ({clicks}/{MANAGER_EXECUTE_RETRIES})')
+                        self.device.click(MANAGER_CLAIM)  # alas-lint: allow - button is still bright on clean page
+                    continue
+                dimmed.start()
+                retry.reset()
+                if dimmed.reached():
                     logger.info('No reward screen, 一键进行 dimmed after click')
                     return True
-                if retry.reached():
-                    if clicks >= MANAGER_EXECUTE_RETRIES:
-                        logger.warning('一键进行 did not take effect after retries')
-                        return False
-                    clicks += 1
-                    retry.reset()
-                    logger.info(f'Retry pressing 一键进行 ({clicks}/{MANAGER_EXECUTE_RETRIES})')
-                    self.device.click(MANAGER_CLAIM)  # alas-lint: allow - button is still bright on clean page
 
         logger.warning('Timed out waiting for 每日结算 to finish')
         return False

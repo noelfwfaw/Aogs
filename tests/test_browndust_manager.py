@@ -408,6 +408,68 @@ class BrowndustManagerTest(unittest.TestCase):
         task.device.stuck_record_clear.assert_called()
         self.assertEqual([c[0][0] for c in task.device.click.call_args_list], [MANAGER_REWARD_TAP])
 
+    def test_wait_execution_done_waits_past_early_dim_and_post_run_gap(self):
+        bright = _build_page(claim_bright=True)
+        done = _build_page(claim_bright=False)
+        reward = _build_page(claim_bright=False, with_reward=True)
+        running = np.zeros((720, 1280, 3), dtype=np.uint8)
+        MANAGER_TITLE.ensure_template()
+        MANAGER_RUNNING.ensure_template()
+        tx1, ty1, tx2, ty2 = MANAGER_TITLE.area
+        running[ty1:ty2, tx1:tx2] = MANAGER_TITLE.image
+        rx1, ry1, rx2, ry2 = MANAGER_RUNNING.area
+        running[ry1:ry2, rx1:rx2] = MANAGER_RUNNING.image
+
+        # 1. Early dim (repro 2026-12-31 14:34:47): dimmed for ~10s before reward appears.
+        task1 = _make_task(image=bright)
+        frames1 = iter([done] * 10 + [reward, reward, done])
+        now1 = [100.0]
+
+        def shot1():
+            now1[0] += 1.0
+            task1.device.image = next(frames1, done)
+
+        task1.device.screenshot.side_effect = shot1
+        with patch('module.base.timer.time', side_effect=lambda: now1[0]):
+            self.assertTrue(task1.manager_execute_once())
+        self.assertEqual(
+            [c[0][0] for c in task1.device.click.call_args_list],
+            [MANAGER_CLAIM, MANAGER_REWARD_TAP],
+        )
+
+        # 2. Post-running gap: overlay clears ~3s before delayed reward popup arrives.
+        task2 = _make_task(image=running)
+        frames2 = iter([running, done, done, done, reward, done])
+        now2 = [200.0]
+
+        def shot2():
+            now2[0] += 1.0
+            task2.device.image = next(frames2, done)
+
+        task2.device.screenshot.side_effect = shot2
+        with patch('module.base.timer.time', side_effect=lambda: now2[0]):
+            self.assertTrue(task2.manager_execute_once())
+        self.assertEqual(
+            [c[0][0] for c in task2.device.click.call_args_list],
+            [MANAGER_REWARD_TAP],
+        )
+
+        # 3. Truly no reward: stays dimmed >15s (>=5 frames) -> returns True with 1 claim click.
+        task3 = _make_task(image=bright)
+        now3 = [300.0]
+
+        def shot3():
+            now3[0] += 1.0
+            task3.device.image = done
+
+        task3.device.screenshot.side_effect = shot3
+        with patch('module.base.timer.time', side_effect=lambda: now3[0]):
+            self.assertTrue(task3.manager_execute_once())
+        self.assertEqual(
+            [c[0][0] for c in task3.device.click.call_args_list],
+            [MANAGER_CLAIM],
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

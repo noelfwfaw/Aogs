@@ -89,10 +89,14 @@ def classify_result(text):
         text (str): Han characters read from the alert, may be empty.
 
     Returns:
-        str: One of `REDEEMED` / `USED` / `INVALID` / `EXPIRED` / `FAILED`.
+        str or None: One of `REDEEMED` / `USED` / `INVALID` / `EXPIRED` /
+            `FAILED`, or `None` for a transient network error that should be
+            retried later without marking the ledger.
     """
     if not text:
         return FAILED
+    if any(kw in text for kw in ('不稳定', '网络', '检查目前', '暂时', '超时')):
+        return None
     if '已使用' in text or '使用完毕' in text:
         return USED
     if '输入完毕' in text or '登录游戏' in text:
@@ -306,6 +310,9 @@ class BrowndustRedeem(BrowndustUI, CouponPage, CouponInput):
             return None
 
         status = classify_result(said)
+        if status is None:
+            logger.warning(f'Coupon {text}: temporary network error, will retry later')
+            return None
         logger.info(f'Coupon {text}: {status}')
         return status
 
@@ -445,7 +452,7 @@ class BrowndustRedeem(BrowndustUI, CouponPage, CouponInput):
 
         return (x + width // 2, y + height // 2)
 
-    def coupon_answer(self, timeout=10):
+    def coupon_answer(self, timeout=15):
         """
         Wait for the system alert, read it and press 确定.
 
