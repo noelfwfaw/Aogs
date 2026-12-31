@@ -694,6 +694,94 @@ class TestRoute(unittest.TestCase):
                     self.assertFalse(plan_task.rogue_route_plan())
                 self.assertEqual(plan_task.route_retry, expected_retry)
 
+    def test_rogue_quit_treats_crash_page_before_clicking_purple_next(self):
+        for cure_enabled in (True, False):
+            with self.subTest(cure_enabled=cure_enabled):
+                step = {'i': 0}
+                events = []
+                task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+                task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(RogueCure=cure_enabled))
+                task.interval_timer = {}
+                task.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8), has_cached_image=True)
+                task.tap_point = Mock(side_effect=lambda *_a, name=None, **_kw: events.append(name))
+                task.rogue_crash_handle = Mock(side_effect=lambda: events.append('CURE') or True)
+                task.rogue_outside_appear = lambda: step['i'] >= 2
+                task.appear = Mock(return_value=False)
+                task.rogue_item_appear = Mock(return_value=False)
+                task.rogue_handle_dream_notice = Mock(return_value=False)
+                task.rogue_dialog_point = Mock(return_value=None)
+                task.rogue_crash_appear = lambda: step['i'] == 0
+                task.rogue_purple_point = lambda: (1130, 660) if step['i'] < 2 else None
+                task.rogue_settlement_page = Mock(return_value='result')
+                task.rogue_primary_point = Mock(return_value=None)
+
+                def fake_loop(**_kwargs):
+                    for idx in range(3):
+                        step['i'] = idx
+                        yield None
+
+                task.loop = fake_loop
+                real_timer = rogue.Timer
+                with patch.object(
+                        rogue, 'Timer',
+                        side_effect=lambda limit, count=0: (
+                            real_timer(0, count=0) if limit == 2 else real_timer(limit, count=count)
+                        )):
+                    self.assertTrue(task.rogue_quit(discard_saves=True))
+
+                if cure_enabled:
+                    task.rogue_crash_handle.assert_called_once()
+                    self.assertEqual(events, ['CURE', 'ROGUE_PURPLE'])
+                else:
+                    task.rogue_crash_handle.assert_not_called()
+                    self.assertEqual(events, ['ROGUE_PURPLE', 'ROGUE_PURPLE'])
+
+    def test_rogue_enter_treats_forced_trauma_notice_when_cure_enabled(self):
+        trauma = capture('dream_notice_trauma.png')
+        in_run = np.zeros((720, 1280, 3), dtype=np.uint8)
+        for cure_enabled in (True, False):
+            with self.subTest(cure_enabled=cure_enabled):
+                frames = [trauma.copy(), in_run]
+                task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+                task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(RogueCure=cure_enabled))
+                task.interval_timer = {}
+                task.device = Mock(image=frames[0], has_cached_image=True)
+                task.tap_point = Mock()
+                task.rogue_enter_team = Mock(return_value=True)
+                task.rogue_crash_handle = Mock(return_value=True)
+                task.rogue_outside_appear = Mock(return_value=False)
+                task.rogue_primary_point = Mock(side_effect=lambda: (1180, 660) if task.device.image is in_run else None)
+                for name in (
+                    'rogue_story_appear', 'rogue_choice_appear', 'rogue_battle_appear',
+                    'rogue_herald_appear', 'rogue_option_points', 'rogue_equip_appear',
+                    'rogue_rest_appear', 'rogue_copy_appear', 'rogue_remove_appear',
+                    'rogue_season_popup_appear', 'rogue_guide_appear', 'rogue_cooking_appear',
+                    'rogue_map_appear',
+                ):
+                    setattr(task, name, Mock(return_value=False))
+
+                def fake_loop(**_kwargs):
+                    for img in frames:
+                        task.device.image = img
+                        yield img
+
+                task.loop = fake_loop
+                real_timer = rogue_entry.Timer
+                with patch.object(
+                        rogue_entry, 'Timer',
+                        side_effect=lambda limit, count=0: (
+                            real_timer(0, count=0) if limit == 2 else real_timer(limit, count=count)
+                        )):
+                    self.assertTrue(task.rogue_enter())
+
+                if cure_enabled:
+                    task.rogue_crash_handle.assert_called_once()
+                    self.assertEqual(task.rogue_enter_team.call_args_list[-1], call(reselect_world=False))
+                    task.device.click.assert_not_called()
+                else:
+                    task.rogue_crash_handle.assert_not_called()
+                    task.device.click.assert_called_once_with(assets.ROGUE_DREAM_OK)
+
 
 if __name__ == '__main__':
     unittest.main()

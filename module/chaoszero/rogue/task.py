@@ -4689,6 +4689,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         menus = MENU_TRIES
         retreat = False
         confirm_sent = False
+        cure_attempted = False
         self.settlement_title_wait = None
         self.device.click_record_clear()
         self.device.stuck_record_clear()
@@ -4713,6 +4714,17 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     press.reset()
                     logger.info('Close the reward popup over the save page')
                     self.tap_point(*CUTSCENE_POINT, name='ROGUE_ITEM')
+                continue
+
+            # 撤退结算后若角色崩溃（`觸發精神異常` / 强制梦境页），优先点绿色 `治療中心` 治疗，
+            # 避免下面的紫色按钮分支直接点 `下一步` 把崩溃角色带进下一局。
+            if not cure_attempted and self.rogue_cure_enabled() and self.rogue_crash_appear():
+                if press.reached():
+                    press.reset()
+                    cure_attempted = True
+                    self.rogue_crash_handle()
+                    self.device.click_record_clear()
+                    self.device.stuck_record_clear()
                 continue
 
             # 梦境模式的说明页会挡在撤退面板前面。

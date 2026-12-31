@@ -40,6 +40,11 @@ class RogueTreatment:
     以及肉鸽任务的 rogue_count、rogue_dialog_point、rogue_story_appear。
     """
 
+    def rogue_cure_enabled(self):
+        """Whether automatic treatment (`RogueCure`) is enabled in config."""
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        return bool(getattr(rogue_cfg, 'RogueCure', False))
+
     def rogue_cure_appear(self):
         """
         Whether this is the `諮商紀錄` page (the room list where a crashed operative

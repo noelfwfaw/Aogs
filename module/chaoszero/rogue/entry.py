@@ -15,6 +15,7 @@ from module.chaoszero.assets import (
 from module.chaoszero.chaoszero_ui import CHAOSZERO_WAKE, SEASON_DREAM_OFFSET
 from module.chaoszero.page import page_main
 from module.chaoszero.rogue.events import SEASON_WORLDS
+from module.chaoszero.rogue.treatment import CURE_BACK_POINT
 from module.exception import RequestHumanTakeover
 from module.logger import logger
 
@@ -299,9 +300,19 @@ class RogueEntry:
             bool: If the switch ends up in the wanted state.
         """
         press = Timer(2, count=2)
+        cure_attempted = False
 
         for _ in self.loop(timeout=Timer(20, count=1)):
             self.device.stuck_record_clear()
+
+            if not cure_attempted and self.rogue_cure_enabled() and self.rogue_crash_appear():
+                if press.reached():
+                    press.reset()
+                    cure_attempted = True
+                    self.rogue_crash_handle()
+                    self.device.click_record_clear()
+                    self.device.stuck_record_clear()
+                continue
 
             if self.rogue_handle_dream_notice(press):
                 continue
@@ -773,11 +784,33 @@ class RogueEntry:
             'force_reroll': False,
         }
         wakes = 0
+        cure_attempted = False
 
         for _ in self.loop(timeout=Timer(timeout, count=1)):
             self.device.stuck_record_clear()
             if self.ui_additional():
                 idle.reset()
+                continue
+            if not cure_attempted and self.rogue_cure_enabled() and self.rogue_crash_appear():
+                idle.reset()
+                if press.reached():
+                    press.reset()
+                    cure_attempted = True
+                    self.rogue_crash_handle()
+                    self.device.click_record_clear()
+                    self.device.stuck_record_clear()
+                continue
+            if self.rogue_cure_enabled() and self.rogue_cure_appear():
+                idle.reset()
+                if press.reached():
+                    press.reset()
+                    if self.rogue_cure_none():
+                        logger.info('Nobody is waiting for treatment, leave the center')
+                        self.tap_point(*CURE_BACK_POINT, name='ROGUE_CURE_BACK')
+                    else:
+                        self.cure_run()
+                    self.device.click_record_clear()
+                    self.device.stuck_record_clear()
                 continue
             if self.rogue_handle_dream_notice(press):
                 idle.reset()
@@ -883,9 +916,27 @@ class RogueEntry:
         press = Timer(2, count=2)
         idle = Timer(5, count=2)
         wakes = 0
+        cure_attempted = False
 
         for _ in self.loop(timeout=180):
             self.device.stuck_record_clear()
+
+            if not cure_attempted and self.rogue_cure_enabled() and self.rogue_crash_appear():
+                if press.reached():
+                    press.reset()
+                    cure_attempted = True
+                    treated = self.rogue_crash_handle()
+                    self.device.click_record_clear()
+                    self.device.stuck_record_clear()
+                    if treated:
+                        # Returning from 治療中心 may land on team (with Dream unlocked) or lobby/hub.
+                        if not self.rogue_enter_team(reselect_world=False):
+                            return False
+                        last = None
+                        press.reset()
+                        idle.reset()
+                        wakes = 0
+                continue
 
             # 梦境模式开着时，点 `進入` 会先弹一整页说明（四项效果 + 紫色 `確認`）。
             # 不认它就会被后面的判据当成局内页面（2026-11-14 14:04 实拍）。
