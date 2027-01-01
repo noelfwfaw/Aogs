@@ -73,7 +73,7 @@ ChaoszeroWeekly:
 
 ChaoszeroRogue:
   args:
-    # Route & start
+    # Tier 1: Start, Difficulty & Schedule
     RogueWorld:
       value: 霧之城市
       option:
@@ -93,14 +93,62 @@ ChaoszeroRogue:
       value: 開啟
       option: [ 開啟, 關閉, 保持不變 ]
     RogueDistortionAdapt: true
-    RogueRoute:
-      value: 均衡
-      option: [ 均衡, 优先进攻, 优先事件 ]
-    RogueAvoidElite: true
-    RogueHerald:
+    RogueSaveKeep:
+      value: 0
+      option: [ 0, 1, 2, 3 ]
+    RogueRuns: 1
+    RogueLoop: true
+    RogueCure: true
+    # Tier 2: Deck Builder & Floor-1 Screening
+    RogueSlot1Member:
+      dt: input
+      hide: true
+      value: ''
+    RogueSlot2Member:
+      dt: input
+      hide: true
+      value: ''
+    RogueSlot3Member:
+      dt: input
+      hide: true
+      value: ''
+    RogueSparkFilter:
+      dt: textarea
+      hide: true
+      value: ''
+    RogueGodSparkFilter:
+      dt: textarea
+      hide: true
+      value: ''
+    RogueDelete:
+      dt: input
+      hide: true
+      value: 3
+    RogueDeleteFilter:
+      dt: textarea
+      hide: true
+      value: ''
+    RogueCopyCard:
+      dt: input
+      hide: true
+      value: 劍之雨
+    RogueSparkCheckCard:
+      dt: input
+      hide: true
+      value: ''
+    RogueSparkCheck: false
+    RogueMeditate: true
+    RogueGodSparkFirst: false
+    RogueMember:
       value: 1
       option: [ 1, 2, 3 ]
-    # Cooking (Season 6 Sowing Evolution)
+    RogueCopyMember:
+      value: 0
+      option: [ 0, 1, 2, 3 ]
+    RogueRemoveMember:
+      value: 1
+      option: [ 1, 2, 3 ]
+    # Tier 3: Season Mechanics (Cooking & Floor-2 Memory)
     RogueCookingDish1:
       value: 自動
       option: &rogue_dishes
@@ -158,54 +206,6 @@ ChaoszeroRogue:
     RogueCookingSlot3:
       value: 兩者都要
       option: *rogue_cooking_slots
-    # Build (cards & equipment)
-    RogueMember:
-      value: 1
-      option: [ 1, 2, 3 ]
-    RogueSlot1Member:
-      dt: input
-      hide: true
-      value: ''
-    RogueSlot2Member:
-      dt: input
-      hide: true
-      value: ''
-    RogueSlot3Member:
-      dt: input
-      hide: true
-      value: ''
-    RogueSparkFilter:
-      dt: textarea
-      hide: true
-      value: ''
-    RogueGodSparkFilter:
-      dt: textarea
-      hide: true
-      value: ''
-    RogueGodSparkFirst: false
-    RogueSparkCheck: false
-    RogueSparkCheckCard:
-      dt: input
-      hide: true
-      value: ''
-    RogueRemoveMember:
-      value: 1
-      option: [ 1, 2, 3 ]
-    RogueDelete:
-      dt: input
-      hide: true
-      value: 3
-    RogueDeleteFilter:
-      dt: textarea
-      hide: true
-      value: ''
-    RogueMeditate: true
-    RogueCopyMember:
-      value: 0
-      option: [ 0, 1, 2, 3 ]
-    RogueCopyCard:
-      dt: input
-      value: 劍之雨
     RogueSeasonMemoryCard:
       value: 記憶：壓抑
       option:
@@ -224,31 +224,31 @@ ChaoszeroRogue:
     RogueSeasonMemoryFallbackMember:
       value: 1
       option: [ 1, 2, 3 ]
-    RogueEquipFilter:
-      dt: textarea
-      value: ''
+    # Tier 4: In-Run Route, Equipment & Fates
+    RogueRoute:
+      value: 均衡
+      option: [ 均衡, 优先进攻, 优先事件 ]
+    RogueAvoidElite: true
+    RogueHerald:
+      value: 1
+      option: [ 1, 2, 3 ]
     RoguePick:
       value: 1
       option: [ 1, 2, 3 ]
-    # Fate priority
+    RogueEquipFilter:
+      dt: textarea
+      value: ''
     RogueFateMainFilter:
       dt: input
       value: "回想 > 靈感 > 虐待 > 友情 > 感應"
     RogueFateCoreFilter:
       dt: input
       value: "開朗 > 共情 > 擁有 > 嫉妒"
-    RogueFateCapture: false
-    # Events
+    # Tier 5: Events & Debug Tools
     RogueEventPick: true
-    RogueEventCapture: false
-    # Settlement & schedule
-    RogueSaveKeep:
-      value: 0
-      option: [ 0, 1, 2, 3 ]
-    RogueRuns: 1
-    RogueLoop: true
     RogueStopBeacon: 0
-    RogueCure: true
+    RogueFateCapture: false
+    RogueEventCapture: false
 
 ChaoszeroTwilight:
 

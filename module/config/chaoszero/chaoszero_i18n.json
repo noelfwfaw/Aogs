@@ -452,53 +452,147 @@
         "help": "Used only on the Season Chaos team page, enabled by default."
       }
     },
-    "RogueRoute": {
+    "RogueSaveKeep": {
       "zh-CN": {
-        "name": "路线偏好",
-        "help": "从可达节点中优先选择对应类型。",
+        "name": "结算保留的存档",
+        "help": "选择队伍位次会保留该角色的存档，其余分解。分解三份时，本局三份角色存档都会分解。",
         "option_i18n": {
-          "均衡": "均衡",
-          "优先进攻": "战斗优先",
-          "优先事件": "事件优先"
+          "0": "分解三份存档",
+          "1": "1 号位",
+          "2": "2 号位",
+          "3": "3 号位"
         }
       },
       "en-US": {
-        "name": "Route preference",
-        "help": "Prioritize this type among reachable nodes.",
+        "name": "Save to keep at settlement",
+        "help": "Choosing a party slot keeps that character's save and dismantles the other two. The dismantle-all option removes all three saves from this run.",
         "option_i18n": {
-          "均衡": "Balanced",
-          "优先进攻": "Prefer battles",
-          "优先事件": "Prefer events"
+          "0": "Dismantle all three saves",
+          "1": "Slot 1",
+          "2": "Slot 2",
+          "3": "Slot 3"
         }
       }
     },
-    "RogueAvoidElite": {
+    "RogueRuns": {
       "zh-CN": {
-        "name": "避开精英",
-        "help": "降低精英节点的路线优先级。"
+        "name": "每轮调度局数",
+        "help": "1 为打一局后交还调度器。0 为不限局数，直到任务中断或触发停止。"
       },
       "en-US": {
-        "name": "Avoid elites",
-        "help": "Lower the route priority of elite encounters."
+        "name": "Runs per scheduled batch",
+        "help": "1 returns to the scheduler after one run. 0 continues until the task stops."
       }
     },
-    "RogueHerald": {
+    "RogueLoop": {
       "zh-CN": {
-        "name": "传令兵祝福位置",
-        "help": "祝福内容每局随机，按所选位置领取。",
+        "name": "每轮调度结束后尽快再刷",
+        "help": "开关控制本轮结束后的调度间隔：开启约 1 分钟，关闭约 30 分钟。"
+      },
+      "en-US": {
+        "name": "Schedule the next batch sooner",
+        "help": "After the current batch, schedule the next one in about 1 minute when on, or 30 minutes when off."
+      }
+    },
+    "RogueCure": {
+      "zh-CN": {
+        "name": "崩溃后治疗",
+        "help": "游戏提示精神异常时，按治疗流程消除记忆。"
+      },
+      "en-US": {
+        "name": "Treat mental breakdowns",
+        "help": "Follow treatment when the game reports a mental breakdown."
+      }
+    },
+    "RogueSparkCheck": {
+      "zh-CN": {
+        "name": "第一层缺目标灵闪时重刷",
+        "help": "第一层 Boss 奖励领完后，先检查下方最多 4 张所选卡牌是否都拿到了指定灵光形态（支持全部达标 / 任意一张达标），再检查勾选了神闪要求的卡牌是否拿到优先神闪。未达成就会撤退、分解本局三份存档并按局数设置重开。接管已开始的局时会保留上次筛查进度。"
+      },
+      "en-US": {
+        "name": "Retry if first-floor target flash is missing",
+        "help": "After collecting the first boss rewards, check whether the selected target cards (up to 4, in all or any mode) obtained their specified flash form, and whether cards with the god-spark requirement also obtained a preferred god spark. If the check fails, retreat, decompose all three saves, and retry within the run limit."
+      }
+    },
+    "RogueMeditate": {
+      "zh-CN": {
+        "name": "冥想重掷",
+        "help": "仅针对「人物灵光优先位」所选角色的卡牌：确认没闪到指定形态时会排队，在可用休息点按顺序重掷，每个休息点冥想一次。"
+      },
+      "en-US": {
+        "name": "Meditation rerolls",
+        "help": "Applies only to cards of the character selected by the preferred flash slot (RogueMember). Missed forms join a queue and reroll once per available rest point."
+      }
+    },
+    "RogueGodSparkFirst": {
+      "zh-CN": {
+        "name": "神闪页优先按神闪词条选列",
+        "help": "关闭时（默认）：指定灵光形态 > 指定神闪 > 一般神闪优先级（未指定形态的卡牌在神闪页同样直接优先按神闪词条选列）；开启后在神闪三选一页直接按 指定神闪 > 一般神闪优先级 > 指定灵光形态 选列。普通灵光页不受影响。"
+      },
+      "en-US": {
+        "name": "Prioritize god sparks over flash form",
+        "help": "When off (default): configured flash form > preferred god spark > general god-spark priority (cards without a configured flash form still prioritize god sparks on god-flash pages). When on, god-flash pages pick by preferred god spark > general priority > flash form. Normal flash pages are unaffected."
+      }
+    },
+    "RogueMember": {
+      "zh-CN": {
+        "name": "人物灵光优先位",
+        "help": "优先点该队伍位次。目标不可选时，尝试其他可用角色。",
         "option_i18n": {
-          "1": "左侧",
-          "2": "中间",
-          "3": "右侧"
+          "1": "1 号位",
+          "2": "2 号位",
+          "3": "3 号位"
         }
       },
       "en-US": {
-        "name": "Herald blessing position",
-        "help": "Blessings are random each run. Select a card by position.",
+        "name": "Preferred slot for character flash",
+        "help": "Try this party slot first. If it is unavailable, try another eligible character.",
         "option_i18n": {
-          "1": "Left",
-          "2": "Middle",
-          "3": "Right"
+          "1": "Slot 1",
+          "2": "Slot 2",
+          "3": "Slot 3"
+        }
+      }
+    },
+    "RogueCopyMember": {
+      "zh-CN": {
+        "name": "复制来源位次",
+        "help": "选择复制时优先尝试的队伍位次。该位次不可选时会尝试其他角色。",
+        "option_i18n": {
+          "0": "跟随灵光优先位",
+          "1": "1 号位",
+          "2": "2 号位",
+          "3": "3 号位"
+        }
+      },
+      "en-US": {
+        "name": "Copy source slot",
+        "help": "Choose which party slot to try first when copying. If that slot is unavailable, other combatants are tried.",
+        "option_i18n": {
+          "0": "Follow preferred flash slot",
+          "1": "Slot 1",
+          "2": "Slot 2",
+          "3": "Slot 3"
+        }
+      }
+    },
+    "RogueRemoveMember": {
+      "zh-CN": {
+        "name": "优先移除卡牌位",
+        "help": "在删卡页优先移除该队伍位次角色在卡组构筑器里设为「删」的卡牌；该角色已无待删目标时顺延到其他号位。",
+        "option_i18n": {
+          "1": "1 号位",
+          "2": "2 号位",
+          "3": "3 号位"
+        }
+      },
+      "en-US": {
+        "name": "Preferred slot for card removal",
+        "help": "Remove cards marked for deletion in the Deck Builder for this party slot first; once none remain, fall through to the other slots.",
+        "option_i18n": {
+          "1": "Slot 1",
+          "2": "Slot 2",
+          "3": "Slot 3"
         }
       }
     },
@@ -688,108 +782,6 @@
         }
       }
     },
-    "RogueMember": {
-      "zh-CN": {
-        "name": "人物灵光优先位",
-        "help": "优先点该队伍位次。目标不可选时，尝试其他可用角色。",
-        "option_i18n": {
-          "1": "1 号位",
-          "2": "2 号位",
-          "3": "3 号位"
-        }
-      },
-      "en-US": {
-        "name": "Preferred slot for character flash",
-        "help": "Try this party slot first. If it is unavailable, try another eligible character.",
-        "option_i18n": {
-          "1": "Slot 1",
-          "2": "Slot 2",
-          "3": "Slot 3"
-        }
-      }
-    },
-    "RogueGodSparkFirst": {
-      "zh-CN": {
-        "name": "神闪页优先按神闪词条选列",
-        "help": "关闭时（默认）：指定灵光形态 > 指定神闪 > 一般神闪优先级（未指定形态的卡牌在神闪页同样直接优先按神闪词条选列）；开启后在神闪三选一页直接按 指定神闪 > 一般神闪优先级 > 指定灵光形态 选列。普通灵光页不受影响。"
-      },
-      "en-US": {
-        "name": "Prioritize god sparks over flash form",
-        "help": "When off (default): configured flash form > preferred god spark > general god-spark priority (cards without a configured flash form still prioritize god sparks on god-flash pages). When on, god-flash pages pick by preferred god spark > general priority > flash form. Normal flash pages are unaffected."
-      }
-    },
-    "RogueSparkCheck": {
-      "zh-CN": {
-        "name": "第一层缺目标灵闪时重刷",
-        "help": "第一层 Boss 奖励领完后，先检查下方最多 4 张所选卡牌是否都拿到了指定灵光形态，再检查勾选了神闪要求的卡牌是否拿到优先神闪。任一项未达成就会撤退、分解本局三份存档并按局数设置重开。人物灵闪、卡牌灵闪和冥想均有效；接管已开始的局时跳过检查。"
-      },
-      "en-US": {
-        "name": "Retry if first-floor target flash is missing",
-        "help": "After collecting the first boss rewards, check whether all selected target cards (up to 4) obtained their specified flash form, and then whether any cards with the god-spark requirement also obtained a preferred god spark. If any check fails, retreat, decompose all three saves, and retry within the run limit. Resumed runs skip the check."
-      }
-    },
-    "RogueRemoveMember": {
-      "zh-CN": {
-        "name": "优先移除卡牌位",
-        "help": "在删卡页优先移除该队伍位次角色的已选卡牌；该角色已无待删目标时顺延到其他号位。",
-        "option_i18n": {
-          "1": "1 号位",
-          "2": "2 号位",
-          "3": "3 号位"
-        }
-      },
-      "en-US": {
-        "name": "Preferred slot for card removal",
-        "help": "Remove selected cards of this party slot first; once none remain, fall through to the other slots.",
-        "option_i18n": {
-          "1": "Slot 1",
-          "2": "Slot 2",
-          "3": "Slot 3"
-        }
-      }
-    },
-    "RogueMeditate": {
-      "zh-CN": {
-        "name": "冥想重掷",
-        "help": "仅针对「人物灵光优先位」所选角色的卡牌：确认没闪到指定形态时会排队，在可用休息点按顺序重掷，每个休息点冥想一次。"
-      },
-      "en-US": {
-        "name": "Meditation rerolls",
-        "help": "Applies only to cards of the character selected by the preferred flash slot (RogueMember). Missed forms join a queue and reroll once per available rest point."
-      }
-    },
-    "RogueCopyMember": {
-      "zh-CN": {
-        "name": "复制来源位次",
-        "help": "选择复制时优先尝试的队伍位次。该位次不可选时会尝试其他角色。",
-        "option_i18n": {
-          "0": "跟随灵光优先位",
-          "1": "1 号位",
-          "2": "2 号位",
-          "3": "3 号位"
-        }
-      },
-      "en-US": {
-        "name": "Copy source slot",
-        "help": "Choose which party slot to try first when copying. If that slot is unavailable, other combatants are tried.",
-        "option_i18n": {
-          "0": "Follow preferred flash slot",
-          "1": "Slot 1",
-          "2": "Slot 2",
-          "3": "Slot 3"
-        }
-      }
-    },
-    "RogueCopyCard": {
-      "zh-CN": {
-        "name": "复制目标卡牌",
-        "help": "填写游戏中显示的卡名，例如「劍之雨」。重试后仍无法确认目标时，会复制列表中的第一张。"
-      },
-      "en-US": {
-        "name": "Card to copy",
-        "help": "Enter the card name shown in the game. If the target cannot be confirmed after retries, the first card in the list is copied."
-      }
-    },
     "RogueSeasonMemoryCard": {
       "zh-CN": {
         "name": "赛季第二层刻印记忆卡牌",
@@ -862,6 +854,76 @@
         }
       }
     },
+    "RogueRoute": {
+      "zh-CN": {
+        "name": "路线偏好",
+        "help": "从可达节点中优先选择对应类型。",
+        "option_i18n": {
+          "均衡": "均衡",
+          "优先进攻": "战斗优先",
+          "优先事件": "事件优先"
+        }
+      },
+      "en-US": {
+        "name": "Route preference",
+        "help": "Prioritize this type among reachable nodes.",
+        "option_i18n": {
+          "均衡": "Balanced",
+          "优先进攻": "Prefer battles",
+          "优先事件": "Prefer events"
+        }
+      }
+    },
+    "RogueAvoidElite": {
+      "zh-CN": {
+        "name": "避开精英",
+        "help": "降低精英节点的路线优先级。"
+      },
+      "en-US": {
+        "name": "Avoid elites",
+        "help": "Lower the route priority of elite encounters."
+      }
+    },
+    "RogueHerald": {
+      "zh-CN": {
+        "name": "传令兵祝福位置",
+        "help": "祝福内容每局随机，按所选位置领取。",
+        "option_i18n": {
+          "1": "左侧",
+          "2": "中间",
+          "3": "右侧"
+        }
+      },
+      "en-US": {
+        "name": "Herald blessing position",
+        "help": "Blessings are random each run. Select a card by position.",
+        "option_i18n": {
+          "1": "Left",
+          "2": "Middle",
+          "3": "Right"
+        }
+      }
+    },
+    "RoguePick": {
+      "zh-CN": {
+        "name": "默认选卡位置",
+        "help": "用于按位置选卡的页面，以及灵光无法匹配形态时的默认位置。命运和事件各有独立规则。",
+        "option_i18n": {
+          "1": "左侧",
+          "2": "中间",
+          "3": "右侧"
+        }
+      },
+      "en-US": {
+        "name": "Default card position",
+        "help": "Used for position-based card choices and when a flash form cannot be matched. Fates and events have separate rules.",
+        "option_i18n": {
+          "1": "Left",
+          "2": "Middle",
+          "3": "Right"
+        }
+      }
+    },
     "RogueEquipFilter": {
       "zh-CN": {
         "name": "装备分配与优先级",
@@ -886,26 +948,6 @@
         ]
       }
     },
-    "RoguePick": {
-      "zh-CN": {
-        "name": "默认选卡位置",
-        "help": "用于按位置选卡的页面，以及灵光无法匹配形态时的默认位置。命运和事件各有独立规则。",
-        "option_i18n": {
-          "1": "左侧",
-          "2": "中间",
-          "3": "右侧"
-        }
-      },
-      "en-US": {
-        "name": "Default card position",
-        "help": "Used for position-based card choices and when a flash form cannot be matched. Fates and events have separate rules.",
-        "option_i18n": {
-          "1": "Left",
-          "2": "Middle",
-          "3": "Right"
-        }
-      }
-    },
     "RogueFateMainFilter": {
       "zh-CN": {
         "name": "第一面命运",
@@ -926,16 +968,6 @@
         "help": "Separate fate names with >, leftmost is highest priority (e.g. 開朗 > 共情 > 擁有 > 嫉妒). Picks randomly if none match, or enter - for always random."
       }
     },
-    "RogueFateCapture": {
-      "zh-CN": {
-        "name": "收集命运截图（调试）",
-        "help": "开启后保存命运整页、标题识别结果和三张效果图，用于补充卡池资料。日常刷档建议关闭。"
-      },
-      "en-US": {
-        "name": "Capture fate screenshots (debug)",
-        "help": "Save the full fate screen, recognized titles and three effect crops for cataloging. Leave off for regular runs."
-      }
-    },
     "RogueEventPick": {
       "zh-CN": {
         "name": "按配置自动选择事件",
@@ -944,58 +976,6 @@
       "en-US": {
         "name": "Choose events from rules",
         "help": "Use configured event choices when enabled. The task stops if this is off or an event, rule or target option cannot be matched."
-      }
-    },
-    "RogueEventCapture": {
-      "zh-CN": {
-        "name": "未识别事件保存截图（调试）",
-        "help": "仅作调试工具：开启后在事件识别失败、规则缺失、目标未出现或关闭自动选择事件时保存截图。日常建议关闭。"
-      },
-      "en-US": {
-        "name": "Save unrecognized event screenshots (debug)",
-        "help": "Debug tool only: save a screenshot when an event, rule or target option cannot be matched, or when automatic event selection is off. Leave off for regular runs."
-      }
-    },
-    "RogueSaveKeep": {
-      "zh-CN": {
-        "name": "结算保留的存档",
-        "help": "选择队伍位次会保留该角色的存档，其余分解。分解三份时，本局三份角色存档都会分解。",
-        "option_i18n": {
-          "0": "分解三份存档",
-          "1": "1 号位",
-          "2": "2 号位",
-          "3": "3 号位"
-        }
-      },
-      "en-US": {
-        "name": "Save to keep at settlement",
-        "help": "Choosing a party slot keeps that character's save and dismantles the other two. The dismantle-all option removes all three saves from this run.",
-        "option_i18n": {
-          "0": "Dismantle all three saves",
-          "1": "Slot 1",
-          "2": "Slot 2",
-          "3": "Slot 3"
-        }
-      }
-    },
-    "RogueRuns": {
-      "zh-CN": {
-        "name": "每轮调度局数",
-        "help": "1 为打一局后交还调度器。0 为不限局数，直到任务中断或触发停止。"
-      },
-      "en-US": {
-        "name": "Runs per scheduled batch",
-        "help": "1 returns to the scheduler after one run. 0 continues until the task stops."
-      }
-    },
-    "RogueLoop": {
-      "zh-CN": {
-        "name": "每轮调度结束后尽快再刷",
-        "help": "开关控制本轮结束后的调度间隔：开启约 1 分钟，关闭约 30 分钟。"
-      },
-      "en-US": {
-        "name": "Schedule the next batch sooner",
-        "help": "After the current batch, schedule the next one in about 1 minute when on, or 30 minutes when off."
       }
     },
     "RogueStopBeacon": {
@@ -1008,14 +988,24 @@
         "help": "0 plays to normal settlement. N retreats at waypoint N for a shorter run."
       }
     },
-    "RogueCure": {
+    "RogueFateCapture": {
       "zh-CN": {
-        "name": "崩溃后治疗",
-        "help": "游戏提示精神异常时，按治疗流程消除记忆。"
+        "name": "收集命运截图（调试）",
+        "help": "开启后保存命运整页、标题识别结果和三张效果图，用于补充卡池资料。日常刷档建议关闭。"
       },
       "en-US": {
-        "name": "Treat mental breakdowns",
-        "help": "Follow treatment when the game reports a mental breakdown."
+        "name": "Capture fate screenshots (debug)",
+        "help": "Save the full fate screen, recognized titles and three effect crops for cataloging. Leave off for regular runs."
+      }
+    },
+    "RogueEventCapture": {
+      "zh-CN": {
+        "name": "未识别事件保存截图（调试）",
+        "help": "仅作调试工具：开启后在事件识别失败、规则缺失、目标未出现或关闭自动选择事件时保存截图。日常建议关闭。"
+      },
+      "en-US": {
+        "name": "Save unrecognized event screenshots (debug)",
+        "help": "Debug tool only: save a screenshot when an event, rule or target option cannot be matched, or when automatic event selection is off. Leave off for regular runs."
       }
     }
   },

@@ -172,6 +172,12 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
                 self.assertEqual(len(state['spark_groups']), 2)
                 self.assertEqual(sum(len(g['cards']) for g in state['spark_groups']), 8)
                 self.assertEqual(sum(len(g['cards']) for g in state['remove_groups']), 14)
+                self.assertEqual(state['active_deck_slot'], 1)
+                self.assertEqual([b['slot'] for b in state['deck_builders']], [1, 2])
+                self.assertTrue(state['deck_builders'][0]['is_primary'])
+                self.assertFalse(state['deck_builders'][1]['is_primary'])
+                self.assertTrue(state['deck_builders'][0]['is_copy_slot'])
+                self.assertFalse(state['deck_builders'][1]['is_copy_slot'])
 
                 # Check custom preserved & form update works
                 spark_by_name = {c['name']: c for g in state['spark_groups'] for c in g['cards']}
@@ -356,29 +362,82 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
       { id: '1003', name: '妮雅' },
       { id: '1004', name: '凛' },
     ],
-    slots: ['1003', '', ''],
+    slots: ['1003', '1004', ''],
     remove_member: 1,
-    spark_groups: [
+    active_deck_slot: 1,
+    deck_builders: [
       {
         slot: 1,
         cid: '1003',
         name: '妮雅',
+        is_primary: true,
+        is_copy_slot: true,
+        is_remove_priority: true,
+        copy_plan: [{ card: 'G和弦', target: 3 }],
+        pt: { total_pt: 60, cap_pt: 180, over_cap: false, remove_pt: 20, copy_pt: 0, god_pt: 40, final_card_count: 8 },
         cards: [
+          {
+            id: 'r_amp',
+            name: '增幅治療',
+            kind: 'basic',
+            base_count: 2,
+            delete_count: 1,
+            target_count: 1,
+            can_copy: false,
+            raw_val: '',
+            spark_form: '',
+            is_custom: false,
+            forms: [],
+            selected_gods: [],
+            available_gods: [],
+          },
           {
             id: 'c_gchord',
             name: 'G和弦',
+            kind: 'spark',
+            base_count: 1,
+            delete_count: 0,
+            target_count: 3,
+            can_copy: true,
             raw_val: '3',
-            current: '3',
+            spark_form: '3',
             is_custom: false,
-            summary: '③ 效果',
             forms: [{ index: 1, desc: '形态一' }, { index: 3, desc: '形态三' }],
             selected_gods: ['獲得AP1', '此卡牌費用減少1'],
-            available_gods: [{ desc: '賦予此卡牌開戰', god_name: '維托', is_sortie: true }],
+            available_gods: ['賦予此卡牌開戰'],
+          },
+        ],
+      },
+      {
+        slot: 2,
+        cid: '1004',
+        name: '凛',
+        is_primary: false,
+        is_copy_slot: false,
+        is_remove_priority: false,
+        copy_plan: [],
+        pt: { total_pt: 0, cap_pt: 180, over_cap: false, remove_pt: 0, copy_pt: 0, god_pt: 0, final_card_count: 4 },
+        cards: [
+          {
+            id: 'r_rin_basic',
+            name: '劍光',
+            kind: 'basic',
+            base_count: 2,
+            delete_count: 0,
+            target_count: 2,
+            can_copy: false,
+            raw_val: '',
+            spark_form: '',
+            is_custom: false,
+            forms: [],
+            selected_gods: [],
+            available_gods: [],
           },
         ],
       },
     ],
     spark_check_card: 'G和弦',
+    spark_check_mode: 'all',
     spark_check_slots: [
       { card: 'G和弦', require_god: false, has_god_sparks: true },
       { card: '慢板', require_god: false, has_god_sparks: false },
@@ -389,18 +448,12 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
       { value: 'G和弦', label: 'G和弦 · ③ 效果', has_god_sparks: true },
       { value: '慢板', label: '慢板 · ② 效果', has_god_sparks: false },
     ],
-    remove_groups: [
-      {
-        slot: 1,
-        cid: '1003',
-        name: '妮雅',
-        is_priority: true,
-        cards: [
-          { id: 'r_amp', name: '增幅治療', kind: 'basic', max_count: 2, current: 1 },
-        ],
-      },
-    ],
-    raw: { spark_filter: 'G和弦 = 3', god_spark_filter: 'G和弦 = 獲得AP1 > 此卡牌費用減少1', delete_filter: '增幅治療 = 1' },
+    raw: {
+      spark_filter: 'G和弦 = 3',
+      god_spark_filter: 'G和弦 = 獲得AP1 > 此卡牌費用減少1',
+      delete_filter: '增幅治療 = 1',
+      copy_card: 'G和弦=3',
+    },
     seen_events: {
       total_seen: 1,
       total_all: 30,
@@ -434,13 +487,18 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
 
-  const sparkSel = panel.querySelector('select[data-rogue-spark-card="c_gchord"]');
+  const decBasic = panel.querySelector('button[data-rogue-deck-dec="r_amp"]');
+  decBasic.dispatchEvent('click');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+
+  const sparkSel = panel.querySelector('select[data-rogue-deck-form="c_gchord"]');
   sparkSel.value = '6';
   sparkSel.dispatchEvent('change');
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
 
-  const godAdd = panel.querySelector('select[data-rogue-god-add="c_gchord"]');
+  const godAdd = panel.querySelector('select[data-rogue-deck-god="c_gchord"]');
   godAdd.value = '賦予此卡牌開戰';
   godAdd.dispatchEvent('change');
   await new Promise((r) => setImmediate(r));
@@ -450,6 +508,13 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
   godUp.dispatchEvent('click');
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
+
+  // Switch to teammate slot tab 2 and verify teammate note & card list
+  const tab2 = panel.querySelector('button[data-rogue-deck-tab="2"]');
+  tab2.dispatchEvent('click');
+  result.teammateText = panel.textContent;
+  const tab1 = panel.querySelector('button[data-rogue-deck-tab="1"]');
+  tab1.dispatchEvent('click');
 
   const checkSel = panel.querySelector('select[data-rogue-spark-check="1"]');
   result.checkSlotCount = panel.querySelectorAll('select[data-rogue-spark-check-slot]').length;
@@ -467,12 +532,6 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
 
-  const remSel = panel.querySelector('select[data-rogue-remove-card="r_amp"]');
-  remSel.value = '2';
-  remSel.dispatchEvent('change');
-  await new Promise((r) => setImmediate(r));
-  await new Promise((r) => setImmediate(r));
-
   const clrBtn = panel.querySelector('button.aogs-rogue-rec-clear');
   clrBtn.dispatchEvent('click');
   await new Promise((r) => setImmediate(r));
@@ -481,10 +540,14 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
   result.calls = calls;
 """)
         self.assertIn('队伍角色选择', node_res['text'])
-        self.assertIn('角色可闪卡牌灵光设置', node_res['text'])
-        self.assertIn('指定要移除的卡牌', node_res['text'])
+        self.assertIn('目标卡组构筑器（唯一生效入口）', node_res['text'])
+        self.assertNotIn('角色可闪卡牌灵光设置', node_res['text'])
+        self.assertNotIn('指定要移除的卡牌', node_res['text'])
+        self.assertIn('复制目标配额', node_res['text'])
         self.assertIn('藍壺　1 / 30', node_res['text'])
-        self.assertIn('賦予此卡牌開戰 (維托 · 出擊)', node_res['text'])
+        self.assertIn('賦予此卡牌開戰', node_res['text'])
+        self.assertIn('当前为队友位', node_res['teammateText'])
+        self.assertIn('劍光', node_res['teammateText'])
         self.assertEqual(node_res['frameSrc'], '/api/aogs/rogue-events/')
         self.assertEqual(node_res['checkSlotCount'], 4)
         self.assertTrue(node_res['godCb0'])
@@ -493,12 +556,12 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
         actions = [c['body']['action'] for c in node_res['calls'] if c['url'] == '/api/aogs/chaoszero-rogue/update']
         self.assertEqual(actions, [
             'set_slot',
+            'set_deck_card_count',
             'set_spark_form',
             'add_god_spark',
             'god_spark_action',
             'set_spark_check_slot',
             'set_spark_check_slot',
-            'set_remove_card',
         ])
         self.assertTrue(any(c['url'] == '/api/aogs/chaoszero-rogue/seen-events/clear' for c in node_res['calls']))
 
@@ -513,30 +576,36 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
         arg_keys = list(cfg['card-ChaoszeroRogue-ChaoszeroRogue']['ChaoszeroRogue'].keys())
 
         expected_order = [
-            'sec-route',
+            'mount-nav-bar',
+            'sec-start',
             'RogueWorld', 'RogueSeasonDifficulty', 'RogueSeasonSavePt', 'RogueDreamMode',
-            'RogueDistortionAdapt', 'RogueRoute', 'RogueAvoidElite', 'RogueHerald',
-            'sec-cooking',
+            'RogueDistortionAdapt', 'RogueSaveKeep', 'RogueRuns', 'RogueLoop', 'RogueCure',
+            'sec-build',
+            'mount-deck-hub',
+            'RogueSparkCheck',
+            'mount-spark-check',
+            'RogueMeditate', 'RogueGodSparkFirst',
+            'sub-slots-prio',
+            'RogueMember', 'RogueCopyMember', 'RogueRemoveMember',
+            'sec-season',
+            'sub-cooking',
             'RogueCookingDish1', 'RogueCookingDish2', 'RogueCookingPriority',
             'RogueCookingSlot1', 'RogueCookingSlot2', 'RogueCookingSlot3',
-            'sec-build',
-            'RogueMember',
-            'mount-slots-spark',
-            'RogueGodSparkFirst', 'RogueSparkCheck',
-            'mount-spark-check',
-            'RogueRemoveMember',
-            'mount-remove',
-            'RogueMeditate', 'RogueCopyMember', 'RogueCopyCard',
+            'sub-memory',
             'RogueSeasonMemoryCard', 'RogueSeasonMemoryMember', 'RogueSeasonMemoryFallbackMember',
-            'RogueEquipFilter', 'RoguePick',
-            'sec-fate',
-            'RogueFateMainFilter', 'RogueFateCoreFilter', 'RogueFateCapture',
+            'sec-inrun',
+            'sub-route',
+            'RogueRoute', 'RogueAvoidElite', 'RogueHerald', 'RoguePick',
+            'sub-equip',
+            'RogueEquipFilter',
+            'sub-fate',
+            'RogueFateMainFilter', 'RogueFateCoreFilter',
             'sec-events',
             'mount-event-selector',
-            'RogueEventPick', 'RogueEventCapture',
+            'RogueEventPick',
             'mount-event-recorder',
-            'sec-settlement',
-            'RogueSaveKeep', 'RogueRuns', 'RogueLoop', 'RogueStopBeacon', 'RogueCure',
+            'sub-debug',
+            'RogueStopBeacon', 'RogueFateCapture', 'RogueEventCapture',
         ]
 
         for lang in ('zh-CN', 'en-US'):
@@ -587,20 +656,45 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
     ],
     slots: ['1003', '', ''],
     remove_member: 1,
-    spark_groups: [
+    active_deck_slot: 1,
+    deck_builders: [
       {{
         slot: 1,
         cid: '1003',
         name: '妮雅',
+        is_primary: true,
+        is_copy_slot: true,
+        is_remove_priority: true,
+        copy_plan: [{{ card: 'G和弦', target: 3 }}],
+        pt: {{ total_pt: 20, cap_pt: 180, over_cap: false, remove_pt: 20, copy_pt: 0, god_pt: 0, final_card_count: 8 }},
         cards: [
           {{
             id: 'c_gchord',
             name: 'G和弦',
+            kind: 'spark',
+            base_count: 1,
+            delete_count: 0,
+            target_count: 3,
+            can_copy: true,
             raw_val: '3',
-            current: '3',
+            spark_form: '3',
             is_custom: false,
-            summary: '③ 效果',
             forms: [{{ index: 1, desc: '形态一' }}, {{ index: 3, desc: '形态三' }}],
+            selected_gods: [],
+            available_gods: ['獲得AP1'],
+          }},
+          {{
+            id: 'r_amp',
+            name: '增幅治療',
+            kind: 'basic',
+            base_count: 2,
+            delete_count: 1,
+            target_count: 1,
+            can_copy: false,
+            raw_val: '',
+            spark_form: '',
+            is_custom: false,
+            forms: [],
             selected_gods: [],
             available_gods: [],
           }},
@@ -608,17 +702,9 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
       }},
     ],
     spark_check_card: '',
+    spark_check_mode: 'all',
     spark_check_options: [{{ value: 'G和弦', label: 'G和弦 · ③ 效果' }}],
-    remove_groups: [
-      {{
-        slot: 1,
-        cid: '1003',
-        name: '妮雅',
-        is_priority: true,
-        cards: [{{ id: 'r_amp', name: '增幅治療', kind: 'basic', max_count: 2, current: 0 }}],
-      }},
-    ],
-    raw: {{ spark_filter: 'G和弦 = 3', god_spark_filter: '', delete_filter: '' }},
+    raw: {{ spark_filter: 'G和弦 = 3', god_spark_filter: '', delete_filter: '增幅治療 = 1', copy_card: 'G和弦=3' }},
     seen_events: {{ total_seen: 1, total_all: 30, worlds: [] }},
   }};
 
@@ -633,18 +719,39 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
   // Call a second time to verify idempotency and no duplicated mounts
   h.api.renderInlineRogueSelector();
 
+  const isHidden = (arg) => rowsBox.querySelector(`[data-test-arg="${{arg}}"]`).classList.contains('aogs-rogue-row-hidden');
   result.hasFallbackPanel = !!card.querySelector(':scope > .aogs-rogue-inline-panel');
   result.childOrder = rowsBox.children.map((ch) => (
     ch.getAttribute('data-aogs-rogue-mount') || ch.getAttribute('data-test-arg')
   ));
-  result.slotsInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-slots-spark"] select[data-rogue-slot="2"]');
-  result.sparkInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-slots-spark"] select[data-rogue-spark-card="c_gchord"]');
+  result.defaultVis = {{
+    world: !isHidden('RogueWorld'),
+    sparkCheck: !isHidden('RogueSparkCheck'),
+    cooking: !isHidden('RogueCookingDish1'),
+    route: !isHidden('RogueRoute'),
+    eventPick: !isHidden('RogueEventPick'),
+  }};
+
+  // Toggle Tier 3 header open
+  rowsBox.querySelector('button[data-rogue-sec-toggle="sec-season"]').dispatchEvent('click');
+  result.afterSeasonClick = !isHidden('RogueCookingDish1');
+
+  // Jump pill opens Tier 4
+  rowsBox.querySelector('button[data-rogue-nav-jump="sec-inrun"]').dispatchEvent('click');
+  result.afterInrunJump = !isHidden('RogueRoute');
+
+  // Expand all opens Tier 5 too
+  rowsBox.querySelector('button[data-rogue-nav-toggle-all="1"]').dispatchEvent('click');
+  result.afterExpandAll = !isHidden('RogueEventPick');
+
+  result.slotsInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-deck-hub"] select[data-rogue-slot="2"]');
+  result.sparkInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-deck-hub"] select[data-rogue-deck-form="c_gchord"]');
   result.checkInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-spark-check"] select[data-rogue-spark-check="1"]');
-  result.removeInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-remove"] select[data-rogue-remove-card="r_amp"]');
+  result.removeInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-deck-hub"] button[data-rogue-deck-dec="r_amp"]');
   result.eventSelInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-event-selector"] button.aogs-q-primary-btn');
   result.eventRecInMount = !!rowsBox.querySelector('[data-aogs-rogue-mount="mount-event-recorder"] button.aogs-rogue-rec-clear');
 
-  const slot2 = rowsBox.querySelector('[data-aogs-rogue-mount="mount-slots-spark"] select[data-rogue-slot="2"]');
+  const slot2 = rowsBox.querySelector('[data-aogs-rogue-mount="mount-deck-hub"] select[data-rogue-slot="2"]');
   slot2.value = '1004';
   slot2.dispatchEvent('change');
   await new Promise((r) => setImmediate(r));
@@ -654,32 +761,41 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
   checkSel.dispatchEvent('change');
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
-  const remSel = rowsBox.querySelector('[data-aogs-rogue-mount="mount-remove"] select[data-rogue-remove-card="r_amp"]');
-  remSel.value = '1';
-  remSel.dispatchEvent('change');
+  const decBtn = rowsBox.querySelector('[data-aogs-rogue-mount="mount-deck-hub"] button[data-rogue-deck-dec="r_amp"]');
+  decBtn.dispatchEvent('click');
   await new Promise((r) => setImmediate(r));
   await new Promise((r) => setImmediate(r));
 
   result.actions = calls.filter((c) => c.url === '/api/aogs/chaoszero-rogue/update').map((c) => c.body.action);
-  result.secRouteText = rowsBox.querySelector('[data-aogs-rogue-mount="sec-route"]').textContent;
-  result.secSettlementText = rowsBox.querySelector('[data-aogs-rogue-mount="sec-settlement"]').textContent;
+  result.secStartText = rowsBox.querySelector('[data-aogs-rogue-mount="sec-start"]').textContent;
+  result.secEventsText = rowsBox.querySelector('[data-aogs-rogue-mount="sec-events"]').textContent;
 """
                 node_res = _run_node_queue_ui_script(script)
                 self.assertFalse(node_res['hasFallbackPanel'])
                 self.assertEqual(node_res['childOrder'], expected_order)
+                self.assertEqual(node_res['defaultVis'], {
+                    'world': True,
+                    'sparkCheck': True,
+                    'cooking': False,
+                    'route': False,
+                    'eventPick': False,
+                })
+                self.assertTrue(node_res['afterSeasonClick'])
+                self.assertTrue(node_res['afterInrunJump'])
+                self.assertTrue(node_res['afterExpandAll'])
                 self.assertTrue(node_res['slotsInMount'])
                 self.assertTrue(node_res['sparkInMount'])
                 self.assertTrue(node_res['checkInMount'])
                 self.assertTrue(node_res['removeInMount'])
                 self.assertTrue(node_res['eventSelInMount'])
                 self.assertTrue(node_res['eventRecInMount'])
-                self.assertEqual(node_res['actions'], ['set_slot', 'set_spark_check_slot', 'set_remove_card'])
+                self.assertEqual(node_res['actions'], ['set_slot', 'set_spark_check_slot', 'set_deck_card_count'])
                 if lang == 'zh-CN':
-                    self.assertEqual(node_res['secRouteText'], '开局与路线')
-                    self.assertEqual(node_res['secSettlementText'], '结算与调度')
+                    self.assertIn('① 开局、刷图与局数', node_res['secStartText'])
+                    self.assertIn('⑤ 事件规则与调试工具', node_res['secEventsText'])
                 else:
-                    self.assertEqual(node_res['secRouteText'], 'Start and route')
-                    self.assertEqual(node_res['secSettlementText'], 'Settlement and schedule')
+                    self.assertIn('1. Start, Difficulty & Schedule', node_res['secStartText'])
+                    self.assertIn('5. Events & Debug Tools', node_res['secEventsText'])
 
     def test_copy_plan_and_verified_pt_estimator(self):
         # Legacy single bare card defaults to target count 4 and round-trips identically.
@@ -773,21 +889,40 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
                 state = api_chaoszero_rogue._build_rogue_state_sync('demo', mod, 'zh-CN')
                 db = state['deck_builder']
                 self.assertEqual(db['cid'], '30134')
+                self.assertEqual(state['active_deck_slot'], 1)
+                self.assertEqual(len(state['deck_builders']), 1)
                 res_card = next(c for c in db['cards'] if c['name'] == '劍之共鳴')
                 self.assertTrue(all(isinstance(g, str) for g in res_card['available_gods']))
 
                 # Set 劍之共鳴 -> 3, 光之劍路 -> 2, 立劍 -> 0 (delete 1).
                 api_chaoszero_rogue._apply_rogue_update_sync(
-                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'card_name': '劍之共鳴', 'target_count': 3}
+                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'cid': '30134', 'card_name': '劍之共鳴', 'target_count': 3}
                 )
                 api_chaoszero_rogue._apply_rogue_update_sync(
-                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'card_name': '光之劍路', 'target_count': 2}
+                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'cid': '30134', 'card_name': '光之劍路', 'target_count': 2}
                 )
                 state = api_chaoszero_rogue._apply_rogue_update_sync(
-                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'card_name': '立劍', 'target_count': 0}
+                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'cid': '30134', 'card_name': '立劍', 'target_count': 0}
                 )
                 self.assertEqual(store['RogueCopyCard'], '劍之共鳴=3, 光之劍路=2')
                 self.assertEqual(store['RogueDeleteFilter'], '立劍 = 1')
+
+                # Add a teammate in slot 2 and verify multi-slot deck_builders & teammate delete works.
+                store['RogueSlot2Member'] = '1003'
+                state_multi = api_chaoszero_rogue._build_rogue_state_sync('demo', mod, 'zh-CN')
+                self.assertEqual([b['slot'] for b in state_multi['deck_builders']], [1, 2])
+                self.assertTrue(state_multi['deck_builders'][0]['is_copy_slot'])
+                self.assertFalse(state_multi['deck_builders'][1]['is_copy_slot'])
+                self.assertEqual(state_multi['deck_builders'][1]['copy_plan'], [])
+                state_after_tm = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'cid': '1003', 'card_name': '增幅治療', 'target_count': 1}
+                )
+                self.assertIn('增幅治療 = 1', store['RogueDeleteFilter'])
+                self.assertEqual(
+                    next(c['delete_count'] for c in state_after_tm['deck_builders'][1]['cards'] if c['name'] == '增幅治療'),
+                    1,
+                )
+                store['RogueSlot2Member'] = ''
 
                 # Sync Floor-1 check auto-selects both copy cards in `any` mode.
                 state = api_chaoszero_rogue._apply_rogue_update_sync(

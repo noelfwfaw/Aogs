@@ -1429,6 +1429,183 @@
 }
 
 /* Inline Rogue visual picker & event selector inside ChaoszeroRogue card */
+.aogs-rogue-row-hidden {
+  display: none !important;
+}
+
+.aogs-rogue-nav-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(in srgb, var(--muted) 70%, var(--card));
+}
+
+.aogs-rogue-nav-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.aogs-rogue-nav-pill,
+.aogs-rogue-nav-toggle {
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.aogs-rogue-nav-pill:hover,
+.aogs-rogue-nav-toggle:hover {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+.aogs-rogue-nav-pill.is-open {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  color: var(--primary);
+}
+
+.aogs-rogue-sec-header {
+  margin-top: 14px;
+  margin-bottom: 4px;
+}
+
+.aogs-rogue-sec-header[data-aogs-rogue-mount="sec-start"] {
+  margin-top: 2px;
+}
+
+.aogs-rogue-sec-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--card));
+  color: var(--foreground);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.aogs-rogue-sec-toggle:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 36%, var(--card));
+}
+
+.aogs-rogue-sec-header[data-open="1"] .aogs-rogue-sec-toggle {
+  border-color: color-mix(in srgb, var(--primary) 38%, var(--border));
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+
+.aogs-rogue-sec-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aogs-rogue-sec-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.aogs-rogue-sec-sub {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+
+.aogs-rogue-sec-chevron {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted-foreground);
+  transition: transform 0.16s ease;
+}
+
+.aogs-rogue-sec-header[data-open="1"] .aogs-rogue-sec-chevron {
+  color: var(--primary);
+}
+
+.aogs-rogue-sub-divider {
+  margin-top: 10px;
+  margin-bottom: 2px;
+  padding: 6px 0 3px;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 75%, transparent);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted-foreground);
+  letter-spacing: 0.01em;
+}
+
+.aogs-rogue-deck-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.aogs-rogue-deck-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.aogs-rogue-deck-tab:hover {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+.aogs-rogue-deck-tab.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+  color: var(--primary);
+}
+
+.aogs-rogue-deck-tab-badge {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--primary);
+}
+
+.aogs-rogue-deck-tab-badge.is-copy {
+  background: color-mix(in srgb, #f59e0b 20%, transparent);
+  color: #b45309;
+}
+
+.dark .aogs-rogue-deck-tab-badge.is-copy {
+  color: #fcd34d;
+}
+
 .aogs-rogue-section-divider {
   margin-top: 14px;
   padding-top: 12px;
@@ -1437,12 +1614,6 @@
   font-size: 14px;
   font-weight: 700;
   color: var(--foreground);
-}
-
-.aogs-rogue-section-divider[data-aogs-rogue-mount="sec-route"] {
-  margin-top: 2px;
-  padding-top: 2px;
-  border-top: 0;
 }
 
 .aogs-rogue-inline-mount {

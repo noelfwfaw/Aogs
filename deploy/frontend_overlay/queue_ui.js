@@ -200,27 +200,20 @@
       toolsRogueClose: '收起选择器',
       toolsRoguePopout: '新标签打开 ↗',
       rogueSlotsTitle: '队伍角色选择（1~3 号位）',
-      rogueSlotsHint: '选择上阵角色后，下方会自动展开对应角色的可闪卡牌、神闪优先级与删卡列表。',
+      rogueSlotsHint: '选择上阵角色后，灵光形态、神闪顺位、删卡与复制配额全部统一在下方「目标卡组构筑器」里设置（唯一生效入口）。',
       rogueSlotLabel: (n) => `${n} 号位`,
       rogueUnselected: '未选择',
       rogueSaving: '保存中…',
       rogueSaved: '已保存到当前配置',
-      rogueSparkPickerTitle: '角色可闪卡牌灵光设置',
-      rogueSparkPickerEmpty: '在上方选择 1~3 号位角色后，这里会列出对应角色的可闪卡牌，选择后自动写入「指定灵光形态」。',
       rogueSparkFormAuto: '不指定（神闪页优先神闪 / 否则数值最大）',
       rogueSparkFormNeutral: '⑥ 中立闪（原卡 + 随机中立词条）',
       rogueSparkFormCustom: '自定义关键词',
-      rogueGodSparkTitle: '优先神闪',
-      rogueGodSparkAdd: '+ 添加优先神闪...',
-      rogueGodSparkHelpEmpty: '未指定时按默认顺序：獲得AP1 > 此卡牌費用減少1 > 常態弱點攻擊 > 賦予目標脆弱 > 抽取1',
-      rogueGodSparkOrderPrefix: (items) => `当前顺位：${items}`,
       rogueGodSparkClear: '清空',
-      rogueGodSparkSortie: '出擊',
-      rogueSparkCheckTitle: '重刷目标卡牌（最多 4 张）',
+      rogueSparkCheckTitle: '一层筛查目标卡牌（最多 4 张）',
       rogueSparkCheckModeLabel: '一层放行条件',
       rogueSparkCheckModeAll: '全部达标',
       rogueSparkCheckModeAny: '任意一张达标（多复制推荐）',
-      rogueDeckBuilderTitle: '目标卡组构筑器',
+      rogueDeckBuilderTitle: '目标卡组构筑器（唯一生效入口）',
       rogueDeckPtLabel: 'PT 预估',
       rogueDeckOverCap: '超上限',
       rogueDeckSyncCheck: '一键同步一层筛查',
@@ -230,36 +223,49 @@
       rogueDeckBadgeUnique: '固有',
       rogueDeckBadgeDel: '删',
       rogueDeckBadgeCopy: '复',
-      rogueDeckEmpty: '先在上方选择主力角色，即可直接构筑目标卡组并实时预估 PT。',
-      rogueDeckEffectOnlyGod: '神闪效果（不分神明）',
+      rogueDeckEmpty: '先在上方选择上阵角色，即可直接构筑目标卡组并实时预估 PT。',
+      rogueDeckEffectOnlyGod: '+ 添加神闪效果（不分神明）',
+      rogueDeckTabPrimary: '主刷',
+      rogueDeckTabCopy: '复制',
+      rogueDeckTeammateNote: '当前为队友位：可设灵光形态、神闪顺位与删牌；复制配额仅作用于复制位。',
+      rogueDeckGodDefaultHint: '默认顺位：獲得AP1 > 此卡牌費用減少1 > 常態弱點攻擊 > 賦予目標脆弱 > 抽取1',
       rogueSparkCheckSlotLabel: (n) => `目标卡牌 ${n}`,
       rogueSparkCheckGodLabel: '未达到要的神闪时也重刷',
-      rogueSparkCheckHelp: '可选择 1~4 张已指定灵光形态的队伍卡牌；全部留空时跳过检查。若所选卡牌在上方配置了优先神闪，会出现第二项神闪需求选项。',
-      rogueRemovePickerTitle: '指定要移除的卡牌',
-      rogueRemovePickerEmpty: '在上方选择 1~3 号位角色后，这里会列出对应角色的卡牌以设置每局要删除的张数。',
-      rogueRemoveKeep: '不删除',
-      rogueRemoveOne: '删除（1 张）',
-      rogueRemoveCount: (n) => `删除 ${n} 张`,
-      roguePriorityTag: '优先',
-      rogueCardKindBasic: (n) => `基础卡 · 初始 ${n} 张`,
-      rogueCardKindSpark: (n) => `可灵闪卡 · 初始 ${n} 张`,
-      rogueCardKindUnique: (n) => `角色卡 · 初始 ${n} 张`,
-      rogueRawPreviewTitle: '查看已同步的原始规则文本（只读预览）',
-      rogueRawSparkLabel: '指定灵光形态',
-      rogueRawGodLabel: '指定神闪词条',
-      rogueRawDeleteLabel: '指定移除卡牌',
+      rogueSparkCheckHelp: '可选择 1~4 张已指定灵光形态的队伍卡牌；全部留空时跳过检查。若所选卡牌在构筑器里配置了神闪效果，会出现第二项神闪需求选项。',
+      rogueRawPreviewTitle: '查看当前生效的底层规则（只读）',
+      rogueRawSparkLabel: '指定灵光形态（RogueSparkFilter）',
+      rogueRawGodLabel: '指定神闪词条（RogueGodSparkFilter）',
+      rogueRawDeleteLabel: '指定移除卡牌（RogueDeleteFilter）',
+      rogueRawCopyLabel: '复制目标配额（RogueCopyCard）',
       rogueRawEmpty: '（空）',
       rogueRecorderTitle: '事件记录器（调试）',
       rogueRecorderHelp: (seen, total) => `仅记录已成功确认选择过的事件种类（不截图），重复遇到不会重复计数。当前已记录：${seen} / ${total}`,
       rogueRecorderRefresh: '刷新',
       rogueRecorderClear: '清空记录',
       rogueRecorderCleared: '已清空事件记录',
-      rogueSecRoute: '开局与路线',
-      rogueSecCooking: '赛季料理（播种进化）',
-      rogueSecBuild: '卡牌与装备',
-      rogueSecFate: '命运优先级',
-      rogueSecEvents: '事件选择',
-      rogueSecSettlement: '结算与调度',
+      rogueNavExpandAll: '展开全部',
+      rogueNavCoreOnly: '仅看核心',
+      rogueNavLabels: {
+        'sec-start': '① 开局与局数',
+        'sec-build': '② 卡组构筑',
+        'sec-season': '③ 赛季玩法',
+        'sec-inrun': '④ 路线装备',
+        'sec-events': '⑤ 事件调试',
+      },
+      rogueSecHeaders: {
+        'sec-start': { title: '① 开局、刷图与局数', sub: '目标世界、难度、梦境模式、留档与循环节奏' },
+        'sec-build': { title: '② 目标卡组构筑与一层筛查', sub: '唯一生效的灵光 / 神闪 / 删卡 / 复制入口，及一层重刷条件' },
+        'sec-season': { title: '③ 赛季玩法（料理与刻印记忆）', sub: '默认折叠：仅在赛季卡厄思需要调整时展开' },
+        'sec-inrun': { title: '④ 局内路线、装备与命运', sub: '默认折叠：路线偏好、装备优先级与命运顺位' },
+        'sec-events': { title: '⑤ 事件规则与调试工具', sub: '默认折叠：事件选择器、事件记录器与调试截图' },
+      },
+      rogueSubSlotsPrio: '顺位与高级微调',
+      rogueSubCooking: '赛季料理（播种进化）',
+      rogueSubMemory: '第二层刻印记忆卡牌',
+      rogueSubRoute: '路线与默认选卡',
+      rogueSubEquip: '装备优先级',
+      rogueSubFate: '命运优先级',
+      rogueSubDebug: '短测与调试截图',
       dispatchLabels: { drill: '战斗演习', enhance: '强化材料', collect: '思维搜集', materialize: '思维具现' },
       toolsCliTitle: '独立工具（手动按需启动）',
       toolsCliDesc: '独立工具不进自动排期，使用当前实例配置直接启动 / 停止；也可复制下方命令在终端运行：',
@@ -518,27 +524,20 @@
       toolsRogueClose: 'Hide Selector',
       toolsRoguePopout: 'Open in New Tab ↗',
       rogueSlotsTitle: 'Party Characters (Slots 1–3)',
-      rogueSlotsHint: 'Select party characters here to expand spark forms, god-spark priority, and card removal controls below.',
+      rogueSlotsHint: 'Select party characters here; spark forms, god sparks, deletes and copy quotas are all edited exclusively in the Deck Builder below.',
       rogueSlotLabel: (n) => `Slot ${n}`,
       rogueUnselected: 'Not selected',
       rogueSaving: 'Saving…',
       rogueSaved: 'Saved to profile',
-      rogueSparkPickerTitle: 'Spark forms by party character',
-      rogueSparkPickerEmpty: 'Select characters in slots 1–3 above to list their sparkable cards here. Selections sync automatically.',
       rogueSparkFormAuto: 'Auto (prefer god spark, else highest value)',
       rogueSparkFormNeutral: '⑥ Neutral spark (base card + random affix)',
       rogueSparkFormCustom: 'Custom keywords',
-      rogueGodSparkTitle: 'Preferred god sparks',
-      rogueGodSparkAdd: '+ Add preferred god spark...',
-      rogueGodSparkHelpEmpty: 'Default order when empty: 獲得AP1 > 此卡牌費用減少1 > 常態弱點攻擊 > 賦予目標脆弱 > 抽取1',
-      rogueGodSparkOrderPrefix: (items) => `Priority order: ${items}`,
       rogueGodSparkClear: 'Clear',
-      rogueGodSparkSortie: 'Sortie',
-      rogueSparkCheckTitle: 'Target cards for retry (up to 4)',
+      rogueSparkCheckTitle: 'Floor-1 check target cards (up to 4)',
       rogueSparkCheckModeLabel: 'Floor-1 pass rule',
       rogueSparkCheckModeAll: 'All targets met',
       rogueSparkCheckModeAny: 'Any target met (multi-copy)',
-      rogueDeckBuilderTitle: 'Target Deck Builder',
+      rogueDeckBuilderTitle: 'Target Deck Builder (Single Source)',
       rogueDeckPtLabel: 'Est. PT',
       rogueDeckOverCap: 'Over cap',
       rogueDeckSyncCheck: 'Sync Floor-1 Check',
@@ -548,36 +547,49 @@
       rogueDeckBadgeUnique: 'Unique',
       rogueDeckBadgeDel: 'DEL',
       rogueDeckBadgeCopy: 'CPY',
-      rogueDeckEmpty: 'Select a main character above to build your target deck and preview PT.',
-      rogueDeckEffectOnlyGod: 'God Spark Effect (any deity)',
+      rogueDeckEmpty: 'Select party characters above to build your target deck and preview PT.',
+      rogueDeckEffectOnlyGod: '+ Add god spark effect (any deity)',
+      rogueDeckTabPrimary: 'Main',
+      rogueDeckTabCopy: 'Copy',
+      rogueDeckTeammateNote: 'Teammate slot: configure spark forms, god sparks and deletes here; copy quotas apply only to the copy slot.',
+      rogueDeckGodDefaultHint: 'Default order: 獲得AP1 > 此卡牌費用減少1 > 常態弱點攻擊 > 賦予目標脆弱 > 抽取1',
       rogueSparkCheckSlotLabel: (n) => `Target card ${n}`,
       rogueSparkCheckGodLabel: 'Also retry if preferred god spark is missing',
-      rogueSparkCheckHelp: 'Select 1–4 party cards with a specified flash form; leave all blank to skip. The god-spark requirement only appears for cards with preferred god sparks configured above.',
-      rogueRemovePickerTitle: 'Cards to remove each run',
-      rogueRemovePickerEmpty: 'Select characters in slots 1–3 above to choose which cards and copies to remove each run.',
-      rogueRemoveKeep: 'Keep',
-      rogueRemoveOne: 'Remove (1 copy)',
-      rogueRemoveCount: (n) => `Remove ${n} copies`,
-      roguePriorityTag: 'Priority',
-      rogueCardKindBasic: (n) => `Basic · ${n} copy(s)`,
-      rogueCardKindSpark: (n) => `Sparkable · ${n} copy(s)`,
-      rogueCardKindUnique: (n) => `Character · ${n} copy(s)`,
-      rogueRawPreviewTitle: 'Preview synced raw rules (read-only)',
-      rogueRawSparkLabel: 'Spark filter',
-      rogueRawGodLabel: 'God spark filter',
-      rogueRawDeleteLabel: 'Delete filter',
+      rogueSparkCheckHelp: 'Select 1–4 party cards with a specified flash form; leave all blank to skip. The god-spark requirement appears for cards with god sparks configured in the Deck Builder.',
+      rogueRawPreviewTitle: 'View synced underlying rules (read-only)',
+      rogueRawSparkLabel: 'Spark filter (RogueSparkFilter)',
+      rogueRawGodLabel: 'God spark filter (RogueGodSparkFilter)',
+      rogueRawDeleteLabel: 'Delete filter (RogueDeleteFilter)',
+      rogueRawCopyLabel: 'Copy quota (RogueCopyCard)',
       rogueRawEmpty: '(empty)',
       rogueRecorderTitle: 'Event Recorder (Debug)',
       rogueRecorderHelp: (seen, total) => `Records unique event types confirmed without screenshots. Repeated encounters do not increment the count. Recorded: ${seen} / ${total}`,
       rogueRecorderRefresh: 'Refresh',
       rogueRecorderClear: 'Clear',
       rogueRecorderCleared: 'Event records cleared',
-      rogueSecRoute: 'Start and route',
-      rogueSecCooking: 'Season Cooking (Sowing Evolution)',
-      rogueSecBuild: 'Cards and equipment',
-      rogueSecFate: 'Fate priority',
-      rogueSecEvents: 'Event choices',
-      rogueSecSettlement: 'Settlement and schedule',
+      rogueNavExpandAll: 'Expand all',
+      rogueNavCoreOnly: 'Core only',
+      rogueNavLabels: {
+        'sec-start': '1. Start',
+        'sec-build': '2. Deck',
+        'sec-season': '3. Season',
+        'sec-inrun': '4. In-Run',
+        'sec-events': '5. Events',
+      },
+      rogueSecHeaders: {
+        'sec-start': { title: '1. Start, Difficulty & Schedule', sub: 'World, tier, Dream mode, keep slot and batch rhythm' },
+        'sec-build': { title: '2. Deck Builder & Floor-1 Check', sub: 'Single source of truth for sparks, god sparks, deletes and copies' },
+        'sec-season': { title: '3. Season Mechanics (Cooking & Memory)', sub: 'Collapsed by default: Season Chaos dishes and Floor-2 memory cards' },
+        'sec-inrun': { title: '4. In-Run Route, Equipment & Fates', sub: 'Collapsed by default: routing, gear priority and fate order' },
+        'sec-events': { title: '5. Events & Debug Tools', sub: 'Collapsed by default: event selector, recorder and debug screenshots' },
+      },
+      rogueSubSlotsPrio: 'Priority slots & fine-tuning',
+      rogueSubCooking: 'Season Cooking (Sowing Evolution)',
+      rogueSubMemory: 'Floor-2 Engraved Memory Card',
+      rogueSubRoute: 'Routing & default picks',
+      rogueSubEquip: 'Equipment priority',
+      rogueSubFate: 'Fate priority',
+      rogueSubDebug: 'Short test & debug captures',
       dispatchLabels: { drill: 'Drill', enhance: 'Enhance', collect: 'Collect', materialize: 'Materialize' },
       toolsCliTitle: 'Standalone Tools (On Demand)',
       toolsCliDesc: 'Excluded from auto-scheduling. Start or stop directly using the current instance config, or copy the CLI command:',
@@ -697,6 +709,8 @@
   let rogueReqSeq = 0;
   let rogueOpenWorlds = new Set();
   let rogueRawPreviewOpen = false;
+  let rogueDeckActiveSlot = 0;
+  let rogueOpenSections = new Set(['sec-start', 'sec-build']);
   let rogueSyncWatchTimer = null;
   let prisonStatusOpen = false;
   let prisonCandidatesOpen = false;
@@ -2809,11 +2823,15 @@
       : (data.spark_check_card || '');
     const db = data.deck_builder || null;
     const dbPt = db && db.pt ? `${db.pt.total_pt}/${db.pt.cap_pt}:${db.pt.final_card_count}` : '';
+    const dbs = Array.isArray(data.deck_builders)
+      ? data.deck_builders.map((b) => `${b.slot}:${b.cid}:${b.is_copy_slot ? 1 : 0}:${b.pt ? b.pt.total_pt : 0}`).join(',')
+      : '';
     return [
       data.config || '',
       data.lang || '',
       slots,
       data.remove_member || 1,
+      data.active_deck_slot || 0,
       data.spark_check_mode || 'all',
       checkSig,
       raw.spark_filter || '',
@@ -2821,16 +2839,13 @@
       raw.delete_filter || '',
       raw.copy_card || '',
       dbPt,
+      dbs,
       `${ev.total_seen || 0}/${ev.total_all || 0}`,
       evSig,
     ].join('|');
   }
 
-  function formatRogueCardKind(kind, count, labels) {
-    if (kind === 'basic') return labels.rogueCardKindBasic(count);
-    if (kind === 'spark') return labels.rogueCardKindSpark(count);
-    return labels.rogueCardKindUnique(count);
-  }
+  const ROGUE_SECTION_KEYS = ['sec-start', 'sec-build', 'sec-season', 'sec-inrun', 'sec-events'];
 
   function makeRogueSelect(options, selectedValue, className, disabled, onChange) {
     const sel = document.createElement('select');
@@ -3031,7 +3046,7 @@
       const nativeRows = Array.from(box.children).filter(
         (child) => child.tagName === 'DIV' && !child.getAttribute('data-aogs-rogue-mount'),
       );
-      if (nativeRows.length >= 30 && nativeRows.length > bestCount) {
+      if (nativeRows.length >= 25 && nativeRows.length > bestCount) {
         best = { rowsBox: box, nativeRows };
         bestCount = nativeRows.length;
       } else if (!best && nativeRows.some((r) => {
@@ -3099,147 +3114,61 @@
     return slotsSec;
   }
 
-  function buildRogueSparkSection(dataForCfg, controlsDisabled, labels) {
-    const sparkSec = el('div', 'aogs-rogue-section');
-    sparkSec.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueSparkPickerTitle));
-    const sparkGroups = (dataForCfg && Array.isArray(dataForCfg.spark_groups)) ? dataForCfg.spark_groups : [];
-    if (!dataForCfg) {
-      sparkSec.appendChild(el('div', 'aogs-q-muted', rogueStateLoading ? labels.loading : labels.toolsNoData));
-    } else if (!sparkGroups.length) {
-      sparkSec.appendChild(el('div', 'aogs-q-muted', labels.rogueSparkPickerEmpty));
-    } else {
-      const circled = ['①', '②', '③', '④', '⑤', '⑥'];
-      for (const group of sparkGroups) {
-        const groupBox = el('div', 'aogs-rogue-char-box');
-        groupBox.appendChild(el('div', 'aogs-rogue-char-title', `${labels.rogueSlotLabel(group.slot)} · ${group.name}`));
-        for (const card of (group.cards || [])) {
-          const cardBox = el('div', 'aogs-rogue-card-item');
-          cardBox.appendChild(el('div', 'aogs-rogue-card-name', card.name));
-          const formOpts = [{ value: '', label: labels.rogueSparkFormAuto }];
-          for (const f of (card.forms || [])) {
-            const badge = circled[f.index - 1] || String(f.index);
-            formOpts.push({ value: String(f.index), label: `${badge} ${f.desc}` });
-          }
-          formOpts.push({ value: '6', label: labels.rogueSparkFormNeutral });
-          if (card.is_custom) {
-            formOpts.push({ value: '__custom__', label: `${labels.rogueSparkFormCustom}: ${card.raw_val}` });
-          }
-          const formSel = makeRogueSelect(
-            formOpts,
-            card.current || '',
-            'aogs-rogue-select aogs-rogue-spark-select',
-            controlsDisabled,
-            (val) => {
-              if (val === '__custom__') return;
-              postRogueUpdate({ action: 'set_spark_form', card_name: card.name, choice: val });
-            },
-          );
-          formSel.setAttribute('data-rogue-spark-card', card.id);
-          cardBox.appendChild(formSel);
-
-          const selectedGods = Array.isArray(card.selected_gods) ? card.selected_gods : [];
-          const availGods = Array.isArray(card.available_gods) ? card.available_gods : [];
-          const godWrap = el('div', 'aogs-rogue-god-wrap');
-          godWrap.appendChild(el('div', 'aogs-rogue-field-label', `${card.name} · ${labels.rogueGodSparkTitle}`));
-          const godOpts = [{ value: '', label: labels.rogueGodSparkAdd }].concat(
-            availGods.map((entry) => {
-              const tags = [];
-              if (entry.god_name) tags.push(entry.god_name);
-              if (entry.is_sortie) tags.push(labels.rogueGodSparkSortie);
-              return {
-                value: entry.desc,
-                label: tags.length ? `${entry.desc} (${tags.join(' · ')})` : entry.desc,
-              };
-            }),
-          );
-          const godSel = makeRogueSelect(
-            godOpts,
-            '',
-            'aogs-rogue-select aogs-rogue-god-select',
-            controlsDisabled || !availGods.length,
-            (val) => {
-              if (!val) return;
-              postRogueUpdate({ action: 'add_god_spark', card_name: card.name, affix: val });
-            },
-          );
-          godSel.setAttribute('data-rogue-god-add', card.id);
-          godWrap.appendChild(godSel);
-
-          if (selectedGods.length) {
-            const orderText = selectedGods.map((item, idx) => `${idx + 1}. ${item}`).join(' > ');
-            godWrap.appendChild(el('div', 'aogs-q-muted aogs-rogue-god-help', labels.rogueGodSparkOrderPrefix(orderText)));
-            const chipRow = el('div', 'aogs-rogue-chip-row');
-            selectedGods.forEach((affix, idx) => {
-              const chip = el('span', 'aogs-rogue-chip');
-              if (idx > 0) {
-                const upBtn = el('button', 'aogs-rogue-chip-btn', `↑${idx + 1}`);
-                upBtn.type = 'button';
-                upBtn.disabled = controlsDisabled;
-                upBtn.setAttribute('data-rogue-god-up', `${card.id}:${idx}`);
-                upBtn.addEventListener('click', (e) => {
-                  e.stopPropagation();
-                  postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'up', index: idx });
-                });
-                chip.appendChild(upBtn);
-              }
-              const delBtn = el('button', 'aogs-rogue-chip-btn aogs-rogue-chip-del', `× ${idx + 1}. ${affix}`);
-              delBtn.type = 'button';
-              delBtn.disabled = controlsDisabled;
-              delBtn.setAttribute('data-rogue-god-del', `${card.id}:${idx}`);
-              delBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'del', index: idx });
-              });
-              chip.appendChild(delBtn);
-              chipRow.appendChild(chip);
-            });
-            if (selectedGods.length >= 2) {
-              const clrBtn = el('button', 'aogs-q-action-btn aogs-sq-btn-danger aogs-rogue-mini-btn', labels.rogueGodSparkClear);
-              clrBtn.type = 'button';
-              clrBtn.disabled = controlsDisabled;
-              clrBtn.setAttribute('data-rogue-god-clear', card.id);
-              clrBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'clear' });
-              });
-              chipRow.appendChild(clrBtn);
-            }
-            godWrap.appendChild(chipRow);
-          } else {
-            godWrap.appendChild(el('div', 'aogs-q-muted aogs-rogue-god-help', labels.rogueGodSparkHelpEmpty));
-          }
-          cardBox.appendChild(godWrap);
-          groupBox.appendChild(cardBox);
-        }
-        sparkSec.appendChild(groupBox);
-      }
-    }
-    return sparkSec;
-  }
-
   function buildRogueDeckBuilderSection(dataForCfg, controlsDisabled, labels) {
-    const db = dataForCfg && dataForCfg.deck_builder ? dataForCfg.deck_builder : null;
+    const builders = (dataForCfg && Array.isArray(dataForCfg.deck_builders) && dataForCfg.deck_builders.length)
+      ? dataForCfg.deck_builders
+      : (dataForCfg && dataForCfg.deck_builder ? [dataForCfg.deck_builder] : []);
     const sec = el('div', 'aogs-rogue-section aogs-rogue-deck-sec');
-    const head = el('div', 'aogs-rogue-section-head');
-    head.appendChild(el('div', 'aogs-rogue-inline-title', db ? `${labels.rogueDeckBuilderTitle} · ${db.name}` : labels.rogueDeckBuilderTitle));
-    if (db) {
-      const syncBtn = el('button', 'aogs-q-action-btn aogs-rogue-mini-btn', labels.rogueDeckSyncCheck);
-      syncBtn.type = 'button';
-      syncBtn.disabled = !!controlsDisabled || !(Array.isArray(db.copy_plan) && db.copy_plan.length);
-      syncBtn.setAttribute('data-rogue-deck-sync', '1');
-      syncBtn.addEventListener('click', (e) => {
-        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-        postRogueUpdate({ action: 'sync_deck_check' });
-      });
-      head.appendChild(syncBtn);
-    }
-    sec.appendChild(head);
-    if (!db) {
-      sec.appendChild(el('div', 'aogs-q-muted', labels.rogueDeckEmpty));
+    if (!builders.length) {
+      sec.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueDeckBuilderTitle));
+      sec.appendChild(el('div', 'aogs-q-muted', rogueStateLoading ? labels.loading : labels.rogueDeckEmpty));
       return sec;
     }
 
-    const pt = db.pt || { total_pt: 0, cap_pt: 180, over_cap: false, remove_pt: 0, copy_pt: 0, god_pt: 0, final_card_count: 0 };
+    const active = builders.find((b) => Number(b.slot) === Number(rogueDeckActiveSlot))
+      || builders.find((b) => Number(b.slot) === Number(dataForCfg.active_deck_slot))
+      || builders[0];
+    const primaryBuilder = builders.find((b) => b.is_primary) || active;
+    const canSync = (Array.isArray(active.copy_plan) && active.copy_plan.length > 0)
+      || (Array.isArray(primaryBuilder.copy_plan) && primaryBuilder.copy_plan.length > 0);
+
+    const head = el('div', 'aogs-rogue-section-head');
+    head.appendChild(el('div', 'aogs-rogue-inline-title', `${labels.rogueDeckBuilderTitle} · ${active.name}`));
+    const syncBtn = el('button', 'aogs-q-action-btn aogs-rogue-mini-btn', labels.rogueDeckSyncCheck);
+    syncBtn.type = 'button';
+    syncBtn.disabled = !!controlsDisabled || !canSync;
+    syncBtn.setAttribute('data-rogue-deck-sync', '1');
+    syncBtn.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      postRogueUpdate({ action: 'sync_deck_check' });
+    });
+    head.appendChild(syncBtn);
+    sec.appendChild(head);
+
+    if (builders.length >= 1) {
+      const tabs = el('div', 'aogs-rogue-deck-tabs');
+      for (const b of builders) {
+        const isActive = Number(b.slot) === Number(active.slot);
+        const tab = el('button', `aogs-rogue-deck-tab${isActive ? ' is-active' : ''}`);
+        tab.type = 'button';
+        tab.setAttribute('data-rogue-deck-tab', String(b.slot));
+        tab.appendChild(el('span', '', `${labels.rogueSlotLabel(b.slot)} · ${b.name}`));
+        if (b.is_primary) {
+          tab.appendChild(el('span', 'aogs-rogue-deck-tab-badge', labels.rogueDeckTabPrimary));
+        } else if (b.is_copy_slot) {
+          tab.appendChild(el('span', 'aogs-rogue-deck-tab-badge is-copy', labels.rogueDeckTabCopy));
+        }
+        tab.addEventListener('click', (e) => {
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          rogueDeckActiveSlot = Number(b.slot);
+          renderInlineRogueSelector();
+        });
+        tabs.appendChild(tab);
+      }
+      sec.appendChild(tabs);
+    }
+
+    const pt = active.pt || { total_pt: 0, cap_pt: 180, over_cap: false, remove_pt: 0, copy_pt: 0, god_pt: 0, final_card_count: 0 };
     const pct = Math.min(100, Math.round((Number(pt.total_pt || 0) / Math.max(1, Number(pt.cap_pt || 180))) * 100));
     const ptWrap = el('div', `aogs-rogue-pt-wrap${pt.over_cap ? ' is-over' : ''}`);
     const ptRow = el('div', 'aogs-rogue-pt-row');
@@ -3254,9 +3183,13 @@
     ptWrap.appendChild(el('div', 'aogs-q-muted aogs-rogue-pt-breakdown', labels.rogueDeckBreakdown(pt)));
     sec.appendChild(ptWrap);
 
+    if (active.is_copy_slot === false) {
+      sec.appendChild(el('div', 'aogs-q-muted', labels.rogueDeckTeammateNote));
+    }
+
     const circled = ['①', '②', '③', '④', '⑤', '⑥'];
     const grid = el('div', 'aogs-rogue-deck-grid');
-    for (const card of (db.cards || [])) {
+    for (const card of (active.cards || [])) {
       const cnt = Number(card.target_count || 0);
       const cls = ['aogs-rogue-deck-card'];
       if (cnt === 0) cls.push('is-deleted');
@@ -3278,7 +3211,7 @@
       decBtn.setAttribute('data-rogue-deck-dec', card.id);
       decBtn.addEventListener('click', (e) => {
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-        postRogueUpdate({ action: 'set_deck_card_count', card_name: card.name, target_count: Math.max(0, cnt - 1) });
+        postRogueUpdate({ action: 'set_deck_card_count', cid: active.cid, card_name: card.name, target_count: Math.max(0, cnt - 1) });
       });
       const badgeTxt = cnt === 0
         ? `×0 ${labels.rogueDeckBadgeDel}`
@@ -3290,7 +3223,7 @@
       incBtn.setAttribute('data-rogue-deck-inc', card.id);
       incBtn.addEventListener('click', (e) => {
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-        postRogueUpdate({ action: 'set_deck_card_count', card_name: card.name, target_count: Math.min(maxCnt, cnt + 1) });
+        postRogueUpdate({ action: 'set_deck_card_count', cid: active.cid, card_name: card.name, target_count: Math.min(maxCnt, cnt + 1) });
       });
       qtyRow.appendChild(decBtn);
       qtyRow.appendChild(qtyVal);
@@ -3304,25 +3237,34 @@
           formOpts.push({ value: String(f.index), label: `${b} ${f.desc}` });
         }
         formOpts.push({ value: '6', label: labels.rogueSparkFormNeutral });
+        if (card.is_custom) {
+          formOpts.push({ value: '__custom__', label: `${labels.rogueSparkFormCustom}: ${card.raw_val}` });
+        }
         const formSel = makeRogueSelect(
           formOpts,
           card.spark_form || '',
           'aogs-rogue-select aogs-rogue-deck-select',
           controlsDisabled,
-          (val) => postRogueUpdate({ action: 'set_spark_form', card_name: card.name, choice: val }),
+          (val) => {
+            if (val === '__custom__') return;
+            postRogueUpdate({ action: 'set_spark_form', card_name: card.name, choice: val });
+          },
         );
         formSel.setAttribute('data-rogue-deck-form', card.id);
         box.appendChild(formSel);
 
         const availGods = Array.isArray(card.available_gods) ? card.available_gods : [];
         const godOpts = [{ value: '', label: labels.rogueDeckEffectOnlyGod }].concat(
-          availGods.map((desc) => ({ value: desc, label: desc })),
+          availGods.map((entry) => {
+            const desc = typeof entry === 'string' ? entry : String((entry && entry.desc) || '');
+            return { value: desc, label: desc };
+          }).filter((item) => !!item.value),
         );
         const godSel = makeRogueSelect(
           godOpts,
           '',
           'aogs-rogue-select aogs-rogue-deck-select',
-          controlsDisabled || !availGods.length,
+          controlsDisabled || !godOpts.length || godOpts.length === 1,
           (val) => {
             if (!val) return;
             postRogueUpdate({ action: 'add_god_spark', card_name: card.name, affix: val });
@@ -3330,10 +3272,77 @@
         );
         godSel.setAttribute('data-rogue-deck-god', card.id);
         box.appendChild(godSel);
+
+        const selectedGods = Array.isArray(card.selected_gods) ? card.selected_gods : [];
+        if (selectedGods.length) {
+          const chipRow = el('div', 'aogs-rogue-chip-row');
+          selectedGods.forEach((affix, idx) => {
+            const chip = el('span', 'aogs-rogue-chip');
+            if (idx > 0) {
+              const upBtn = el('button', 'aogs-rogue-chip-btn', `↑${idx + 1}`);
+              upBtn.type = 'button';
+              upBtn.disabled = !!controlsDisabled;
+              upBtn.setAttribute('data-rogue-god-up', `${card.id}:${idx}`);
+              upBtn.addEventListener('click', (e) => {
+                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'up', index: idx });
+              });
+              chip.appendChild(upBtn);
+            }
+            const delBtn = el('button', 'aogs-rogue-chip-btn aogs-rogue-chip-del', `× ${idx + 1}. ${affix}`);
+            delBtn.type = 'button';
+            delBtn.disabled = !!controlsDisabled;
+            delBtn.setAttribute('data-rogue-god-del', `${card.id}:${idx}`);
+            delBtn.addEventListener('click', (e) => {
+              if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+              postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'del', index: idx });
+            });
+            chip.appendChild(delBtn);
+            chipRow.appendChild(chip);
+          });
+          if (selectedGods.length >= 2) {
+            const clrBtn = el('button', 'aogs-q-action-btn aogs-sq-btn-danger aogs-rogue-mini-btn', labels.rogueGodSparkClear);
+            clrBtn.type = 'button';
+            clrBtn.disabled = !!controlsDisabled;
+            clrBtn.setAttribute('data-rogue-god-clear', card.id);
+            clrBtn.addEventListener('click', (e) => {
+              if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+              postRogueUpdate({ action: 'god_spark_action', card_name: card.name, op: 'clear' });
+            });
+            chipRow.appendChild(clrBtn);
+          }
+          box.appendChild(chipRow);
+        } else {
+          box.appendChild(el('div', 'aogs-q-muted aogs-rogue-god-help', labels.rogueDeckGodDefaultHint));
+        }
       }
       grid.appendChild(box);
     }
     sec.appendChild(grid);
+
+    if (dataForCfg && dataForCfg.raw) {
+      const rawDetails = document.createElement('details');
+      rawDetails.className = 'aogs-rogue-details';
+      rawDetails.open = rogueRawPreviewOpen;
+      rawDetails.addEventListener('toggle', () => {
+        rogueRawPreviewOpen = !!rawDetails.open;
+      });
+      const rawSummary = document.createElement('summary');
+      rawSummary.textContent = labels.rogueRawPreviewTitle;
+      rawDetails.appendChild(rawSummary);
+      const rawBody = el('div', 'aogs-rogue-raw-body');
+      for (const [lbl, val] of [
+        [labels.rogueRawSparkLabel, dataForCfg.raw.spark_filter],
+        [labels.rogueRawGodLabel, dataForCfg.raw.god_spark_filter],
+        [labels.rogueRawDeleteLabel, dataForCfg.raw.delete_filter],
+        [labels.rogueRawCopyLabel, dataForCfg.raw.copy_card],
+      ]) {
+        rawBody.appendChild(el('div', 'aogs-rogue-field-label', lbl));
+        rawBody.appendChild(el('pre', 'aogs-rogue-raw-pre', val ? String(val) : labels.rogueRawEmpty));
+      }
+      rawDetails.appendChild(rawBody);
+      sec.appendChild(rawDetails);
+    }
     return sec;
   }
 
@@ -3428,74 +3437,91 @@
     return checkWrap;
   }
 
-  function buildRogueRemoveSection(dataForCfg, controlsDisabled, labels) {
-    const remSec = el('div', 'aogs-rogue-section');
-    remSec.appendChild(el('div', 'aogs-rogue-inline-title', labels.rogueRemovePickerTitle));
-    const removeGroups = (dataForCfg && Array.isArray(dataForCfg.remove_groups)) ? dataForCfg.remove_groups : [];
-    if (!dataForCfg) {
-      remSec.appendChild(el('div', 'aogs-q-muted', rogueStateLoading ? labels.loading : labels.toolsNoData));
-    } else if (!removeGroups.length) {
-      remSec.appendChild(el('div', 'aogs-q-muted', labels.rogueRemovePickerEmpty));
-    } else {
-      for (const group of removeGroups) {
-        const groupBox = el('div', 'aogs-rogue-char-box');
-        const gTitle = group.is_priority
-          ? `${labels.rogueSlotLabel(group.slot)} · ${group.name}（${labels.roguePriorityTag}）`
-          : `${labels.rogueSlotLabel(group.slot)} · ${group.name}`;
-        groupBox.appendChild(el('div', 'aogs-rogue-char-title', gTitle));
-        const remGrid = el('div', 'aogs-rogue-remove-grid');
-        for (const card of (group.cards || [])) {
-          const item = el('div', 'aogs-rogue-remove-item');
-          const meta = el('div', 'aogs-rogue-remove-meta');
-          meta.appendChild(el('div', 'aogs-rogue-card-name', card.name));
-          meta.appendChild(el('div', 'aogs-q-muted', formatRogueCardKind(card.kind, card.max_count, labels)));
-          item.appendChild(meta);
-          const cntOpts = [{ value: '0', label: labels.rogueRemoveKeep }];
-          for (let n = 1; n <= Number(card.max_count || 1); n += 1) {
-            cntOpts.push({
-              value: String(n),
-              label: n === 1 ? labels.rogueRemoveOne : labels.rogueRemoveCount(n),
-            });
-          }
-          const remSel = makeRogueSelect(
-            cntOpts,
-            String(card.current || 0),
-            'aogs-rogue-select aogs-rogue-remove-select',
-            controlsDisabled,
-            (val) => postRogueUpdate({ action: 'set_remove_card', card_name: card.name, count: Number(val) }),
-          );
-          remSel.setAttribute('data-rogue-remove-card', card.id);
-          item.appendChild(remSel);
-          remGrid.appendChild(item);
+  function buildRogueNavBar(rowsBox, labels) {
+    const bar = el('div', 'aogs-rogue-nav-bar-inner');
+    const pills = el('div', 'aogs-rogue-nav-pills');
+    const navLabels = labels.rogueNavLabels || {};
+    for (const key of ROGUE_SECTION_KEYS) {
+      const isOpen = rogueOpenSections.has(key);
+      const pill = el('button', `aogs-rogue-nav-pill${isOpen ? ' is-open' : ''}`, navLabels[key] || key);
+      pill.type = 'button';
+      pill.setAttribute('data-rogue-nav-jump', key);
+      pill.addEventListener('click', (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        rogueOpenSections.add(key);
+        renderInlineRogueSelector();
+        const target = rowsBox.querySelector(`:scope > [data-aogs-rogue-mount="${key}"]`);
+        if (target && typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
-        groupBox.appendChild(remGrid);
-        remSec.appendChild(groupBox);
-      }
-    }
-
-    if (dataForCfg && dataForCfg.raw) {
-      const rawDetails = document.createElement('details');
-      rawDetails.className = 'aogs-rogue-details';
-      rawDetails.open = rogueRawPreviewOpen;
-      rawDetails.addEventListener('toggle', () => {
-        rogueRawPreviewOpen = !!rawDetails.open;
       });
-      const rawSummary = document.createElement('summary');
-      rawSummary.textContent = labels.rogueRawPreviewTitle;
-      rawDetails.appendChild(rawSummary);
-      const rawBody = el('div', 'aogs-rogue-raw-body');
-      for (const [lbl, val] of [
-        [labels.rogueRawSparkLabel, dataForCfg.raw.spark_filter],
-        [labels.rogueRawGodLabel, dataForCfg.raw.god_spark_filter],
-        [labels.rogueRawDeleteLabel, dataForCfg.raw.delete_filter],
-      ]) {
-        rawBody.appendChild(el('div', 'aogs-rogue-field-label', lbl));
-        rawBody.appendChild(el('pre', 'aogs-rogue-raw-pre', val ? String(val) : labels.rogueRawEmpty));
-      }
-      rawDetails.appendChild(rawBody);
-      remSec.appendChild(rawDetails);
+      pills.appendChild(pill);
     }
-    return remSec;
+    bar.appendChild(pills);
+
+    const allOpen = ROGUE_SECTION_KEYS.every((k) => rogueOpenSections.has(k));
+    const toggleAllBtn = el(
+      'button',
+      'aogs-rogue-nav-toggle',
+      allOpen ? labels.rogueNavCoreOnly : labels.rogueNavExpandAll,
+    );
+    toggleAllBtn.type = 'button';
+    toggleAllBtn.setAttribute('data-rogue-nav-toggle-all', '1');
+    toggleAllBtn.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      if (ROGUE_SECTION_KEYS.every((k) => rogueOpenSections.has(k))) {
+        rogueOpenSections = new Set(['sec-start', 'sec-build']);
+      } else {
+        rogueOpenSections = new Set(ROGUE_SECTION_KEYS);
+      }
+      renderInlineRogueSelector();
+    });
+    bar.appendChild(toggleAllBtn);
+    return bar;
+  }
+
+  function populateRogueSectionHeader(headerNode, key, labels) {
+    const info = (labels.rogueSecHeaders && labels.rogueSecHeaders[key]) || { title: key, sub: '' };
+    const isOpen = rogueOpenSections.has(key);
+    headerNode.setAttribute('data-open', isOpen ? '1' : '0');
+    headerNode.innerHTML = '';
+    const btn = el('button', 'aogs-rogue-sec-toggle');
+    btn.type = 'button';
+    btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    btn.setAttribute('data-rogue-sec-toggle', key);
+    const meta = el('div', 'aogs-rogue-sec-meta');
+    meta.appendChild(el('span', 'aogs-rogue-sec-title', info.title));
+    if (info.sub) meta.appendChild(el('span', 'aogs-rogue-sec-sub', info.sub));
+    btn.appendChild(meta);
+    btn.appendChild(el('span', 'aogs-rogue-sec-chevron', isOpen ? '▾' : '▸'));
+    btn.addEventListener('click', (e) => {
+      if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+      if (rogueOpenSections.has(key)) rogueOpenSections.delete(key);
+      else rogueOpenSections.add(key);
+      renderInlineRogueSelector();
+    });
+    headerNode.appendChild(btn);
+  }
+
+  function applyRogueSectionVisibility(rowsBox) {
+    let currentSec = '';
+    for (const child of Array.from(rowsBox.children)) {
+      const mountKey = child.getAttribute('data-aogs-rogue-mount');
+      if (mountKey === 'mount-nav-bar') {
+        child.classList.remove('aogs-rogue-row-hidden');
+        continue;
+      }
+      if (mountKey && ROGUE_SECTION_KEYS.includes(mountKey)) {
+        currentSec = mountKey;
+        const isOpen = rogueOpenSections.has(currentSec);
+        child.classList.remove('aogs-rogue-row-hidden');
+        child.setAttribute('data-open', isOpen ? '1' : '0');
+        continue;
+      }
+      if (currentSec) {
+        child.classList.toggle('aogs-rogue-row-hidden', !rogueOpenSections.has(currentSec));
+      }
+    }
   }
 
   function buildRogueEventSelectorSection(labels) {
@@ -3615,26 +3641,30 @@
     const rowsHit = findRogueRowsBox(host);
     const anchors = rowsHit ? {
       world: findRogueAnchorRow(rowsHit.nativeRows, ['目标世界', 'World'], 0),
-      cooking: findRogueAnchorRow(rowsHit.nativeRows, ['目标料理 1（书签 1）', 'Target Dish 1 (Bookmark 1)'], 8),
-      member: findRogueAnchorRow(rowsHit.nativeRows, ['人物灵光优先位', 'Preferred slot for character flash'], 14),
-      godSparkFirst: findRogueAnchorRow(rowsHit.nativeRows, ['神闪页优先按神闪词条选列', 'Prioritize god sparks over flash form'], 15),
-      removeMember: findRogueAnchorRow(rowsHit.nativeRows, ['优先移除卡牌位', 'Preferred slot for card removal'], 17),
-      meditate: findRogueAnchorRow(rowsHit.nativeRows, ['冥想重掷', 'Meditation rerolls'], 18),
-      fateMain: findRogueAnchorRow(rowsHit.nativeRows, ['第一面命运', 'First map fates'], 26),
-      eventPick: findRogueAnchorRow(rowsHit.nativeRows, ['按配置自动选择事件', 'Choose events from rules'], 29),
-      saveKeep: findRogueAnchorRow(rowsHit.nativeRows, ['结算保留的存档', 'Save to keep at settlement'], 31),
+      sparkCheck: findRogueAnchorRow(rowsHit.nativeRows, ['第一层缺目标灵闪时重刷', 'Retry if first-floor target flash is missing'], 9),
+      meditate: findRogueAnchorRow(rowsHit.nativeRows, ['冥想重掷', 'Meditation rerolls'], 10),
+      member: findRogueAnchorRow(rowsHit.nativeRows, ['人物灵光优先位', 'Preferred slot for character flash'], 12),
+      cooking: findRogueAnchorRow(rowsHit.nativeRows, ['目标料理 1（书签 1）', 'Target Dish 1 (Bookmark 1)'], 15),
+      memory: findRogueAnchorRow(rowsHit.nativeRows, ['赛季第二层刻印记忆卡牌', 'Season floor-2 engraved memory card'], 21),
+      route: findRogueAnchorRow(rowsHit.nativeRows, ['路线偏好', 'Route preference'], 24),
+      equip: findRogueAnchorRow(rowsHit.nativeRows, ['装备分配与优先级', 'Equipment assignment and priority'], 28),
+      fateMain: findRogueAnchorRow(rowsHit.nativeRows, ['第一面命运', 'First map fates'], 29),
+      eventPick: findRogueAnchorRow(rowsHit.nativeRows, ['按配置自动选择事件', 'Choose events from rules'], 31),
+      stopBeacon: findRogueAnchorRow(rowsHit.nativeRows, ['提前撤退航点', 'Retreat at waypoint'], 32),
     } : null;
 
     const canInline = !!(
       rowsHit
       && anchors.world
-      && anchors.godSparkFirst
-      && anchors.removeMember
+      && anchors.sparkCheck
       && anchors.meditate
+      && anchors.cooking
+      && anchors.route
       && anchors.eventPick
-      && anchors.saveKeep
+      && anchors.stopBeacon
     );
 
+    const openSectionsSig = Array.from(rogueOpenSections).sort().join(',');
     const sig = [
       canInline ? 'inline:1' : 'inline:0',
       cfg,
@@ -3645,6 +3675,8 @@
       rogueStateError,
       rogueStateNotice,
       rogueRawPreviewOpen ? 1 : 0,
+      rogueDeckActiveSlot,
+      openSectionsSig,
       Array.from(rogueOpenWorlds).sort().join(','),
       stateSig,
     ].join('||');
@@ -3663,53 +3695,74 @@
         return node;
       };
 
-      const secRoute = getMount('sec-route', 'aogs-rogue-section-divider');
-      const secCooking = getMount('sec-cooking', 'aogs-rogue-section-divider');
-      const secBuild = getMount('sec-build', 'aogs-rogue-section-divider');
-      const secFate = getMount('sec-fate', 'aogs-rogue-section-divider');
-      const secEvents = getMount('sec-events', 'aogs-rogue-section-divider');
-      const secSettlement = getMount('sec-settlement', 'aogs-rogue-section-divider');
-
-      const mountSlotsSpark = getMount('mount-slots-spark', 'aogs-rogue-inline-mount');
+      const mountNavBar = getMount('mount-nav-bar', 'aogs-rogue-nav-bar');
+      const secStart = getMount('sec-start', 'aogs-rogue-sec-header');
+      const secBuild = getMount('sec-build', 'aogs-rogue-sec-header');
+      const mountDeckHub = getMount('mount-deck-hub', 'aogs-rogue-inline-mount');
       const mountSparkCheck = getMount('mount-spark-check', 'aogs-rogue-inline-mount');
-      const mountRemove = getMount('mount-remove', 'aogs-rogue-inline-mount');
+      const subSlotsPrio = getMount('sub-slots-prio', 'aogs-rogue-sub-divider');
+      const secSeason = getMount('sec-season', 'aogs-rogue-sec-header');
+      const subCooking = getMount('sub-cooking', 'aogs-rogue-sub-divider');
+      const subMemory = getMount('sub-memory', 'aogs-rogue-sub-divider');
+      const secInrun = getMount('sec-inrun', 'aogs-rogue-sec-header');
+      const subRoute = getMount('sub-route', 'aogs-rogue-sub-divider');
+      const subEquip = getMount('sub-equip', 'aogs-rogue-sub-divider');
+      const subFate = getMount('sub-fate', 'aogs-rogue-sub-divider');
+      const secEvents = getMount('sec-events', 'aogs-rogue-sec-header');
       const mountEventSelector = getMount('mount-event-selector', 'aogs-rogue-inline-mount');
       const mountEventRecorder = getMount('mount-event-recorder', 'aogs-rogue-inline-mount');
+      const subDebug = getMount('sub-debug', 'aogs-rogue-sub-divider');
 
-      ensureChildBefore(rowsBox, secRoute, anchors.world);
-      if (anchors.cooking) ensureChildBefore(rowsBox, secCooking, anchors.cooking);
-      if (anchors.member) ensureChildBefore(rowsBox, secBuild, anchors.member);
-      ensureChildBefore(rowsBox, mountSlotsSpark, anchors.godSparkFirst);
-      ensureChildBefore(rowsBox, mountSparkCheck, anchors.removeMember);
-      ensureChildBefore(rowsBox, mountRemove, anchors.meditate);
-      if (anchors.fateMain) ensureChildBefore(rowsBox, secFate, anchors.fateMain);
-      // Reverse order for adjacent pairs sharing the same anchor row
+      // Insert in deterministic bottom-to-top order for shared anchors.
+      ensureChildBefore(rowsBox, secStart, anchors.world);
+      ensureChildBefore(rowsBox, mountNavBar, secStart);
+
+      ensureChildBefore(rowsBox, mountDeckHub, anchors.sparkCheck);
+      ensureChildBefore(rowsBox, secBuild, mountDeckHub);
+      ensureChildBefore(rowsBox, mountSparkCheck, anchors.meditate);
+      if (anchors.member) ensureChildBefore(rowsBox, subSlotsPrio, anchors.member);
+
+      ensureChildBefore(rowsBox, subCooking, anchors.cooking);
+      ensureChildBefore(rowsBox, secSeason, subCooking);
+      if (anchors.memory) ensureChildBefore(rowsBox, subMemory, anchors.memory);
+
+      ensureChildBefore(rowsBox, subRoute, anchors.route);
+      ensureChildBefore(rowsBox, secInrun, subRoute);
+      if (anchors.equip) ensureChildBefore(rowsBox, subEquip, anchors.equip);
+      if (anchors.fateMain) ensureChildBefore(rowsBox, subFate, anchors.fateMain);
+
       ensureChildBefore(rowsBox, mountEventSelector, anchors.eventPick);
       ensureChildBefore(rowsBox, secEvents, mountEventSelector);
-      ensureChildBefore(rowsBox, secSettlement, anchors.saveKeep);
-      ensureChildBefore(rowsBox, mountEventRecorder, secSettlement);
+      ensureChildBefore(rowsBox, subDebug, anchors.stopBeacon);
+      ensureChildBefore(rowsBox, mountEventRecorder, subDebug);
 
       if (host.dataset.aogsRogueSig !== sig) {
         host.dataset.aogsRogueSig = sig;
         const controlsDisabled = !dataForCfg || rogueStateBusy;
 
-        secRoute.textContent = labels.rogueSecRoute;
-        secCooking.textContent = labels.rogueSecCooking;
-        secBuild.textContent = labels.rogueSecBuild;
-        secFate.textContent = labels.rogueSecFate;
-        secEvents.textContent = labels.rogueSecEvents;
-        secSettlement.textContent = labels.rogueSecSettlement;
+        mountNavBar.innerHTML = '';
+        mountNavBar.appendChild(buildRogueNavBar(rowsBox, labels));
 
-        mountSlotsSpark.innerHTML = '';
-        mountSlotsSpark.appendChild(buildRogueSlotsSection(dataForCfg, controlsDisabled, labels));
-        mountSlotsSpark.appendChild(buildRogueDeckBuilderSection(dataForCfg, controlsDisabled, labels));
-        mountSlotsSpark.appendChild(buildRogueSparkSection(dataForCfg, controlsDisabled, labels));
+        populateRogueSectionHeader(secStart, 'sec-start', labels);
+        populateRogueSectionHeader(secBuild, 'sec-build', labels);
+        populateRogueSectionHeader(secSeason, 'sec-season', labels);
+        populateRogueSectionHeader(secInrun, 'sec-inrun', labels);
+        populateRogueSectionHeader(secEvents, 'sec-events', labels);
+
+        subSlotsPrio.textContent = labels.rogueSubSlotsPrio;
+        subCooking.textContent = labels.rogueSubCooking;
+        subMemory.textContent = labels.rogueSubMemory;
+        subRoute.textContent = labels.rogueSubRoute;
+        subEquip.textContent = labels.rogueSubEquip;
+        subFate.textContent = labels.rogueSubFate;
+        subDebug.textContent = labels.rogueSubDebug;
+
+        mountDeckHub.innerHTML = '';
+        mountDeckHub.appendChild(buildRogueSlotsSection(dataForCfg, controlsDisabled, labels));
+        mountDeckHub.appendChild(buildRogueDeckBuilderSection(dataForCfg, controlsDisabled, labels));
 
         mountSparkCheck.innerHTML = '';
         mountSparkCheck.appendChild(buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels));
-
-        mountRemove.innerHTML = '';
-        mountRemove.appendChild(buildRogueRemoveSection(dataForCfg, controlsDisabled, labels));
 
         mountEventSelector.innerHTML = '';
         mountEventSelector.appendChild(buildRogueEventSelectorSection(labels));
@@ -3717,6 +3770,7 @@
         mountEventRecorder.innerHTML = '';
         mountEventRecorder.appendChild(buildRogueEventRecorderSection(dataForCfg, controlsDisabled, labels));
       }
+      applyRogueSectionVisibility(rowsBox);
     } else {
       let panel = host.querySelector(':scope > .aogs-rogue-inline-panel');
       if (!panel) {
@@ -3733,11 +3787,9 @@
         const controlsDisabled = !dataForCfg || rogueStateBusy;
 
         panel.appendChild(buildRogueSlotsSection(dataForCfg, controlsDisabled, labels));
-        panel.appendChild(buildRogueDeckBuilderSection(dataForCfg, controlsDisabled, labels));
-        const sparkSec = buildRogueSparkSection(dataForCfg, controlsDisabled, labels);
-        sparkSec.appendChild(buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels));
-        panel.appendChild(sparkSec);
-        panel.appendChild(buildRogueRemoveSection(dataForCfg, controlsDisabled, labels));
+        const deckSec = buildRogueDeckBuilderSection(dataForCfg, controlsDisabled, labels);
+        deckSec.appendChild(buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels));
+        panel.appendChild(deckSec);
         const evSec = buildRogueEventSelectorSection(labels);
         evSec.appendChild(buildRogueEventRecorderSection(dataForCfg, controlsDisabled, labels));
         panel.appendChild(evSec);
@@ -5394,6 +5446,8 @@
     rogueReqSeq += 1;
     rogueOpenWorlds = new Set();
     rogueRawPreviewOpen = false;
+    rogueDeckActiveSlot = 0;
+    rogueOpenSections = new Set(['sec-start', 'sec-build']);
     if (rogueSyncWatchTimer) {
       clearTimeout(rogueSyncWatchTimer);
       rogueSyncWatchTimer = null;
@@ -5664,6 +5718,12 @@
         if ('rogueStateLoading' in patch) rogueStateLoading = patch.rogueStateLoading;
         if ('rogueStateBusy' in patch) rogueStateBusy = patch.rogueStateBusy;
         if ('rogueIframeOpen' in patch) rogueIframeOpen = patch.rogueIframeOpen;
+        if ('rogueDeckActiveSlot' in patch) rogueDeckActiveSlot = patch.rogueDeckActiveSlot;
+        if ('rogueOpenSections' in patch) {
+          rogueOpenSections = patch.rogueOpenSections instanceof Set
+            ? new Set(patch.rogueOpenSections)
+            : new Set(Array.isArray(patch.rogueOpenSections) ? patch.rogueOpenSections : []);
+        }
         if ('remoteData' in patch) remoteData = patch.remoteData;
         if ('remoteDraft' in patch) remoteDraft = patch.remoteDraft;
         if ('remoteDraftDirty' in patch) remoteDraftDirty = patch.remoteDraftDirty;
@@ -5694,6 +5754,8 @@
           rogueStateLoading,
           rogueStateBusy,
           rogueIframeOpen,
+          rogueDeckActiveSlot,
+          rogueOpenSections: Array.from(rogueOpenSections),
           remoteData,
           remoteDraft,
           remoteDraftDirty,

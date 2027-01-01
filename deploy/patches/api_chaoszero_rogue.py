@@ -250,67 +250,109 @@ def _build_rogue_state_sync(config_name: str, mod, lang: str = 'zh-CN') -> dict:
     if not builder_slot and unique_selected:
         builder_slot = unique_selected[0][0]
 
-    deck_builder = None
-    if builder_slot:
-        b_cid = slots[builder_slot - 1]
-        b_name = char_map[b_cid]
+    # Pick copy slot: RogueCopyMember -> RogueMember -> builder_slot.
+    copy_slot = 0
+    for arg in ('RogueCopyMember', 'RogueMember'):
+        try:
+            cand = int(str(cfg.get(arg, 0) or 0).strip())
+        except (TypeError, ValueError):
+            cand = 0
+        if cand in (1, 2, 3) and slots[cand - 1] and slots[cand - 1] in char_map:
+            copy_slot = cand
+            break
+    if not copy_slot:
+        copy_slot = builder_slot
+
+    def _build_one_deck(slot_idx: int, b_cid: str, b_name: str) -> dict:
         spark_card_map = {c['name']: c for c in spark_by_char.get(b_cid, ())}
+        char_deck = deck_by_char.get(b_cid, ())
+        char_deck_names = {c['name'] for c in char_deck}
+        char_deck_norms = {sc.normalize(c['name']) for c in char_deck if sc.normalize(c['name'])}
+        is_copy_slot = slot_idx == copy_slot
         b_cards = []
-        for card in deck_by_char.get(b_cid, ()):
+        for card in char_deck:
             cname_card = card['name']
             nkey = sc.normalize(cname_card)
             base_cnt = int(card.get('count', 1) or 1)
             del_cnt = min(base_cnt, int(delete_rules.get(cname_card, norm_delete_rules.get(nkey, 0)) or 0))
             remaining = base_cnt - del_cnt
-            raw_copy = copy_map.get(cname_card, norm_copy_map.get(nkey, 0))
+            raw_copy = copy_map.get(cname_card, norm_copy_map.get(nkey, 0)) if is_copy_slot else 0
             target_cnt = max(remaining, min(4, int(raw_copy))) if (remaining > 0 and raw_copy >= 2) else remaining
             kind = str(card.get('kind') or 'unique')
             s_card = spark_card_map.get(cname_card)
+            raw_val = ''
             spark_form = ''
+            is_custom = False
             forms = []
             selected_gods = []
             available_gods = []
             if s_card:
                 raw_val = spark_rules.get(cname_card) or norm_spark_rules.get(nkey, '')
-                spark_form = sc.parse_form_choice(raw_val)
-                forms = list(s_card.get('forms') or ())
+                norm_choice = sc.parse_form_choice(raw_val)
+                forms = [{'index': int(f['index']), 'desc': str(f['desc'])} for f in s_card.get('forms') or ()]
+                if norm_choice == sc.NEUTRAL_FORM_VALUE:
+                    spark_form = sc.NEUTRAL_FORM_VALUE
+                elif norm_choice in ('1', '2', '3', '4', '5') and int(norm_choice) <= len(forms):
+                    spark_form = norm_choice
+                elif raw_val:
+                    spark_form = _CUSTOM_FORM_OPTION
+                    is_custom = True
                 selected_gods = list(god_rules.get(cname_card) or norm_god_rules.get(nkey, ()))
                 # Effect-only deduplicated god-spark descriptions (no deity split).
+                god_filter_form = '' if spark_form == _CUSTOM_FORM_OPTION else spark_form
                 available_gods = [
-                    desc for desc in sc.god_spark_options(s_card, spark_form)
+                    desc for desc in sc.god_spark_options(s_card, god_filter_form)
                     if desc not in selected_gods
                 ]
             b_cards.append({
-                'id': card['id'],
+                'id': str(card['id']),
                 'name': cname_card,
                 'kind': kind,
                 'base_count': base_cnt,
                 'delete_count': del_cnt,
                 'target_count': target_cnt,
-                'can_copy': kind != 'basic',
+                'can_copy': (kind != 'basic') and is_copy_slot,
+                'raw_val': raw_val,
                 'spark_form': spark_form,
+                'is_custom': is_custom,
                 'forms': forms,
                 'selected_gods': selected_gods,
                 'available_gods': available_gods,
             })
+        char_copy_plan = [
+            {'card': n, 'target': c}
+            for n, c in copy_plan
+            if is_copy_slot and (n in char_deck_names or sc.normalize(n) in char_deck_norms)
+        ]
         pt_info = sc.estimate_deck_pt(
             b_cid,
             spark_filter=spark_filter,
             god_spark_filter=god_spark_filter,
             delete_filter=delete_filter,
-            copy_card=copy_card_raw,
+            copy_card=copy_card_raw if is_copy_slot else '',
             save_pt_setting=cfg.get('RogueSeasonSavePt', '170pt'),
             world=cfg.get('RogueWorld', ''),
             dream_mode=cfg.get('RogueDreamMode', '開啟'),
         )
-        deck_builder = {
-            'slot': builder_slot,
+        return {
+            'slot': slot_idx,
             'cid': b_cid,
             'name': b_name,
+            'is_primary': slot_idx == builder_slot,
+            'is_copy_slot': is_copy_slot,
+            'is_remove_priority': slot_idx == remove_member,
             'cards': b_cards,
-            'copy_plan': [{'card': n, 'target': c} for n, c in copy_plan],
+            'copy_plan': char_copy_plan,
             'pt': pt_info,
         }
+
+    deck_builders = [
+        _build_one_deck(slot_idx, cid, cname)
+        for slot_idx, cid, cname in unique_selected
+    ]
+    deck_builder = next((b for b in deck_builders if b['slot'] == builder_slot), None)
+    if deck_builder is None and deck_builders:
+        deck_builder = deck_builders[0]
 
     return {
         'ok': True,
@@ -319,6 +361,7 @@ def _build_rogue_state_sync(config_name: str, mod, lang: str = 'zh-CN') -> dict:
         'characters': characters,
         'slots': slots,
         'remove_member': remove_member,
+        'active_deck_slot': builder_slot,
         'spark_groups': spark_groups,
         'spark_check_card': spark_check_slots[0]['card'],
         'spark_check_card_raw': spark_check_raw,
@@ -327,6 +370,7 @@ def _build_rogue_state_sync(config_name: str, mod, lang: str = 'zh-CN') -> dict:
         'spark_check_options': spark_check_options,
         'remove_groups': remove_groups,
         'deck_builder': deck_builder,
+        'deck_builders': deck_builders,
         'raw': {
             'spark_filter': spark_filter,
             'god_spark_filter': god_spark_filter,
@@ -506,13 +550,19 @@ def _apply_rogue_update_sync(config_name: str, mod, lang: str, body: dict) -> di
         base_count = 1
         card_kind = 'unique'
         nkey = sc.normalize(card_name)
+        req_cid = sc.resolve_character_id(body.get('cid') or '')
         slots = [sc.resolve_character_id(cfg.get(arg, '')) for arg in _SLOT_ARGS]
-        for cid in slots:
+        search_cids = ([req_cid] if req_cid else []) + [c for c in slots if c and c != req_cid]
+        found = False
+        for cid in search_cids:
             for item in deck_by_char.get(cid, ()):
                 if item['name'] == card_name or (nkey and sc.normalize(item['name']) == nkey):
                     base_count = int(item.get('count', 1) or 1)
                     card_kind = str(item.get('kind') or 'unique')
+                    found = True
                     break
+            if found:
+                break
         max_cnt = base_count if card_kind == 'basic' else 4
         target_count = max(0, min(max_cnt, target_count))
         new_del = max(0, base_count - target_count)
@@ -548,10 +598,23 @@ def _apply_rogue_update_sync(config_name: str, mod, lang: str, body: dict) -> di
         ))
     elif action == 'sync_deck_check':
         copy_plan = sc.parse_copy_plan(cfg.get('RogueCopyCard') or '')
+        deck_by_char = sc.deck_catalog()
+        slots = [sc.resolve_character_id(cfg.get(arg, '')) for arg in _SLOT_ARGS]
+        party_deck_norms = {
+            sc.normalize(item['name'])
+            for cid in slots if cid
+            for item in deck_by_char.get(cid, ())
+            if sc.normalize(item['name'])
+        }
+        filtered_plan = [
+            (n, t) for n, t in copy_plan
+            if sc.normalize(n) in party_deck_norms
+        ] if party_deck_norms else copy_plan
+        use_plan = filtered_plan if filtered_plan else copy_plan
         god_rules = sc.parse_god_spark_filter(cfg.get('RogueGodSparkFilter') or '')
         norm_god = {sc.normalize(k): v for k, v in god_rules.items() if sc.normalize(k)}
         entries = []
-        for cname_card, _target in copy_plan[:sc.SPARK_CHECK_MAX_SLOTS]:
+        for cname_card, _target in use_plan[:sc.SPARK_CHECK_MAX_SLOTS]:
             has_god = bool(cname_card in god_rules or sc.normalize(cname_card) in norm_god)
             entries.append({'card': cname_card, 'require_god': has_god})
         mode = 'any' if len(entries) >= 2 else 'all'
