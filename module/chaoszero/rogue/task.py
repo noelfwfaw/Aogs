@@ -163,7 +163,8 @@ ROUTE_SCROLL_TIERS = 4
 #
 # 改用"分段读"：一屏能看到 7~8 列，一面固定 16 步 → 一面读 2 次正好覆盖。
 # 计划用完就重读，不拼图也就没有拼图误差。
-ROUTE_SCANS = 1
+# Use safe 2-screen full-floor scanning with Screen-1 fallback.
+ROUTE_SCANS = 2
 # 一张图读完就重复用，不每格都重读；用了这么多个节点之后重读一次。
 # 读 2D 路线失败时最多重试几次。
 ROUTE_RETRY = 2
@@ -1909,15 +1910,28 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 texts, None if form_index is not None else rules, card, form_index, **pick_kwargs)
             if picked:
                 matched_form = _matches_target(picked[2]) if god_first else True
-                if matched_form and card in self.meditate_pending:
-                    self.meditate_pending.remove(card)
+                preferred_god = self._card_god_preferred(card)
+                picked_god_desc = col_info.get(picked[0], {}).get('god_desc') if (god and used_analyze) else None
+                matched_god = bool(
+                    preferred_god and picked_god_desc
+                    and self.god_spark_library.matches_preferred(picked_god_desc, preferred_god) is not None
+                )
+                fully_satisfied = bool(matched_form and (matched_god if preferred_god else True))
+                if fully_satisfied:
+                    if card in self.meditate_pending:
+                        self.meditate_pending.remove(card)
+                    self._mark_meditate_satisfied(card, True)
                     logger.info('Meditation target satisfied: %s; pending: %s'
                                 % (card, self.meditate_pending))
-                elif not matched_form:
+                else:
+                    self._mark_meditate_satisfied(card, False)
                     self._queue_meditate_card(card)
+                    if matched_form and preferred_god and not matched_god:
+                        logger.info('Flash card %s hit target form without preferred god spark, keep eligible for meditation' % card)
             elif len(columns) == len(texts):
                 # 认得清三列，但没有一列是想要的效果 -> 这张卡已经闪歪了，
                 # 只在属于人物灵光优先位选定角色时才加入冥想重掷队列。
+                self._mark_meditate_satisfied(card, False)
                 self._queue_meditate_card(card)
                 # ❗这句是「闪到了但没闪出我要的那一种」，和上一条「没认出卡」要分开：
                 # 前者说明识别正常、只是这次随机没给，不需要修；
@@ -1930,14 +1944,33 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 if wrong_cols:
                     self.flash_wrong_choice_cols = (card, wrong_cols)
         else:
+            preferred_god = self._card_god_preferred(card)
             if god:
                 has_column_god = bool(god_scores and any(god_scores[col] > 0 for col, _, _ in columns))
                 if not has_column_god:
                     god_col = self.flash_god_column or self.rogue_god_pick()
                     if god_col:
+                        if preferred_god:
+                            self._mark_meditate_satisfied(card, False)
+                            self._queue_meditate_card(card)
                         logger.info('Flash card %s (unspecified form), prefer god column %s' % (card, god_col))
                         return god_col
             picked = self.card_library.pick_column(texts, name=card, **pick_kwargs)
+            if preferred_god:
+                picked_god_desc = col_info.get(picked[0], {}).get('god_desc') if (picked and god and used_analyze) else None
+                matched_god = bool(
+                    picked_god_desc
+                    and self.god_spark_library.matches_preferred(picked_god_desc, preferred_god) is not None
+                )
+                if picked and matched_god:
+                    if card in self.meditate_pending:
+                        self.meditate_pending.remove(card)
+                    self._mark_meditate_satisfied(card, True)
+                    logger.info('Meditation god-spark target satisfied: %s; pending: %s'
+                                % (card, self.meditate_pending))
+                else:
+                    self._mark_meditate_satisfied(card, False)
+                    self._queue_meditate_card(card)
         if not picked:
             logger.info('No flash form matches %s, keep RoguePick' % card)
             return None
@@ -2105,90 +2138,101 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         """
         Current run state used by the route scorer.
 
-        Only what we can already read is filled in: the effort-dependent parts
-        (junk cards to remove, whether the target card still needs its spark)
-        stay False until the deck reader exists, so the plan is a pure node-type
-        preference.
-
         Returns:
             dict: see rogue_route.score().
         """
-        # ❗第二面（核心）**强制避开精英**，不看配置（用户 2026-11-15：
-        # 「第 2 面固定事件优先，避开精英怪，这个是底层逻辑」）。
         credits = getattr(self, 'credits', None)
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        is_core = bool(getattr(self, 'core_started', False))
+        need_remove = bool(self.rogue_shop_remove_needed())
+        med_enabled = bool(rogue_cfg is not None and getattr(rogue_cfg, 'RogueMeditate', True))
+        targets = self.rogue_meditate_targets() if med_enabled else []
+        need_spark = bool(targets) and (credits is None or int(credits) >= MEDITATE_COST)
+        core_copy_urgent = bool(med_enabled and self.rogue_core_copy_needs_meditate())
+        equip = getattr(self, 'equipment', None)
+        want_equip = bool(
+            equip and hasattr(equip, 'shop_target_slots') and equip.shop_target_slots()
+            and not self.rogue_equipment_budget_blocked()
+        )
         return {
-            'avoid_elite': (True if getattr(self, 'core_started', False)
+            'core': is_core,
+            'avoid_elite': (True if is_core
                             else bool(getattr(rogue_cfg, 'RogueAvoidElite', True))),
-            'meditate': bool(rogue_cfg is not None and getattr(
-                rogue_cfg, 'RogueMeditate', True)),
-            'junk': bool(self.rogue_shop_remove_needed()),
-            'need_spark': bool(getattr(self, 'meditate_pending', None)),
+            'meditate': med_enabled,
+            'junk': need_remove,
+            'need_shop': need_remove or want_equip,
+            'need_spark': need_spark,
+            'core_copy_urgent': core_copy_urgent,
             'credits': int(credits) if credits is not None else 0,
         }
 
     def rogue_route_read(self):
         """
-        Read the whole route by dragging the 2D preview from the pin rightwards.
+        Read the current 2D route preview, optionally stitching one rightwards scroll.
 
-        打开预览时画面停在队伍当前的位置（图钉），左边是已经走过的暗节点，读不到，
-        所以不再回卷一屏一屏往右拖：每一屏读一遍节点，用两屏重合的节点估出位移，
-        拼成一张图（2026-11-14 21:1x 回卷版本在左端读到 0 节点，循环空转 8 分钟）。
+        Keeps Screen-1 `(nodes1, edges1)` as backup on `self.route_backup` so a failed
+        2-screen merge can never degrade a valid single-screen plan.
 
         Returns:
-            list[RouteNode]: the whole remaining map, already filed into tiers.
+            list[RouteNode]: nodes already filed into tiers.
         """
-        # 一次扫描要拖 10 次左右，框架的连点保护（15 次记录里同名 12 次就报错）会
-        # 把整段读图判成卡死，这里读之前把记录清掉（2026-11-14 20:32 撞过）。
         self.device.click_record_clear()
-
-        nodes = []
-        edges = []
-        offset = 0
-        empty = 0
         self.route_pin_seen = False
-        for index in range(ROUTE_SCANS):
-            self.device.screenshot()
-            if index == 0 and self.device.image is not None:
-                self.route_last_preview = self.device.image.copy()
-            current = rogue_route.read_nodes(self.device.image)
-            if rogue_route.LAST_PIN_X is not None:
-                self.route_pin_seen = True
-            # 连线也要读：只有白线相通的格子才能走（用户 2026-11-15 指出）。
-            # read_edges 返回的是**当前屏 nodes 的下标对**，等 merge_nodes 给出
-            # mapping 之后再转成全局下标，避免依赖坐标（拖动位移有误差）。
-            screen_edges = (rogue_route.read_edges(self.device.image, current)
-                            if current else [])
-            added = 0
-            if current:
-                added, mapping = rogue_route.merge_nodes(nodes, current, offset)
-                for pair in screen_edges:
-                    if (len(pair) == 2 and pair[0] < len(mapping)
-                            and pair[1] < len(mapping)):
-                        edges.append((mapping[pair[0]], mapping[pair[1]]))
-            logger.info('Route screen %s: %s nodes, %s new, %s total'
-                        % (index + 1, len(current), added, len(nodes)))
-            if current:
-                empty = 0
-            else:
-                # 空屏不等于到边：可能是过场/淡出，连着两屏空才收工。
-                empty += 1
-                if empty > 1:
-                    break
-            if current and added == 0 and index:
-                # 这一屏没有新节点 = 已经拖到地图右端。
-                logger.info('Reached the right end of the route, %s nodes' % len(nodes))
-                break
-            if index + 1 >= ROUTE_SCANS:
-                break        # 只读一屏时不拖动（用户 2026-11-15：不滑动，分段读）
-            self.device.swipe(ROUTE_SCROLL[0], ROUTE_SCROLL[1],
-                              name='ROGUE_ROUTE_SCROLL')
+        self.route_backup = None
+
+        self.device.screenshot()
+        first_image = self.device.image.copy() if self.device.image is not None else None
+        if first_image is not None:
+            self.route_last_preview = first_image
+        nodes1 = rogue_route.read_nodes(self.device.image)
+        pin_x = rogue_route.LAST_PIN_X
+        if pin_x is not None:
+            self.route_pin_seen = True
+        edges1 = rogue_route.read_edges(self.device.image, nodes1) if nodes1 else []
+        logger.info('Route screen 1: %s nodes, %s edges' % (len(nodes1), len(edges1)))
+
+        nodes = nodes1
+        edges = edges1
+        if (ROUTE_SCANS > 1 and first_image is not None and nodes1 and pin_x is not None
+                and max(node.x for node in nodes1) >= 1050):
+            self.device.swipe(ROUTE_SCROLL[0], ROUTE_SCROLL[1], name='ROGUE_ROUTE_SCROLL')
             self.device.click_record_clear()
             self.wait_until_still(rogue_route.ROUTE_AREA, timeout=2)
-            offset += rogue_route.TIER_SPACING
+            self.device.screenshot()
+            shift_x, current, screen_edges = rogue_route.read_scrolled_screen(
+                first_image, self.device.image, pin_x
+            )
+            if shift_x > 0 and current:
+                nodes_unsorted = []
+                for n in nodes1:
+                    cloned = rogue_route.RouteNode(n.x, n.y, n.kind)
+                    cloned.votes = dict(n.votes or {n.kind: 1})
+                    cloned.shop = n.shop
+                    nodes_unsorted.append(cloned)
+                added, mapping = rogue_route.merge_nodes(nodes_unsorted, current, offset=shift_x)
+                edge_objs = {(nodes_unsorted[i], nodes_unsorted[j]) for i, j in edges1
+                             if i < len(nodes_unsorted) and j < len(nodes_unsorted)}
+                for a, b in screen_edges:
+                    if a < len(mapping) and b < len(mapping) and mapping[a] != mapping[b]:
+                        edge_objs.add((nodes_unsorted[mapping[a]], nodes_unsorted[mapping[b]]))
+                nodes_unsorted.sort(key=lambda node: (node.x, node.y))
+                rogue_route.fill_grid(nodes_unsorted)
+                idx_map = {node: i for i, node in enumerate(nodes_unsorted)}
+                edges_remapped = sorted(
+                    {(idx_map[u], idx_map[v]) for u, v in edge_objs
+                     if u in idx_map and v in idx_map and u != v}
+                )
+                logger.info('Route screen 2: shift=%s, %s nodes, %s new, %s total, %s edges'
+                            % (shift_x, len(current), added, len(nodes_unsorted), len(edges_remapped)))
+                self.route_backup = (nodes1, edges1)
+                nodes = nodes_unsorted
+                edges = edges_remapped
+            else:
+                logger.info('Route screen 2: no scroll shift detected (%s), keep screen 1' % shift_x)
 
-        nodes.sort(key=lambda node: (node.x, node.y))
-        rogue_route.fill_grid(nodes)
+        if nodes is nodes1:
+            nodes.sort(key=lambda node: (node.x, node.y))
+            rogue_route.fill_grid(nodes)
         self.route_edges = edges
         logger.info('Route edges: %s' % len(edges))
         return nodes
@@ -2228,10 +2272,22 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.route_pin_seen = False
         nodes = self.rogue_route_read()
         style = self.rogue_route_style()
+        state = self.rogue_route_state()
         self.route_nodes = nodes
         # 连线不足时不生成计划，等待重读或按 3D 节点评分。
-        self.route_plan = rogue_route.plan(nodes, style, self.rogue_route_state(),
+        self.route_plan = rogue_route.plan(nodes, style, state,
                                            getattr(self, 'route_edges', None))
+        backup = getattr(self, 'route_backup', None)
+        if not self.route_plan and backup:
+            nodes1, edges1 = backup
+            fallback_plan = rogue_route.plan(nodes1, style, state, edges1)
+            if fallback_plan:
+                logger.info('2-screen route plan invalid, fall back to screen 1 (%s nodes)' % len(nodes1))
+                nodes = nodes1
+                self.route_nodes = nodes1
+                self.route_edges = edges1
+                self.route_plan = fallback_plan
+        self.route_backup = None
         if not nodes and getattr(self, 'route_pin_seen', False):
             logger.info('No selectable nodes ahead of pin (boss only), skip route retry')
             self.route_retry = ROUTE_RETRY
@@ -2552,15 +2608,43 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         return missing
 
     def rogue_equipment_budget_blocked(self, node=None):
-        """Whether shop equipment buying should be skipped to protect removal budget."""
+        """Whether shop equipment buying should be skipped to protect removal and meditation budget."""
         if node is not None and getattr(self, 'shop_block_equipment_node', None) == node:
             return True
+        remove_reserve = 0
         if self.rogue_keep_slot_unremoved():
+            remove_reserve = max((getattr(self, 'last_shop_remove_price', None) or 70) + 35, 105)
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        med_enabled = bool(rogue_cfg is not None and getattr(rogue_cfg, 'RogueMeditate', True))
+        core_urgent = bool(med_enabled and self.rogue_core_copy_needs_meditate())
+        if core_urgent:
+            meditate_reserve = MEDITATE_COST * 2
+        elif med_enabled and self.rogue_meditate_targets():
+            meditate_reserve = MEDITATE_COST
+        else:
+            meditate_reserve = 0
+        reserve = remove_reserve + meditate_reserve
+        if reserve > 0:
             credits = getattr(self, 'credits', None)
-            reserve = max((getattr(self, 'last_shop_remove_price', None) or 70) + 35, 105)
             if credits is not None and credits < reserve:
                 return True
+            if credits is None and core_urgent:
+                return True
         return False
+
+    def rogue_shop_remove_meditate_blocked(self, image=None):
+        """Defer shop card removal when Floor-1 core copy meditation still needs the credits."""
+        if not self.rogue_core_copy_needs_meditate():
+            return False
+        if getattr(self, 'meditate_step', -1) == getattr(self, 'route_step', 0):
+            return False
+        credits = getattr(self, 'credits', None)
+        if credits is None:
+            return False
+        price = (self.rogue_read_shop_remove_price(image)
+                 or getattr(self, 'last_shop_remove_price', None)
+                 or 70)
+        return MEDITATE_COST <= credits < price + MEDITATE_COST
 
     def rogue_visit_rest_shop(self, press):
         if not self.shop_cooldown.reached() or self.shop_retry >= SHOP_RETRY:
@@ -2675,19 +2759,143 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         norm = rogue_cards.normalize(card_name)
         return bool(norm) and norm in {rogue_cards.normalize(name) for name in allowed}
 
+    def _card_god_preferred(self, card_name):
+        """Return ordered preferred god-spark affixes for `card_name`, or None."""
+        if not card_name or not hasattr(self, 'rogue_god_spark_filter'):
+            return None
+        god_table = self.rogue_god_spark_filter() or {}
+        if card_name in god_table:
+            return god_table[card_name]
+        norm = rogue_cards.normalize(card_name)
+        if not norm:
+            return None
+        return next(
+            (v for k, v in god_table.items() if rogue_cards.normalize(k) == norm),
+            None,
+        )
+
+    def _card_meditate_satisfied(self, card_name):
+        """Whether `card_name` has already graduated its configured spark/god-spark target."""
+        norm = rogue_cards.normalize(card_name)
+        satisfied = getattr(self, 'meditate_satisfied', None) or ()
+        if card_name in satisfied or (norm and any(rogue_cards.normalize(x) == norm for x in satisfied)):
+            return True
+        if self._card_god_preferred(card_name):
+            god_done = getattr(self, 'spark_god_obtained', None) or ()
+            if card_name in god_done or (norm and any(rogue_cards.normalize(x) == norm for x in god_done)):
+                return True
+        return False
+
+    def _mark_meditate_satisfied(self, card_name, satisfied=True):
+        """Mark or unmark `card_name` as satisfied for meditation and persist state."""
+        if not card_name:
+            return
+        store = getattr(self, 'meditate_satisfied', None)
+        if not isinstance(store, set):
+            store = set(store or ())
+            self.meditate_satisfied = store
+        norm = rogue_cards.normalize(card_name)
+        changed = False
+        if satisfied:
+            if card_name not in store:
+                store.add(card_name)
+                changed = True
+        else:
+            drop = [x for x in store if x == card_name or (norm and rogue_cards.normalize(x) == norm)]
+            if drop:
+                for x in drop:
+                    store.discard(x)
+                changed = True
+        if changed and hasattr(self, 'rogue_state_save'):
+            self.rogue_state_save(meditate_satisfied=sorted(store))
+
+    def rogue_meditate_targets(self):
+        """Return prioritized unsatisfied meditation targets allowed for `RogueMember`.
+
+        Priority order:
+            0. `RogueCopyCard` (core copy target)
+            1. Other cards with `RogueGodSparkFilter` requirements
+            2. Remaining `RogueSparkFilter` cards
+        Within the same tier, already-missed cards (`meditate_pending`) precede unseen cards.
+        """
+        spark_table = self.rogue_spark_filter() if hasattr(self, 'rogue_spark_filter') else {}
+        god_table = self.rogue_god_spark_filter() if hasattr(self, 'rogue_god_spark_filter') else {}
+        candidates = []
+        seen = set()
+        for source in (spark_table or {}, god_table or {}):
+            for name in source:
+                norm = rogue_cards.normalize(name) or name
+                if norm in seen:
+                    continue
+                seen.add(norm)
+                if not self._rogue_meditate_allows(name):
+                    continue
+                if self._card_meditate_satisfied(name):
+                    continue
+                candidates.append(name)
+        if not candidates:
+            return []
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or '').strip()
+        copy_norm = rogue_cards.normalize(copy_card)
+        pending_map = {}
+        for idx, pname in enumerate(getattr(self, 'meditate_pending', ()) or ()):
+            pnorm = rogue_cards.normalize(pname) or pname
+            pending_map.setdefault(pnorm, idx)
+
+        def _sort_key(pair):
+            cfg_idx, name = pair
+            norm = rogue_cards.normalize(name) or name
+            is_copy = bool(copy_card and (name == copy_card or (copy_norm and norm == copy_norm)))
+            has_god = bool(self._card_god_preferred(name))
+            tier = 0 if is_copy else (1 if has_god else 2)
+            pending_rank = (0, pending_map[norm]) if norm in pending_map else (1, 0)
+            return (tier, pending_rank, cfg_idx)
+
+        return [name for _, name in sorted(enumerate(candidates), key=_sort_key)]
+
+    def rogue_core_copy_needs_meditate(self):
+        """Whether Floor-1 core `RogueCopyCard` still needs meditation to graduate."""
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if not getattr(rogue_cfg, 'RogueMeditate', True):
+            return False
+        if getattr(self, 'core_started', False):
+            return False
+        copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or '').strip()
+        if not copy_card:
+            return False
+        copy_norm = rogue_cards.normalize(copy_card)
+        return any(
+            name == copy_card or (copy_norm and rogue_cards.normalize(name) == copy_norm)
+            for name in self.rogue_meditate_targets()
+        )
+
     def _next_meditate_target(self):
-        for card in self.meditate_pending:
-            if self._rogue_meditate_allows(card):
-                return card
-        return None
+        targets = self.rogue_meditate_targets()
+        return targets[0] if targets else None
+
+    @staticmethod
+    def _cards_overlap(a, b):
+        """Whether two `(cx, cy, top, left, w, h)` card boxes represent the same card."""
+        ax, ay, atop, aleft, aw, ah = a
+        bx, by, btop, bleft, bw, bh = b
+        if abs(ax - bx) <= 90 and abs(ay - by) <= 100:
+            return True
+        ix1, iy1 = max(aleft, bleft), max(atop, btop)
+        ix2, iy2 = min(aleft + aw, bleft + bw), min(atop + ah, btop + bh)
+        inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+        min_area = max(1, min(aw * ah, bw * bh))
+        return inter / float(min_area) >= 0.45
 
     def _flash_points_merged(self):
         """Card boxes from plain (`opening=0`) and separated (`opening=11`) scans, de-duplicated."""
-        # Prefer uneroded `opening=0` boxes so `top` keeps the card title row intact.
-        points = self.rogue_flash_card_points()
+        points = list(self.rogue_flash_card_points())
         for item in self.rogue_flash_card_points(opening=11):
-            if all(abs(item[0] - old[0]) > 60 or abs(item[1] - old[1]) > 60 for old in points):
+            overlap_idx = next((i for i, old in enumerate(points) if self._cards_overlap(item, old)), None)
+            if overlap_idx is None:
                 points.append(item)
+            elif item[4] * item[5] > points[overlap_idx][4] * points[overlap_idx][5]:
+                points[overlap_idx] = item
         points.sort(key=lambda item: (item[2] // 150, item[0]))
         return points
 
@@ -2755,116 +2963,219 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             return (x, y), name, score
         return None
 
-    def rogue_meditate_card(self):
-        """
-        Find the configured target card on the 冥想 grid.
+    def _lookup_spark_rule(self, card_name):
+        """Return `(form_index, keywords)` for `card_name` from `RogueSparkFilter`, or `(None, None)`."""
+        table = self.rogue_spark_filter() if hasattr(self, 'rogue_spark_filter') else {}
+        rules = (table or {}).get(card_name)
+        if rules is None:
+            norm = rogue_cards.normalize(card_name)
+            rules = next((v for k, v in (table or {}).items() if norm and rogue_cards.normalize(k) == norm), None)
+        if not rules:
+            return None, None
+        token = str(rules[0] or '').strip()
+        if token.lower() in rogue_cards.NEUTRAL_FORM_ALIASES:
+            return rogue_cards.NEUTRAL_FORM_INDEX, None
+        if token.isdigit():
+            idx = int(token) - 1
+            if 0 <= idx <= 5:
+                return idx, None
+        return None, rules
 
-        動態檢測當前可見卡牌，只找已記錄的閃歪目標，並且要求：
-            最高分 >= MEDITATE_MATCH  且  領先第二名 >= MEDITATE_MARGIN
-        認不准就返回 None —— 用戶的要求是寧可不冥想，也不能認錯卡去重擲。
+    def _meditate_card_satisfied_on_grid(self, image, box, card_name):
+        """Visually check whether a card on the meditation grid already satisfies its target."""
+        if image is None or getattr(image, 'ndim', 0) < 3:
+            return False
+        read_block = getattr(self.card_reader, 'read_block', None)
+        if not callable(read_block):
+            return False
+        _x, _y, top, left, width, height = box
+        desc_area = (left + 8, top + int(height * 0.50), left + width - 8, top + height - 4)
+        raw_desc = read_block(image, desc_area, scale=2.0, raw=True)
+        if not raw_desc:
+            return False
+        if getattr(self, 'god_spark_library', None) is None:
+            self.god_spark_library = rogue_cards.GodSparkLibrary()
+        if getattr(self, 'card_library', None) is None:
+            self.card_library = rogue_cards.CardLibrary()
+        if not isinstance(self.card_library, rogue_cards.CardLibrary):
+            return False
+        meta = self.card_library.card_meta(card_name) or {}
+        base_raw = meta.get('base_desc') or ''
+        base_norm = meta.get('base_norm') or ''
+        specs = ([meta] + meta.get('form_specs', [])) if meta else None
+        form_index, keywords = self._lookup_spark_rule(card_name)
+        preferred = self._card_god_preferred(card_name)
+
+        if preferred:
+            g_desc, _gr, _gp, stripped_ns = self.god_spark_library.match_with_strip(
+                raw_desc, base_raw=base_raw, specs=specs,
+            )
+            if not g_desc or self.god_spark_library.matches_preferred(g_desc, preferred) is None:
+                return False
+            if form_index is not None or keywords:
+                rem_norm = rogue_cards.normalize(stripped_ns) or rogue_cards.normalize(raw_desc)
+                cols = self.card_library.read_columns([rem_norm], card_name)
+                if cols:
+                    matched_idx = cols[0][2]
+                    if form_index is not None and matched_idx != form_index:
+                        return False
+                    if keywords:
+                        forms, _ = self.card_library.forms(card_name)
+                        ftext = forms[matched_idx] if matched_idx < len(forms) else ''
+                        if not any(w and w in ftext for w in keywords):
+                            return False
+            return True
+
+        if form_index is None and not keywords:
+            return False
+        norm_desc = rogue_cards.normalize(raw_desc)
+        if not norm_desc:
+            return False
+        matched = self.card_library.pick_column([norm_desc], keywords, card_name, form_index)
+        if not matched:
+            return False
+        if base_norm and form_index != rogue_cards.NEUTRAL_FORM_INDEX:
+            from difflib import SequenceMatcher
+            if SequenceMatcher(None, norm_desc, base_norm).ratio() > matched[1]:
+                return False
+        return True
+
+    def _meditate_scan_page(self, targets):
+        """Scan visible meditation grid cards, skipping visually graduated copies.
 
         Returns:
-            tuple: ((x, y), name, score) of the card to reroll, or None.
+            tuple: `(matches_by_name, seen_graduated, points)` where `matches_by_name`
+                maps each target name to `[(score, x, y, text), ...]` sorted descending.
+        """
+        points = self._flash_points_merged()
+        image = self.device.image
+        matches = {name: [] for name in targets}
+        seen_graduated = set()
+        for box in points:
+            x, y, top, left, width, height = box
+            area = (left + 10, top + 6, left + width - 10, top + 34)
+            text = self.card_reader.read_name(image, area, scale=2)
+            best_name, best_score, best_text = None, 0.0, text or ''
+            for name in targets:
+                score = rogue_cards.name_score(text, name) if text else 0.0
+                if score > best_score:
+                    best_name, best_score, best_text = name, score, text or ''
+            if best_score < MEDITATE_MATCH:
+                retry = self.card_reader.read_name(
+                    image, (left + 40, top + 8, left + width - 8, top + 32), scale=2)
+                if retry:
+                    for name in targets:
+                        rscore = rogue_cards.name_score(retry, name)
+                        if rscore > best_score or not best_text:
+                            best_name, best_score, best_text = name, rscore, retry
+            if not best_name or best_score < MEDITATE_MATCH:
+                continue
+            if self._meditate_card_satisfied_on_grid(image, box, best_name):
+                seen_graduated.add(best_name)
+                logger.info('Meditation grid: skip already graduated %s at (%s, %s)' % (best_name, x, y))
+                continue
+            matches[best_name].append((best_score, x, y, best_text))
+        for items in matches.values():
+            items.sort(reverse=True)
+        return matches, seen_graduated, points
+
+    def _meditate_to_top(self, pages):
+        """Scroll the meditation grid back up `pages` screens; return True if still on grid."""
+        for _ in range(max(0, pages)):
+            self.device.swipe((1220, 180), (1220, 550), duration=0.5, name='ROGUE_MEDITATE_SCROLL')
+            if not self.wait_until_still((350, 80, 1250, 630), timeout=3,
+                                         threshold=REMOVE_STILL_THRESHOLD,
+                                         skip_first_screenshot=False):
+                return False
+            if not self.rogue_meditate_appear():
+                return False
+        return True
+
+    def rogue_meditate_card(self):
+        """Find the highest-priority unsatisfied target card on the meditation grid.
+
+        Returns:
+            tuple | None: `((x, y), name, score)` of the card to reroll, or None.
         """
         table = self.rogue_spark_filter()
-        if not table:
-            logger.info('RogueSparkFilter is empty, nothing to reroll')
-            return None
-        # 只按閃歪先後處理隊首（僅限人物靈光優先位角色），不能從整個配置表裡任意挑一張。
-        target = self._next_meditate_target()
-        if target:
-            if target in table:
-                names = [target]
-            else:
-                logger.info('Meditate target %s is not in RogueSparkFilter, skip' % target)
+        targets = self.rogue_meditate_targets()
+        if not targets:
+            if not table:
+                logger.info('RogueSparkFilter is empty, nothing to reroll')
                 return None
-        elif self._meditate_is_free_skip():
-            picked = self._meditate_free_skip_candidate(table)
-            if picked:
-                return picked
-            logger.info('No un-satisfied spark card on free re-spark grid, skip it')
-            return None
-        else:
+            if self._meditate_is_free_skip():
+                picked = self._meditate_free_skip_candidate(table)
+                if picked:
+                    return picked
+                logger.info('No un-satisfied spark card on free re-spark grid, skip it')
+                return None
             logger.info('No pending meditation target, skip the grid')
             return None
         if self.card_reader is None:
             self.card_reader = rogue_cards.CardReader()
-        # ❗**改成动态检测**：这一页从 3 列变成了 **4 列 x 2 行**
-        # （2026-11-17 07:45 用户截图：第 1 行 劍之雨/一縷光芒/展開極光/萬人的英雄，
-        #  第 2 行 劍之雨），而老的 `MEDITATE_COLUMNS = (360,567,775)` 只有 3 列、
-        # 而且每列都偏左约 90px（真实中心 450/664/880/1099）——
-        # 第 4 列根本读不到，前三列也全错位，于是永远 `No card to reroll`。
-        # 灵光选卡页的检测器（中部亮色矩形）正好是同一套布局，直接复用。
+
+        head = targets[0]
+        fallback = None  # (target_idx, page, (x, y), name, score)
+        cur_page = 0
         for page in range(4):
-            points = self._flash_points_merged()
-            scored = []
-            for x, y, top, left, width, height in points:
-                # 旧带下沿到 +40 会吃进卡框和描述首行，OCR 变乱码（0.29）；
-                # 卡名只有 ~20px，放大 2 倍再读（同删卡网格）。
-                # ❗读到一半（0.3~0.6）时再换个裁法读一遍，避开左上费用数字：
-                # `3 一縷光芒` 读成 `士縷光桂五`（0.47 < 0.60 → 滚三屏找不到、没选卡就取消，
-                # 2026-11-22 23:18 实测）。第一遍就读对或完全读不对的不会多读。
-                area = (left + 10, top + 6, left + width - 10, top + 34)
-                text = self.card_reader.read_name(self.device.image, area, scale=2)
-                for name in names:
-                    score = rogue_cards.name_score(text, name) if text else 0.0
-                    if score < MEDITATE_MATCH:
-                        retry = self.card_reader.read_name(
-                            self.device.image,
-                            (left + 40, top + 8, left + width - 8, top + 32), scale=2)
-                        if retry:
-                            retry_score = rogue_cards.name_score(retry, name)
-                            if retry_score > score or not text:
-                                text, score = retry, retry_score
-                    if text:
-                        scored.append((score, name, x, y, text))
-            scored.sort(reverse=True)
-            if scored:
-                best = scored[0]
-                second = scored[1][0] if len(scored) > 1 else 0.0
+            cur_page = page
+            matches, seen_graduated, points = self._meditate_scan_page(targets)
+            head_items = matches.get(head) or []
+            if head_items:
+                best = head_items[0]
+                second = head_items[1][0] if len(head_items) > 1 else 0.0
                 logger.info('Meditation grid best %s (%.2f vs %.2f) %s'
-                            % (best[1], best[0], second, best[4][:12]))
-                if best[0] >= MEDITATE_MATCH:
-                    if best[0] - second < MEDITATE_MARGIN:
-                        # 两个角色都有同名卡时分数打平：宁可不冥想也不猜（用户 2026-11-17）。
-                        return None
-                    return (best[2], best[3]), best[1], best[0]
-            if page == 3:
+                            % (head, best[0], second, best[3][:12]))
+                if best[0] - second < MEDITATE_MARGIN:
+                    return None
+                return (best[1], best[2]), head, best[0]
+
+            head_graduated = head in seen_graduated
+            if head_graduated:
+                self._mark_meditate_satisfied(head, True)
+            for t_idx, name in enumerate(targets[1:], start=1):
+                items = matches.get(name) or []
+                if not items:
+                    continue
+                best = items[0]
+                second = items[1][0] if len(items) > 1 else 0.0
+                if best[0] - second < MEDITATE_MARGIN:
+                    continue
+                if head_graduated:
+                    logger.info('Meditation grid best %s (%.2f vs %.2f) %s'
+                                % (name, best[0], second, best[3][:12]))
+                    return (best[1], best[2]), name, best[0]
+                if fallback is None or t_idx < fallback[0]:
+                    fallback = (t_idx, page, (best[1], best[2]), name, best[0])
                 break
-            logger.info('Meditation target %s is not visible, scroll down (%s/3)' % (target, page + 1))
+
+            if page == 3 or (fallback is not None and len(points) < 4):
+                break
+            logger.info('Meditation target %s is not visible, scroll down (%s/3)' % (head, page + 1))
             self.device.swipe((1220, 550), (1220, 180), duration=0.5,
                               name='ROGUE_MEDITATE_SCROLL')
             if not self.wait_until_still((350, 80, 1250, 630), timeout=3,
                                          threshold=REMOVE_STILL_THRESHOLD,
                                          skip_first_screenshot=False):
-                break
+                return None
             if not self.rogue_meditate_appear():
-                break
+                return None
+
+        if fallback is not None:
+            _t_idx, fb_page, fb_point, fb_name, fb_score = fallback
+            if fb_page < cur_page and not self._meditate_to_top(cur_page - fb_page):
+                return None
+            logger.info('Meditation grid fallback %s (%.2f)' % (fb_name, fb_score))
+            return fb_point, fb_name, fb_score
         return None
 
     def rogue_meditate_needed(self):
-        """
-        Whether 冥想 is worth using: the wanted card has already flashed, but with
-        a type that is not the configured one.
-
-        用户 2026-11-15：卡牌没闪之前不用冥想 —— 没闪过的时候冥想没有意义。
-        `rogue_flash_column()` 会记：三列都认清了但一列都不含配置的关键词（这张卡
-        已经闪歪了）时按先后加入队列，挑到目标形态只移除对应卡。
-
-        冥想页（说明框 → 选卡网格 → `再次靈光一閃`）已实机走通，所以 `MED_READY`
-        现在是 True；能不能选中目标卡由 `rogue_meditate_card()` 决定，认不准时
-        那一步会取消冥想、照常休息。
-
-        还要看配置 `RogueMeditate`：关掉时永远休息，不花那 80 点信用点。
-
-        Returns:
-            bool: If the card should be rerolled.
-        """
+        """Whether 冥想 should be used at the current safe area for any unsatisfied target."""
         if not MED_READY:
             return False
         if not getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueMeditate', True):
             return False
-        return bool(self._next_meditate_target()) and self.meditate_step != self.route_step
+        return bool(self.rogue_meditate_targets()) and self.meditate_step != self.route_step
 
     def rogue_member_appear(self):
         """
@@ -4511,17 +4822,21 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         if removal_available:
             if self.rogue_shop_remove_needed():
                 unaffordable = self.rogue_shop_remove_unaffordable()
-                if unaffordable or getattr(self, 'shop_remove_tries', 0) >= SHOP_REMOVE_RETRIES:
+                med_blocked = (not unaffordable) and self.rogue_shop_remove_meditate_blocked()
+                if unaffordable or med_blocked or getattr(self, 'shop_remove_tries', 0) >= SHOP_REMOVE_RETRIES:
                     self.remove_skip_node = shop_node
                     self.shop_block_equipment_node = shop_node
-                    self._rogue_leave_shop(
-                        press,
-                        'Cannot afford or open 移除卡牌 (credits=%s, price=%s, tries=%s), '
-                        'skip removal and equipment and leave shop'
-                        % (getattr(self, 'credits', None),
-                           getattr(self, 'last_shop_remove_price', None),
-                           getattr(self, 'shop_remove_tries', 0)),
-                    )
+                    if med_blocked:
+                        msg = ('Reserve credits for Floor-1 core meditation (credits=%s, remove_price=%s), '
+                               'defer removal and equipment and leave shop'
+                               % (getattr(self, 'credits', None), getattr(self, 'last_shop_remove_price', None)))
+                    else:
+                        msg = ('Cannot afford or open 移除卡牌 (credits=%s, price=%s, tries=%s), '
+                               'skip removal and equipment and leave shop'
+                               % (getattr(self, 'credits', None),
+                                  getattr(self, 'last_shop_remove_price', None),
+                                  getattr(self, 'shop_remove_tries', 0)))
+                    self._rogue_leave_shop(press, msg)
                     return True
                 if press.reached() and getattr(self, 'shop_remove_wait', Timer(0)).reached():
                     press.reset()
@@ -5086,6 +5401,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.rest_settling = False
         # shortcut: 队列只保存在本局进程内；需要中断续跑保留时接入 rogue_state。
         self.meditate_pending = []
+        self.meditate_satisfied = set(self.rogue_state_load('meditate_satisfied', ()) or ())
         self.meditate_step = -1
         # 复制卡页：认到的目标（一旦认到就锁定，别被后续帧的 OCR 抖动覆盖）
         self.copy_target = None
@@ -5406,6 +5722,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     else:
                         logger.info('No card to reroll on the meditation grid, cancel it')
                         self.meditate_stage = 2
+                        self.meditate_step = self.route_step
                         # ❗取消后**不要再回到"要不要冥想"的判断**：以前这里
                         # `rest_stage = 0` + `rest_tries = 0`，页面一刷新就又判一次
                         # `rogue_meditate_needed()`，于是同一个休息点连试 3 次、
@@ -6515,6 +6832,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     keep_slot_cleared_cards=[],
                     credits=None,
                     last_shop_remove_price=None,
+                    meditate_satisfied=[],
                     cook_active_dishes=[],
                     cook_slot_dishes={},
                 )

@@ -131,6 +131,13 @@ class MeditationTest(unittest.TestCase):
         task.card_library.pick_column.return_value = (1, 0.9, 1, 'wanted')
         self.assertEqual(task.rogue_flash_column(), 2)
         self.assertEqual(task.meditate_pending, [])
+        self.assertIn('劍之雨', task.meditate_satisfied)
+        # Other unsatisfied target (展開極光) stays eligible for proactive meditation.
+        self.assertEqual(task.rogue_meditate_targets(), ['展開極光'])
+        self.assertTrue(task.rogue_meditate_needed())
+        # Once 展開極光 is also satisfied, meditation turns off.
+        task.card_library.identify.return_value = ('展開極光', 0.95, 0.3)
+        self.assertEqual(task.rogue_flash_column(), 2)
         self.assertFalse(task.rogue_meditate_needed())
 
     def test_failed_attempt_waits_for_next_node_without_losing_target(self):
@@ -153,10 +160,19 @@ class MeditationTest(unittest.TestCase):
         task = make_task()
         task.card_library.read_columns.return_value = []
         task.rogue_flash_column()
-        self.assertFalse(task.rogue_meditate_needed())
+        # Does not falsely append to missed queue, though configured targets stay proactively eligible.
+        self.assertEqual(task.meditate_pending, [])
+        self.assertTrue(task.rogue_meditate_needed())
 
-    def test_grid_without_pending_target_never_chooses_another_card(self):
+    def test_grid_without_pending_target_still_selects_unsatisfied_target(self):
         task = make_task()
+        task.rogue_flash_card_points = Mock(return_value=[(450, 220, 80, 360, 190, 280)])
+        task.card_reader.read_name.return_value = '劍之雨'
+        self.assertEqual(task.rogue_meditate_card(), ((450, 220), '劍之雨', 1.0))
+
+    def test_grid_when_all_targets_satisfied_skips_reading(self):
+        task = make_task()
+        task.meditate_satisfied = {'劍之雨', '展開極光'}
         self.assertIsNone(task.rogue_meditate_card())
         task.card_reader.read_name.assert_not_called()
 
@@ -164,7 +180,9 @@ class MeditationTest(unittest.TestCase):
         task = make_task()
         task.card_library.read_columns.return_value = [(0, 0.9, 0)]
         task.rogue_flash_column()
-        self.assertFalse(task.rogue_meditate_needed())
+        # Partial read must not enqueue card as missed; proactive eligibility remains unchanged.
+        self.assertEqual(task.meditate_pending, [])
+        self.assertTrue(task.rogue_meditate_needed())
 
     def test_target_below_first_screen_is_found_after_scroll(self):
         task = make_task()
@@ -251,7 +269,9 @@ class MeditationTest(unittest.TestCase):
         task.card_library.identify.return_value = ('水之根源', 0.95, 0.3)
         task.rogue_flash_column()
         self.assertEqual(task.meditate_pending, [])
-        self.assertFalse(task.rogue_meditate_needed())
+        # Slot 1 owns 劍之雨 (not 水之根源), so only 劍之雨 is an eligible meditation target.
+        self.assertEqual(task.rogue_meditate_targets(), ['劍之雨'])
+        self.assertTrue(task.rogue_meditate_needed())
 
         task.card_library.identify.return_value = ('劍之雨', 0.95, 0.3)
         task.rogue_flash_column()
@@ -259,8 +279,8 @@ class MeditationTest(unittest.TestCase):
         self.assertTrue(task.rogue_meditate_needed())
 
         task.config.ChaoszeroRogue.RogueMember = 2
-        self.assertFalse(task.rogue_meditate_needed())
-        self.assertIsNone(task.rogue_meditate_card())
+        self.assertEqual(task.rogue_meditate_targets(), ['水之根源'])
+        self.assertTrue(task.rogue_meditate_needed())
 
     def test_free_covenant_skip_and_fallback_selection(self):
         # On Stage 2 Covenant free re-spark (174549.png): god-sparked 劍之雨 &
@@ -353,6 +373,164 @@ class MeditationTest(unittest.TestCase):
         press = Timer(0)
         task._rogue_leave_shop(press, 'leave 2')
         task.tap_point.assert_called_once()
+
+    def test_priority_order_copy_card_then_god_then_spark_then_fifo_pending(self):
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(
+            RogueMeditate=True,
+            RogueMember=1,
+            RogueSlot1Member='30134',
+            RogueSlot2Member='',
+            RogueSlot3Member='',
+            RogueCopyCard='劍之共鳴',
+            RogueSparkFilter='明滅劍 = 5\n光之劍路 = 5\n劍之共鳴 = 1\n循環之刃 = 2',
+            RogueGodSparkFilter='明滅劍 = 常態弱點攻擊\n劍之共鳴 = 此卡牌費用減少1\n光之劍路 = 此卡牌費用減少1',
+        ))
+        task.meditate_pending = ['光之劍路', '明滅劍']
+        task.meditate_satisfied = set()
+        task.spark_god_obtained = set()
+        # Copy target first, then god-spark targets ordered by pending FIFO, then plain spark target.
+        self.assertEqual(task.rogue_meditate_targets(), ['劍之共鳴', '光之劍路', '明滅劍', '循環之刃'])
+        # Unseen white-slate targets stay proactively eligible from Rest #1.
+        task.meditate_pending = []
+        self.assertEqual(task.rogue_meditate_targets(), ['劍之共鳴', '明滅劍', '光之劍路', '循環之刃'])
+        # Once 劍之共鳴 graduates, 光之劍路 / 明滅劍 move to the head.
+        task.meditate_satisfied = {'劍之共鳴'}
+        self.assertEqual(task.rogue_meditate_targets(), ['明滅劍', '光之劍路', '循環之刃'])
+
+    def test_target_form_without_preferred_god_spark_stays_unsatisfied(self):
+        from module.chaoszero.rogue import cards as rogue_cards
+        task = make_task()
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(
+            RogueMeditate=True,
+            RogueMember=1,
+            RogueSlot1Member='30134',
+            RogueSlot2Member='',
+            RogueSlot3Member='',
+            RogueCopyCard='劍之共鳴',
+            RogueSparkFilter='劍之共鳴 = 1',
+            RogueGodSparkFilter='劍之共鳴 = 此卡牌費用減少1',
+        ))
+        task.meditate_satisfied = set()
+        task.spark_god_obtained = set()
+        task.card_library = rogue_cards.CardLibrary()
+        task.god_spark_library = rogue_cards.GodSparkLibrary()
+        forms, _ = task.card_library.forms('劍之共鳴')
+        # Normal flash hitting rsp1 is NOT graduated when preferred god spark is required.
+        task.card_reader.read_all.return_value = [forms[3], forms[2], forms[0]]
+        task.card_reader.last_raw = [forms[3], forms[2], forms[0]]
+        self.assertEqual(task.rogue_flash_column(god=False), 3)
+        self.assertNotIn('劍之共鳴', task.meditate_satisfied)
+        self.assertIn('劍之共鳴', task.meditate_pending)
+
+        # God flash hitting rsp1 with WRONG affix (抽取1) is still NOT graduated.
+        wrong_raw = [forms[3], forms[2], forms[0] + '抽取1']
+        task.card_reader.read_all.return_value = [rogue_cards.normalize(x) for x in wrong_raw]
+        task.card_reader.last_raw = wrong_raw
+        self.assertEqual(task.rogue_flash_column(god=True), 3)
+        self.assertNotIn('劍之共鳴', task.meditate_satisfied)
+        self.assertIn('劍之共鳴', task.meditate_pending)
+
+        # God flash hitting rsp1 WITH preferred affix (此卡牌費用減少1) graduates!
+        right_raw = [forms[3], forms[2], forms[0] + '此卡牌費用減少1']
+        task.card_reader.read_all.return_value = [rogue_cards.normalize(x) for x in right_raw]
+        task.card_reader.last_raw = right_raw
+        self.assertEqual(task.rogue_flash_column(god=True), 3)
+        self.assertIn('劍之共鳴', task.meditate_satisfied)
+        self.assertNotIn('劍之共鳴', task.meditate_pending)
+
+    def test_grid_visual_guard_skips_graduated_copy_and_picks_next_target(self):
+        import numpy as np
+        from module.chaoszero.rogue import cards as rogue_cards
+        task = make_task()
+        task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), swipe=Mock())
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(
+            RogueMeditate=True,
+            RogueMember=1,
+            RogueSlot1Member='30134',
+            RogueSlot2Member='',
+            RogueSlot3Member='',
+            RogueCopyCard='劍之共鳴',
+            RogueSparkFilter='劍之共鳴 = 1\n明滅劍 = 5',
+            RogueGodSparkFilter='劍之共鳴 = 此卡牌費用減少1\n明滅劍 = 常態弱點攻擊',
+        ))
+        task.meditate_satisfied = set()
+        task.card_library = rogue_cards.CardLibrary()
+        task.god_spark_library = rogue_cards.GodSparkLibrary()
+        forms_res, _ = task.card_library.forms('劍之共鳴')
+        task.rogue_flash_card_points = Mock(return_value=[
+            (449, 220, 80, 355, 188, 280),
+            (674, 203, 63, 580, 188, 280),
+        ])
+        task.card_reader.read_name.side_effect = ['明滅劍', '劍之共鳴']
+        task.card_reader.read_block.side_effect = [
+            '造成448%的傷害',                   # 明滅劍: un-sparked!
+            forms_res[0] + '此卡牌費用減少1',  # 劍之共鳴: already graduated!
+        ]
+        picked = task.rogue_meditate_card()
+        self.assertEqual(picked, ((449, 220), '明滅劍', 1.0))
+        self.assertIn('劍之共鳴', task.meditate_satisfied)
+        task.device.swipe.assert_not_called()
+
+    def test_flash_points_merged_collapses_overlapping_split_boxes(self):
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        full_box = (449, 220, 80, 355, 188, 280)
+        split_box = (443, 157, 80, 349, 188, 153)  # |dy|=63 > old 60 threshold
+        other_box = (674, 203, 63, 580, 188, 280)
+        task.rogue_flash_card_points = Mock(side_effect=lambda opening=0: (
+            [split_box, other_box] if opening else [full_box, other_box]
+        ))
+        merged = task._flash_points_merged()
+        self.assertEqual(merged, [full_box, other_box])
+
+    def test_floor1_credit_guard_protects_core_copy_meditation(self):
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(
+            RogueMeditate=True,
+            RogueMember=1,
+            RogueSlot1Member='30134',
+            RogueSlot2Member='',
+            RogueSlot3Member='',
+            RogueCopyCard='劍之共鳴',
+            RogueSparkFilter='劍之共鳴 = 1',
+            RogueGodSparkFilter='劍之共鳴 = 此卡牌費用減少1',
+            RogueSaveKeep=1,
+            RogueDeleteFilter='',
+        ))
+        task.core_started = False
+        task.route_step = 3
+        task.meditate_step = -1
+        task.meditate_pending = []
+        task.meditate_satisfied = set()
+        task.spark_god_obtained = set()
+        task.remove_counts = {}
+        task.keep_slot_cleared_cards = []
+        task.last_shop_remove_price = 70
+        task.rogue_read_shop_remove_price = Mock(return_value=70)
+        task.rogue_delete_rules = Mock(return_value=[])
+
+        # Core copy card un-graduated on Floor 1 reserves 2 * 80 = 160 credits against equipment.
+        task.credits = 150
+        self.assertTrue(task.rogue_equipment_budget_blocked())
+        task.credits = 160
+        self.assertFalse(task.rogue_equipment_budget_blocked())
+        task.credits = None
+        self.assertTrue(task.rogue_equipment_budget_blocked())
+
+        # Shop removal deferred when paying 70 would drop credits below 80 for core meditation.
+        task.credits = 120
+        self.assertTrue(task.rogue_shop_remove_meditate_blocked())
+        task.credits = 150
+        self.assertFalse(task.rogue_shop_remove_meditate_blocked())
+        task.credits = 60
+        self.assertFalse(task.rogue_shop_remove_meditate_blocked())
+        # Once already meditated this camp or on Floor 2, removal is never blocked.
+        task.credits = 120
+        task.meditate_step = 3
+        self.assertFalse(task.rogue_shop_remove_meditate_blocked())
+        task.meditate_step = -1
+        task.core_started = True
+        self.assertFalse(task.rogue_shop_remove_meditate_blocked())
 
 
 if __name__ == '__main__':

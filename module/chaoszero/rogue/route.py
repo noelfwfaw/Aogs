@@ -103,11 +103,12 @@ ROUTE_EVENT = '优先事件'
 ROUTE_STYLES = (ROUTE_BALANCE, ROUTE_BATTLE, ROUTE_EVENT)
 
 # 3D 视图里立在平台上的图标卡：竖着的一张窄卡
-CARD_AREA = (600, 80, 1280, 660)
+CARD_AREA = (910, 60, 1280, 660)
 CARD_AREA_MIN = 2000
-CARD_WIDTH = (36, 120)
+CARD_WIDTH = (36, 70)
 CARD_HEIGHT = (66, 180)
 CARD_RATIO = (1.2, 3.4)
+CARD_FILL_MIN = 0.50
 # 认不出色相的卡（航点/补给）：浅白、高亮、四周暗一圈的立卡
 # 浅白节点卡的亮度下限、饱和度上限，以及"四周暗一圈"的对比要求
 CARD_PALE_VALUE = 150
@@ -256,8 +257,8 @@ def read_pin(image):
     template = _icon_template(PIN_FILE)
     if template is None:
         return None
-    # 打开预览时，当前位置在左侧；避开右侧未来节点和顶部 HUD。
-    r, g, b = image[92:638, :440, :3].astype(np.int16).transpose(2, 0, 1)
+    # Search full preview width minus right-side UI margin so late-floor pins past x=440 are found.
+    r, g, b = image[92:638, :1120, :3].astype(np.int16).transpose(2, 0, 1)
     mask = (r >= 120) & (g >= 185) & (b >= 185) & (g - r >= 17) & (b - r >= 17) & (abs(g - b) <= 45)
     result = cv2.matchTemplate(mask.astype(np.uint8), template, cv2.TM_CCORR_NORMED)
     _, score, _, (x, y) = cv2.minMaxLoc(result)
@@ -445,6 +446,76 @@ def read_nodes(image):
     if not reachable:
         return []
     return reachable + [node for node in nodes if node.tier != 0]
+
+
+SCROLL_REF_BOX = (720, 100, 1180, 620)
+SCROLL_SEARCH_X = (60, 1180)
+SCROLL_MATCH_MIN = 0.72
+SCROLL_SHIFT_MIN = 100
+
+
+def read_scrolled_screen(prev_image, next_image, pin_x):
+    """Estimate horizontal scroll shift from `prev_image` to `next_image` and read visible nodes/edges.
+
+    Args:
+        prev_image (np.ndarray): RGB Screen-1 2D preview.
+        next_image (np.ndarray): RGB Screen-2 2D preview after one rightwards swipe.
+        pin_x (int): Pin x-coordinate measured on `prev_image`.
+
+    Returns:
+        tuple: `(shift_x, nodes, edges)` with `nodes` in `next_image` screen coordinates.
+            Returns `(0, [], [])` if the scroll did not advance or alignment failed.
+    """
+    if prev_image is None or next_image is None or pin_x is None:
+        return 0, [], []
+    rx1, ry1, rx2, ry2 = SCROLL_REF_BOX
+    sx1, sx2 = SCROLL_SEARCH_X
+    if prev_image.shape[0] < ry2 or prev_image.shape[1] < rx2:
+        return 0, [], []
+    if next_image.shape[0] < ry2 or next_image.shape[1] < sx2:
+        return 0, [], []
+
+    ref_gray = cv2.cvtColor(prev_image[ry1:ry2, rx1:rx2, :3], cv2.COLOR_RGB2GRAY)
+    search_gray = cv2.cvtColor(next_image[ry1:ry2, sx1:sx2, :3], cv2.COLOR_RGB2GRAY)
+    if search_gray.shape[1] < ref_gray.shape[1] or search_gray.shape[0] < ref_gray.shape[0]:
+        return 0, [], []
+    res = cv2.matchTemplate(search_gray, ref_gray, cv2.TM_CCOEFF_NORMED)
+    _, score, _, (mx, _my) = cv2.minMaxLoc(res)
+    shift_x = rx1 - (sx1 + mx)
+    if score < SCROLL_MATCH_MIN or shift_x < SCROLL_SHIFT_MIN:
+        return 0, [], []
+
+    rgb = next_image[:, :, :3]
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV).astype(np.int32)
+    hue, sat, val = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    rgb_min = rgb.min(axis=2)
+    h_img, w_img = rgb.shape[:2]
+
+    nodes = []
+    for tier in range(12):
+        cx = int(round((pin_x + GRID_FIRST_DX + TIER_SPACING * tier) - shift_x))
+        if cx - GRID_HALF_X < 0 or cx + GRID_HALF_X + 1 > w_img:
+            continue
+        for row in range(GRID_ROWS):
+            cy = GRID_ROW0_Y + ROW_GAP * row
+            if cy - GRID_HALF_Y < 0 or cy + GRID_HALF_Y + 1 > h_img:
+                continue
+            ys = slice(cy - GRID_HALF_Y, cy + GRID_HALF_Y + 1)
+            xs = slice(cx - GRID_HALF_X, cx + GRID_HALF_X + 1)
+            kind = _probe_grid_cell(hue[ys, xs], sat[ys, xs], val[ys, xs], rgb_min[ys, xs], row)
+            if kind is None:
+                continue
+            node = RouteNode(cx, cy, kind)
+            if kind == KIND_REST:
+                node.kind = icon_kind(next_image, cx, cy)
+                if node.kind == KIND_REST:
+                    node.shop = has_shop(next_image, cx, cy)
+            nodes.append(node)
+
+    nodes.sort(key=lambda node: (node.x, node.y))
+    _fill_grid(nodes)
+    edges = read_edges(next_image, nodes) if nodes else []
+    return int(shift_x), nodes, edges
 
 
 def _fill_grid(nodes):
@@ -699,6 +770,8 @@ def read_cards(image):
                 continue
             if not CARD_RATIO[0] <= height / float(width) <= CARD_RATIO[1]:
                 continue
+            if area < width * height * CARD_FILL_MIN:
+                continue
             raw.append((area, cents[index][0] + x1, cents[index][1] + y1, kind, width, height))
 
     # 一张卡也可能被两个色相段同时抓到，位置重合时留最大的那块。
@@ -819,11 +892,18 @@ def best_card(cards, style, state=None, weights=None):
 def planned_card(cards, entry):
     """Map the planned branch to 3D when choices match or target kind is unambiguous."""
     ordered = sorted(cards, key=lambda card: card.y)
-    if [card.kind for card in ordered] == entry['choices']:
+    choices = list(entry.get('choices') or ())
+    if [card.kind for card in ordered] == choices:
         return ordered[entry['choice_index']]
-    matches = [card for card in ordered if card.kind == entry.get('kind')]
-    if len(matches) == 1 and entry.get('kind') in entry.get('choices', ()):
+    target_kind = entry.get('kind')
+    matches = [card for card in ordered if card.kind == target_kind]
+    if len(matches) == 1 and choices.count(target_kind) == 1:
         return matches[0]
+    idx = entry.get('choice_index')
+    if (isinstance(idx, int) and 0 <= idx < len(ordered)
+            and len(ordered) == len(choices)
+            and ordered[idx].kind == target_kind):
+        return ordered[idx]
     return None
 
 
@@ -863,14 +943,23 @@ def score(kind, style, state, shop=False):
         kind (str): KIND_* 之一。
         style (str): ROUTE_* 之一。
         state (dict): hp(0~1)、stress(0~50)、junk(要不要删卡)、need_spark(目标卡灵光不对)、
-            credits(信用点)、avoid_elite(bool)、meditate(bool)。
+            credits(信用点)、avoid_elite(bool)、meditate(bool)、core(bool)、
+            need_shop(bool)、core_copy_urgent(bool)。
         shop (bool): 这个休息点带商店（能删卡、能买东西）。
 
     Returns:
         int: 分数。
     """
     style = style if style in BASE_SCORE else ROUTE_BALANCE
+    is_core = bool(state.get('core', False))
     value = BASE_SCORE[style].get(kind, 0)
+    if is_core and style == ROUTE_EVENT and kind == KIND_EVENT:
+        # On Floor 2 (core), maximize `?` event nodes to hunt copy/god-spark events.
+        value = 80
+
+    need_shop = state.get('need_shop')
+    if need_shop is None:
+        need_shop = True if style == ROUTE_BALANCE else bool(state.get('junk'))
 
     hp = state.get('hp', 1.0)
     stress = state.get('stress', 0)
@@ -884,21 +973,17 @@ def score(kind, style, state, shop=False):
         elif stress >= 20:
             value += 10
         if state.get('need_spark') and state.get('meditate', True):
-            # 冥想可以重掷某一张卡的灵光，卡组差一张的时候最值钱
-            value += 25
+            value += 35 if (not is_core and state.get('core_copy_urgent')) else 25
         if state.get('junk'):
-            # 有的休息点带商店，能删卡
             value += 10
-        if shop:
-            # 带商店的休息点才删得掉牌，用户 2026-11-15：商店和休息不冲突
-            value += SHOP_SCORE
+        if shop and need_shop:
+            value += 40 if style == ROUTE_BALANCE else 20
     if kind in (KIND_BATTLE, KIND_EVENT):
         if hp < 0.35:
             value -= 25
         if stress >= 35:
             value -= 15
         if state.get('need_spark'):
-            # 战斗和事件都能灵光一闪，缺灵光的时候优先去
             value += 15
         if state.get('junk') and kind == KIND_EVENT:
             value += 10
@@ -906,7 +991,7 @@ def score(kind, style, state, shop=False):
         value += 5
     if kind == KIND_ELITE:
         if state.get('avoid_elite', True):
-            value -= 50
+            value -= 90
         elif hp >= 0.8:
             value += 10
     return value

@@ -505,9 +505,12 @@ class TestRoute(unittest.TestCase):
         # Unambiguous unique kind resolves when an extra branch differs, while ambiguous copies stay None.
         rest_card = route.RouteCard(970, 114, route.KIND_REST, 60, 100)
         ev_card = route.RouteCard(1150, 312, route.KIND_EVENT, 60, 100)
-        entry = {'kind': route.KIND_REST, 'choices': [route.KIND_REST, route.KIND_REST, route.KIND_EVENT],
-                 'choice_index': 0}
-        self.assertIs(route.planned_card([rest_card, ev_card], entry), rest_card)
+        unique_entry = {'kind': route.KIND_REST, 'choices': [route.KIND_REST, route.KIND_EVENT, route.KIND_EVENT],
+                        'choice_index': 0}
+        self.assertIs(route.planned_card([rest_card, ev_card], unique_entry), rest_card)
+        ambig_entry = {'kind': route.KIND_REST, 'choices': [route.KIND_REST, route.KIND_REST, route.KIND_EVENT],
+                       'choice_index': 0}
+        self.assertIsNone(route.planned_card([rest_card, ev_card], ambig_entry))
 
         # Platform glow bordering an orange rest card (308x247 merged) is opened away cleanly.
         glow = np.zeros((720, 1280, 3), dtype=np.uint8)
@@ -888,6 +891,92 @@ class TestRoute(unittest.TestCase):
         qtask.tap_point.assert_called_once_with(
             rogue.CURE_BACK_POINT[0], rogue.CURE_BACK_POINT[1], name='ROGUE_CURE_BACK'
         )
+
+    def test_planned_card_refuses_ambiguous_same_kind_and_accepts_row_order_sibling(self):
+        b1 = route.RouteCard(1152, 311, route.KIND_BATTLE, 46, 113)
+        ambig = {'kind': route.KIND_BATTLE, 'choices': [route.KIND_BATTLE, route.KIND_BATTLE], 'choice_index': 0}
+        self.assertIsNone(route.planned_card([b1], ambig))
+
+        # When live count matches planned count and target slot matches, tolerate a misclassified sibling.
+        e0 = route.RouteCard(971, 115, route.KIND_EVENT, 45, 112)
+        e1 = route.RouteCard(1151, 314, route.KIND_EVENT, 45, 112)
+        r2 = route.RouteCard(970, 523, route.KIND_REST, 45, 112)
+        sibling_entry = {'kind': route.KIND_EVENT, 'choices': [route.KIND_EVENT, route.KIND_EVENT, route.KIND_BEACON],
+                         'choice_index': 0}
+        self.assertIs(route.planned_card([e0, e1, r2], sibling_entry), e0)
+
+    def test_read_cards_rejects_background_and_monster_blobs_keeps_real_flags(self):
+        canvas = np.zeros((720, 1280, 3), dtype=np.uint8)
+        # Background cyan truck blob at x=624 (outside CARD_AREA left=910).
+        canvas[140:250, 600:650] = (40, 195, 220)
+        # Wide purple monster glow blob (w=94 > CARD_WIDTH max=70).
+        canvas[490:618, 920:1014] = (140, 70, 210)
+        # Low-fill purple blob (w=50, h=110, thin L-shape fill < 0.50).
+        canvas[100:210, 940:955] = (140, 70, 210)
+        canvas[195:210, 940:990] = (140, 70, 210)
+        # Real standing battle flag (46x113 solid red, fill=1.0).
+        canvas[255:368, 1129:1175] = (225, 70, 105)
+        cards = route.read_cards(canvas)
+        self.assertEqual([(c.kind, c.x, c.y) for c in cards], [(route.KIND_BATTLE, 1152, 311)])
+
+    def test_read_pin_detects_right_half_and_scroll_stitch_matches_shift(self):
+        preview = cv2.cvtColor(cv2.imread(str(Path(assets.ROGUE_PREVIEW.file))), cv2.COLOR_BGR2RGB)
+        # Shift pin to x=750 (past old x=440 cutoff).
+        shifted = np.zeros_like(preview)
+        dx = 572
+        shifted[:, dx:] = preview[:, :-dx]
+        pin = route.read_pin(shifted)
+        self.assertIsNotNone(pin)
+        self.assertAlmostEqual(pin.x, 178 + dx, delta=4)
+
+        # Synthetic 164px horizontal scroll on ROGUE_PREVIEW.png recovers exact shift_x=164.
+        scrolled = np.zeros_like(preview)
+        scrolled[:, :-164] = preview[:, 164:]
+        shift_x, nodes, _edges = route.read_scrolled_screen(preview, scrolled, 178)
+        self.assertAlmostEqual(shift_x, 164, delta=2)
+        self.assertGreater(len(nodes), 0)
+        # Unshifted frame returns (0, [], []).
+        self.assertEqual(route.read_scrolled_screen(preview, preview, 178), (0, [], []))
+
+    def test_floor2_event_maximization_and_no_elite_detour_for_shop(self):
+        def make_node(x, y, kind, tier, row, shop=False):
+            n = route.RouteNode(x, y, kind)
+            n.tier, n.row, n.shop = tier, row, shop
+            return n
+
+        # Branch A: elite -> rest+shop; Branch B: event -> event.
+        nodes = [
+            make_node(341, 260, route.KIND_ELITE, 0, 0),
+            make_node(341, 476, route.KIND_EVENT, 0, 1),
+            make_node(505, 260, route.KIND_REST, 1, 0, shop=True),
+            make_node(505, 476, route.KIND_EVENT, 1, 1),
+        ]
+        edges = [(0, 2), (1, 3)]
+        for state in (
+            {'core': False, 'avoid_elite': True, 'junk': True, 'need_shop': True, 'need_spark': True},
+            {'core': True, 'avoid_elite': True, 'junk': True, 'need_shop': True, 'need_spark': True},
+            {'core': True, 'avoid_elite': True, 'junk': False, 'need_shop': False, 'need_spark': True},
+        ):
+            path = route.best_path(nodes, route.ROUTE_EVENT, state, edges)
+            self.assertEqual([n.kind for n in path], [route.KIND_EVENT, route.KIND_EVENT])
+
+        # Even on Floor 2 without elite, event strictly beats rest+shop.
+        f2_nodes = [
+            make_node(341, 260, route.KIND_REST, 0, 0, shop=True),
+            make_node(341, 476, route.KIND_EVENT, 0, 1),
+        ]
+        f2_path = route.best_path(
+            f2_nodes, route.ROUTE_EVENT,
+            {'core': True, 'avoid_elite': True, 'need_shop': False, 'need_spark': True}, [],
+        )
+        self.assertEqual([n.kind for n in f2_path], [route.KIND_EVENT])
+
+        # ROUTE_BALANCE also never detours through an avoided elite for a shop.
+        bal_path = route.best_path(
+            nodes, route.ROUTE_BALANCE,
+            {'core': False, 'avoid_elite': True, 'need_shop': True}, edges,
+        )
+        self.assertEqual([n.kind for n in bal_path], [route.KIND_EVENT, route.KIND_EVENT])
 
 
 if __name__ == '__main__':
