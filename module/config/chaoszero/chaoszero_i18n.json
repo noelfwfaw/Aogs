@@ -951,21 +951,21 @@
     "RogueFateMainFilter": {
       "zh-CN": {
         "name": "第一面命运",
-        "help": "用 > 隔开命运名称，越靠左优先级越高（例如：回想 > 靈感 > 虐待 > 友情 > 感應）。未命中时随机选一张；填 - 可设为全随机。普通卡厄思各世界共用。"
+        "help": "用 > 隔开命运名称，越靠左优先级越高（例如：模仿 > 公轉 > 觀察 > 回想 > 靈感 > 虐待 > 友情 > 感應）。未命中时随机选一张；填 - 可设为全随机。普通卡厄思各世界共用。"
       },
       "en-US": {
         "name": "First map fates",
-        "help": "Separate fate names with >, leftmost is highest priority (e.g. 回想 > 靈感 > 虐待 > 友情 > 感應). Picks randomly if none match, or enter - for always random."
+        "help": "Separate fate names with >, leftmost is highest priority (e.g. 模仿 > 公轉 > 觀察 > 回想 > 靈感 > 虐待 > 友情 > 感應). Picks randomly if none match, or enter - for always random."
       }
     },
     "RogueFateCoreFilter": {
       "zh-CN": {
         "name": "第二面（核心）命运",
-        "help": "用 > 隔开命运名称，越靠左优先级越高（例如：開朗 > 共情 > 擁有 > 嫉妒）。未命中时随机选一张；填 - 可设为全随机。普通卡厄思各世界共用。"
+        "help": "用 > 隔开命运名称，越靠左优先级越高（例如：可能性 > 綻放 > 開朗 > 共情 > 擁有 > 嫉妒）。未命中时随机选一张；填 - 可设为全随机。普通卡厄思各世界共用。"
       },
       "en-US": {
         "name": "Core map fates",
-        "help": "Separate fate names with >, leftmost is highest priority (e.g. 開朗 > 共情 > 擁有 > 嫉妒). Picks randomly if none match, or enter - for always random."
+        "help": "Separate fate names with >, leftmost is highest priority (e.g. 可能性 > 綻放 > 開朗 > 共情 > 擁有 > 嫉妒). Picks randomly if none match, or enter - for always random."
       }
     },
     "RogueEventPick": {

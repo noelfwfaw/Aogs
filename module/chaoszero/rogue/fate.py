@@ -13,8 +13,8 @@ from module.chaoszero.rogue.cards import normalize
 
 
 TITLE_AREAS = ((268, 378, 376, 410), (588, 378, 696, 410), (904, 378, 1012, 410))
-CORE_NAMES = frozenset('熱情 啟迪 開朗 共情 勤勞 嫉妒 專注 支配 缺乏 擁有'.split())
-TITLE_ALIASES = str.maketrans('启灵响窃盗应爱领导战贪坚韧热开劳专拥註', '啟靈響竊盜應愛領導戰貪堅韌熱開勞專擁注')
+CORE_NAMES = frozenset('熱情 啟迪 開朗 共情 勤勞 嫉妒 專注 支配 缺乏 擁有 可能性 綻放'.split())
+TITLE_ALIASES = str.maketrans('启灵响窃盗应爱领导战贪坚韧热开劳专拥註转观绽', '啟靈響竊盜應愛領導戰貪堅韌熱開勞專擁注轉觀綻')
 
 
 @lru_cache(maxsize=1)

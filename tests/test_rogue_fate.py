@@ -96,6 +96,26 @@ class FateTest(unittest.TestCase):
         task.tap_point.assert_not_called()
         task.rogue_fate_record.assert_not_called()
 
+    def test_season_fates_in_bank_core_phase_and_default_top_priority(self):
+        bank = rogue_fate.title_templates()
+        self.assertGreaterEqual(len(bank), 35)
+        for name in ('公轉', '模仿', '觀察', '可能性', '綻放'):
+            self.assertIn(name, bank)
+
+        self.assertEqual(rogue_fate.phase(['可能性', '綻放', '熱情'], False), 'core')
+        self.assertEqual(rogue_fate.phase(['公轉', '模仿', '觀察'], True), 'main')
+
+        self.assertEqual(rogue_fate.pick(['希望', '公轉', '求愛'], '公转 > 希望'), (2, True))
+        self.assertEqual(rogue_fate.pick(['忍耐', '觀察', '希望'], '观察 > 希望'), (2, True))
+        self.assertEqual(rogue_fate.pick(['熱情', '綻放', '開朗'], '绽放 > 開朗'), (2, True))
+
+        cfg = GeneratedConfig('template').ChaoszeroRogue
+        self.assertEqual(rogue_fate.pick(['回想', '觀察', '公轉', '模仿'], cfg.RogueFateMainFilter), (4, True))
+        self.assertEqual(rogue_fate.pick(['回想', '觀察', '公轉'], cfg.RogueFateMainFilter), (3, True))
+        self.assertEqual(rogue_fate.pick(['回想', '觀察'], cfg.RogueFateMainFilter), (2, True))
+        self.assertEqual(rogue_fate.pick(['開朗', '綻放', '可能性'], cfg.RogueFateCoreFilter), (3, True))
+        self.assertEqual(rogue_fate.pick(['開朗', '綻放'], cfg.RogueFateCoreFilter), (2, True))
+
 
 if __name__ == '__main__':
     unittest.main()

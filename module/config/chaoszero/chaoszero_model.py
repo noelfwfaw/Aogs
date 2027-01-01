@@ -112,8 +112,8 @@ class ChaoszeroRogue(a.GroupBase):
     RogueHerald: LITERAL_ChaoszeroRogue_RogueMember = 1
     RoguePick: LITERAL_ChaoszeroRogue_RogueMember = 1
     RogueEquipFilter: str = ''
-    RogueFateMainFilter: str = '回想 > 靈感 > 虐待 > 友情 > 感應'
-    RogueFateCoreFilter: str = '開朗 > 共情 > 擁有 > 嫉妒'
+    RogueFateMainFilter: str = '模仿 > 公轉 > 觀察 > 回想 > 靈感 > 虐待 > 友情 > 感應'
+    RogueFateCoreFilter: str = '可能性 > 綻放 > 開朗 > 共情 > 擁有 > 嫉妒'
     RogueEventPick: bool = True
     RogueStopBeacon: int = 0
     RogueFateCapture: bool = False

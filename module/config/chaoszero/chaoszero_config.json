@@ -525,14 +525,14 @@
         "group": "ChaoszeroRogue",
         "arg": "RogueFateMainFilter",
         "dt": "input",
-        "value": "回想 > 靈感 > 虐待 > 友情 > 感應"
+        "value": "模仿 > 公轉 > 觀察 > 回想 > 靈感 > 虐待 > 友情 > 感應"
       },
       "RogueFateCoreFilter": {
         "task": "ChaoszeroRogue",
         "group": "ChaoszeroRogue",
         "arg": "RogueFateCoreFilter",
         "dt": "input",
-        "value": "開朗 > 共情 > 擁有 > 嫉妒"
+        "value": "可能性 > 綻放 > 開朗 > 共情 > 擁有 > 嫉妒"
       },
       "RogueEventPick": {
         "task": "ChaoszeroRogue",
