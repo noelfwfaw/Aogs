@@ -290,6 +290,7 @@ class RogueCooking:
         """Reset per-rest-point cooking flags once we leave the rest point."""
         self.cook_visited_rest = False
         self.cook_enter_tries = 0
+        self.cook_cooldown = Timer(0)
         self.cook_filter_toggled = False
         self.cook_crafts = 0
         self.cook_done_here = False
@@ -815,7 +816,8 @@ class RogueCooking:
             return False
         cooldown = getattr(self, 'cook_cooldown', Timer(0))
         if not cooldown.reached():
-            return False
+            # Hold the frame while the cooking page opens so camp meditation/rest cannot race.
+            return True
         tries = getattr(self, 'cook_enter_tries', 0)
         if tries >= REST_COOK_TRIES:
             self.cook_visited_rest = True

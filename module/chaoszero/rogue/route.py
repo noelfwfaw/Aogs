@@ -448,10 +448,12 @@ def read_nodes(image):
     return reachable + [node for node in nodes if node.tier != 0]
 
 
-SCROLL_REF_BOX = (720, 100, 1180, 620)
-SCROLL_SEARCH_X = (60, 1180)
-SCROLL_MATCH_MIN = 0.72
+SCROLL_REF_BOX = (860, 100, 1220, 620)
+SCROLL_SEARCH_X = (0, 1220)
+SCROLL_MATCH_MIN = 0.65
 SCROLL_SHIFT_MIN = 100
+LAST_SCROLL_SCORE = 0.0
+LAST_SCROLL_SHIFT = 0
 
 
 def read_scrolled_screen(prev_image, next_image, pin_x):
@@ -466,6 +468,9 @@ def read_scrolled_screen(prev_image, next_image, pin_x):
         tuple: `(shift_x, nodes, edges)` with `nodes` in `next_image` screen coordinates.
             Returns `(0, [], [])` if the scroll did not advance or alignment failed.
     """
+    global LAST_SCROLL_SCORE, LAST_SCROLL_SHIFT
+    LAST_SCROLL_SCORE = 0.0
+    LAST_SCROLL_SHIFT = 0
     if prev_image is None or next_image is None or pin_x is None:
         return 0, [], []
     rx1, ry1, rx2, ry2 = SCROLL_REF_BOX
@@ -482,6 +487,8 @@ def read_scrolled_screen(prev_image, next_image, pin_x):
     res = cv2.matchTemplate(search_gray, ref_gray, cv2.TM_CCOEFF_NORMED)
     _, score, _, (mx, _my) = cv2.minMaxLoc(res)
     shift_x = rx1 - (sx1 + mx)
+    LAST_SCROLL_SCORE = float(score)
+    LAST_SCROLL_SHIFT = int(shift_x)
     if score < SCROLL_MATCH_MIN or shift_x < SCROLL_SHIFT_MIN:
         return 0, [], []
 

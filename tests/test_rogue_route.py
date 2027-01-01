@@ -935,6 +935,11 @@ class TestRoute(unittest.TestCase):
         shift_x, nodes, _edges = route.read_scrolled_screen(preview, scrolled, 178)
         self.assertAlmostEqual(shift_x, 164, delta=2)
         self.assertGreater(len(nodes), 0)
+        # Synthetic 656px (4-tier, real ROUTE_SCROLL distance) horizontal scroll is also recovered.
+        scrolled_4 = np.zeros_like(preview)
+        scrolled_4[:, :-656] = preview[:, 656:]
+        shift_4, _nodes_4, _edges_4 = route.read_scrolled_screen(preview, scrolled_4, 178)
+        self.assertAlmostEqual(shift_4, 656, delta=2)
         # Unshifted frame returns (0, [], []).
         self.assertEqual(route.read_scrolled_screen(preview, preview, 178), (0, [], []))
 

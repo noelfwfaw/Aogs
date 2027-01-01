@@ -2195,7 +2195,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         edges = edges1
         if (ROUTE_SCANS > 1 and first_image is not None and nodes1 and pin_x is not None
                 and max(node.x for node in nodes1) >= 1050):
-            self.device.swipe(ROUTE_SCROLL[0], ROUTE_SCROLL[1], name='ROGUE_ROUTE_SCROLL')
+            self.device.drag(ROUTE_SCROLL[0], ROUTE_SCROLL[1], name='ROGUE_ROUTE_SCROLL')
             self.device.click_record_clear()
             self.wait_until_still(rogue_route.ROUTE_AREA, timeout=2)
             self.device.screenshot()
@@ -2228,7 +2228,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 nodes = nodes_unsorted
                 edges = edges_remapped
             else:
-                logger.info('Route screen 2: no scroll shift detected (%s), keep screen 1' % shift_x)
+                logger.info('Route screen 2: no scroll shift detected (shift=%s, score=%.2f), keep screen 1'
+                            % (rogue_route.LAST_SCROLL_SHIFT, rogue_route.LAST_SCROLL_SCORE))
 
         if nodes is nodes1:
             nodes.sort(key=lambda node: (node.x, node.y))

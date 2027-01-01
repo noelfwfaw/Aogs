@@ -191,12 +191,18 @@ class RogueCookingTest(unittest.TestCase):
         self.assertTrue(task.rogue_rest_appear())
         self.assertTrue(task.rogue_visit_rest_cook(press))
         self.assertEqual(task.taps[-1], ('ROGUE_REST_COOK', *rogue_cooking.REST_COOK_POINT))
+        # Immediately after clicking 製作料理, hold the frame during cooldown so meditation cannot race.
+        taps_before = len(task.taps)
+        self.assertTrue(task.rogue_visit_rest_cook(press))
+        self.assertEqual(len(task.taps), taps_before)
+        # Once cooking completes and marks cook_visited_rest=True, return False so meditation proceeds.
         task.cook_visited_rest = True
         task.device.image = _load('rest_dispatch.jpg')
         self.assertFalse(task.rogue_visit_rest_cook(press))
         self.assertIsNotNone(task.rogue_primary_point())
         task.rogue_cook_reset_visit()
         self.assertFalse(task.cook_visited_rest)
+        self.assertTrue(task.cook_cooldown.reached())
 
         # Skip entering 製作料理 when all 3 slots are 不要 or all wanted slots already reached Mythic
         task_none = _make_task(slot1='不要', slot2='不要', slot3='不要')
