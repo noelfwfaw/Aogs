@@ -48,19 +48,25 @@ class ResonanceMail(ResonanceUI):
         if self._prepare_mail_navigation():
             return
         avatar_retry = Timer(2)
+        idle = Timer(15, count=1).start()
         self.interval_clear(assets.MAIL_ENTRY)
-        for _ in self.loop(timeout=15):
+        for _ in self.loop(timeout=45):
             if self.ui_additional():
+                self.device.stuck_record_clear()
+                idle.reset()
                 continue
             if self.ui_page_appear(page_resonance_mail, offset=OFFSET):
                 self.ui_current = page_resonance_mail
                 return
             if self.ui_page_appear(page_resonance_profile_drawer, offset=OFFSET):
-                self.appear_then_click(assets.MAIL_ENTRY, offset=OFFSET, interval=2)
+                if self.appear_then_click(assets.MAIL_ENTRY, offset=OFFSET, interval=2):
+                    idle.reset()
                 continue
             if self.ui_page_appear(page_main, offset=OFFSET) and avatar_retry.reached():
                 self.device.click(MAIN_AVATAR_BTN)
                 avatar_retry.reset()
+            if idle.reached():
+                break
         raise GameStuckError('Resonance mailbox did not open')
 
     def claim_all_mail(self):

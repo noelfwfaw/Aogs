@@ -3959,3 +3959,85 @@ def test_queue_ui_stale_inflight_isolation_and_inventory_order_updates_in_node()
         'tableScrollLeft': 29,
         'ovrScrollTop': 142,
     }
+
+
+def test_queue_ui_resonance_status_401_renew_and_relogin_recovery():
+    """queue_ui.js retries 401 after /api/auth/renew=200 and pauses polling with a relogin button on 401/401."""
+    node_res = _run_node_queue_ui_script(r"""
+  const h = createHarness('/config/instR/overview');
+  const calls = [];
+  let mode = 'renew_ok';
+  let statusHits = 0;
+
+  h.setFetchHandler(async (url) => {
+    calls.push(String(url));
+    if (String(url).startsWith('/api/aogs/resonance-status')) {
+      statusHits += 1;
+      if (mode === 'renew_ok' && statusHits === 1) {
+        return { ok: false, status: 401, json: async () => ({ err: 'AUTH_TOKEN_INVALID' }) };
+      }
+      if (mode === 'renew_ok') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: true,
+            config: 'instR',
+            profit: { overview_line: '今日 +123,456' },
+          }),
+        };
+      }
+      return { ok: false, status: 401, json: async () => ({ err: 'AUTH_TOKEN_INVALID' }) };
+    }
+    if (String(url) === '/api/auth/renew') {
+      if (mode === 'renew_ok') return { ok: true, status: 200, json: async () => ({}) };
+      return { ok: false, status: 401, json: async () => ({ err: 'AUTH_TOKEN_INVALID' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  });
+
+  // Case 1: initial 401 -> /api/auth/renew returns 200 -> retries and renders data cleanly.
+  h.api.resetPerConfigState();
+  await h.api.loadResonanceStatus(true);
+  result.renewOk = {
+    authExpired: h.api.getState().authExpired,
+    toolsCfg: h.api.getState().toolsData && h.api.getState().toolsData.config,
+    toolsStatusMsg: h.api.getState().toolsStatusMsg,
+    statusHits,
+    renewCalled: calls.includes('/api/auth/renew'),
+  };
+
+  // Case 2: both resonance-status and /api/auth/renew return 401 -> shows 登录已过期 + relogin button, no auto-hammering.
+  mode = 'renew_fail';
+  calls.length = 0;
+  statusHits = 0;
+  h.api.resetPerConfigState();
+  await h.api.loadResonanceStatus(true);
+  const hitsAfterForce = statusHits;
+  h.api.renderOverviewResonanceStatus();
+  h.api.renderOverviewResonanceStatus();
+  const reloginBtn = h.overviewSection.querySelector('.aogs-ovr-relogin-btn');
+  result.renewFail = {
+    authExpired: h.api.getState().authExpired,
+    toolsStatusMsg: h.api.getState().toolsStatusMsg,
+    hasReloginBtn: !!reloginBtn,
+    reloginBtnText: reloginBtn ? reloginBtn.textContent : '',
+    hitsAfterForce,
+    hitsAfterTicks: statusHits,
+  };
+""")
+    assert node_res['renewOk'] == {
+        'authExpired': False,
+        'toolsCfg': 'instR',
+        'toolsStatusMsg': '',
+        'statusHits': 2,
+        'renewCalled': True,
+    }
+    assert node_res['renewFail'] == {
+        'authExpired': True,
+        'toolsStatusMsg': '登录已过期，请重新登录',
+        'hasReloginBtn': True,
+        'reloginBtnText': '重新登录',
+        'hitsAfterForce': 1,
+        'hitsAfterTicks': 1,
+    }

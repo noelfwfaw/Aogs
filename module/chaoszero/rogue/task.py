@@ -4796,6 +4796,17 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     self.device.click_record_clear()
                     self.device.stuck_record_clear()
                 continue
+            if self.rogue_cure_enabled() and self.rogue_cure_appear():
+                if press.reached():
+                    press.reset()
+                    if self.rogue_cure_none():
+                        logger.info('Nobody is waiting for treatment, leave the center')
+                        self.tap_point(*CURE_BACK_POINT, name='ROGUE_CURE_BACK')
+                    else:
+                        self.cure_run()
+                    self.device.click_record_clear()
+                    self.device.stuck_record_clear()
+                continue
 
             # 梦境模式的说明页会挡在撤退面板前面。
             if self.rogue_handle_dream_notice(press):
@@ -6479,6 +6490,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 logger.info('Ran %s run(s), stop this round' % runs)
                 break
 
+            if getattr(self.device, 'image', None) is None:
+                self.device.screenshot()
             fresh_run = self.rogue_outside_appear()
             if fresh_run:
                 logger.info('At the lobby / team / 卡厄思 page, walk the entry chain')

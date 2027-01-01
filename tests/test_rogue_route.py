@@ -782,6 +782,88 @@ class TestRoute(unittest.TestCase):
                     task.rogue_crash_handle.assert_not_called()
                     task.device.click.assert_called_once_with(assets.ROGUE_DREAM_OK)
 
+    def test_run_captures_initial_screenshot_when_device_image_is_none(self):
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.config = SimpleNamespace(
+            ChaoszeroRogue=SimpleNamespace(RogueRuns=1, RogueCure=False, RogueLoop=False),
+            task_delay=Mock(),
+        )
+        task.device = Mock(image=None, has_cached_image=False)
+        task.device.screenshot.side_effect = lambda: setattr(
+            task.device, 'image', np.zeros((720, 1280, 3), dtype=np.uint8)
+        )
+        task.rogue_outside_appear = Mock(return_value=True)
+        task.rogue_enter = Mock(return_value=True)
+        task.rogue_state_save = Mock()
+        task.rogue_run = Mock()
+        task.stopped_by_beacon = False
+        task.stopped_by_stuck = False
+
+        task.run()
+
+        task.device.screenshot.assert_called_once_with()
+        task.rogue_outside_appear.assert_called()
+
+    def test_cure_run_retries_back_until_leaving_consult_and_quit_handles_lingering_cure(self):
+        # 1) cure_run() must keep tapping ROGUE_CURE_BACK until rogue_cure_appear() turns False.
+        state = {'i': 0}
+        cure_task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        cure_task.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8), has_cached_image=True)
+        cure_task.interval_timer = {}
+        cure_task.tap_point = Mock()
+        cure_task.rogue_crash_appear = Mock(return_value=False)
+        cure_task.appear = Mock(return_value=False)
+        cure_task.rogue_cure_appear = lambda: state['i'] < 2
+        cure_task.rogue_cure_none = Mock(return_value=True)
+
+        def fake_loop(**_kwargs):
+            for idx in range(3):
+                state['i'] = idx
+                yield None
+
+        cure_task.loop = fake_loop
+        real_timer = rogue.Timer
+        with patch('module.chaoszero.rogue.treatment.Timer',
+                   side_effect=lambda limit, count=0: (
+                       real_timer(0, count=0) if limit == 2 else real_timer(limit, count=count)
+                   )):
+            self.assertTrue(cure_task.cure_run())
+        self.assertEqual(cure_task.tap_point.call_count, 2)
+        self.assertTrue(all(c.kwargs.get('name') == 'ROGUE_CURE_BACK' for c in cure_task.tap_point.call_args_list))
+
+        # 2) rogue_quit() taps ROGUE_CURE_BACK if lingering on 諮商紀錄 with nobody waiting.
+        qstate = {'i': 0}
+        qtask = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        qtask.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(RogueCure=True))
+        qtask.interval_timer = {}
+        qtask.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8), has_cached_image=True)
+        qtask.tap_point = Mock()
+        qtask.rogue_outside_appear = lambda: qstate['i'] >= 1
+        qtask.appear = Mock(return_value=False)
+        qtask.rogue_item_appear = Mock(return_value=False)
+        qtask.rogue_crash_appear = Mock(return_value=False)
+        qtask.rogue_cure_appear = lambda: qstate['i'] == 0
+        qtask.rogue_cure_none = Mock(return_value=True)
+        qtask.rogue_handle_dream_notice = Mock(return_value=False)
+        qtask.rogue_dialog_point = Mock(return_value=None)
+        qtask.rogue_purple_point = Mock(return_value=None)
+        qtask.rogue_primary_point = Mock(return_value=None)
+
+        def fake_qloop(**_kwargs):
+            for idx in range(2):
+                qstate['i'] = idx
+                yield None
+
+        qtask.loop = fake_qloop
+        with patch.object(rogue, 'Timer',
+                          side_effect=lambda limit, count=0: (
+                              real_timer(0, count=0) if limit == 2 else real_timer(limit, count=count)
+                          )):
+            self.assertTrue(qtask.rogue_quit(discard_saves=True))
+        qtask.tap_point.assert_called_once_with(
+            rogue.CURE_BACK_POINT[0], rogue.CURE_BACK_POINT[1], name='ROGUE_CURE_BACK'
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

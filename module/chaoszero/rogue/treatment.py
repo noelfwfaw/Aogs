@@ -195,9 +195,13 @@ class RogueTreatment:
         # 15 秒刚好卡在边界上，每次都会提前放弃。
         unknown = Timer(30, count=1).start()
         slot = 0
+        leaving = False
 
         for _ in self.loop(timeout=Timer(timeout, count=1)):
             self.device.stuck_record_clear()
+
+            if leaving and not self.rogue_cure_appear():
+                return True
 
             # ❗还停在崩溃页 = 刚才点「治療中心」没生效（那一下常常被入场动画吃掉）。
             #   这里重试，否则会干等 15 秒后放弃，崩溃角色白崩。
@@ -222,9 +226,12 @@ class RogueTreatment:
             if self.rogue_cure_appear():
                 unknown.reset()
                 if self.rogue_cure_none():
-                    logger.info('Nobody is waiting for treatment')
-                    self.tap_point(*CURE_BACK_POINT, name='ROGUE_CURE_BACK')
-                    return True
+                    leaving = True
+                    if press.reached():
+                        press.reset()
+                        logger.info('Nobody is waiting for treatment')
+                        self.tap_point(*CURE_BACK_POINT, name='ROGUE_CURE_BACK')
+                    continue
                 if self.rogue_erase_ready():
                     if press.reached():
                         press.reset()

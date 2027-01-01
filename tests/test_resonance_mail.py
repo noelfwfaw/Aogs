@@ -215,3 +215,33 @@ class TestResonanceMail(unittest.TestCase):
         self.assertEqual([call[0][0].name for call in task.device.click.call_args_list], ['MAIL_CLAIM_ALL'] * 3)
         task.ui_goto_main.assert_called_once_with()
         task.config.task_delay.assert_called_once_with(minute=10)
+
+    def test_open_mail_survives_slow_popups_but_times_out_when_idle(self):
+        from module.exception import GameStuckError
+        from module.resonance import assets
+        from module.resonance.mail import ResonanceMail
+
+        mail = _blank_with(assets.MAIL_CHECK, assets.MAIL_CLAIM_ALL)
+        popup = _blank_with(assets.LOGIN_BIRTHDAY)
+        task = ResonanceMail.__new__(ResonanceMail)
+        task.device = Mock(image=popup)
+        task.config = Mock()
+        task.interval_timer = {}
+        task.ui_ensure = Mock()
+        # 20 frames * 1s = 20s (> old 15s cap) dismissing stacked popups before mailbox appears.
+        seq = iter([popup] * 20 + [mail])
+        task.device.screenshot.side_effect = lambda: setattr(task.device, 'image', next(seq))
+        with patch('module.base.timer.time', side_effect=count(100, 1.0)):
+            task._open_mail()
+        self.assertGreaterEqual(task.device.click.call_count, 1)
+
+        # Stuck on an unrecognized blank frame must still raise GameStuckError within 15s.
+        blank = np.zeros((720, 1280, 3), dtype=np.uint8)
+        stuck = ResonanceMail.__new__(ResonanceMail)
+        stuck.device = Mock(image=blank)
+        stuck.config = Mock()
+        stuck.interval_timer = {}
+        stuck.ui_ensure = Mock()
+        stuck.device.screenshot.side_effect = lambda: None
+        with patch('module.base.timer.time', side_effect=count(200, 1.0)), self.assertRaises(GameStuckError):
+            stuck._open_mail()

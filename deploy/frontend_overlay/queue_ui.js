@@ -156,6 +156,8 @@
       refreshBtn: '刷新',
       loadFailed: '读取失败：',
       saveFailed: '保存失败：',
+      authExpired: '登录已过期，请重新登录',
+      reloginBtn: '重新登录',
       toolsResonanceTitle: '雷索纳斯实时状态',
       toolsMarketTitle: '跑商行情',
       toolsProfitTitle: '近 30 天利润',
@@ -457,6 +459,8 @@
       refreshBtn: 'Refresh',
       loadFailed: 'Load failed: ',
       saveFailed: 'Save failed: ',
+      authExpired: 'Session expired, please log in again',
+      reloginBtn: 'Log in',
       toolsResonanceTitle: 'Resonance Live Status',
       toolsMarketTitle: 'Trade Market',
       toolsProfitTitle: '30-Day Profit',
@@ -690,6 +694,71 @@
   let toolsData = null;
   let toolsStatusMsg = '';
   let toolsLoading = false;
+  const AUTH_RENEW_INTERVAL_MS = 30 * 60 * 1000;
+  let lastAuthRenewAt = 0;
+  let authRenewInFlight = null;
+  let authExpired = false;
+
+  async function renewAuthSession(force) {
+    if (!force && authRenewInFlight) return authRenewInFlight;
+    if (!force && lastAuthRenewAt && Date.now() - lastAuthRenewAt < AUTH_RENEW_INTERVAL_MS) {
+      return !authExpired;
+    }
+    const p = (async () => {
+      try {
+        const res = await fetch('/api/auth/renew', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        lastAuthRenewAt = Date.now();
+        if (res.ok) {
+          authExpired = false;
+          return true;
+        }
+        if (res.status === 401 || res.status === 403) {
+          authExpired = true;
+          return false;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    })();
+    authRenewInFlight = p;
+    try {
+      return await p;
+    } finally {
+      if (authRenewInFlight === p) authRenewInFlight = null;
+    }
+  }
+
+  async function aogsFetch(url, options) {
+    const res = await fetch(url, options);
+    if (res.ok) {
+      authExpired = false;
+      return res;
+    }
+    if (res.status === 401) {
+      const renewed = await renewAuthSession(true);
+      if (renewed) {
+        const retry = await fetch(url, options);
+        if (retry.ok) authExpired = false;
+        return retry;
+      }
+    }
+    return res;
+  }
+
+  function triggerRelogin() {
+    if (typeof window === 'undefined' || !window.location) return;
+    if (window.__AOGS_RELAY_BASE__) {
+      window.location.reload();
+    } else if (typeof window.location.assign === 'function') {
+      window.location.assign('/auth');
+    } else {
+      window.location.href = '/auth';
+    }
+  }
   let resonanceInFlightCfg = '';
   let resonanceReqSeq = 0;
   let toolStatusData = null;
@@ -1381,7 +1450,7 @@
       if (modalOpen && activeModalTab === 'remote') renderModalContent();
     }
     try {
-      const res = await fetch('/api/aogs/remote-access', {
+      const res = await aogsFetch('/api/aogs/remote-access', {
         credentials: 'same-origin',
         cache: 'no-store',
       });
@@ -1416,7 +1485,7 @@
     remoteErrorMsg = '';
     if (modalOpen && activeModalTab === 'remote') renderModalContent();
     try {
-      const res = await fetch(url, {
+      const res = await aogsFetch(url, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -1783,7 +1852,7 @@
     runGameStatus = labels.runGameRunning;
     renderModalContent();
     try {
-      const res = await fetch('/api/aogs/game/run-now', {
+      const res = await aogsFetch('/api/aogs/game/run-now', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -1846,7 +1915,7 @@
       if (modalOpen && activeModalTab === 'serial') renderModalContent();
     }
     try {
-      const res = await fetch(`/api/aogs/serial-queue?lang=${encodeURIComponent(lang)}`, {
+      const res = await aogsFetch(`/api/aogs/serial-queue?lang=${encodeURIComponent(lang)}`, {
         credentials: 'same-origin',
         cache: 'no-store',
       });
@@ -1872,7 +1941,7 @@
     if (modalOpen && activeModalTab === 'serial') renderModalContent();
     try {
       const payload = Object.assign({ lang }, bodyObj || {});
-      const res = await fetch(url, {
+      const res = await aogsFetch(url, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -1914,20 +1983,30 @@
       renderInlineWinterTowerPanel();
     }
     try {
-      const res = await fetch(`/api/aogs/resonance-status?config=${encodeURIComponent(cfg)}`, {
+      const res = await aogsFetch(`/api/aogs/resonance-status?config=${encodeURIComponent(cfg)}`, {
         credentials: 'same-origin',
         cache: 'no-store',
       });
       const data = await res.json().catch(() => ({}));
       if (reqSeq !== resonanceReqSeq || cfg !== parseConfigName()) return;
-      if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (!res.ok || !data.ok) {
+        if (res.status === 401) {
+          authExpired = true;
+          const err = new Error(labels.authExpired);
+          err._authExpired = true;
+          throw err;
+        }
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
       if (data.config && data.config !== cfg) return;
       toolsData = data.config ? data : Object.assign({ config: cfg }, data);
       toolsStatusMsg = '';
     } catch (err) {
       if (reqSeq !== resonanceReqSeq || cfg !== parseConfigName()) return;
       if (force || !toolsData || toolsData.config !== cfg) {
-        toolsStatusMsg = `${labels.loadFailed}${err && err.message ? err.message : err}`;
+        toolsStatusMsg = err && err._authExpired
+          ? err.message
+          : `${labels.loadFailed}${err && err.message ? err.message : err}`;
       }
     } finally {
       if (reqSeq === resonanceReqSeq) {
@@ -2360,7 +2439,7 @@
     toolStatusInFlightCfg = cfg;
     lastToolFetchAt = now;
     try {
-      const res = await fetch(
+      const res = await aogsFetch(
         `/api/aogs/tool/status?config=${encodeURIComponent(cfg)}&lang=${encodeURIComponent(lang)}`,
         { credentials: 'same-origin', cache: 'no-store' },
       );
@@ -2394,7 +2473,7 @@
     renderCrosscoreToolCard();
     if (modalOpen && activeModalTab === 'tools') renderModalContent();
     try {
-      const res = await fetch('/api/aogs/tool/start', {
+      const res = await aogsFetch('/api/aogs/tool/start', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -2432,7 +2511,7 @@
     renderCrosscoreToolCard();
     if (modalOpen && activeModalTab === 'tools') renderModalContent();
     try {
-      const res = await fetch('/api/aogs/tool/stop', {
+      const res = await aogsFetch('/api/aogs/tool/stop', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -2752,7 +2831,7 @@
     if (force) renderInlineRogueSelector();
     try {
       const url = `/api/aogs/chaoszero-rogue/state?config=${encodeURIComponent(cfg)}&lang=${encodeURIComponent(lang)}`;
-      const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+      const res = await aogsFetch(url, { credentials: 'same-origin', cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (reqSeq !== rogueReqSeq || cfg !== parseConfigName()) return;
       if (!res.ok || !data || data.ok === false) {
@@ -2783,7 +2862,7 @@
     rogueStateNotice = labels.rogueSaving;
     renderInlineRogueSelector();
     try {
-      const res = await fetch('/api/aogs/chaoszero-rogue/update', {
+      const res = await aogsFetch('/api/aogs/chaoszero-rogue/update', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -2818,7 +2897,7 @@
     rogueStateLoading = true;
     renderInlineRogueSelector();
     try {
-      const res = await fetch('/api/aogs/chaoszero-rogue/seen-events', {
+      const res = await aogsFetch('/api/aogs/chaoszero-rogue/seen-events', {
         credentials: 'same-origin',
         cache: 'no-store',
       });
@@ -2850,7 +2929,7 @@
     rogueStateError = '';
     renderInlineRogueSelector();
     try {
-      const res = await fetch('/api/aogs/chaoszero-rogue/seen-events/clear', {
+      const res = await aogsFetch('/api/aogs/chaoszero-rogue/seen-events/clear', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -3673,7 +3752,7 @@
     marketCheckError = '';
     renderInlineTradePanels();
     try {
-      const res = await fetch('/api/aogs/resonance-market-check', {
+      const res = await aogsFetch('/api/aogs/resonance-market-check', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -3952,7 +4031,7 @@
       restoreScroll(panel.querySelector('details.aogs-prison-details[data-section="today"]'), prevTodayScroll);
     }
 
-    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+    if (!dataForCfg && !authExpired && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
       loadResonanceStatus(false);
     }
   }
@@ -4060,7 +4139,7 @@
       restoreScroll(balanceDetails, prevBalanceScroll);
     }
 
-    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+    if (!dataForCfg && !authExpired && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
       loadResonanceStatus(false);
     }
   }
@@ -4075,7 +4154,7 @@
     plannerRecheckError = '';
     renderInlineMaterialPlannerPanel();
     try {
-      const res = await fetch('/api/aogs/resonance-material-recheck', {
+      const res = await aogsFetch('/api/aogs/resonance-material-recheck', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
@@ -4272,7 +4351,7 @@
       panel.appendChild(catDetails);
     }
 
-    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+    if (!dataForCfg && !authExpired && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
       loadResonanceStatus(false);
     }
   }
@@ -4336,7 +4415,7 @@
       panel.appendChild(details);
     }
 
-    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+    if (!dataForCfg && !authExpired && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
       loadResonanceStatus(false);
     }
   }
@@ -4386,7 +4465,7 @@
       panel.appendChild(details);
     }
 
-    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+    if (!dataForCfg && !authExpired && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
       loadResonanceStatus(false);
     }
   }
@@ -4596,7 +4675,7 @@
     const labels = getLabels(lang);
     const dataForCfg = toolsData && (!toolsData.config || toolsData.config === cfg) ? toolsData : null;
     const dataSig = resonanceStatusSignature(dataForCfg);
-    const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${toolsStatusMsg}|${dataSig}`;
+    const sig = `${cfg}|${lang}|${toolsLoading ? 1 : 0}|${authExpired ? 1 : 0}|${toolsStatusMsg}|${dataSig}`;
 
     if (wrap.dataset.sig !== sig) {
       const prevBody = wrap.querySelector(':scope > .aogs-ovr-body');
@@ -4612,6 +4691,15 @@
       headLeft.appendChild(el('h2', 'aogs-ovr-title', labels.toolsResonanceTitle));
       if (toolsStatusMsg) {
         headLeft.appendChild(el('span', 'aogs-q-status-note aogs-ovr-status', toolsStatusMsg));
+      }
+      if (authExpired) {
+        const reloginBtn = el('button', 'aogs-q-action-btn aogs-ovr-relogin-btn', labels.reloginBtn);
+        reloginBtn.type = 'button';
+        reloginBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          triggerRelogin();
+        });
+        headLeft.appendChild(reloginBtn);
       }
       head.appendChild(headLeft);
 
@@ -4638,7 +4726,7 @@
       wrap.scrollLeft = prevWrapScrollLeft;
     }
 
-    if (!dataForCfg && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
+    if (!dataForCfg && !authExpired && (!toolsLoading || resonanceInFlightCfg !== cfg)) {
       loadResonanceStatus(false);
     }
   }
@@ -5173,7 +5261,7 @@
       const lang = detectLang();
       const refreshParam = force ? '&refresh=1' : '';
       const url = `/api/aogs/queue?config=${encodeURIComponent(cfg)}&lang=${encodeURIComponent(lang)}${refreshParam}`;
-      const res = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+      const res = await aogsFetch(url, { credentials: 'same-origin', cache: 'no-store' });
       if (reqSeq !== queueReqSeq || cfg !== parseConfigName()) return;
       if (!res.ok) return;
       const data = await res.json();
@@ -5228,13 +5316,16 @@
       if (Date.now() - remoteLastPollAt >= 30000) {
         loadRemoteStatus(true);
       }
+      if (!authExpired && Date.now() - lastAuthRenewAt >= AUTH_RENEW_INTERVAL_MS) {
+        renewAuthSession(false);
+      }
       if (parseConfigName() && (document.querySelector('[data-slot="scheduler"]') || modalOpen)) {
         fetchQueue(false);
       }
       if (parseConfigName() && ((modalOpen && activeModalTab === 'tools') || document.querySelector('.aogs-tool-inline-bar, .aogs-tool-standalone-wrap'))) {
         loadToolStatus(true);
       }
-      if (parseConfigName() && document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel, .aogs-planner-inline-panel, .aogs-dispatch-inline-panel, .aogs-wt-inline-panel') && Date.now() - lastResonanceFetchAt >= 15000) {
+      if (!authExpired && parseConfigName() && document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel, .aogs-planner-inline-panel, .aogs-dispatch-inline-panel, .aogs-wt-inline-panel') && Date.now() - lastResonanceFetchAt >= 15000) {
         loadResonanceStatus(false);
       }
     }, interval);
@@ -5295,9 +5386,12 @@
   }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
+      if (!authExpired && Date.now() - lastAuthRenewAt >= AUTH_RENEW_INTERVAL_MS) {
+        renewAuthSession(false);
+      }
       if (parseConfigName()) {
         fetchQueue(true);
-        if (document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel, .aogs-planner-inline-panel, .aogs-dispatch-inline-panel, .aogs-wt-inline-panel')) loadResonanceStatus(false);
+        if (!authExpired && document.querySelector('.aogs-overview-resonance, .aogs-prison-inline-panel, .aogs-trade-inline-panel, .aogs-planner-inline-panel, .aogs-dispatch-inline-panel, .aogs-wt-inline-panel')) loadResonanceStatus(false);
       } else {
         loadSerialQueue(true);
       }
@@ -5363,6 +5457,8 @@
       loadSerialQueue,
       loadResonanceStatus,
       loadToolStatus,
+      aogsFetch,
+      renewAuthSession,
       openModal,
       closeModal,
       onDomTick,
@@ -5378,6 +5474,8 @@
         if ('toolsData' in patch) toolsData = patch.toolsData;
         if ('toolsLoading' in patch) toolsLoading = patch.toolsLoading;
         if ('toolsStatusMsg' in patch) toolsStatusMsg = patch.toolsStatusMsg;
+        if ('authExpired' in patch) authExpired = patch.authExpired;
+        if ('lastAuthRenewAt' in patch) lastAuthRenewAt = patch.lastAuthRenewAt;
         if ('toolStatusData' in patch) toolStatusData = patch.toolStatusData;
         if ('lastResonanceFetchAt' in patch) lastResonanceFetchAt = patch.lastResonanceFetchAt;
         if ('prisonStatusOpen' in patch) prisonStatusOpen = patch.prisonStatusOpen;
@@ -5405,6 +5503,7 @@
           toolsData,
           toolsStatusMsg,
           toolsLoading,
+          authExpired,
           toolStatusData,
           prisonStatusOpen,
           prisonCandidatesOpen,
