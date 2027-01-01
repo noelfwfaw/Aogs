@@ -217,6 +217,21 @@
       rogueGodSparkClear: '清空',
       rogueGodSparkSortie: '出擊',
       rogueSparkCheckTitle: '重刷目标卡牌（最多 4 张）',
+      rogueSparkCheckModeLabel: '一层放行条件',
+      rogueSparkCheckModeAll: '全部达标',
+      rogueSparkCheckModeAny: '任意一张达标（多复制推荐）',
+      rogueDeckBuilderTitle: '目标卡组构筑器',
+      rogueDeckPtLabel: 'PT 预估',
+      rogueDeckOverCap: '超上限',
+      rogueDeckSyncCheck: '一键同步一层筛查',
+      rogueDeckBreakdown: (pt) => `删卡 ${pt.remove_pt} · 复制 ${pt.copy_pt} · 神闪 ${pt.god_pt} · 共 ${pt.final_card_count} 张`,
+      rogueDeckBadgeBasic: '基础',
+      rogueDeckBadgeSpark: '灵光',
+      rogueDeckBadgeUnique: '固有',
+      rogueDeckBadgeDel: '删',
+      rogueDeckBadgeCopy: '复',
+      rogueDeckEmpty: '先在上方选择主力角色，即可直接构筑目标卡组并实时预估 PT。',
+      rogueDeckEffectOnlyGod: '神闪效果（不分神明）',
       rogueSparkCheckSlotLabel: (n) => `目标卡牌 ${n}`,
       rogueSparkCheckGodLabel: '未达到要的神闪时也重刷',
       rogueSparkCheckHelp: '可选择 1~4 张已指定灵光形态的队伍卡牌；全部留空时跳过检查。若所选卡牌在上方配置了优先神闪，会出现第二项神闪需求选项。',
@@ -520,6 +535,21 @@
       rogueGodSparkClear: 'Clear',
       rogueGodSparkSortie: 'Sortie',
       rogueSparkCheckTitle: 'Target cards for retry (up to 4)',
+      rogueSparkCheckModeLabel: 'Floor-1 pass rule',
+      rogueSparkCheckModeAll: 'All targets met',
+      rogueSparkCheckModeAny: 'Any target met (multi-copy)',
+      rogueDeckBuilderTitle: 'Target Deck Builder',
+      rogueDeckPtLabel: 'Est. PT',
+      rogueDeckOverCap: 'Over cap',
+      rogueDeckSyncCheck: 'Sync Floor-1 Check',
+      rogueDeckBreakdown: (pt) => `Del ${pt.remove_pt} · Copy ${pt.copy_pt} · God ${pt.god_pt} · ${pt.final_card_count} cards`,
+      rogueDeckBadgeBasic: 'Basic',
+      rogueDeckBadgeSpark: 'Spark',
+      rogueDeckBadgeUnique: 'Unique',
+      rogueDeckBadgeDel: 'DEL',
+      rogueDeckBadgeCopy: 'CPY',
+      rogueDeckEmpty: 'Select a main character above to build your target deck and preview PT.',
+      rogueDeckEffectOnlyGod: 'God Spark Effect (any deity)',
       rogueSparkCheckSlotLabel: (n) => `Target card ${n}`,
       rogueSparkCheckGodLabel: 'Also retry if preferred god spark is missing',
       rogueSparkCheckHelp: 'Select 1–4 party cards with a specified flash form; leave all blank to skip. The god-spark requirement only appears for cards with preferred god sparks configured above.',
@@ -2777,15 +2807,20 @@
     const checkSig = Array.isArray(data.spark_check_slots)
       ? data.spark_check_slots.map((s) => `${s.card || ''}:${s.require_god ? 1 : 0}:${s.has_god_sparks ? 1 : 0}`).join(',')
       : (data.spark_check_card || '');
+    const db = data.deck_builder || null;
+    const dbPt = db && db.pt ? `${db.pt.total_pt}/${db.pt.cap_pt}:${db.pt.final_card_count}` : '';
     return [
       data.config || '',
       data.lang || '',
       slots,
       data.remove_member || 1,
+      data.spark_check_mode || 'all',
       checkSig,
       raw.spark_filter || '',
       raw.god_spark_filter || '',
       raw.delete_filter || '',
+      raw.copy_card || '',
+      dbPt,
       `${ev.total_seen || 0}/${ev.total_all || 0}`,
       evSig,
     ].join('|');
@@ -3182,6 +3217,126 @@
     return sparkSec;
   }
 
+  function buildRogueDeckBuilderSection(dataForCfg, controlsDisabled, labels) {
+    const db = dataForCfg && dataForCfg.deck_builder ? dataForCfg.deck_builder : null;
+    const sec = el('div', 'aogs-rogue-section aogs-rogue-deck-sec');
+    const head = el('div', 'aogs-rogue-section-head');
+    head.appendChild(el('div', 'aogs-rogue-inline-title', db ? `${labels.rogueDeckBuilderTitle} · ${db.name}` : labels.rogueDeckBuilderTitle));
+    if (db) {
+      const syncBtn = el('button', 'aogs-q-action-btn aogs-rogue-mini-btn', labels.rogueDeckSyncCheck);
+      syncBtn.type = 'button';
+      syncBtn.disabled = !!controlsDisabled || !(Array.isArray(db.copy_plan) && db.copy_plan.length);
+      syncBtn.setAttribute('data-rogue-deck-sync', '1');
+      syncBtn.addEventListener('click', (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        postRogueUpdate({ action: 'sync_deck_check' });
+      });
+      head.appendChild(syncBtn);
+    }
+    sec.appendChild(head);
+    if (!db) {
+      sec.appendChild(el('div', 'aogs-q-muted', labels.rogueDeckEmpty));
+      return sec;
+    }
+
+    const pt = db.pt || { total_pt: 0, cap_pt: 180, over_cap: false, remove_pt: 0, copy_pt: 0, god_pt: 0, final_card_count: 0 };
+    const pct = Math.min(100, Math.round((Number(pt.total_pt || 0) / Math.max(1, Number(pt.cap_pt || 180))) * 100));
+    const ptWrap = el('div', `aogs-rogue-pt-wrap${pt.over_cap ? ' is-over' : ''}`);
+    const ptRow = el('div', 'aogs-rogue-pt-row');
+    ptRow.appendChild(el('span', 'aogs-rogue-pt-label', labels.rogueDeckPtLabel));
+    ptRow.appendChild(el('span', 'aogs-rogue-pt-value', `${pt.total_pt} / ${pt.cap_pt} PT${pt.over_cap ? ` (${labels.rogueDeckOverCap})` : ''}`));
+    ptWrap.appendChild(ptRow);
+    const bar = el('div', 'aogs-rogue-pt-bar');
+    const fill = el('div', 'aogs-rogue-pt-fill');
+    fill.style.width = `${pct}%`;
+    bar.appendChild(fill);
+    ptWrap.appendChild(bar);
+    ptWrap.appendChild(el('div', 'aogs-q-muted aogs-rogue-pt-breakdown', labels.rogueDeckBreakdown(pt)));
+    sec.appendChild(ptWrap);
+
+    const circled = ['①', '②', '③', '④', '⑤', '⑥'];
+    const grid = el('div', 'aogs-rogue-deck-grid');
+    for (const card of (db.cards || [])) {
+      const cnt = Number(card.target_count || 0);
+      const cls = ['aogs-rogue-deck-card'];
+      if (cnt === 0) cls.push('is-deleted');
+      else if (cnt > Number(card.base_count || 1)) cls.push('is-copy');
+      const box = el('div', cls.join(' '));
+      const top = el('div', 'aogs-rogue-deck-card-top');
+      top.appendChild(el('span', 'aogs-rogue-card-name', card.name));
+      const kindTxt = card.kind === 'basic'
+        ? labels.rogueDeckBadgeBasic
+        : (card.kind === 'spark' ? labels.rogueDeckBadgeSpark : labels.rogueDeckBadgeUnique);
+      top.appendChild(el('span', 'aogs-rogue-deck-kind', kindTxt));
+      box.appendChild(top);
+
+      const maxCnt = card.can_copy ? 4 : Number(card.base_count || 1);
+      const qtyRow = el('div', 'aogs-rogue-deck-qty');
+      const decBtn = el('button', 'aogs-rogue-chip-btn', '−');
+      decBtn.type = 'button';
+      decBtn.disabled = !!controlsDisabled || cnt <= 0;
+      decBtn.setAttribute('data-rogue-deck-dec', card.id);
+      decBtn.addEventListener('click', (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        postRogueUpdate({ action: 'set_deck_card_count', card_name: card.name, target_count: Math.max(0, cnt - 1) });
+      });
+      const badgeTxt = cnt === 0
+        ? `×0 ${labels.rogueDeckBadgeDel}`
+        : (cnt > Number(card.base_count || 1) ? `×${cnt} ${labels.rogueDeckBadgeCopy}` : `×${cnt}`);
+      const qtyVal = el('span', 'aogs-rogue-deck-count', badgeTxt);
+      const incBtn = el('button', 'aogs-rogue-chip-btn', '+');
+      incBtn.type = 'button';
+      incBtn.disabled = !!controlsDisabled || cnt >= maxCnt;
+      incBtn.setAttribute('data-rogue-deck-inc', card.id);
+      incBtn.addEventListener('click', (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        postRogueUpdate({ action: 'set_deck_card_count', card_name: card.name, target_count: Math.min(maxCnt, cnt + 1) });
+      });
+      qtyRow.appendChild(decBtn);
+      qtyRow.appendChild(qtyVal);
+      qtyRow.appendChild(incBtn);
+      box.appendChild(qtyRow);
+
+      if (card.kind === 'spark' && cnt > 0) {
+        const formOpts = [{ value: '', label: labels.rogueSparkFormAuto }];
+        for (const f of (card.forms || [])) {
+          const b = circled[f.index - 1] || String(f.index);
+          formOpts.push({ value: String(f.index), label: `${b} ${f.desc}` });
+        }
+        formOpts.push({ value: '6', label: labels.rogueSparkFormNeutral });
+        const formSel = makeRogueSelect(
+          formOpts,
+          card.spark_form || '',
+          'aogs-rogue-select aogs-rogue-deck-select',
+          controlsDisabled,
+          (val) => postRogueUpdate({ action: 'set_spark_form', card_name: card.name, choice: val }),
+        );
+        formSel.setAttribute('data-rogue-deck-form', card.id);
+        box.appendChild(formSel);
+
+        const availGods = Array.isArray(card.available_gods) ? card.available_gods : [];
+        const godOpts = [{ value: '', label: labels.rogueDeckEffectOnlyGod }].concat(
+          availGods.map((desc) => ({ value: desc, label: desc })),
+        );
+        const godSel = makeRogueSelect(
+          godOpts,
+          '',
+          'aogs-rogue-select aogs-rogue-deck-select',
+          controlsDisabled || !availGods.length,
+          (val) => {
+            if (!val) return;
+            postRogueUpdate({ action: 'add_god_spark', card_name: card.name, affix: val });
+          },
+        );
+        godSel.setAttribute('data-rogue-deck-god', card.id);
+        box.appendChild(godSel);
+      }
+      grid.appendChild(box);
+    }
+    sec.appendChild(grid);
+    return sec;
+  }
+
   function buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels) {
     const checkWrap = el('div', 'aogs-rogue-check-wrap');
     checkWrap.appendChild(el('div', 'aogs-rogue-field-label', labels.rogueSparkCheckTitle));
@@ -3251,6 +3406,24 @@
       listEl.appendChild(row);
     }
     checkWrap.appendChild(listEl);
+    const activeCount = slots.filter((s) => !!s.card).length;
+    if (activeCount >= 2) {
+      const modeRow = el('div', 'aogs-rogue-check-mode-row');
+      modeRow.appendChild(el('span', 'aogs-rogue-check-slot-label', labels.rogueSparkCheckModeLabel));
+      const modeSel = makeRogueSelect(
+        [
+          { value: 'all', label: labels.rogueSparkCheckModeAll },
+          { value: 'any', label: labels.rogueSparkCheckModeAny },
+        ],
+        (dataForCfg && dataForCfg.spark_check_mode) || 'all',
+        'aogs-rogue-select aogs-rogue-check-select',
+        controlsDisabled,
+        (val) => postRogueUpdate({ action: 'set_spark_check_mode', mode: val }),
+      );
+      modeSel.setAttribute('data-rogue-spark-check-mode', '1');
+      modeRow.appendChild(modeSel);
+      checkWrap.appendChild(modeRow);
+    }
     checkWrap.appendChild(el('div', 'aogs-q-muted', labels.rogueSparkCheckHelp));
     return checkWrap;
   }
@@ -3529,6 +3702,7 @@
 
         mountSlotsSpark.innerHTML = '';
         mountSlotsSpark.appendChild(buildRogueSlotsSection(dataForCfg, controlsDisabled, labels));
+        mountSlotsSpark.appendChild(buildRogueDeckBuilderSection(dataForCfg, controlsDisabled, labels));
         mountSlotsSpark.appendChild(buildRogueSparkSection(dataForCfg, controlsDisabled, labels));
 
         mountSparkCheck.innerHTML = '';
@@ -3559,6 +3733,7 @@
         const controlsDisabled = !dataForCfg || rogueStateBusy;
 
         panel.appendChild(buildRogueSlotsSection(dataForCfg, controlsDisabled, labels));
+        panel.appendChild(buildRogueDeckBuilderSection(dataForCfg, controlsDisabled, labels));
         const sparkSec = buildRogueSparkSection(dataForCfg, controlsDisabled, labels);
         sparkSec.appendChild(buildRogueSparkCheckSection(dataForCfg, controlsDisabled, labels));
         panel.appendChild(sparkSec);

@@ -532,6 +532,32 @@ class MeditationTest(unittest.TestCase):
         task.core_started = True
         self.assertFalse(task.rogue_shop_remove_meditate_blocked())
 
+    def test_multi_copy_meditation_relay_order(self):
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(
+            RogueMeditate=True,
+            RogueMember=1,
+            RogueSlot1Member='30134',
+            RogueSlot2Member='',
+            RogueSlot3Member='',
+            RogueCopyCard='劍之共鳴=3, 光之劍路=2',
+            RogueSparkFilter='明滅劍 = 5\n光之劍路 = 5\n劍之共鳴 = 1',
+            RogueGodSparkFilter='明滅劍 = 常態弱點攻擊\n劍之共鳴 = 此卡牌費用減少1\n光之劍路 = 此卡牌費用減少1',
+        ))
+        task.core_started = False
+        task.meditate_pending = []
+        task.meditate_satisfied = set()
+        task.spark_god_obtained = set()
+
+        # Copy plan order first: 劍之共鳴 -> 光之劍路 -> non-copy god-spark 明滅劍.
+        self.assertEqual(task.rogue_meditate_targets(), ['劍之共鳴', '光之劍路', '明滅劍'])
+        self.assertTrue(task.rogue_core_copy_needs_meditate())
+
+        # Once 劍之共鳴 graduates, meditation relays straight to 光之劍路, and core urgent lock releases.
+        task.meditate_satisfied = {'劍之共鳴'}
+        self.assertEqual(task.rogue_meditate_targets(), ['光之劍路', '明滅劍'])
+        self.assertFalse(task.rogue_core_copy_needs_meditate())
+
 
 if __name__ == '__main__':
     unittest.main()

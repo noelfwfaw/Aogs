@@ -2027,28 +2027,52 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 self.spark_god_pending = self.spark_god_selected
 
     def rogue_spark_confirm(self):
+        saved = {}
         if getattr(self, 'spark_pending', None):
             self.spark_obtained.add(self.spark_pending)
+            saved['spark_obtained'] = sorted(self.spark_obtained)
             logger.info('Obtained target flash for %s' % self.spark_pending)
             self.spark_pending = None
         if getattr(self, 'spark_god_pending', None):
             if not hasattr(self, 'spark_god_obtained'):
                 self.spark_god_obtained = set()
             self.spark_god_obtained.add(self.spark_god_pending)
+            saved['spark_god_obtained'] = sorted(self.spark_god_obtained)
             logger.info('Obtained preferred god spark for %s' % self.spark_god_pending)
             self.spark_god_pending = None
+        if saved and hasattr(self, 'rogue_state_save'):
+            self.rogue_state_save(**saved)
 
     def rogue_spark_restart_on_core_map(self):
         if not self.spark_boss_pending:
             return False
         self.spark_boss_pending = False
-        missing_flash = self.spark_targets.keys() - self.spark_obtained
-        god_targets = getattr(self, 'spark_god_targets', None) or {}
-        missing_god = god_targets.keys() - getattr(self, 'spark_god_obtained', set())
+        targets = dict(self.spark_targets)
+        god_targets = dict(getattr(self, 'spark_god_targets', None) or {})
+        obtained = set(self.spark_obtained)
+        god_obtained = set(getattr(self, 'spark_god_obtained', set()))
+        mode = getattr(self, 'spark_check_mode', 'all')
         self.spark_targets = {}
         self.spark_god_targets = {}
-        if not missing_flash and not missing_god:
-            return False
+        if mode == 'any' and targets:
+            satisfied = [
+                card for card in targets
+                if card in obtained and (card not in god_targets or card in god_obtained)
+            ]
+            if satisfied:
+                logger.info('Floor-1 any-card spark check passed: %s' % ', '.join(sorted(satisfied)))
+                if hasattr(self, 'rogue_state_save'):
+                    self.rogue_state_save(spark_check_active=False)
+                return False
+            missing_flash = targets.keys() - obtained
+            missing_god = god_targets.keys() - god_obtained
+        else:
+            missing_flash = targets.keys() - obtained
+            missing_god = god_targets.keys() - god_obtained
+            if not missing_flash and not missing_god:
+                if hasattr(self, 'rogue_state_save'):
+                    self.rogue_state_save(spark_check_active=False)
+                return False
         if missing_flash:
             logger.info('Missing target flash after the first boss: %s' % ', '.join(sorted(missing_flash)))
         if missing_god:
@@ -2810,11 +2834,50 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         if changed and hasattr(self, 'rogue_state_save'):
             self.rogue_state_save(meditate_satisfied=sorted(store))
 
+    def rogue_copy_plan(self):
+        """Return parsed `[(card_name, target_count), ...]` copy plan from `RogueCopyCard`."""
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        raw = str(getattr(rogue_cfg, 'RogueCopyCard', '') or '') if rogue_cfg is not None else ''
+        return rogue_cards.parse_copy_plan(raw)
+
+    def rogue_copy_card_names(self):
+        """Return ordered card names configured in `RogueCopyCard`."""
+        return [name for name, _ in self.rogue_copy_plan()]
+
+    def rogue_copy_remaining(self, card_name):
+        """Return remaining extra copies needed for `card_name`."""
+        norm = rogue_cards.normalize(card_name) or card_name
+        counts = getattr(self, 'copy_counts', None) or {}
+        for name, target in self.rogue_copy_plan():
+            nkey = rogue_cards.normalize(name) or name
+            if name == card_name or nkey == norm:
+                need_ops = max(1, int(target) - 1)
+                done = int(counts.get(name, 0) or 0)
+                if not done and nkey:
+                    done = sum(int(v or 0) for k, v in counts.items() if k != name and rogue_cards.normalize(k) == nkey)
+                return max(0, need_ops - done)
+        return 0
+
+    def _record_copy_completed(self, names):
+        """Increment persisted copy counts once per copy-page visit."""
+        if not names or getattr(self, 'copy_recorded_page', False):
+            return
+        self.copy_recorded_page = True
+        counts = getattr(self, 'copy_counts', None)
+        if not isinstance(counts, dict):
+            counts = dict(counts or {})
+            self.copy_counts = counts
+        for name in names:
+            if name:
+                counts[name] = int(counts.get(name, 0) or 0) + 1
+        if hasattr(self, 'rogue_state_save'):
+            self.rogue_state_save(copy_counts=counts)
+
     def rogue_meditate_targets(self):
         """Return prioritized unsatisfied meditation targets allowed for `RogueMember`.
 
         Priority order:
-            0. `RogueCopyCard` (core copy target)
+            0. `RogueCopyCard` plan cards (in plan order: A -> B -> ...)
             1. Other cards with `RogueGodSparkFilter` requirements
             2. Remaining `RogueSparkFilter` cards
         Within the same tier, already-missed cards (`meditate_pending`) precede unseen cards.
@@ -2836,9 +2899,10 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 candidates.append(name)
         if not candidates:
             return []
-        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
-        copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or '').strip()
-        copy_norm = rogue_cards.normalize(copy_card)
+        copy_order = {
+            (rogue_cards.normalize(name) or name): idx
+            for idx, (name, _) in enumerate(self.rogue_copy_plan())
+        }
         pending_map = {}
         for idx, pname in enumerate(getattr(self, 'meditate_pending', ()) or ()):
             pnorm = rogue_cards.normalize(pname) or pname
@@ -2847,29 +2911,35 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         def _sort_key(pair):
             cfg_idx, name = pair
             norm = rogue_cards.normalize(name) or name
-            is_copy = bool(copy_card and (name == copy_card or (copy_norm and norm == copy_norm)))
+            copy_idx = copy_order.get(norm)
+            if copy_idx is not None:
+                return (0, copy_idx, (0, pending_map[norm]) if norm in pending_map else (1, 0), cfg_idx)
             has_god = bool(self._card_god_preferred(name))
-            tier = 0 if is_copy else (1 if has_god else 2)
+            tier = 1 if has_god else 2
             pending_rank = (0, pending_map[norm]) if norm in pending_map else (1, 0)
-            return (tier, pending_rank, cfg_idx)
+            return (tier, 0, pending_rank, cfg_idx)
 
         return [name for _, name in sorted(enumerate(candidates), key=_sort_key)]
 
     def rogue_core_copy_needs_meditate(self):
-        """Whether Floor-1 core `RogueCopyCard` still needs meditation to graduate."""
+        """Whether Floor-1 core copy plan still has NO graduated card yet."""
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
         if not getattr(rogue_cfg, 'RogueMeditate', True):
             return False
         if getattr(self, 'core_started', False):
             return False
-        copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or '').strip()
-        if not copy_card:
+        plan = self.rogue_copy_plan()
+        if not plan:
             return False
-        copy_norm = rogue_cards.normalize(copy_card)
-        return any(
-            name == copy_card or (copy_norm and rogue_cards.normalize(name) == copy_norm)
-            for name in self.rogue_meditate_targets()
-        )
+        targets = set(self.rogue_meditate_targets())
+        norm_targets = {rogue_cards.normalize(t) or t for t in targets}
+        for name, _ in plan:
+            nkey = rogue_cards.normalize(name) or name
+            if name not in targets and nkey not in norm_targets:
+                # At least one planned copy card is already graduated (or outside this slot).
+                if self._card_meditate_satisfied(name):
+                    return False
+        return any(name in targets or (rogue_cards.normalize(name) or name) in norm_targets for name, _ in plan)
 
     def _next_meditate_target(self):
         targets = self.rogue_meditate_targets()
@@ -3760,7 +3830,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         tiers = [self.rogue_card_flash_tier(image, top, left, width, height)
                  for _, _, top, left, width, height in points]
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
-        copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or GOD_CARD_NAME).strip()
+        copy_names = self.rogue_copy_card_names() or [GOD_CARD_NAME]
+        copy_card = copy_names[0]
         god_rules = self.rogue_god_spark_filter()
         keep_cards = self.rogue_keep_slot_spark_cards()
         delete_cards = self._rogue_delete_card_names()
@@ -3812,14 +3883,14 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             ocr_name = self.card_reader.read_name(image, area, 1.5 if width < 230 else 1.0)
             rule_name, rule_score = self._match_rule_card(ocr_name, god_rules) if god_rules else ('', 0.0)
             preferred = god_rules.get(rule_name) if rule_name else None
-            copy_score = rogue_cards.name_score(ocr_name, copy_card) if copy_card else 0.0
-            is_copy = copy_score >= GOD_CARD_MATCH
+            copy_match, copy_score = self._match_rule_card(ocr_name, copy_names) if copy_names else ('', 0.0)
+            is_copy = bool(copy_match)
             is_keep = (not keep_cards) or bool(self._match_rule_card(ocr_name, keep_cards)[0])
             is_delete = bool(delete_cards and self._match_rule_card(ocr_name, delete_cards)[0])
             already_desired = self._god_card_has_preferred(image, box, rule_name, preferred) if tier == 2 and preferred else False
             rank = self._god_card_rank(tier, is_copy, bool(preferred), already_desired,
                                        is_keep=is_keep, is_delete=is_delete)
-            match_name = rule_name or (copy_card if is_copy else '')
+            match_name = rule_name or (copy_match if is_copy else '')
             match_score = max(rule_score, copy_score if is_copy else 0.0)
             key = (rank, -match_score, idx)
             ranked.append((key, x, y, match_name, match_score, tier, is_copy, already_desired, ocr_name))
@@ -3849,12 +3920,12 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             return []
         count = max(1, min(int(count or 1), len(points)))
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
-        copy_card = str(getattr(rogue_cfg, 'RogueCopyCard', '') or '').strip()
+        copy_names = self.rogue_copy_card_names()
         spark_rules = self.rogue_spark_filter() if hasattr(self, 'rogue_spark_filter') else {}
         keep_cards = self.rogue_keep_slot_spark_cards()
         delete_cards = self._rogue_delete_card_names()
         image = getattr(getattr(self, 'device', None), 'image', None)
-        if (not (keep_cards or copy_card or spark_rules)
+        if (not (keep_cards or copy_names or spark_rules)
                 or image is None or getattr(image, 'ndim', 0) != 3):
             if count == 1:
                 index = min(self.rogue_pick_index(), len(points))
@@ -3871,7 +3942,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             x, y, top, left, width, height = box
             area = (left + 20, top + 6, left + width - 10, top + 36)
             ocr_name = self.card_reader.read_name(image, area, 1.5 if width < 230 else 1.0) or ''
-            is_copy = bool(copy_card and rogue_cards.name_score(ocr_name, copy_card) >= GOD_CARD_MATCH)
+            is_copy = bool(copy_names and self._match_rule_card(ocr_name, copy_names)[0])
             rule_name, _ = self._match_rule_card(ocr_name, spark_rules) if spark_rules else ('', 0.0)
             is_spark = bool(rule_name)
             is_keep_hit = bool(keep_cards and self._match_rule_card(ocr_name, keep_cards)[0])
@@ -3965,23 +4036,21 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         return points
 
     def rogue_copy_card_picks(self, count=1):
-        """
-        Find up to `count` distinct slots matching `RogueCopyCard` on the copy-card page.
-
-        In Disaster 2-card copy, a card slot cannot be selected twice, so when the
-        deck already holds 2+ copies of `RogueCopyCard` we pick the 2 best-flashed
-        distinct slots; if only 1 copy exists, return that 1 slot so we confirm
-        partial copy (popup handled by `# 0.05`) without polluting the deck.
-        """
-        target = self.config.ChaoszeroRogue.RogueCopyCard.strip()
+        """Find up to `count` distinct slots matching `RogueCopyCard` (single or multi-card quota)."""
+        plan = self.rogue_copy_plan()
+        if not plan:
+            raw_target = str(getattr(self.config.ChaoszeroRogue, 'RogueCopyCard', '') or '').strip()
+            if not raw_target:
+                return []
+            plan = [(raw_target, 4)]
+        plan_order = {name: idx for idx, (name, _) in enumerate(plan)}
+        plan_names = [name for name, _ in plan]
         points = self.rogue_copy_card_points()
         if not points:
             return []
         if self.card_reader is None:
             self.card_reader = rogue_cards.CardReader()
         image = self.device.image
-        # 大卡 (286x422) 卡名条在 top+4..46；小卡 (ROGUE_COPY_TITLE2, width<240) 左侧费用标占比大、
-        # 下方緊接「技能/攻擊」副标，需向右避开费用标并收窄高度以免混入副标。
         scored = []
         for idx, (x, y, left, top, width, height) in enumerate(points):
             if width >= 240:
@@ -3993,7 +4062,11 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 continue
             tier = (self.rogue_card_flash_tier(image, top, left, width, height)
                     if image is not None else 0)
-            scored.append((rogue_cards.name_score(text, target), tier, -idx, target, x, y, text))
+            best_name, best_score = max(
+                ((name, rogue_cards.name_score(text, name)) for name in plan_names),
+                key=lambda pair: pair[1],
+            )
+            scored.append((best_score, tier, -idx, best_name, x, y, text, (x, y, top, left, width, height)))
         if not scored:
             logger.info('Copy-card page, no card name readable')
             return []
@@ -4004,14 +4077,27 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     % (best[3], best[0], second, best[6][:14]))
         if best[0] < COPY_CARD_MATCH:
             return []
-        if count <= 1:
-            # Only reject on small margin when the runner-up is below match threshold
-            # (two copies of the same target card both score >= COPY_CARD_MATCH).
-            if best[0] - second < COPY_CARD_MARGIN and second < COPY_CARD_MATCH:
-                return []
-            return [(best[4], best[5], best[3], best[0])]
+        if len(plan) == 1:
+            if count <= 1:
+                if best[0] - second < COPY_CARD_MARGIN and second < COPY_CARD_MATCH:
+                    return []
+                return [(best[4], best[5], best[3], best[0])]
+            matches = [item for item in scored if item[0] >= COPY_CARD_MATCH]
+            matches.sort(key=lambda item: (item[1], item[0], item[2]), reverse=True)
+            return [(item[4], item[5], item[3], item[0]) for item in matches[:count]]
+
         matches = [item for item in scored if item[0] >= COPY_CARD_MATCH]
-        matches.sort(key=lambda item: (item[1], item[0], item[2]), reverse=True)
+
+        def _multi_key(item):
+            score, tier, neg_idx, name, _x, _y, _text, box = item
+            need_more = 1 if self.rogue_copy_remaining(name) > 0 else 0
+            graduated = 1 if (
+                self._card_meditate_satisfied(name)
+                or (image is not None and self._meditate_card_satisfied_on_grid(image, box, name))
+            ) else 0
+            return (need_more, graduated, tier, -plan_order.get(name, 99), score, neg_idx)
+
+        matches.sort(key=_multi_key, reverse=True)
         return [(item[4], item[5], item[3], item[0]) for item in matches[:count]]
 
     def rogue_copy_card_pick(self):
@@ -4057,6 +4143,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     self.copy_grid_picked = False
                     self.copy_grid_pending = []
                     self.card_tries = 0
+                    self._record_copy_completed(getattr(self, 'copy_picked_names', None) or ())
+                    self.copy_picked_names = []
                     self.copy_pending = Timer(COPY_CONFIRM_WAIT, count=1).start()
                     logger.info('%s, confirm copy at (%s, %s)' % (label, confirm[0], confirm[1]))
                     self.tap_point(confirm[0], confirm[1], name='ROGUE_COPY_CONFIRM')
@@ -4086,6 +4174,9 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                         % (label, name, x, y, score, len(picks)))
             self.copy_grid_picked = is_grid
             self.copy_grid_pending = list(picks[1:]) if is_grid else []
+            self.copy_picked_names = [item[2] for item in picks]
+            if not is_grid:
+                self._record_copy_completed(self.copy_picked_names)
             self.tap_point(x, y, name='ROGUE_COPY_CARD')
             self.copy_target = None
             self.copy_miss = 0
@@ -5520,11 +5611,22 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         # 「本局已进第二面」跨重启保留：只存内存的话，脚本一重启又按第一面走。
         self.core_started = self.rogue_state_load('core_started', False)
         self.floor3_started = self.rogue_state_load('floor3_started', False)
-        # Only track complete runs started by this invocation.
+        # Only track complete runs (and resumed runs with persisted spark_check_active).
         self.spark_targets = {}
         self.spark_god_targets = {}
+        self.copy_counts = dict(self.rogue_state_load('copy_counts', {}) or {})
+        self.copy_picked_names = []
+        self.copy_recorded_page = False
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
-        if fresh_run and getattr(rogue_cfg, 'RogueSparkCheck', False):
+        self.spark_check_mode = rogue_cards.parse_spark_check_mode(
+            getattr(rogue_cfg, 'RogueSparkCheckCard', '')
+        )
+        check_active = bool(
+            getattr(rogue_cfg, 'RogueSparkCheck', False)
+            and (fresh_run or self.rogue_state_load('spark_check_active', False))
+            and not self.core_started
+        )
+        if check_active:
             check_entries = rogue_cards.parse_spark_check_cards(
                 getattr(rogue_cfg, 'RogueSparkCheckCard', '')
             )
@@ -5554,8 +5656,18 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                             preferred = god_table.get(canon_card) or norm_god.get(rogue_cards.normalize(canon_card))
                             if preferred:
                                 self.spark_god_targets[canon_card] = preferred
-        self.spark_obtained = set()
-        self.spark_god_obtained = set()
+        if fresh_run:
+            self.spark_obtained = set()
+            self.spark_god_obtained = set()
+            if check_active and hasattr(self, 'rogue_state_save'):
+                self.rogue_state_save(
+                    spark_check_active=True,
+                    spark_obtained=[],
+                    spark_god_obtained=[],
+                )
+        else:
+            self.spark_obtained = set(self.rogue_state_load('spark_obtained', ()) or ())
+            self.spark_god_obtained = set(self.rogue_state_load('spark_god_obtained', ()) or ())
         self.spark_pending = None
         self.spark_god_pending = None
         self.spark_boss_pending = False
@@ -6112,6 +6224,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 self.copy_miss = 0
                 self.copy_grid_picked = False
                 self.copy_grid_pending = []
+                self.copy_picked_names = []
+                self.copy_recorded_page = False
 
             # 2.02 塔罗命运页：先点一张卡，再点确认。
             #      必须排在 `跳過` 之前：那页右下有颗白色 ▶ 圆钮，正好落在跳过判据
@@ -6834,6 +6948,10 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     credits=None,
                     last_shop_remove_price=None,
                     meditate_satisfied=[],
+                    spark_check_active=bool(getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueSparkCheck', False)),
+                    spark_obtained=[],
+                    spark_god_obtained=[],
+                    copy_counts={},
                     cook_active_dishes=[],
                     cook_slot_dishes={},
                 )

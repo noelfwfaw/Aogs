@@ -1735,6 +1735,121 @@
   flex-shrink: 0;
 }
 
+.aogs-rogue-check-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.aogs-rogue-pt-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  background: var(--background);
+}
+
+.aogs-rogue-pt-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.aogs-rogue-pt-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+  overflow: hidden;
+}
+
+.aogs-rogue-pt-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #22c55e;
+  transition: width 0.2s ease;
+}
+
+.aogs-rogue-pt-wrap.is-over .aogs-rogue-pt-fill {
+  background: #ef4444;
+}
+
+.aogs-rogue-pt-wrap.is-over .aogs-rogue-pt-value {
+  color: #ef4444;
+}
+
+.aogs-rogue-deck-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .aogs-rogue-deck-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .aogs-rogue-deck-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.aogs-rogue-deck-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  background: var(--background);
+}
+
+.aogs-rogue-deck-card.is-deleted {
+  opacity: 0.65;
+  border-style: dashed;
+}
+
+.aogs-rogue-deck-card.is-copy {
+  border-color: #f59e0b;
+}
+
+.aogs-rogue-deck-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.aogs-rogue-deck-kind {
+  font-size: 11px;
+  opacity: 0.72;
+  white-space: nowrap;
+}
+
+.aogs-rogue-deck-qty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aogs-rogue-deck-count {
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 44px;
+  text-align: center;
+}
+
+.aogs-rogue-deck-select {
+  width: 100%;
+  font-size: 12px;
+}
+
 .aogs-rogue-details {
   border-radius: 6px;
   border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);

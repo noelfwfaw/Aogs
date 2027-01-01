@@ -681,6 +681,168 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
                     self.assertEqual(node_res['secRouteText'], 'Start and route')
                     self.assertEqual(node_res['secSettlementText'], 'Settlement and schedule')
 
+    def test_copy_plan_and_verified_pt_estimator(self):
+        # Legacy single bare card defaults to target count 4 and round-trips identically.
+        self.assertEqual(rogue_cards.parse_copy_plan(''), [])
+        self.assertEqual(rogue_cards.parse_copy_plan('劍之共鳴'), [('劍之共鳴', 4)])
+        self.assertEqual(rogue_cards.format_copy_plan([('劍之共鳴', 4)]), '劍之共鳴')
+        self.assertEqual(
+            rogue_cards.parse_copy_plan('劍之共鳴=3, 光之劍路=2'),
+            [('劍之共鳴', 3), ('光之劍路', 2)],
+        )
+        self.assertEqual(
+            rogue_cards.update_copy_plan('劍之共鳴=3', '光之劍路', 2),
+            '劍之共鳴=3, 光之劍路=2',
+        )
+        self.assertEqual(
+            rogue_cards.update_copy_plan('劍之共鳴=3, 光之劍路=2', '劍之共鳴', 1),
+            '光之劍路=2',
+        )
+
+        # Rossweisse 180 / 180 PT target build (matches user's reference build screenshot exactly).
+        pt_180 = rogue_cards.estimate_deck_pt(
+            '30134',
+            god_spark_filter='明滅劍 = 常態弱點攻擊\n劍之共鳴 = 此卡牌費用減少1\n光之劍路 = 此卡牌費用減少1',
+            delete_filter='立劍 = 1\n循環之刃 = 1',
+            copy_card='劍之共鳴=4',
+            save_pt_setting='170pt',
+            world='賽季卡厄思',
+            dream_mode='開啟',
+        )
+        self.assertEqual(pt_180['remove_pt'], 20)
+        self.assertEqual(pt_180['copy_pt'], 40)
+        self.assertEqual(pt_180['god_pt'], 120)
+        self.assertEqual(pt_180['total_pt'], 180)
+        self.assertEqual(pt_180['cap_pt'], 180)
+        self.assertFalse(pt_180['over_cap'])
+        self.assertEqual(pt_180['final_card_count'], 9)
+
+        # Live 49200 TB save: 2 removals (1 basic + 1 unique) + 2 copies + 0 god sparks = 20pt.
+        pt_20 = rogue_cards.estimate_deck_pt(
+            '30134',
+            god_spark_filter='',
+            delete_filter='立劍 = 1\n循環之刃 = 1',
+            copy_card='劍之共鳴=3',
+            save_pt_setting='170pt',
+            world='賽季卡厄思',
+            dream_mode='開啟',
+        )
+        self.assertEqual((pt_20['remove_pt'], pt_20['copy_pt'], pt_20['god_pt'], pt_20['total_pt']), (20, 0, 0, 20))
+
+        # Live 190456.png state: 1 basic removal + 1 god spark = 40pt.
+        pt_40 = rogue_cards.estimate_deck_pt(
+            '30134',
+            god_spark_filter='明滅劍 = 隨機友軍賦予目標100%的夾擊',
+            delete_filter='立劍 = 1',
+            copy_card='',
+            save_pt_setting='170pt',
+            world='賽季卡厄思',
+            dream_mode='開啟',
+        )
+        self.assertEqual(pt_40['total_pt'], 40)
+
+    def test_deck_builder_api_and_frontend_controls(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from deploy.patches import api_chaoszero_rogue
+        from module.chaoszero.rogue import events as rogue_events
+        from tests.test_deploy_updater import _run_node_queue_ui_script
+
+        mod, store = self._make_fake_mod({
+            'RogueSlot1Member': '30134',
+            'RogueSlot2Member': '',
+            'RogueSlot3Member': '',
+            'RogueMember': 1,
+            'RogueSaveKeep': 1,
+            'RogueRemoveMember': 1,
+            'RogueWorld': '賽季卡厄思',
+            'RogueSeasonSavePt': '170pt',
+            'RogueDreamMode': '開啟',
+            'RogueDelete': 1,
+            'RogueDeleteFilter': '',
+            'RogueCopyCard': '',
+            'RogueSparkFilter': '劍之共鳴 = 1\n光之劍路 = 5',
+            'RogueGodSparkFilter': '劍之共鳴 = 此卡牌費用減少1',
+            'RogueSparkCheck': False,
+            'RogueSparkCheckCard': '',
+        })
+        with TemporaryDirectory() as directory:
+            seen_path = Path(directory) / 'rogue_event_seen.json'
+            with patch.object(rogue_events, 'EVENT_SEEN_FILE', str(seen_path)), \
+                    patch('alasio.backend.topic._config_event.on_config_event'):
+                state = api_chaoszero_rogue._build_rogue_state_sync('demo', mod, 'zh-CN')
+                db = state['deck_builder']
+                self.assertEqual(db['cid'], '30134')
+                res_card = next(c for c in db['cards'] if c['name'] == '劍之共鳴')
+                self.assertTrue(all(isinstance(g, str) for g in res_card['available_gods']))
+
+                # Set 劍之共鳴 -> 3, 光之劍路 -> 2, 立劍 -> 0 (delete 1).
+                api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'card_name': '劍之共鳴', 'target_count': 3}
+                )
+                api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'card_name': '光之劍路', 'target_count': 2}
+                )
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_deck_card_count', 'card_name': '立劍', 'target_count': 0}
+                )
+                self.assertEqual(store['RogueCopyCard'], '劍之共鳴=3, 光之劍路=2')
+                self.assertEqual(store['RogueDeleteFilter'], '立劍 = 1')
+
+                # Sync Floor-1 check auto-selects both copy cards in `any` mode.
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'sync_deck_check'}
+                )
+                self.assertTrue(store['RogueSparkCheck'])
+                self.assertEqual(state['spark_check_mode'], 'any')
+                self.assertTrue(store['RogueSparkCheckCard'].startswith('# mode: any\n'))
+
+                # Switch mode back to `all`.
+                state = api_chaoszero_rogue._apply_rogue_update_sync(
+                    'demo', mod, 'zh-CN', {'action': 'set_spark_check_mode', 'mode': 'all'}
+                )
+                self.assertEqual(state['spark_check_mode'], 'all')
+                self.assertFalse(store['RogueSparkCheckCard'].startswith('# mode: any'))
+
+        node_script = f"""
+  const state = {__import__('json').dumps(state, ensure_ascii=False)};
+  const h = createHarness('/config/demo');
+  await new Promise((r) => setImmediate(r));
+  const wrapper = h.document.createElement('div');
+  wrapper.setAttribute('data-group-key', 'card-ChaoszeroRogue-ChaoszeroRogue');
+  const card = h.document.createElement('div');
+  card.setAttribute('data-slot', 'card');
+  wrapper.appendChild(card);
+  h.document.body.appendChild(wrapper);
+  const calls = [];
+  h.setFetchHandler(async (url, opts) => {{
+    calls.push({{ url, body: opts && opts.body ? JSON.parse(opts.body) : null }});
+    return {{ ok: true, status: 200, json: async () => state }};
+  }});
+  h.api.setState({{ latestData: {{ lang: 'zh-CN' }}, rogueStateData: state }});
+  h.api.renderInlineRogueSelector();
+  result.hasPtBar = !!card.querySelector('.aogs-rogue-pt-bar');
+  result.ptText = card.querySelector('.aogs-rogue-pt-value').textContent;
+  const incBtn = card.querySelector('button[data-rogue-deck-inc="{res_card['id']}"]');
+  const syncBtn = card.querySelector('button[data-rogue-deck-sync="1"]');
+  const modeSel = card.querySelector('select[data-rogue-spark-check-mode="1"]');
+  incBtn.dispatchEvent('click');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  syncBtn.dispatchEvent('click');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  modeSel.value = 'any';
+  modeSel.dispatchEvent('change');
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  result.actions = calls.filter((c) => c.url === '/api/aogs/chaoszero-rogue/update').map((c) => c.body.action);
+"""
+        node_res = _run_node_queue_ui_script(node_script)
+        self.assertTrue(node_res['hasPtBar'])
+        self.assertIn('/ 180 PT', node_res['ptText'])
+        self.assertEqual(node_res['actions'], ['set_deck_card_count', 'sync_deck_check', 'set_spark_check_mode'])
+
 
 if __name__ == '__main__':
     unittest.main()

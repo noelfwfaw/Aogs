@@ -552,6 +552,64 @@ class SparkCheckTest(unittest.TestCase):
         t5.rogue_quit.assert_not_called()
         self.assertEqual(c5[-1], ('walk', 'map'))
 
+    def test_any_mode_and_resume_state_persistence(self):
+        # 1. `any` mode passes Floor 1 when 1 of 2 copy targets graduates.
+        t_pass, c_pass = self._replay_multi(
+            ['rain_god_ok', 'battle', 'loot', 'map'],
+            god_rules='劍之雨 = 此卡牌費用減少1\n展開極光 = 獲得AP1',
+            target='# mode: any\n劍之雨 | god\n展開極光 | god',
+            god_desc_by_frame={
+                'rain_god_ok': [None, '此卡牌費用減少1', None],
+                'aurora_flash': [None, None, None],
+            },
+        )
+        t_pass.rogue_quit.assert_not_called()
+        self.assertEqual(c_pass[-1], ('walk', 'map'))
+
+        # 2. `any` mode retreats when 0 of 2 copy targets graduate.
+        t_fail, c_fail = self._replay_multi(
+            ['rain_flash', 'battle', 'loot', 'map'],
+            god_rules='劍之雨 = 此卡牌費用減少1\n展開極光 = 獲得AP1',
+            target='# mode: any\n劍之雨 | god\n展開極光 | god',
+            god_desc_by_frame={
+                'rain_flash': [None, None, None],
+            },
+        )
+        self.assertEqual(c_fail[-1], ('retreat', 'map'))
+
+        # 3. Resumed run with persisted `spark_check_active=True` still runs Floor-1 check.
+        saved = {
+            'spark_check_active': True,
+            'spark_obtained': [],
+            'spark_god_obtained': [],
+            'core_started': False,
+        }
+        task = rogue.ChaoszeroRogue.__new__(rogue.ChaoszeroRogue)
+        task.config = SimpleNamespace(
+            config_name='resume-check',
+            ChaoszeroRogue=SimpleNamespace(
+                RogueSparkFilter='劍之雨 = 2',
+                RogueGodSparkFilter='劍之雨 = 此卡牌費用減少1',
+                RogueSparkCheck=True,
+                RogueSparkCheckCard='劍之雨 | god',
+                RogueSlot1Member='30093',
+                RogueCure=False,
+                RogueRuns=0,
+                RogueLoop=False,
+            ),
+            task_delay=Mock(),
+        )
+        task.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+        task.rogue_state_load = lambda key, default: saved.get(key, default)
+        task.rogue_state_save = Mock(side_effect=lambda **kw: saved.update(kw))
+        task.rogue_stuck_check = Mock(return_value=False)
+        task.rogue_outside_appear = Mock(return_value=False)
+        task.appear = Mock(return_value=False)
+        task.loop = Mock(return_value=range(0))
+        task.rogue_run(fresh_run=False)
+        self.assertEqual(task.spark_targets, {'劍之雨': ['2']})
+        self.assertEqual(task.spark_god_targets, {'劍之雨': ['此卡牌費用減少1']})
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -2527,7 +2527,8 @@ function createHarness(initialPath = '/config/instA/overview') {
 """
     env = dict(**__import__('os').environ, AOGS_QUEUE_UI_JS=str(js_path))
     proc = subprocess.run(
-        [node_exe, '-e', harness],
+        [node_exe, '-'],
+        input=harness,
         capture_output=True,
         text=True,
         encoding='utf-8',

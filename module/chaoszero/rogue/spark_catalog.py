@@ -521,11 +521,21 @@ def parse_spark_check_cards(text):
     return entries
 
 
-def format_spark_check_cards(entries):
+def parse_spark_check_mode(text):
+    """Return `'any'` if `RogueSparkCheckCard` declares any-card Floor-1 pass mode, else `'all'`."""
+    for raw_line in str(text or '').splitlines():
+        line = raw_line.strip().lower()
+        if line in ('# mode: any', '# mode=any', '#mode:any', '#mode=any', 'mode=any', 'mode: any'):
+            return 'any'
+    return 'all'
+
+
+def format_spark_check_cards(entries, mode='all'):
     """Serialize spark-check entries back into `RogueSparkCheckCard` text.
 
     A single card with `require_god=False` serializes identically to legacy
-    plain-string format (`'劍之雨'`).
+    plain-string format (`'劍之雨'`). When `mode='any'` and 2+ entries exist,
+    prepends `'# mode: any'` (ignored safely by legacy line parsers).
     """
     lines = []
     seen = set()
@@ -547,4 +557,197 @@ def format_spark_check_cards(entries):
         lines.append(f'{card_name} | god' if require_god else card_name)
         if len(lines) >= SPARK_CHECK_MAX_SLOTS:
             break
+    if str(mode or '').strip().lower() == 'any' and len(lines) >= 2:
+        return '\n'.join(['# mode: any'] + lines)
     return '\n'.join(lines)
+
+
+# Verified Faint Memory PT rules (cross-checked against live 180pt / 40pt / 20pt captures):
+# - Normal spark / equipment / season cooking cards: 0pt
+# - Each god-sparked card remaining in final deck (including copies): +20pt
+# - Copy operations: 1st=0, 2nd=0, 3rd=40, 4th+=60
+# - Removal count tax: 1st=0, 2nd=0, 3rd=30, 4th=50, 5th+=70; plus +20pt per basic (srt1~srt3) removed
+MAX_COPY_OPERATIONS = 3
+COPY_STEP_PT = (0, 0, 40, 60)
+REMOVE_STEP_PT = (0, 0, 30, 50, 70)
+BASIC_REMOVE_PT = 20
+GOD_SPARK_PT = 20
+
+
+def parse_copy_plan(text):
+    """Parse `RogueCopyCard` text into `[(card_name, target_count), ...]` (target_count in 2..4).
+
+    Supports legacy single card name (`'劍之雨'` -> `[('劍之雨', 4)]`) as well as multi-card
+    quotas (`'劍之共鳴=3, 光之劍路=2'` or `'A=2\nB=2'`).
+    """
+    raw = str(text or '').strip()
+    if not raw:
+        return []
+    tokens = []
+    for raw_line in raw.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#'):
+            continue
+        for part in re.split(r'[,，;；]+', line):
+            part = part.strip()
+            if part:
+                tokens.append(part)
+    if not tokens:
+        return []
+    single_bare = len(tokens) == 1
+    entries = []
+    seen = {}
+    for tok in tokens:
+        match = re.match(r'^(.+?)\s*(?:=|:|：|[xX×])\s*(\d+)\s*$', tok)
+        if match:
+            name = match.group(1).strip()
+            try:
+                count = int(match.group(2))
+            except ValueError:
+                continue
+            if count <= 1:
+                continue
+            count = min(4, max(2, count))
+        else:
+            name = tok
+            count = 4 if single_bare else 2
+        if not name:
+            continue
+        key = normalize(name) or name
+        if key in seen:
+            entries[seen[key]] = (name, count)
+        else:
+            seen[key] = len(entries)
+            entries.append((name, count))
+    return entries
+
+
+def format_copy_plan(entries):
+    """Serialize `[(card_name, target_count), ...]` back into `RogueCopyCard` text."""
+    cleaned = []
+    seen = set()
+    for item in entries or ():
+        if isinstance(item, dict):
+            name = str(item.get('card') or '').strip()
+            count = item.get('target', 4)
+        elif isinstance(item, (list, tuple)) and len(item) >= 2:
+            name = str(item[0] or '').strip()
+            count = item[1]
+        else:
+            continue
+        try:
+            count = int(count)
+        except (TypeError, ValueError):
+            continue
+        if not name or count <= 1:
+            continue
+        count = min(4, max(2, count))
+        key = normalize(name) or name
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append((name, count))
+    if not cleaned:
+        return ''
+    if len(cleaned) == 1 and cleaned[0][1] == 4:
+        return cleaned[0][0]
+    return ', '.join(f'{name}={count}' for name, count in cleaned)
+
+
+def update_copy_plan(text, card_name, target_count):
+    """Update or remove `card_name` in `RogueCopyCard` text while preserving other entries."""
+    card_name = str(card_name or '').strip()
+    if not card_name:
+        return format_copy_plan(parse_copy_plan(text))
+    try:
+        target = int(target_count)
+    except (TypeError, ValueError):
+        target = 0
+    key = normalize(card_name) or card_name
+    updated = []
+    replaced = False
+    for name, count in parse_copy_plan(text):
+        nkey = normalize(name) or name
+        if name == card_name or nkey == key:
+            if target >= 2 and not replaced:
+                updated.append((card_name, min(4, target)))
+                replaced = True
+            continue
+        updated.append((name, count))
+    if target >= 2 and not replaced:
+        updated.append((card_name, min(4, target)))
+    return format_copy_plan(updated)
+
+
+def parse_save_cap_pt(save_pt_setting, world='', dream_mode='開啟'):
+    """Return `(base_cap, dream_bonus)` for the configured Chaos world and Dream Mode."""
+    match = re.search(r'(\d{2,3})', str(save_pt_setting or ''))
+    if match:
+        base_cap = int(match.group(1))
+    else:
+        world_text = str(world or '')
+        base_cap = 170 if ('賽季' in world_text or '赛季' in world_text) else 100
+    dream_text = str(dream_mode or '').strip().lower()
+    dream_bonus = 10 if dream_text in ('開啟', '开启', 'on', 'true', '1') else 0
+    return base_cap, dream_bonus
+
+
+def estimate_deck_pt(cid, spark_filter='', god_spark_filter='', delete_filter='',
+                     copy_card='', save_pt_setting='170pt', world='賽季卡厄思',
+                     dream_mode='開啟'):
+    """Estimate final Faint Memory PT for one character's target build."""
+    cards = deck_catalog().get(resolve_character_id(cid), ())
+    god_rules = parse_god_spark_filter(god_spark_filter)
+    norm_god = {normalize(k): v for k, v in god_rules.items() if normalize(k)}
+    del_rules = dict(parse_delete_filter(delete_filter))
+    norm_del = {normalize(k): v for k, v in del_rules.items() if normalize(k)}
+    copy_rules = dict(parse_copy_plan(copy_card))
+    norm_copy = {normalize(k): v for k, v in copy_rules.items() if normalize(k)}
+
+    total_removed = 0
+    basic_removed = 0
+    total_copy_ops = 0
+    total_god_cards = 0
+    final_card_count = 0
+
+    for card in cards:
+        name = card['name']
+        nkey = normalize(name)
+        base_cnt = int(card.get('count', 1) or 1)
+        del_cnt = min(base_cnt, int(del_rules.get(name, norm_del.get(nkey, 0)) or 0))
+        remaining = base_cnt - del_cnt
+        raw_copy = copy_rules.get(name, norm_copy.get(nkey, 0))
+        target_cnt = max(remaining, min(4, int(raw_copy))) if (remaining > 0 and raw_copy >= 2) else remaining
+        extra_copies = max(0, target_cnt - remaining)
+
+        total_removed += del_cnt
+        if card.get('kind') == 'basic':
+            basic_removed += del_cnt
+        total_copy_ops += extra_copies
+        final_card_count += target_cnt
+        if target_cnt > 0 and (name in god_rules or nkey in norm_god):
+            total_god_cards += target_cnt
+
+    remove_pt = basic_removed * BASIC_REMOVE_PT + sum(
+        REMOVE_STEP_PT[min(i, len(REMOVE_STEP_PT) - 1)] for i in range(total_removed)
+    )
+    copy_pt = sum(COPY_STEP_PT[min(i, len(COPY_STEP_PT) - 1)] for i in range(total_copy_ops))
+    god_pt = total_god_cards * GOD_SPARK_PT
+    total_pt = remove_pt + copy_pt + god_pt
+    base_cap, dream_bonus = parse_save_cap_pt(save_pt_setting, world=world, dream_mode=dream_mode)
+    cap_pt = base_cap + dream_bonus
+    return {
+        'total_pt': total_pt,
+        'cap_pt': cap_pt,
+        'base_cap': base_cap,
+        'dream_bonus': dream_bonus,
+        'over_cap': total_pt > cap_pt,
+        'remove_pt': remove_pt,
+        'copy_pt': copy_pt,
+        'god_pt': god_pt,
+        'total_removed': total_removed,
+        'basic_removed': basic_removed,
+        'total_copy_ops': total_copy_ops,
+        'total_god_cards': total_god_cards,
+        'final_card_count': final_card_count,
+    }

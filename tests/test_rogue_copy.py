@@ -315,6 +315,46 @@ class RogueCopyTest(unittest.TestCase):
             ],
         )
 
+    def test_multi_copy_plan_prioritizes_graduated_and_tracks_remaining_quota(self):
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.config = GeneratedConfig('template')
+        task.config.ChaoszeroRogue.RogueCopyCard = '劍之共鳴=3, 光之劍路=2'
+        task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+        task.copy_counts = {}
+        task.meditate_satisfied = {'劍之共鳴'}
+        task.rogue_card_flash_tier = Mock(return_value=1)
+        task._meditate_card_satisfied_on_grid = Mock(return_value=False)
+        task.rogue_copy_card_points = Mock(return_value=[
+            (320, 380, 180, 170, 280, 420),
+            (640, 380, 500, 170, 280, 420),
+        ])
+        task.card_reader = SimpleNamespace(read_name=Mock(side_effect=['光之劍路', '劍之共鳴']))
+
+        # 劍之共鳴 is graduated and still needs 2 extra copies -> picked over un-graduated 光之劍路.
+        picked = task.rogue_copy_card_pick()
+        self.assertEqual(picked[2], '劍之共鳴')
+
+        # Once 劍之共鳴 hits its quota (2 extra copies -> 3 total), switches to 光之劍路.
+        task.copy_counts = {'劍之共鳴': 2}
+        task.card_reader = SimpleNamespace(read_name=Mock(side_effect=['光之劍路', '劍之共鳴']))
+        picked2 = task.rogue_copy_card_pick()
+        self.assertEqual(picked2[2], '光之劍路')
+
+        # Completing a big-card copy records copy_counts once per visit.
+        task.rogue_copy_grid_appear = Mock(return_value=False)
+        task.copy_target = None
+        task.copy_miss = 0
+        task.copy_pending = None
+        task.copy_recorded_page = False
+        task.copy_picked_names = []
+        task.rogue_state_save = Mock()
+        task.tap_point = Mock()
+        task.card_reader = SimpleNamespace(read_name=Mock(side_effect=['光之劍路', '劍之共鳴']))
+        press = SimpleNamespace(reached=Mock(return_value=True), reset=Mock())
+        task.rogue_handle_copy_card_pick(press, 'Copy-card page', record=False)
+        self.assertEqual(task.copy_counts, {'劍之共鳴': 2, '光之劍路': 1})
+        task.rogue_state_save.assert_called_once_with(copy_counts={'劍之共鳴': 2, '光之劍路': 1})
+
 
 if __name__ == '__main__':
     unittest.main()
