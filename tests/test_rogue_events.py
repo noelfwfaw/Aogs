@@ -1379,6 +1379,53 @@ class EventSelectionTest(unittest.TestCase):
         self.assertIsNone(choice)
         self.assertFalse(missing)
 
+    def test_border_band_rejects_cold_blue_combat_skill_arc_and_keeps_purple_portal(self):
+        import cv2
+
+        fixture = Path(__file__).resolve().parents[1] / 'dev_tools' / 'fixtures' / 'chaoszero' / 'rogue_combat_skill_arc.png'
+        if not fixture.is_file():
+            self.skipTest(f'{fixture.name} is missing')
+        self.task.device.image = cv2.cvtColor(cv2.imread(str(fixture)), cv2.COLOR_BGR2RGB)
+        self.assertEqual(ChaoszeroRogue.rogue_option_points(self.task), [])
+
+        # Synthetic cold-blue combat arc matching 150656_1.png must be rejected.
+        cold_arc = np.zeros((720, 1280, 3), dtype=np.uint8)
+        cold_arc[686:688, 160:519] = (75, 117, 157)
+        self.task.device.image = cold_arc
+        self.assertEqual(ChaoszeroRogue.rogue_option_points(self.task), [])
+
+        # Synthetic purple portal borders matching real 143147_1.png must still be accepted.
+        for rows, color, expected_y in (
+            (slice(687, 691), (142, 137, 195), 675),
+            (slice(689, 691), (179, 195, 232), 677),
+        ):
+            with self.subTest(color=color):
+                portal = np.zeros((720, 1280, 3), dtype=np.uint8)
+                portal[rows, 491:789] = color
+                self.task.device.image = portal
+                self.assertEqual(ChaoszeroRogue.rogue_option_points(self.task), [(640, expected_y)])
+
+    def test_all_empty_ocr_event_debounces_transient_frames_before_failing(self):
+        self.feed([''])
+        self.assertTrue(self.step())
+        self.task.tap_point.assert_not_called()
+        self.assertIsNone(self.task.event_page)
+        self.assertIsNotNone(self.task.event_empty_wait)
+
+        # Transient frame clearing before timer expiry cancels the debounce cleanly.
+        self.task.rogue_option_points.return_value = []
+        self.assertFalse(self.step())
+        self.assertIsNone(self.task.event_empty_wait)
+
+        # Persistent empty OCR fails once the grace window expires.
+        self.feed([''])
+        self.task.card_reader.read_name = Mock(return_value='')
+        self.assertTrue(self.step())
+        expire(self.task.event_empty_wait)
+        with self.assertRaises(TaskFailed):
+            self.step()
+        self.task.tap_point.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

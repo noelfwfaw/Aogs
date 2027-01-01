@@ -5164,6 +5164,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.story_setting_tries = {}
         self.option_pending = None
         self.event_page = None
+        self.event_empty_wait = None
         self.event_index = None
         # 反复事件（自环）已经点过几次：picks 是数组时按轮次取不同的 order。
         # 每点成功一次卡 +1（在 `# 6.5`），所以一轮恰好加一次。
@@ -6490,8 +6491,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 logger.info('Ran %s run(s), stop this round' % runs)
                 break
 
-            if getattr(self.device, 'image', None) is None:
-                self.device.screenshot()
+            self.device.screenshot()
             fresh_run = self.rogue_outside_appear()
             if fresh_run:
                 logger.info('At the lobby / team / 卡厄思 page, walk the entry chain')

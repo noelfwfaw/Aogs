@@ -804,6 +804,31 @@ class TestRoute(unittest.TestCase):
         task.device.screenshot.assert_called_once_with()
         task.rogue_outside_appear.assert_called()
 
+    def test_run_refreshes_cached_screenshot_on_retry(self):
+        call_order = []
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.config = SimpleNamespace(
+            ChaoszeroRogue=SimpleNamespace(RogueRuns=1, RogueCure=False, RogueLoop=False),
+            task_delay=Mock(),
+        )
+        stale_image = np.full((720, 1280, 3), 42, dtype=np.uint8)
+        task.device = Mock(image=stale_image, has_cached_image=True)
+        task.device.screenshot.side_effect = lambda: call_order.append('screenshot')
+        task.rogue_outside_appear = Mock(
+            side_effect=lambda: (call_order.append('outside'), True)[1]
+        )
+        task.rogue_enter = Mock(return_value=True)
+        task.rogue_state_save = Mock()
+        task.rogue_run = Mock()
+        task.stopped_by_beacon = False
+        task.stopped_by_stuck = False
+
+        task.run()
+
+        task.device.screenshot.assert_called_once_with()
+        self.assertEqual(call_order[0], 'screenshot')
+        self.assertEqual(call_order[1], 'outside')
+
     def test_cure_run_retries_back_until_leaving_consult_and_quit_handles_lingering_cure(self):
         # 1) cure_run() must keep tapping ROGUE_CURE_BACK until rogue_cure_appear() turns False.
         state = {'i': 0}

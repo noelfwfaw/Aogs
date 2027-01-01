@@ -43,6 +43,10 @@ GLOW_BORDER_MAX_ROWS = 6
 GLOW_BORDER_MIN_Y = 685
 GLOW_BORDER_WARMTH = -5
 GLOW_BORDER_LIGHT = 180
+GLOW_BORDER_PURPLE_MIN_R = 100
+GLOW_BORDER_PURPLE_RED_GREEN = -20
+EVENT_EMPTY_GRACE = 3.0
+EVENT_EMPTY_COUNT = 3
 # 选中之后卡片下缘正中会出现一枚**金色 ∨**，点它才是提交（用户 2026-11-14 实机确认：
 # "点一次选项后，再点下面那个勾就行"）。它是 y 650~700 里唯一的小亮团：
 # 实测 33x23 / 120 像素，未选中的同页没有（只剩两张卡各 318x21 的边框和 148x11 的虚线）。
@@ -241,9 +245,17 @@ class RogueEventUI:
                 continue
             warmth = float((edge_rgb[edge_mask, 0] - edge_rgb[edge_mask, 2]).mean())
             purple = float((edge_rgb[edge_mask, 2] - edge_rgb[edge_mask, 1]).mean())
+            red_mean = float(edge_rgb[edge_mask, 0].mean())
+            red_green = float((edge_rgb[edge_mask, 0] - edge_rgb[edge_mask, 1]).mean())
             # Keep white/gold frames (warmth >= -5) and purple violet frames (B - G >= 25),
-            # while still rejecting cold cyan battle arcs (B ≈ G, R < B).
-            if warmth < GLOW_BORDER_WARMTH and not (max_channel and purple >= 25):
+            # while still rejecting cold cyan/blue battle arcs (low R or R << G).
+            is_purple = (
+                max_channel
+                and purple >= 25
+                and red_mean >= GLOW_BORDER_PURPLE_MIN_R
+                and red_green >= GLOW_BORDER_PURPLE_RED_GREEN
+            )
+            if warmth < GLOW_BORDER_WARMTH and not is_purple:
                 continue
             points.append((centre, y - GLOW_BORDER_SHIFT))
         return sorted(points)
@@ -552,7 +564,14 @@ class RogueEventUI:
             return False
         warmth = float((edge_rgb[mask, 0] - edge_rgb[mask, 2]).mean())
         purple = float((edge_rgb[mask, 2] - edge_rgb[mask, 1]).mean())
-        return warmth < GLOW_BORDER_WARMTH and purple >= 25
+        red_mean = float(edge_rgb[mask, 0].mean())
+        red_green = float((edge_rgb[mask, 0] - edge_rgb[mask, 1]).mean())
+        return (
+            warmth < GLOW_BORDER_WARMTH
+            and purple >= 25
+            and red_mean >= GLOW_BORDER_PURPLE_MIN_R
+            and red_green >= GLOW_BORDER_PURPLE_RED_GREEN
+        )
 
     def rogue_event_body_texts(self, points):
         """Read normalized multi-line body/effect descriptions for each option card."""
@@ -910,12 +929,26 @@ class RogueEventUI:
         points = self.rogue_option_points()
         if not points:
             self.event_page = None
+            self.event_empty_wait = None
             return False
         key = tuple(points)
         if key != self.event_page:
             self.event_page = key
             self.event_index = self.rogue_event_index(points)
         if self.event_unknown or self.event_index is None or self.event_choice is None:
+            if (self.config.ChaoszeroRogue.RogueEventPick
+                    and not self.event_missing_pick
+                    and not any(getattr(self, 'event_texts', ()))):
+                wait = getattr(self, 'event_empty_wait', None)
+                if wait is None:
+                    wait = Timer(EVENT_EMPTY_GRACE, count=EVENT_EMPTY_COUNT).start()
+                    self.event_empty_wait = wait
+                if not wait.reached():
+                    self.event_page = None
+                    return True
+                self.event_empty_wait = None
+            else:
+                self.event_empty_wait = None
             if self.rogue_event_capture():
                 self.rogue_dump_unknown()
             if self.event_missing_pick:
@@ -927,6 +960,7 @@ class RogueEventUI:
                 logger.warning(message)
                 raise RequestHumanTakeover(message)
             raise TaskFailed('Event has no verified configured choice, stop for user review')
+        self.event_empty_wait = None
         check = self.rogue_option_check_any()
         if check:
             self.rogue_dump_unknown()
