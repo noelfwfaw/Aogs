@@ -446,10 +446,16 @@ class RogueEntry:
         raw = str(getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueSeasonDifficulty', '') or '').strip()
         return raw in SEASON_DISASTER_VALUES
 
+    def _season_tab_brightness(self, area):
+        crop = self.image_crop(area)
+        if not crop.size:
+            return 0.0
+        return float(crop.max(axis=2).mean() if crop.ndim >= 3 else crop.mean())
+
     def rogue_season_tab_state(self):
         """Read active top-left tab (`一般` vs `災害`) on Season Chaos difficulty page."""
-        normal = float(self.image_crop(SEASON_TAB_NORMAL_AREA).mean())
-        disaster = float(self.image_crop(SEASON_TAB_DISASTER_AREA).mean())
+        normal = self._season_tab_brightness(SEASON_TAB_NORMAL_AREA)
+        disaster = self._season_tab_brightness(SEASON_TAB_DISASTER_AREA)
         if disaster >= SEASON_TAB_BRIGHT_MIN and disaster - normal >= SEASON_TAB_MARGIN:
             return 'disaster'
         if normal >= SEASON_TAB_BRIGHT_MIN and normal - disaster >= SEASON_TAB_MARGIN:
@@ -469,6 +475,7 @@ class RogueEntry:
             return True
         logger.hr('Switch Season Chaos tab to %s' % want, level=2)
         press = Timer(1.2, count=1)
+        gone = Timer(3.0, count=2)
         tries = SEASON_TAB_TRIES
         point = SEASON_TAB_DISASTER_POINT if want == 'disaster' else SEASON_TAB_NORMAL_POINT
         tap_name = 'ROGUE_SEASON_TAB_DISASTER' if want == 'disaster' else 'ROGUE_SEASON_TAB_NORMAL'
@@ -478,7 +485,17 @@ class RogueEntry:
                 self._season_dismiss_locked()
                 raise RequestHumanTakeover('Season Chaos Disaster mode is not unlocked')
             if not self.rogue_season_diff_appear():
+                if want == 'disaster' and self.rogue_disaster_team_appear():
+                    logger.info('Already transitioned to Season Chaos Disaster team page')
+                    return False
+                if want == 'normal' and self.rogue_season_team_appear():
+                    logger.info('Already transitioned to Season Chaos team page')
+                    return False
+                if gone.reached():
+                    logger.info('Left Season Chaos difficulty page while switching tab to %s, yield back to entry loop' % want)
+                    return False
                 continue
+            gone.reset()
             cur = self.rogue_season_tab_state()
             if cur == want or (want == 'normal' and cur is None):
                 logger.info('Season Chaos tab is %s' % want)
@@ -491,6 +508,14 @@ class RogueEntry:
             tries -= 1
             logger.info('Tap Season Chaos %s tab at %s' % (want, point))
             self.tap_point(point[0], point[1], name=tap_name)
+        logger.warning(
+            'Season Chaos tab switch to %s timed out (normal=%.1f, disaster=%.1f)',
+            want,
+            self._season_tab_brightness(SEASON_TAB_NORMAL_AREA),
+            self._season_tab_brightness(SEASON_TAB_DISASTER_AREA),
+        )
+        if hasattr(self, 'rogue_dump_unknown') and getattr(self, 'unknown_save', None) is not None:
+            self.rogue_dump_unknown()
         raise RequestHumanTakeover('Failed to switch Season Chaos tab to %s' % want)
 
     def rogue_season_difficulty_set(self, target):
@@ -509,7 +534,8 @@ class RogueEntry:
             raise RequestHumanTakeover('Invalid Season Chaos difficulty: %r' % (target,))
         if not 1 <= target <= SEASON_DIFF_MAX:
             raise RequestHumanTakeover('Invalid Season Chaos difficulty: %s' % target)
-        self.rogue_season_tab_set('normal')
+        if not self.rogue_season_tab_set('normal'):
+            return False
         logger.hr('Set Season Chaos difficulty %s' % target, level=2)
         region = 'top' if target <= 5 else ('mid' if target == 6 else 'bot')
         self._season_scroll_wheel(region)
@@ -720,13 +746,22 @@ class RogueEntry:
             self.tap_point(*point, name='ROGUE_SEASON_CHAOS')
         elif page == 'season-diff':
             if state.get('is_disaster'):
-                if not state['diff_checked'] or self.rogue_season_tab_state() != 'disaster':
-                    self.rogue_season_tab_set('disaster')
+                tab = self.rogue_season_tab_state()
+                if not state['diff_checked']:
+                    if not self.rogue_season_tab_set('disaster'):
+                        return
                     state['diff_checked'] = True
+                elif tab == 'normal':
+                    if not self.rogue_season_tab_set('disaster'):
+                        return
+                elif tab is None:
+                    # Dimmed overlay or page fade-out right after tapping 進入: wait for settle.
+                    return
             else:
                 if not state['diff_checked']:
                     diff = getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueSeasonDifficulty', 9)
-                    self.rogue_season_difficulty_set(diff)
+                    if not self.rogue_season_difficulty_set(diff):
+                        return
                     state['diff_checked'] = True
                 if not state['pt_checked']:
                     self.rogue_season_reroll_pt(

@@ -1074,6 +1074,51 @@ class SeasonRunReplayTest(unittest.TestCase):
             self.assertFalse(t_unk2.rogue_enter())
         t_unk2.rogue_dump_unknown.assert_called_once()
 
+    def test_disaster_tab_crimson_brightness_and_transition_yield(self):
+        from module.chaoszero.assets import ROGUE_DISASTER_TEAM_BADGE, ROGUE_DISASTER_TEAM_TITLE
+        from module.chaoszero.rogue.entry import (
+            SEASON_TAB_DISASTER_AREA,
+            SEASON_TAB_NORMAL_AREA,
+        )
+
+        # 1. Saturated crimson active Disaster tab (RGB mean = 100.0, max-channel mean = 210.0)
+        # must be detected as 'disaster' rather than None.
+        diff_crimson = frame('s6_diff').copy()
+        nx1, ny1, nx2, ny2 = SEASON_TAB_NORMAL_AREA
+        diff_crimson[ny1:ny2, nx1:nx2] = (12, 10, 14)
+        dx1, dy1, dx2, dy2 = SEASON_TAB_DISASTER_AREA
+        diff_crimson[dy1:dy2, dx1:dx2] = (210, 38, 52)
+        t_tab = make_task('s6_diff', RogueWorld='賽季卡厄思', RogueSeasonDifficulty='災害')
+        t_tab.device.image = diff_crimson
+        self.assertEqual(t_tab.rogue_season_tab_state(), 'disaster')
+
+        # 2. When diff_checked is already True and season-diff fades out (tab is None),
+        # _rogue_act_entry_season waits without switching tab or double-tapping enter.
+        t_fade = make_task('s6_diff', RogueWorld='賽季卡厄思', RogueSeasonDifficulty='災害')
+        fade_img = diff_crimson.copy()
+        fade_img[dy1:dy2, dx1:dx2] = (40, 20, 24)
+        t_fade.device.image = fade_img
+        t_fade.rogue_season_tab_set = Mock(side_effect=AssertionError('Must not re-enter tab switch while fading'))
+        state = {'is_disaster': True, 'diff_checked': True, 'pt_checked': True, 'target_pt': 0}
+        t_fade._rogue_act_entry_season('season-diff', state)
+        self.assertEqual(t_fade.device.clicks, [])
+
+        # 3. If rogue_season_tab_set starts right as screen transitions to Disaster team page,
+        # it yields False immediately instead of timing out with RequestHumanTakeover.
+        team_disaster = np.zeros((720, 1280, 3), dtype=np.uint8)
+        for btn in (ROGUE_DISASTER_TEAM_TITLE, ROGUE_DISASTER_TEAM_BADGE):
+            btn.ensure_template()
+            bx1, by1, bx2, by2 = btn.area
+            team_disaster[by1:by2, bx1:bx2] = btn.image
+
+        t_yield = make_task('s6_diff', RogueWorld='賽季卡厄思', RogueSeasonDifficulty='災害')
+        t_yield.device.image = fade_img
+        t_yield.rogue_season_diff_appear = Mock(return_value=False)
+        t_yield.rogue_disaster_team_appear = Mock(return_value=True)
+        t_yield.loop = Mock(side_effect=lambda **kwargs: iter([None]))
+        self.assertFalse(t_yield.rogue_season_tab_set('disaster'))
+        self.assertEqual(t_yield.device.clicks, [])
+
 
 if __name__ == '__main__':
     unittest.main()
