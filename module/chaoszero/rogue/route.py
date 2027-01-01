@@ -984,7 +984,12 @@ def score(kind, style, state, shop=False):
         if state.get('junk'):
             value += 10
         if shop and need_shop:
-            value += 40 if style == ROUTE_BALANCE else 20
+            if is_core and state.get('junk'):
+                # Floor-2 safeguard: guarantee visiting a Delang Shop while planned junk cards remain
+                # (beats a single event node without ever overriding an avoided-elite penalty).
+                value += 75
+            else:
+                value += 40 if style == ROUTE_BALANCE else 20
     if kind in (KIND_BATTLE, KIND_EVENT):
         if hp < 0.35:
             value -= 25

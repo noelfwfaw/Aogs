@@ -983,6 +983,58 @@ class TestRoute(unittest.TestCase):
         )
         self.assertEqual([n.kind for n in bal_path], [route.KIND_EVENT, route.KIND_EVENT])
 
+    def test_floor2_junk_removal_boosts_safe_shop_rest_and_reverts_when_clean(self):
+        def make_node(x, y, kind, tier, row, shop=False):
+            n = route.RouteNode(x, y, kind)
+            n.tier = tier
+            n.row = row
+            n.shop = shop
+            return n
+
+        # 1-step safe choice on Floor 2: rest+shop vs event.
+        one_step = [
+            make_node(341, 260, route.KIND_REST, 0, 0, shop=True),
+            make_node(341, 476, route.KIND_EVENT, 0, 1),
+        ]
+        # With remaining junk cards on Floor 2, safe rest+shop beats event so junk gets cleared.
+        junk_state = {
+            'core': True, 'avoid_elite': True, 'junk': True,
+            'need_shop': True, 'need_spark': True, 'credits': 100,
+        }
+        self.assertEqual(
+            [n.kind for n in route.best_path(one_step, route.ROUTE_EVENT, junk_state, [])],
+            [route.KIND_REST],
+        )
+        # Shop-less rest still loses to event.
+        no_shop = [
+            make_node(341, 260, route.KIND_REST, 0, 0, shop=False),
+            make_node(341, 476, route.KIND_EVENT, 0, 1),
+        ]
+        self.assertEqual(
+            [n.kind for n in route.best_path(no_shop, route.ROUTE_EVENT, junk_state, [])],
+            [route.KIND_EVENT],
+        )
+        # Once junk is cleared, Floor 2 immediately snaps back to pure `?` event hunting.
+        clean_state = {
+            'core': True, 'avoid_elite': True, 'junk': False,
+            'need_shop': False, 'need_spark': True, 'credits': 100,
+        }
+        self.assertEqual(
+            [n.kind for n in route.best_path(one_step, route.ROUTE_EVENT, clean_state, [])],
+            [route.KIND_EVENT],
+        )
+        # 2-step safeguard: elite -> rest+shop STILL loses to event -> event even with junk=True.
+        two_step = [
+            make_node(341, 260, route.KIND_ELITE, 0, 0),
+            make_node(341, 476, route.KIND_EVENT, 0, 1),
+            make_node(505, 260, route.KIND_REST, 1, 0, shop=True),
+            make_node(505, 476, route.KIND_EVENT, 1, 1),
+        ]
+        self.assertEqual(
+            [n.kind for n in route.best_path(two_step, route.ROUTE_EVENT, junk_state, [(0, 2), (1, 3)])],
+            [route.KIND_EVENT, route.KIND_EVENT],
+        )
+
 
 if __name__ == '__main__':
     unittest.main()

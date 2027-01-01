@@ -559,6 +559,9 @@ MEDITATE_RETRY = 2
 MEDITATE_POINT = (1120, 428)
 MEDITATE_ICON_AREA = (1085, 390, 1175, 470)
 MEDITATE_COST = 80
+MEDITATE_COST_STEP = 40
+SHOP_REMOVE_BASE_COST = 80
+SHOP_REMOVE_COST_STEP = 40
 FLASH_CARD_LIGHTS = (90, 110, 130, 150)
 MEDITATE_ICON_WHITE = 100
 MEDITATE_CONFIRM_POINT = (845, 483)
@@ -2171,7 +2174,12 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         need_remove = bool(self.rogue_shop_remove_needed())
         med_enabled = bool(rogue_cfg is not None and getattr(rogue_cfg, 'RogueMeditate', True))
         targets = self.rogue_meditate_targets() if med_enabled else []
-        need_spark = bool(targets) and (credits is None or int(credits) >= MEDITATE_COST)
+        med_cost = self.rogue_next_meditate_cost()
+        if is_core and need_remove:
+            med_budget_ok = (credits is None or int(credits) >= med_cost + self.rogue_next_remove_cost())
+        else:
+            med_budget_ok = (credits is None or int(credits) >= med_cost)
+        need_spark = bool(targets) and med_budget_ok
         core_copy_urgent = bool(med_enabled and self.rogue_core_copy_needs_meditate())
         equip = getattr(self, 'equipment', None)
         want_equip = bool(
@@ -2632,20 +2640,51 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                 missing.append((name, left))
         return missing
 
+    def rogue_next_meditate_cost(self):
+        """Return expected credit cost for the next paid camp meditation (80, 120, 160, ...)."""
+        done = max(0, int(getattr(self, 'meditate_done', 0) or 0))
+        return MEDITATE_COST + MEDITATE_COST_STEP * done
+
+    def rogue_next_remove_cost(self, image=None):
+        """Return expected credit cost for the next shop card removal (live OCR or 80 + 40*n)."""
+        if image is not None:
+            price = self.rogue_read_shop_remove_price(image)
+            if price is not None and price > 0:
+                return int(price)
+        last = getattr(self, 'last_shop_remove_price', None)
+        if last is not None and last > 0:
+            return int(last)
+        done = max(0, int(getattr(self, 'shop_remove_done', 0) or 0))
+        return SHOP_REMOVE_BASE_COST + SHOP_REMOVE_COST_STEP * done
+
+    def rogue_floor2_meditate_removal_blocked(self):
+        """On Floor 2, reserve credits for remaining planned removals before secondary meditation."""
+        if not getattr(self, 'core_started', False):
+            return False
+        has_junk = bool(self.rogue_keep_slot_unremoved() or self.rogue_shop_remove_needed())
+        if not has_junk:
+            return False
+        credits = getattr(self, 'credits', None)
+        if credits is None:
+            return False
+        return int(credits) < self.rogue_next_meditate_cost() + self.rogue_next_remove_cost()
+
     def rogue_equipment_budget_blocked(self, node=None):
         """Whether shop equipment buying should be skipped to protect removal and meditation budget."""
         if node is not None and getattr(self, 'shop_block_equipment_node', None) == node:
             return True
         remove_reserve = 0
         if self.rogue_keep_slot_unremoved():
-            remove_reserve = max((getattr(self, 'last_shop_remove_price', None) or 70) + 35, 105)
+            est_remove = self.rogue_next_remove_cost()
+            remove_reserve = max(est_remove + 35, 105)
         rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
         med_enabled = bool(rogue_cfg is not None and getattr(rogue_cfg, 'RogueMeditate', True))
         core_urgent = bool(med_enabled and self.rogue_core_copy_needs_meditate())
+        next_med = self.rogue_next_meditate_cost()
         if core_urgent:
-            meditate_reserve = MEDITATE_COST * 2
+            meditate_reserve = next_med * 2
         elif med_enabled and self.rogue_meditate_targets():
-            meditate_reserve = MEDITATE_COST
+            meditate_reserve = next_med
         else:
             meditate_reserve = 0
         reserve = remove_reserve + meditate_reserve
@@ -2667,15 +2706,15 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         if credits is None:
             return False
         price = (self.rogue_read_shop_remove_price(image)
-                 or getattr(self, 'last_shop_remove_price', None)
-                 or 70)
-        return MEDITATE_COST <= credits < price + MEDITATE_COST
+                 or self.rogue_next_remove_cost())
+        next_med = self.rogue_next_meditate_cost()
+        return price <= int(credits) < price + next_med
 
     def rogue_visit_rest_shop(self, press):
         if not self.shop_cooldown.reached() or self.shop_retry >= SHOP_RETRY:
             return False
         node = (getattr(self, 'core_started', False), getattr(self, 'route_step', 0))
-        want_remove = self.rogue_shop_remove_needed()
+        want_remove = self.rogue_shop_remove_needed() and not self.rogue_shop_remove_meditate_blocked()
         if getattr(self, 'shop_block_equipment_node', None) == node and not want_remove:
             return False
         equip = getattr(self, 'equipment', None)
@@ -2734,12 +2773,21 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         if self.appear(ROGUE_MEDITATE_OFF, offset=(25, 12), similarity=0.75):
             return False
         credits = getattr(self, 'credits', None)
-        if credits is not None and credits < MEDITATE_COST:
+        cost = self.rogue_next_meditate_cost()
+        if credits is not None and int(credits) < cost:
             node = (getattr(self, 'core_started', False), getattr(self, 'route_step', 0))
             if getattr(self, 'meditate_unaffordable_node', None) != node:
                 self.meditate_unaffordable_node = node
-                logger.info('Credits %s < %s for meditation, skip meditation and rest instead'
-                            % (credits, MEDITATE_COST))
+                logger.info('Credits %s < %s for meditation (#%s), skip meditation and rest instead'
+                            % (credits, cost, int(getattr(self, 'meditate_done', 0) or 0) + 1))
+            return False
+        if self.rogue_floor2_meditate_removal_blocked():
+            node = (getattr(self, 'core_started', False), getattr(self, 'route_step', 0))
+            if getattr(self, 'meditate_unaffordable_node', None) != node:
+                self.meditate_unaffordable_node = node
+                logger.info('Floor 2: reserve credits for card removal '
+                            '(credits=%s < meditate %s + remove %s), skip meditation and rest instead'
+                            % (credits, cost, self.rogue_next_remove_cost()))
             return False
         return True
 
@@ -4907,6 +4955,14 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             self.shop_retry = 0
             self.shop_cooldown = Timer(SHOP_COOLDOWN, count=1).start()
         else:
+            if getattr(self, 'shop_remove_tries', 0) > 0:
+                self.shop_remove_done = int(getattr(self, 'shop_remove_done', 0) or 0) + 1
+                self.last_shop_remove_price = None
+                if hasattr(self, 'rogue_state_save'):
+                    self.rogue_state_save(
+                        shop_remove_done=self.shop_remove_done,
+                        last_shop_remove_price=None,
+                    )
             self.shop_remove_tries = 0
         self.rest_settling = False
         self.rogue_update_credits(force=getattr(self, 'shop_leave_wait', Timer(0)).reached())
@@ -4919,9 +4975,12 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     self.remove_skip_node = shop_node
                     self.shop_block_equipment_node = shop_node
                     if med_blocked:
-                        msg = ('Reserve credits for Floor-1 core meditation (credits=%s, remove_price=%s), '
+                        msg = ('Reserve credits for Floor-1 core meditation '
+                               '(credits=%s, remove_price=%s, med_cost=%s), '
                                'defer removal and equipment and leave shop'
-                               % (getattr(self, 'credits', None), getattr(self, 'last_shop_remove_price', None)))
+                               % (getattr(self, 'credits', None),
+                                  self.rogue_next_remove_cost(),
+                                  self.rogue_next_meditate_cost()))
                     else:
                         msg = ('Cannot afford or open 移除卡牌 (credits=%s, price=%s, tries=%s), '
                                'skip removal and equipment and leave shop'
@@ -5555,6 +5614,10 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.keep_slot_cleared_cards = list(self.rogue_state_load('keep_slot_cleared_cards', ()) or ())
         self.credits = self.rogue_state_load('credits', None)
         self.last_shop_remove_price = self.rogue_state_load('last_shop_remove_price', None)
+        self.meditate_done = int(self.rogue_state_load('meditate_done', 0) or 0)
+        self.shop_remove_done = int(self.rogue_state_load('shop_remove_done', 0) or 0)
+        self.meditate_paid_node = None
+        self.meditate_grid_free = False
         self.remove_skip_node = None
         self.shop_block_equipment_node = None
         self.shop_remove_tries = 0
@@ -5830,6 +5893,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     if picked:
                         point, name, score = picked
                         logger.info('Reroll %s on the meditation grid (%.2f)' % (name, score))
+                        self.meditate_grid_free = bool(self._meditate_is_free_skip())
                         self.meditate_stage = 1
                         self.tap_point(point[0], point[1], name='ROGUE_MEDITATE_CARD')
                     else:
@@ -5849,6 +5913,14 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     logger.info('Press 再次靈光一閃')
                     self.meditate_stage = 2
                     self.rest_wait.reset()
+                    node = (getattr(self, 'core_started', False), getattr(self, 'route_step', 0))
+                    if not getattr(self, 'meditate_grid_free', False) and getattr(self, 'meditate_paid_node', None) != node:
+                        self.meditate_paid_node = node
+                        self.meditate_done = int(getattr(self, 'meditate_done', 0) or 0) + 1
+                        if hasattr(self, 'rogue_state_save'):
+                            self.rogue_state_save(meditate_done=self.meditate_done)
+                        logger.info('Paid meditation #%s committed (next cost %s)'
+                                    % (self.meditate_done, self.rogue_next_meditate_cost()))
                     # 提交不清队列，等重闪确实选到目标形态后再移除对应卡。
                     self.tap_point(MEDITATE_OK_POINT[0], MEDITATE_OK_POINT[1], name='ROGUE_MEDITATE_OK')
                 elif self.meditate_stage == 2 and self.rest_wait.reached():
@@ -6947,6 +7019,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
                     keep_slot_cleared_cards=[],
                     credits=None,
                     last_shop_remove_price=None,
+                    meditate_done=0,
+                    shop_remove_done=0,
                     meditate_satisfied=[],
                     spark_check_active=bool(getattr(getattr(self.config, 'ChaoszeroRogue', None), 'RogueSparkCheck', False)),
                     spark_obtained=[],

@@ -558,6 +558,84 @@ class MeditationTest(unittest.TestCase):
         self.assertEqual(task.rogue_meditate_targets(), ['光之劍路', '明滅劍'])
         self.assertFalse(task.rogue_core_copy_needs_meditate())
 
+    def test_two_phase_scaling_meditation_and_floor2_removal_priority(self):
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(
+            RogueMeditate=True,
+            RogueMember=1,
+            RogueSlot1Member='30134',
+            RogueSlot2Member='',
+            RogueSlot3Member='',
+            RogueCopyCard='劍之共鳴',
+            RogueSparkFilter='劍之共鳴 = 1\n明滅劍 = 5',
+            RogueGodSparkFilter='劍之共鳴 = 此卡牌費用減少1\n明滅劍 = 常態弱點攻擊',
+            RogueSaveKeep=1,
+            RogueDeleteFilter='立劍 = 1',
+        ))
+        task.core_started = False
+        task.route_step = 5
+        task.meditate_step = -1
+        task.meditate_pending = []
+        task.meditate_satisfied = set()
+        task.spark_god_obtained = set()
+        task.remove_counts = {}
+        task.remove_done = 0
+        task.keep_slot_cleared_cards = []
+        task.meditate_unaffordable_node = None
+        task.rogue_rest_appear = Mock(return_value=True)
+        task.rogue_confirm_point = Mock(return_value=None)
+        task.rogue_count = Mock(return_value=200)
+        task.appear = Mock(return_value=False)
+        task.rogue_read_shop_remove_price = Mock(return_value=77)
+        task.rogue_shop_remove_needed = Mock(side_effect=lambda: task.remove_counts.get('立劍', 0) < 1)
+
+        # Scaling meditation price: 80 -> 120 -> 160 -> 200
+        for done, expected in ((0, 80), (1, 120), (2, 160), (3, 200)):
+            task.meditate_done = done
+            self.assertEqual(task.rogue_next_meditate_cost(), expected)
+
+        # Floor 1 with meditate_done=1 (next_med=120) and remove_price=77 (matches live log bug)
+        task.meditate_done = 1
+        task.shop_remove_done = 0
+        task.last_shop_remove_price = 77
+        task.credits = 162  # 162 - 77 = 85 < 120 -> MUST defer removal!
+        self.assertTrue(task.rogue_shop_remove_meditate_blocked())
+        task.credits = 100  # below next_med (120) and above remove (77) -> MUST defer removal!
+        self.assertTrue(task.rogue_shop_remove_meditate_blocked())
+        task.credits = 200  # >= 120 + 77 -> safe to remove!
+        self.assertFalse(task.rogue_shop_remove_meditate_blocked())
+
+        # Equipment budget reserves next_med * 2 = 240 (+ remove reserve 112 = 352) when un-graduated.
+        task.credits = 351
+        self.assertTrue(task.rogue_equipment_budget_blocked())
+        task.credits = 352
+        self.assertFalse(task.rogue_equipment_budget_blocked())
+
+        # rogue_meditate_available skips camp meditation when credits < real scaling price (106 < 120).
+        task.credits = 106
+        self.assertFalse(task.rogue_meditate_available())
+
+        # Floor 2: card removal takes priority over secondary meditation when credits < med + remove.
+        task.core_started = True
+        task.meditate_satisfied = {'劍之共鳴'}
+        task.meditate_done = 1  # next_med = 120
+        task.shop_remove_done = 0
+        task.last_shop_remove_price = None  # fallback = 80
+        task.rogue_read_shop_remove_price.return_value = None
+        task.meditate_unaffordable_node = None
+        task.credits = 180  # < 120 + 80
+        self.assertTrue(task.rogue_floor2_meditate_removal_blocked())
+        self.assertFalse(task.rogue_meditate_available())
+        task.credits = 210  # >= 120 + 80
+        self.assertFalse(task.rogue_floor2_meditate_removal_blocked())
+        self.assertTrue(task.rogue_meditate_available())
+
+        # Once junk card is cleared on Floor 2, credits >= next_med (130 >= 120) allows meditation again.
+        task.remove_counts = {'立劍': 1}
+        task.credits = 130
+        self.assertFalse(task.rogue_floor2_meditate_removal_blocked())
+        self.assertTrue(task.rogue_meditate_available())
+
 
 if __name__ == '__main__':
     unittest.main()
