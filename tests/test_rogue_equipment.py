@@ -946,6 +946,32 @@ class EquipmentTest(unittest.TestCase):
         img[159 + 320:272 + 320, 779:781] = (230, 222, 200)
         self.assertEqual(Equipment.selected_row(img), 0)
 
+    def test_empty_slots_ignores_portrait_overlap_and_assigns_target_weapon(self):
+        rules = '1号位 武器: 寄宿生命的枝條 > 混沌指控 > RFS-17 > 黑曜石劍'
+        task, equipment = make_task('portrait_overlap', rules)
+        img = task.device.image
+        self.assertEqual(equipment.empty_slots(img), [[True, True, True]] * 3)
+        self.assertEqual(equipment.recipients(equipment.library.lookup('混沌指控'), img), [0])
+        self.assertEqual(equipment.recipients(equipment.library.lookup('黑曜石劍'), img), [0])
+
+        equip_ref = Path(__file__).resolve().parents[1] / 'assets' / 'chaoszero' / 'chaoszero' / 'ROGUE_EQUIP.png'
+        ref_img = np.array(Image.open(str(equip_ref)).convert('RGB'))
+        self.assertEqual(
+            equipment.empty_slots(ref_img),
+            [[False, True, True], [False, True, True], [True, False, True]],
+        )
+
+    def test_empty_slots_rejects_uniform_blank_frames(self):
+        task = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        task.device = SimpleNamespace(image=np.zeros((720, 1280, 3), dtype=np.uint8), stuck_record_add=Mock())
+        task.config = SimpleNamespace(ChaoszeroRogue=SimpleNamespace(RogueEquipFilter=''))
+        task.tap_point = Mock()
+        task.rogue_dump_unknown = Mock()
+        equipment = Equipment(task)
+        for val in (0, 25, 128, 255):
+            blank = np.full((720, 1280, 3), val, dtype=np.uint8)
+            self.assertEqual(equipment.empty_slots(blank), [[False, False, False]] * 3)
+
 
 if __name__ == '__main__':
     unittest.main()

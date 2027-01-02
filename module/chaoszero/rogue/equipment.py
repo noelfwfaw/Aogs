@@ -370,12 +370,25 @@ class Equipment:
             source = cv2.imread(ROGUE_EQUIP_EMPTY_SLOTS.file, cv2.IMREAD_GRAYSCALE)
             if source is None:
                 self.fail('Equipment empty-slot template is missing')
-            self.empty_template = [source[206:257, 945 + 91 * col:998 + 91 * col] for col in range(3)]
+            kernel = np.ones((9, 9), dtype=np.uint8)
+            self.empty_template = []
+            for col in range(3):
+                template = source[206:257, 945 + 91 * col:998 + 91 * col]
+                # Portrait edges and selection glow bleed into the corners of the semi-transparent slot box;
+                # restrict correlation to the centered silhouette and its immediate margin.
+                fg = (template > float(np.median(template)) + 12).astype(np.uint8) * 255
+                mask = cv2.dilate(fg, kernel)
+                self.empty_template.append((template, mask))
         grey = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-        return [[float(cv2.matchTemplate(grey[206 + 160 * row:257 + 160 * row,
-                                                945 + 91 * col:998 + 91 * col], template,
-                                         cv2.TM_CCOEFF_NORMED).max()) >= 0.90
-                 for col, template in enumerate(self.empty_template)] for row in range(3)]
+        result = []
+        for row in range(3):
+            row_empty = []
+            for col, (template, mask) in enumerate(self.empty_template):
+                patch = grey[206 + 160 * row:257 + 160 * row, 945 + 91 * col:998 + 91 * col]
+                score = float(cv2.matchTemplate(patch, template, cv2.TM_CCOEFF_NORMED, mask=mask).max())
+                row_empty.append(bool(np.isfinite(score) and 0.90 <= score <= 1.05))
+            result.append(row_empty)
+        return result
 
     @staticmethod
     def selected_row(image):
