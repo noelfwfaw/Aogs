@@ -161,7 +161,7 @@ class TestAogsGameState:
 
     @pytest.mark.skipif(
         cached_on_game_state is None,
-        reason='cached_on_game_state is not available in alasio==2.0.10',
+        reason='cached_on_game_state is not available in this alasio version',
     )
     def test_cached_on_game_state_invalidates_on_server_change_and_patch(self):
         server.set_server('hazeworld')

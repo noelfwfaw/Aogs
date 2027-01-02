@@ -1,6 +1,6 @@
 """Bridge Aogs's Git-based repository into Alasio's built-in Updater UI.
 
-Alasio 2.0.10's Updater (`ModHistory`, `Update`, `RestartManager`) expects
+Alasio 2.0.12's Updater (`ModHistory`, `Update`, `RestartManager`) expects
 a `.pack/history.pack` ledger and `Update.mirrors` pack-server URLs. Because
 Aogs ships and updates via Git (`deploy/git_manager.py` + `deploy/pip_manager.py`),
 this module idempotently adapts those three hooks inside the backend process:

@@ -13,7 +13,7 @@ on:
       alasio_ref:
         description: 'LmeSzinc/Alasio commit SHA or tag for desktop build'
         required: false
-        default: '55728c604b5b9ccc7f0536d2807a458c29f4b459'
+        default: 'ba7c343e5679b854d910890bb88f55428383c9da'
 
 permissions:
   contents: write
@@ -43,13 +43,13 @@ jobs:
           if ($env:EVENT_NAME -eq 'workflow_dispatch') {
             $tag = $env:INPUT_TAG
             $alasioRef = if ([string]::IsNullOrWhiteSpace($env:INPUT_ALASIO_REF)) {
-              '55728c604b5b9ccc7f0536d2807a458c29f4b459'
+              'ba7c343e5679b854d910890bb88f55428383c9da'
             } else {
               $env:INPUT_ALASIO_REF
             }
           } else {
             $tag = $env:REF_NAME
-            $alasioRef = '55728c604b5b9ccc7f0536d2807a458c29f4b459'
+            $alasioRef = 'ba7c343e5679b854d910890bb88f55428383c9da'
           }
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "alasio_ref=$alasioRef" >> $env:GITHUB_OUTPUT

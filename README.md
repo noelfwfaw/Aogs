@@ -11,7 +11,7 @@
 [![分辨率 1280×720](https://img.shields.io/badge/resolution-1280%C3%97720-336E91?labelColor=202E4B)](docs/游戏设置要求说明.md)
 <br>
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-B65D40?labelColor=202E4B&logo=python&logoColor=white)
-[![Alasio v2.0.10](https://img.shields.io/badge/Alasio-v2.0.10-A35470?labelColor=202E4B)](https://github.com/LmeSzinc/Alasio)
+[![Alasio v2.0.12](https://img.shields.io/badge/Alasio-v2.0.12-A35470?labelColor=202E4B)](https://github.com/LmeSzinc/Alasio)
 ![Electron + WebUI](https://img.shields.io/badge/UI-Electron%20%2B%20WebUI-665A94?labelColor=202E4B&logo=electron&logoColor=white)
 [![多实例串行调度](https://img.shields.io/badge/serial%20queue-multi--instance-4B6296?labelColor=202E4B)](#schedule)
 ![OpenCV + ONNX OCR](https://img.shields.io/badge/vision-OpenCV%20%2B%20ONNX%20OCR-336E91?labelColor=202E4B&logo=opencv&logoColor=white)

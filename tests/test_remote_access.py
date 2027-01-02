@@ -479,7 +479,8 @@ def test_remote_relay_bundle_importmap_and_bootstrap(tmp_path):
     rewritten = rewrite_js_for_importmap(sample, '/_app/immutable/entry/start.js')
     assert rewritten == 'import{a}from"aogs:/_app/immutable/chunks/foo.js";import(`aogs:/_app/immutable/entry/bar.js`);'
     gz_size = len(_gzip.compress(json.dumps(bundle, ensure_ascii=False, separators=(',', ':')).encode('utf-8'), compresslevel=9))
-    assert gz_size < 400_000, f'bundle too large: {gz_size} bytes'
+    # Upstream Alasio v2.0.12 (TaskQueue page + branded bundle) sits right around 400 KB gzipped.
+    assert gz_size < 450_000, f'bundle too large: {gz_size} bytes'
 
 
 def test_remote_relay_middleware_asgi_dispatch(tmp_path):

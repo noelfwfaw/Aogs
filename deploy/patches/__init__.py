@@ -1,4 +1,4 @@
-"""Modular runtime patches for upstream Alasio 2.0.10 backend."""
+"""Modular runtime patches for upstream Alasio 2.0.12 backend."""
 
 from __future__ import annotations
 

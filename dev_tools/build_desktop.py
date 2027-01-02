@@ -177,9 +177,22 @@ def _temporary_webapp_icons(alasio_dir: Path) -> Iterator[None]:
             print('==> Restored original Alasio webapp/resources icons', flush=True)
 
 
+def _lockfile_in_sync(project_dir: Path) -> bool:
+    """Return True when node_modules matches pnpm-lock.yaml (ignoring CRLF vs LF)."""
+    lock = project_dir / 'pnpm-lock.yaml'
+    installed = project_dir / 'node_modules' / '.pnpm' / 'lock.yaml'
+    if not (project_dir / 'node_modules').is_dir():
+        return False
+    if not lock.is_file():
+        return True
+    if not installed.is_file():
+        return False
+    return lock.read_bytes().replace(b'\r\n', b'\n') == installed.read_bytes().replace(b'\r\n', b'\n')
+
+
 def _build_frontend(alasio_dir: Path, npx: str, env: dict[str, str]) -> None:
     frontend_dir = alasio_dir / 'frontend'
-    if not (frontend_dir / 'node_modules').is_dir():
+    if not _lockfile_in_sync(frontend_dir):
         _run([npx, '--yes', PNPM_SPEC, 'install', '--frozen-lockfile'], cwd=frontend_dir, env=env)
     _run([npx, '--yes', PNPM_SPEC, 'run', 'build'], cwd=frontend_dir, env=env)
     index_html = frontend_dir / 'build' / 'index.html'
@@ -231,7 +244,7 @@ def _ensure_electron_extracted(webapp_dir: Path) -> None:
 def _build_webapp(alasio_dir: Path, npx: str, env: dict[str, str]) -> Path:
     webapp_dir = alasio_dir / 'webapp'
     electron_exe = webapp_dir / 'node_modules' / 'electron' / 'dist' / 'electron.exe'
-    if not electron_exe.is_file():
+    if not electron_exe.is_file() or not _lockfile_in_sync(webapp_dir):
         _run(
             [npx, '--yes', PNPM_SPEC, 'install', '--frozen-lockfile', '--config.side-effects-cache=false'],
             cwd=webapp_dir,

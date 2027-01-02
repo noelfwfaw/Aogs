@@ -1,4 +1,4 @@
-"""Runtime patches for upstream Alasio 2.0.10 backend bugs.
+"""Runtime patches for upstream Alasio 2.0.12 backend bugs.
 
 Kept inside the Aogs repository (never editing ``.venv/Lib/site-packages``)
 and installed idempotently from ``deploy/backend_entry.py`` at backend startup.

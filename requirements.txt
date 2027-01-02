@@ -1,5 +1,5 @@
 # Development dependency: local editable checkout of Alasio.
-# For release builds, replace this line with a pinned PyPI version, e.g. alasio==2.0.10.
+# For release builds, replace this line with a pinned PyPI version, e.g. alasio==2.0.12.
 -e ../Alasio[image,backend,test]
 
 # Layer 1: Base / UI / Device / OCR / Shared services
