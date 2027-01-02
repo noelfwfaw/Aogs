@@ -98,6 +98,7 @@ _EXPECTED_PATCH_FILES = (
     'api_queue_and_games.py',
     'api_resonance.py',
     'api_chaoszero_rogue.py',
+    'api_chaoszero_rogue_actions.py',
     'api_tools.py',
     'api_remote_access.py',
     'remote_relay.py',
