@@ -190,6 +190,9 @@ class RogueEntry:
         for _ in self.loop(timeout=timeout):
             self.device.stuck_record_clear()
 
+            if self.handle_connect_failed():
+                continue
+
             if self.appear(ROGUE_WORLD_ENTER, offset=(10, 10), similarity=0.92):
                 logger.info('World detail page is up')
                 return True
@@ -596,6 +599,10 @@ class RogueEntry:
         for _ in self.loop(timeout=Timer(timeout, count=20)):
             self.device.stuck_record_clear()
             self.device.click_record_clear()
+            if self.handle_connect_failed():
+                miss_wait.reset()
+                read_wait.reset()
+                continue
             dialog = self.rogue_dialog_point()
             if dialog:
                 if press.reached():
@@ -955,6 +962,10 @@ class RogueEntry:
 
         for _ in self.loop(timeout=180):
             self.device.stuck_record_clear()
+
+            if self.handle_connect_failed():
+                idle.reset()
+                continue
 
             if not cure_attempted and self.rogue_cure_enabled() and self.rogue_crash_appear():
                 if press.reached():

@@ -200,6 +200,10 @@ class RogueTreatment:
         for _ in self.loop(timeout=Timer(timeout, count=1)):
             self.device.stuck_record_clear()
 
+            if self.handle_connect_failed():
+                unknown.reset()
+                continue
+
             if leaving and not self.rogue_cure_appear():
                 return True
 

@@ -5246,6 +5246,9 @@ class ChaoszeroRogue(
                 logger.warning('The team page is missing Rogue markers, stop retreat')
                 return False
 
+            if self.handle_connect_failed():
+                continue
+
             # `獲得道具` 白底弹窗：删存档（点垃圾桶=分解）后立刻弹出来盖住整页。
             # 它没有任何按钮，提示是「點擊畫面可關閉視窗。」；不在这里点掉的话，
             # 存档页的垃圾桶/紫色 `下一步` 判据全灭，本循环只会空转到超时 ——
@@ -5764,6 +5767,11 @@ class ChaoszeroRogue(
             if self.rogue_stuck_check():
                 self.stopped_by_stuck = True
                 break
+
+            if self.handle_connect_failed():
+                still.reset()
+                self.scene_wait.reset()
+                continue
 
             # Verify the option before a successor handler can consume the current frame.
             if self.event_submit_wait is not None and self.handle_rogue_event(press):

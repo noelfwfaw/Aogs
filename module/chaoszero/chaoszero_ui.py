@@ -38,7 +38,8 @@ import numpy as np
 from module.base.button import Button
 from module.base.timer import Timer
 from module.chaoszero.assets import (ANNOUNCE_CLOSE, ARK_TITLE, ARK_WAR_AUTO, ARK_WAR_TARGET,
-                                     BOOT_CONNECT_FAILED, BOOT_DOWNLOAD_CONFIRM, BOOT_TOUCH_START,
+                                     BOOT_CONNECT_FAILED, BOOT_CONNECT_UNSTABLE,
+                                     BOOT_DOWNLOAD_CONFIRM, BOOT_TOUCH_START,
                                      CHECKIN_CLAIM, CHECKIN_CLOSE,
                                      PANEL_CLOSE, PASS_TITLE, PASS_UPGRADE_CLOSE, POLICY_APPROVED, POLICY_TITLE,
                                      RESULT_CONFIRM, REWARD_HINT,
@@ -691,33 +692,34 @@ class ChaoszeroUI(Maintenance, UI):
 
     def handle_connect_failed(self):
         """
-        Dismiss 「遊戲連接失敗，請重新連接。」 by tapping the screen.
+        Dismiss network reconnect strips (「遊戲連接失敗，請重新連接。」 /
+        「通訊不穩定。請點擊螢幕重新嘗試。」) by tapping the screen.
 
-        The dialog has no button: it is a full-width strip with one line of text
-        and a 「▽ 點擊屏幕」 hint at the bottom of the title screen, and the tap
-        is what makes the client redial the server. It shows up on a cold start
-        (the client gives up before the patch server answers) and, like the
-        store dialog in 棕色尘埃2, it can come back at any time - so the handler
-        is wired into `ui_additional()` as well.
-
-        Similarity stays at the default 0.85: the template is the white strip
-        with its one line of text, matched 1.00 on its own screenshot and at
-        most 0.13 on the other screens of the boot (splash / title / lobby /
-        idle artwork).
+        Both dialogs have no button: a full-width white strip with one line of
+        text and a bottom tap prompt, and tapping the screen makes the client
+        retry the server. It can appear on cold start or in the middle of any
+        task or Rogue loop, so this handler is wired into `handle_app_boot()`,
+        `ui_additional()`, and Rogue loops.
 
         Returns:
-            bool: If the dialog was on screen (and the screen was tapped).
+            bool: If a reconnect dialog was on screen.
         """
-        if self.appear(BOOT_CONNECT_FAILED, offset=(20, 20), interval=3):
-            logger.info('Connection failed, tap the screen to retry')
-            self.device.click(BOOT_CONNECT_FAILED)
-            # 点完要验收（硬约束 79）：这条白带上没有按钮，"它下去了"就是唯一的
-            # 证据。客户端重连要一两秒，所以给 5 秒而不是 3 秒、settle 要 2 帧；
-            # 还没下去就交给下一轮（`interval=3` 会再点一次），这里只记一笔。
-            if not self.wait_until_disappear(BOOT_CONNECT_FAILED, offset=(20, 20),
-                                             timeout=5, settle=2):
-                logger.warning('The connection dialog is still there, the client is still dialling')
-            return True
+        for button, label in (
+            (BOOT_CONNECT_FAILED, 'Connection failed'),
+            (BOOT_CONNECT_UNSTABLE, 'Connection unstable'),
+        ):
+            if self.appear(button, offset=(20, 20)):
+                if self.get_interval_timer(button, 3).reached_and_reset():
+                    logger.info(f'{label}, tap the screen to retry')
+                    self.device.click_record_clear()
+                    self.device.click(button)
+                    # 点完要验收（硬约束 79）：这条白带上没有按钮，"它下去了"就是唯一的
+                    # 证据。客户端重连要一两秒，所以给 5 秒而不是 3 秒、settle 要 2 帧；
+                    # 还没下去就交给下一轮（interval=3 会再点一次），这里只记一笔。
+                    if not self.wait_until_disappear(button, offset=(20, 20),
+                                                     timeout=5, settle=2):
+                        logger.warning('The connection dialog is still there, the client is still dialling')
+                return True
 
         return False
 

@@ -12,6 +12,7 @@ PASS_SHOT = 'dev_tools/fixtures/chaoszero/boot/pass_page_20261221.png'
 PASS_UPGRADE_SHOT = 'assets/chaoszero/chaoszero/PASS_UPGRADE_CLOSE.png'
 SIM_RESUME_SHOT = 'assets/chaoszero/chaoszero/SIM_RESUME.png'
 ROGUE_RESUME_SHOT = 'assets/chaoszero/chaoszero/ROGUE_RESUME.png'
+CONNECT_UNSTABLE_SHOT = 'dev_tools/fixtures/chaoszero/boot/connect_unstable_20270102.png'
 
 
 def _new_ui():
@@ -52,7 +53,8 @@ class ChaoszeroBootPassPageTest(unittest.TestCase):
         server.set_server('chaoszero')
         from module.chaoszero import assets
         for btn in (assets.PASS_TITLE, assets.PASS_UPGRADE_CLOSE, assets.SIM_RESUME, assets.ROGUE_RESUME,
-                    assets.RESULT_CONFIRM, assets.ROGUE_DEFEAT_TIP, assets.MAIN_MENU_STORY):
+                    assets.RESULT_CONFIRM, assets.ROGUE_DEFEAT_TIP, assets.MAIN_MENU_STORY,
+                    assets.BOOT_CONNECT_FAILED, assets.BOOT_CONNECT_UNSTABLE):
             self.addCleanup(btn.clear_offset)
 
     def test_real_pass_screenshot_matches_pass_title_not_panel_close(self):
@@ -526,3 +528,74 @@ class ChaoszeroBootPassPageTest(unittest.TestCase):
         ui.config.task_delay.assert_not_called()
         ui.tap_point.assert_not_called()
         ui.device.click.assert_not_called()
+
+    def test_connect_unstable_template_matches_only_unstable_popup(self):
+        from module.chaoszero import assets
+
+        unstable = load_image(CONNECT_UNSTABLE_SHOT)
+        pass_page = load_image(PASS_SHOT)
+        self.assertTrue(assets.BOOT_CONNECT_UNSTABLE.match(unstable, offset=(20, 20)))
+        self.assertFalse(assets.BOOT_CONNECT_FAILED.match(unstable, offset=(20, 20)))
+        self.assertFalse(assets.BOOT_CONNECT_UNSTABLE.match(pass_page, offset=(20, 20)))
+        self.assertEqual(assets.BOOT_CONNECT_UNSTABLE.button, (540, 300, 740, 420))
+
+    def test_handle_connect_failed_taps_unstable_popup_and_waits_disappear(self):
+        from module.chaoszero import assets
+
+        ui = _new_ui()
+        unstable = load_image(CONNECT_UNSTABLE_SHOT)
+        clean = np.zeros((720, 1280, 3), dtype=np.uint8)
+        ui.device.image = unstable
+        ui.device.click.side_effect = lambda btn: setattr(ui.device, 'image', clean)
+        ui.device.screenshot.side_effect = lambda: None
+
+        self.assertTrue(ui.handle_connect_failed())
+        ui.device.click_record_clear.assert_called_once_with()
+        ui.device.click.assert_called_once_with(assets.BOOT_CONNECT_UNSTABLE)
+
+        ui2 = _new_ui()
+        ui2.device.image = unstable
+        ui2.device.click.side_effect = lambda btn: setattr(ui2.device, 'image', clean)
+        ui2.device.screenshot.side_effect = lambda: None
+        ui2.handle_maintenance = Mock(return_value=False)
+        ui2.handle_policy_result = Mock(return_value=False)
+        ui2.handle_download_confirm = Mock(return_value=False)
+        self.assertTrue(ui2.ui_additional())
+        ui2.device.click.assert_called_once_with(assets.BOOT_CONNECT_UNSTABLE)
+
+    def test_rogue_run_dismisses_connect_unstable_without_unknown_stuck(self):
+        from module.chaoszero import assets
+        from module.chaoszero.rogue.task import ChaoszeroRogue
+
+        rogue = ChaoszeroRogue.__new__(ChaoszeroRogue)
+        unstable = load_image(CONNECT_UNSTABLE_SHOT)
+        clean = np.zeros((720, 1280, 3), dtype=np.uint8)
+        rogue.device = Mock()
+        rogue.device.image = unstable
+        rogue.device.has_cached_image = True
+        rogue.device.stuck_record_clear = Mock()
+        rogue.device.click_record_clear = Mock()
+        rogue.device.screenshot = Mock()
+        rogue.interval_timer = {}
+        rogue.config = SimpleNamespace(
+            ChaoszeroRogue=SimpleNamespace(
+                RogueEquipFilter='',
+                RogueSparkFilter='',
+                RogueGodSparkFilter='',
+                RogueDeleteFilter='',
+                RogueCopyCard='',
+                RogueSparkCheckCard='',
+                RogueSparkCheck=False,
+                RogueCure=False,
+                RogueWorld='賽季卡厄思',
+            )
+        )
+        rogue.rogue_state_restore = Mock()
+        rogue.rogue_outside_appear = Mock(side_effect=lambda: rogue.device.image is clean)
+        rogue.rogue_stuck_check = Mock(return_value=False)
+        rogue.device.click.side_effect = lambda btn: setattr(rogue.device, 'image', clean)
+
+        rogue.rogue_run()
+
+        rogue.device.click.assert_called_once_with(assets.BOOT_CONNECT_UNSTABLE)
+        self.assertFalse(rogue.stopped_by_stuck)
