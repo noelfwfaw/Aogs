@@ -8,11 +8,16 @@ def install_alasio_patches() -> bool:
     from alasio.logger import logger
 
     from deploy.patches.config_hooks import install_config_hooks
+    from deploy.patches.electron_auth import install_backend_electron_auth_patches
     from deploy.patches.overlay import _install_frontend_overlay_patches
     from deploy.patches.scan_table import install_scan_table_patches
     from deploy.patches.serial_hooks import _install_worker_serial_hooks
 
     changed = False
+    if install_backend_electron_auth_patches():
+        logger.info('[AlasioPatch] Installed Electron token rotation & stdout isolation patches')
+        changed = True
+
     if install_scan_table_patches():
         logger.info('[AlasioPatch] Installed ScanTable config_rename/config_del patches')
         changed = True

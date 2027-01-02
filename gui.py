@@ -23,6 +23,9 @@ if __name__ == '__main__':
     # run
     from alasio.backend.backend import BackendWithSupervisor
     from deploy.backend_entry import aogs_backend_entry
+    from deploy.patches.electron_auth import install_supervisor_electron_auth_patches
+
+    install_supervisor_electron_auth_patches()
 
     class AogsBackendWithSupervisor(BackendWithSupervisor):
         backend_entry = staticmethod(aogs_backend_entry)

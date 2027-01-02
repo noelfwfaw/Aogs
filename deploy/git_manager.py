@@ -16,6 +16,19 @@ from deploy.config import DeployConfig
 
 _SHA1_RE = re.compile(r'^[0-9a-fA-F]{40}$')
 
+
+def _emit_status(msg: str) -> None:
+    """Log status in Electron mode to avoid polluting the supervisor stdout pipe."""
+    if os.environ.get('ALASIO_APP_ELECTRON_PID', ''):
+        try:
+            from alasio.logger import logger
+
+            logger.info(msg)
+            return
+        except Exception:
+            pass
+    print(msg, flush=True)
+
 CLIENT_SPARSE_CHECKOUT_PATTERNS = (
     '/*',
     '!/tests/',
@@ -173,11 +186,11 @@ class GitManager:
         ]
         for lock_path in lock_paths:
             if lock_path.is_file():
-                print(f'[Git] Removing stale lock file: {lock_path}', flush=True)
+                _emit_status(f'[Git] Removing stale lock file: {lock_path}')
                 try:
                     lock_path.unlink()
                 except OSError as exc:
-                    print(f'[Git] Warning: could not remove {lock_path}: {exc}', flush=True)
+                    _emit_status(f'[Git] Warning: could not remove {lock_path}: {exc}')
 
     def _configure_repo(self, git: str, *, set_autocrlf: bool = False) -> None:
         if set_autocrlf:
@@ -187,7 +200,7 @@ class GitManager:
         self._run_git(git, ['config', '--local', 'http.sslVerify', ssl_value], check=False, capture=True)
 
         if self.config.git_proxy:
-            print(f'[Git] Using proxy: {self.config.git_proxy}', flush=True)
+            _emit_status(f'[Git] Using proxy: {self.config.git_proxy}')
             self._run_git(git, ['config', '--local', 'http.proxy', self.config.git_proxy], check=False, capture=True)
             self._run_git(git, ['config', '--local', 'https.proxy', self.config.git_proxy], check=False, capture=True)
         else:
@@ -407,7 +420,7 @@ class GitManager:
     def _fetch_with_fallback(self, git: str, branch: str, shallow: bool) -> str:
         last_error: Exception | None = None
         for url in self._candidate_repos():
-            print(f'[Git] Fetching {url} (branch: {branch})...', flush=True)
+            _emit_status(f'[Git] Fetching {url} (branch: {branch})...')
             self._set_origin(git, url)
             fetch_args = ['fetch', '--progress']
             if shallow:
@@ -418,7 +431,7 @@ class GitManager:
                 return url
             except GitUpdateError as exc:
                 last_error = exc
-                print(f'[Git] Fetch failed from {url}: {exc}', flush=True)
+                _emit_status(f'[Git] Fetch failed from {url}: {exc}')
         assert last_error is not None
         raise last_error
 
@@ -435,7 +448,7 @@ class GitManager:
         self._remove_stale_locks()
 
         if is_bootstrap:
-            print(f'[Git] First-time setup: downloading Aogs ({branch}) into {self.root}', flush=True)
+            _emit_status(f'[Git] First-time setup: downloading Aogs ({branch}) into {self.root}')
             if not (self.root / '.git').exists():
                 self._run_git(git, ['init'], capture=True)
             self._configure_repo(git, set_autocrlf=True)
@@ -444,12 +457,12 @@ class GitManager:
             self._run_git(git, ['checkout', '-f', '-B', branch, 'FETCH_HEAD'])
             head_info = self._run_git(git, ['log', '-1', '--oneline'], check=False, capture=True)
             if head_info.stdout:
-                print(f'[Git] Checked out: {head_info.stdout.strip()}', flush=True)
+                _emit_status(f'[Git] Checked out: {head_info.stdout.strip()}')
             return True
 
         # Incremental update path
         if not self.config.is_portable and not force and self._is_dirty(git):
-            print('[Git] Warning: dev workspace has uncommitted changes; skipping auto-reset.', flush=True)
+            _emit_status('[Git] Warning: dev workspace has uncommitted changes; skipping auto-reset.')
             return False
 
         self._configure_repo(git, set_autocrlf=self.config.is_portable)
@@ -462,11 +475,11 @@ class GitManager:
         if local_head and remote_head and local_head == remote_head:
             if sparse_changed:
                 self._run_git(git, ['reset', '--hard', 'HEAD'], check=False, capture=True)
-            print(f'[Git] Already up to date ({local_head[:7]}).', flush=True)
+            _emit_status(f'[Git] Already up to date ({local_head[:7]}).')
             return False
 
         summary = self._run_git(git, ['log', '-1', '--oneline', 'FETCH_HEAD'], check=False, capture=True)
         if summary.stdout:
-            print(f'[Git] Updating to: {summary.stdout.strip()}', flush=True)
+            _emit_status(f'[Git] Updating to: {summary.stdout.strip()}')
         self._run_git(git, ['reset', '--hard', 'FETCH_HEAD'])
         return True

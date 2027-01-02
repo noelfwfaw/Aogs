@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.metadata
+import os
 import re
 import subprocess
 import sys
@@ -12,6 +13,19 @@ from urllib.parse import urlparse
 from deploy.config import DeployConfig
 
 _SIMPLE_REQ_RE = re.compile(r'^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(.*?)\s*$')
+
+
+def _emit_status(msg: str) -> None:
+    """Log status in Electron mode to avoid polluting the supervisor stdout pipe."""
+    if os.environ.get('ALASIO_APP_ELECTRON_PID', ''):
+        try:
+            from alasio.logger import logger
+
+            logger.info(msg)
+            return
+        except Exception:
+            pass
+    print(msg, flush=True)
 
 
 class PipUpdateError(RuntimeError):
@@ -187,26 +201,44 @@ class PipManager:
         Returns True if packages were installed, False if already satisfied or skipped.
         """
         if not self.config.install_dependencies:
-            print('[Pip] InstallDependencies is disabled, skipping.', flush=True)
+            _emit_status('[Pip] InstallDependencies is disabled, skipping.')
             return False
 
         missing = self.missing_requirements(include_alasio_extras=include_alasio_extras)
         if not missing:
-            print('[Pip] All Python dependencies are up to date.', flush=True)
+            _emit_status('[Pip] All Python dependencies are up to date.')
             return False
 
-        print(f'[Pip] Missing dependencies ({len(missing)}): {", ".join(missing)}', flush=True)
+        _emit_status(f'[Pip] Missing dependencies ({len(missing)}): {", ".join(missing)}')
         mirrors: list[str | None] = list(self.config.pypi_mirrors) if self.config.pypi_mirrors else [None]
+        electron_mode = bool(os.environ.get('ALASIO_APP_ELECTRON_PID', ''))
         last_error: str = ''
         for mirror in mirrors:
             label = mirror or 'default PyPI'
-            print(f'[Pip] Installing via {label}...', flush=True)
+            _emit_status(f'[Pip] Installing via {label}...')
             cmd = self._build_pip_cmd(missing, mirror)
-            res = subprocess.run(cmd, cwd=str(self.config.root), check=False)
+            if electron_mode:
+                kwargs: dict[str, object] = {
+                    'capture_output': True,
+                    'text': True,
+                    'encoding': 'utf-8',
+                    'errors': 'replace',
+                }
+                if sys.platform == 'win32':
+                    flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+                    if flags:
+                        kwargs['creationflags'] = flags
+                res = subprocess.run(cmd, cwd=str(self.config.root), check=False, **kwargs)
+            else:
+                res = subprocess.run(cmd, cwd=str(self.config.root), check=False)
             if res.returncode == 0:
-                print('[Pip] Dependencies installed successfully.', flush=True)
+                _emit_status('[Pip] Dependencies installed successfully.')
                 return True
             last_error = f'pip exited with code {res.returncode} using {label}'
-            print(f'[Pip] Warning: {last_error}', flush=True)
+            if electron_mode:
+                stderr_tail = '\n'.join((getattr(res, 'stderr', '') or '').strip().splitlines()[-10:])
+                if stderr_tail:
+                    _emit_status(f'[Pip] stderr tail: {stderr_tail}')
+            _emit_status(f'[Pip] Warning: {last_error}')
 
         raise PipUpdateError(f'Failed to install dependencies: {last_error}')

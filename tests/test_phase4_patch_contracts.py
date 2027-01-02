@@ -48,6 +48,12 @@ _EXPECTED_SIGNATURES: dict[str, list[tuple[str, object]]] = {
     'AlasioConfigTable.singleton_remove': [('name', _EMPTY)],
     'AlasioKeyTable.singleton_remove': [('name', _EMPTY)],
     'MOD_PRELOAD.wait': [('mod_name', _EMPTY)],
+    'SupervisorTokenManager.init_token': [('self', _EMPTY)],
+    'SupervisorTokenManager.rotate': [('self', _EMPTY)],
+    'SupervisorTokenManager.announce_relaunch': [('self', _EMPTY)],
+    'BackendTokenTable._add': [('self', _EMPTY), ('token', _EMPTY)],
+    'BackendTokenTable.verify_header': [('self', _EMPTY), ('obj', _EMPTY)],
+    'BackendConfig.create_sockets': [('self', _EMPTY)],
 }
 
 _EXPECTED_AOGS_ROUTES: list[tuple[str, frozenset[str]]] = [
@@ -96,6 +102,7 @@ _EXPECTED_PATCH_FILES = (
     'api_remote_access.py',
     'remote_relay.py',
     'overlay.py',
+    'electron_auth.py',
 )
 
 
@@ -106,7 +113,10 @@ def _sig_params(obj) -> list[tuple[str, object]]:
 
 def _collect_upstream_callables() -> dict[str, object]:
     from alasio.backend.app import app as app_mod
+    from alasio.backend.app import asgi as asgi_mod
     from alasio.backend.app import frontend as frontend_mod
+    from alasio.backend.mpipe.token_backend import BackendTokenTable
+    from alasio.backend.mpipe.token_supervisor import SupervisorTokenManager
     from alasio.backend.worker.manager import WorkerManager
     from alasio.config.entry.preload import MOD_PRELOAD
     from alasio.config.table.base import AlasioConfigDB
@@ -134,6 +144,12 @@ def _collect_upstream_callables() -> dict[str, object]:
         'AlasioConfigTable.singleton_remove': AlasioConfigTable.singleton_remove,
         'AlasioKeyTable.singleton_remove': AlasioKeyTable.singleton_remove,
         'MOD_PRELOAD.wait': MOD_PRELOAD.wait,
+        'SupervisorTokenManager.init_token': SupervisorTokenManager.init_token,
+        'SupervisorTokenManager.rotate': SupervisorTokenManager.rotate,
+        'SupervisorTokenManager.announce_relaunch': SupervisorTokenManager.announce_relaunch,
+        'BackendTokenTable._add': BackendTokenTable._add,
+        'BackendTokenTable.verify_header': BackendTokenTable.verify_header,
+        'BackendConfig.create_sockets': asgi_mod.BackendConfig.create_sockets,
     }
 
 
@@ -215,6 +231,25 @@ def test_patch_installation_and_idempotency_contract():
     assert getattr(frontend_mod.FrontendSite._prepare, '_aogs_overlay_patched', False) is True
     assert getattr(app_mod.create_app, '_aogs_overlay_patched', False) is True
 
+    from alasio.backend.app import asgi as asgi_mod
+    from alasio.backend.mpipe.token_backend import BackendTokenTable
+    from alasio.backend.mpipe.token_supervisor import SupervisorTokenManager
+    from deploy.patches import electron_auth
+
+    assert electron_auth.install_backend_electron_auth_patches() is False
+    electron_auth.install_supervisor_electron_auth_patches()
+    assert electron_auth.install_supervisor_electron_auth_patches() is False
+    for obj in (
+        BackendTokenTable._add,
+        BackendTokenTable.verify_header,
+        asgi_mod.BackendConfig.create_sockets,
+        SupervisorTokenManager.init_token,
+        SupervisorTokenManager.rotate,
+        SupervisorTokenManager._rotation_loop,
+        SupervisorTokenManager.announce_relaunch,
+    ):
+        assert getattr(obj, '_aogs_electron_auth_patched', False) is True
+
     from alasio.backend.app.restart.restart_step import RestartStep
     from alasio.backend.app.restart.resume_file import ResumeFiles
     from alasio.backend.app.restart.update_check import ModUpdateCheck
@@ -250,6 +285,12 @@ def test_patch_installation_and_idempotency_contract():
         'app.lifespan',
         'app.create_app',
         'FrontendSite._prepare',
+        'SupervisorTokenManager.init_token',
+        'SupervisorTokenManager.rotate',
+        'SupervisorTokenManager.announce_relaunch',
+        'BackendTokenTable._add',
+        'BackendTokenTable.verify_header',
+        'BackendConfig.create_sockets',
     ):
         expected_names = [name for name, _ in _EXPECTED_SIGNATURES[label]]
         actual_names = [name for name, _ in _sig_params(callables[label])]

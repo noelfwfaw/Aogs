@@ -797,10 +797,22 @@
     if (typeof window === 'undefined' || !window.location) return;
     if (window.__AOGS_RELAY_BASE__) {
       window.location.reload();
-    } else if (typeof window.location.assign === 'function') {
-      window.location.assign('/auth');
+      return;
+    }
+    let isEmbedded = false;
+    try {
+      const qs = new URLSearchParams(window.location.search || '');
+      if (qs.get('embedded') === 'electron') {
+        isEmbedded = true;
+      } else if (typeof localStorage !== 'undefined' && localStorage.getItem('alasio-embedded') === 'true') {
+        isEmbedded = true;
+      }
+    } catch { }
+    const target = isEmbedded ? '/auth?embedded=electron' : '/auth';
+    if (typeof window.location.assign === 'function') {
+      window.location.assign(target);
     } else {
-      window.location.href = '/auth';
+      window.location.href = target;
     }
   }
   let resonanceInFlightCfg = '';
