@@ -54,7 +54,7 @@ from module.chaoszero.assets import (ANNOUNCE_CLOSE, ARK_TITLE, ARK_WAR_AUTO, AR
                                      TWILIGHT_SAVE_TITLE, TWILIGHT_STAGE_CONFIG)
 from module.chaoszero.maintenance import Maintenance
 from module.chaoszero.page import page_cafe, page_main
-from module.exception import GameStuckError
+from module.exception import GameStuckError, RequestHumanTakeover
 from module.logger import logger
 from module.ui.ui import UI
 
@@ -317,6 +317,39 @@ class ChaoszeroUI(Maintenance, UI):
             or self.appear(ROGUE_DREAM_OFF, offset=SEASON_DREAM_OFFSET, similarity=0.9)
             or self.appear(ROGUE_DISTORTION_LABEL, offset=(20, 20), similarity=0.88))
 
+    def _current_task_name(self):
+        task = getattr(self.config, 'task', None)
+        return task if isinstance(task, str) else getattr(task, 'command', None)
+
+    def _yield_rogue_resume_to_rogue(self):
+        task_name = self._current_task_name()
+        is_enabled = getattr(self.config, 'is_task_enabled', None)
+        task_call = getattr(self.config, 'task_call', None)
+        task_delay = getattr(self.config, 'task_delay', None)
+        task_stop = getattr(self.config, 'task_stop', None)
+        if (
+            task_name
+            and task_name != 'GotoMain'
+            and callable(is_enabled)
+            and callable(task_call)
+            and callable(task_delay)
+            and callable(task_stop)
+            and is_enabled('ChaoszeroRogue')
+        ):
+            logger.warning(
+                f'ROGUE_RESUME appeared during {task_name}; '
+                'deferring by 15m and handing off to ChaoszeroRogue without retreating'
+            )
+            task_delay(minute=15)
+            task_call('ChaoszeroRogue', force_call=False)
+            task_stop(
+                f'Interrupted ChaoszeroRogue run detected during {task_name}; yielding to ChaoszeroRogue'
+            )
+        raise RequestHumanTakeover(
+            f'Interrupted ChaoszeroRogue run dialog detected during {task_name or "boot"}; '
+            'refusing to auto-retreat'
+        )
+
     def app_start(self):
         """
         Launch the game and walk through the boot screens until page_main.
@@ -334,9 +367,7 @@ class ChaoszeroUI(Maintenance, UI):
             logger.info('Game is already in the foreground')
         else:
             self.device.app_start()
-        task = getattr(self.config, 'task', None)
-        task_name = task if isinstance(task, str) else getattr(task, 'command', None)
-        self.handle_app_boot(allow_rogue_entry=task_name == 'ChaoszeroRogue')
+        self.handle_app_boot(allow_rogue_entry=self._current_task_name() == 'ChaoszeroRogue')
 
     def handle_app_boot(self, skip_first_screenshot=True, *, allow_rogue_entry=False):
         """
@@ -426,9 +457,11 @@ class ChaoszeroUI(Maintenance, UI):
                 logger.info('Already at the 卡厄思 team page')
                 return True
 
-            elif allow_rogue_entry and self.appear(ROGUE_RESUME, offset=(30, 30), similarity=0.92):
-                logger.info('At the 卡厄思 reconnect dialog, hand off to Rogue')
-                return True
+            elif self.appear(ROGUE_RESUME, offset=(30, 30), similarity=0.92):
+                if allow_rogue_entry or self._current_task_name() in ('Restart', 'RestartGame'):
+                    logger.info('At the 卡厄思 reconnect dialog, hand off to Rogue')
+                    return True
+                self._yield_rogue_resume_to_rogue()
 
             elif (self.appear(ROGUE_MODE_ENTRY, offset=(20, 20), similarity=0.92)
                     or self.appear(ROGUE_SEASON_HUB_S6, offset=(20, 20), similarity=0.88)

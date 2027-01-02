@@ -317,40 +317,62 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
         norm_cfg_path = self._normalize_target_path(cfg_path)
 
         cached_inst = self.__dict__.get('emulator_instance')
-        inst_fingerprint = None
-        inst_serial = ''
-        inst_type = ''
-        inst_name = ''
-        inst_path = ''
-        norm_inst_path = ''
-        if cached_inst is not None:
-            inst_serial = self._clean_info_str(getattr(cached_inst, 'serial', ''))
+        effective_serial = dev_serial or cfg_serial
+
+        def _extract_inst_info(inst):
+            if inst is None:
+                return None, '', '', '', '', ''
+            inst_serial = self._clean_info_str(getattr(inst, 'serial', ''))
             if inst_serial.lower() == 'auto':
                 inst_serial = ''
-            inst_type = self._clean_info_str(getattr(cached_inst, 'type', ''))
+            inst_type = self._clean_info_str(getattr(inst, 'type', ''))
             if inst_type.lower() == 'auto':
                 inst_type = ''
-            inst_name = self._clean_info_str(getattr(cached_inst, 'name', ''))
-            inst_path = self._clean_info_str(getattr(cached_inst, 'path', ''))
+            inst_name = self._clean_info_str(getattr(inst, 'name', ''))
+            inst_path = self._clean_info_str(getattr(inst, 'path', ''))
             norm_inst_path = self._normalize_target_path(inst_path)
             inst_fingerprint = (inst_serial.lower(), inst_type, inst_name, norm_inst_path)
+            return inst_fingerprint, inst_serial, inst_type, inst_name, inst_path, norm_inst_path
 
-        effective_serial = dev_serial or cfg_serial
-        target = {
-            'serial': effective_serial or inst_serial,
-            'emulator': cfg_emulator or inst_type,
-            'name': cfg_name or inst_name,
-            'path': cfg_path or inst_path,
-        }
-        fingerprint = (
-            is_over_http,
-            dev_serial.lower(),
-            cfg_serial.lower(),
-            cfg_emulator,
-            cfg_name,
-            norm_cfg_path,
-            inst_fingerprint,
-        )
+        def _build_identity(inst):
+            inst_fingerprint, inst_serial, inst_type, inst_name, inst_path, norm_inst_path = _extract_inst_info(inst)
+            target = {
+                'serial': effective_serial or inst_serial,
+                'emulator': cfg_emulator or inst_type,
+                'name': cfg_name or inst_name,
+                'path': cfg_path or inst_path,
+            }
+            fingerprint = (
+                is_over_http,
+                dev_serial.lower(),
+                cfg_serial.lower(),
+                cfg_emulator,
+                cfg_name,
+                norm_cfg_path,
+                inst_fingerprint,
+            )
+            return target, fingerprint, inst_serial, inst_type, inst_name, norm_inst_path
+
+        def _check_inst_mismatch(inst, inst_serial, inst_type, inst_name, norm_inst_path):
+            if inst is None:
+                return None
+            if effective_serial:
+                if hasattr(self, '_serial_matches_instance'):
+                    if not self._serial_matches_instance(effective_serial, inst, configured_name=cfg_name):
+                        return 'instance_serial_mismatch'
+                elif inst_serial and not self._serials_match(
+                    effective_serial, inst_serial, emulator_a=cfg_emulator, emulator_b=inst_type
+                ):
+                    return 'instance_serial_mismatch'
+            if cfg_emulator and inst_type and inst_type != cfg_emulator:
+                return 'instance_emulator_mismatch'
+            if cfg_name and inst_name and inst_name != cfg_name:
+                return 'instance_name_mismatch'
+            if norm_cfg_path and norm_inst_path and norm_inst_path != norm_cfg_path:
+                return 'instance_path_mismatch'
+            return None
+
+        target, fingerprint, inst_serial, inst_type, inst_name, norm_inst_path = _build_identity(cached_inst)
 
         if dev_serial and cfg_serial and not self._serials_match(
             dev_serial, cfg_serial, emulator_a=cfg_emulator, emulator_b=cfg_emulator
@@ -360,21 +382,9 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
         if not is_over_http and not effective_serial:
             return False, 'serial_unconfirmed', target, fingerprint
 
-        if cached_inst is not None:
-            if effective_serial:
-                if hasattr(self, '_serial_matches_instance'):
-                    if not self._serial_matches_instance(effective_serial, cached_inst, configured_name=cfg_name):
-                        return False, 'instance_serial_mismatch', target, fingerprint
-                elif inst_serial and not self._serials_match(
-                    effective_serial, inst_serial, emulator_a=cfg_emulator, emulator_b=inst_type
-                ):
-                    return False, 'instance_serial_mismatch', target, fingerprint
-            if cfg_emulator and inst_type and inst_type != cfg_emulator:
-                return False, 'instance_emulator_mismatch', target, fingerprint
-            if cfg_name and inst_name and inst_name != cfg_name:
-                return False, 'instance_name_mismatch', target, fingerprint
-            if norm_cfg_path and norm_inst_path and norm_inst_path != norm_cfg_path:
-                return False, 'instance_path_mismatch', target, fingerprint
+        mismatch = _check_inst_mismatch(cached_inst, inst_serial, inst_type, inst_name, norm_inst_path)
+        if mismatch is not None:
+            return False, mismatch, target, fingerprint
 
         if is_emulator and not is_over_http:
             matcher = getattr(self, 'emulator_instance_matches_config', None)
@@ -385,6 +395,12 @@ class Screenshot(Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
                 except Exception as e:
                     logger.warning(f'Failed to confirm emulator target: {e}')
                     return False, 'target_check_error', target, fingerprint
+                resolved_inst = self.__dict__.get('emulator_instance')
+                if resolved_inst is not cached_inst:
+                    target, fingerprint, inst_serial, inst_type, inst_name, norm_inst_path = _build_identity(resolved_inst)
+                    mismatch = _check_inst_mismatch(resolved_inst, inst_serial, inst_type, inst_name, norm_inst_path)
+                    if mismatch is not None:
+                        return False, mismatch, target, fingerprint
 
         return True, 'ok', target, fingerprint
 

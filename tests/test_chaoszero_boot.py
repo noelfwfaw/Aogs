@@ -437,3 +437,92 @@ class ChaoszeroBootPassPageTest(unittest.TestCase):
 
         rogue.device.image = load_image(ROGUE_RESUME_SHOT)
         self.assertTrue(rogue.rogue_resume_appear())
+
+    def test_boot_hands_off_rogue_resume_dialog_during_restart_game(self):
+        ui = _new_ui()
+        ui.config.task = 'RestartGame'
+        ui.device.image = load_image(ROGUE_RESUME_SHOT)
+        ui.device.has_cached_image = True
+        ui.tap_point = Mock()
+        ui.ui_page_appear = Mock(return_value=False)
+
+        self.assertTrue(ui.handle_app_boot(allow_rogue_entry=False))
+        ui.tap_point.assert_not_called()
+        ui.device.click.assert_not_called()
+
+    def test_boot_yields_to_rogue_when_non_rogue_task_hits_rogue_resume(self):
+        from module.exception import TaskStop
+
+        ui = _new_ui()
+        ui.config = SimpleNamespace(
+            task='ChaoszeroTwilight',
+            is_task_enabled=Mock(return_value=True),
+            task_delay=Mock(),
+            task_call=Mock(return_value=True),
+            task_stop=Mock(side_effect=TaskStop('yield')),
+        )
+        ui.device.image = load_image(ROGUE_RESUME_SHOT)
+        ui.device.has_cached_image = True
+        ui.tap_point = Mock()
+        ui.ui_page_appear = Mock(return_value=False)
+
+        with self.assertRaises(TaskStop):
+            ui.handle_app_boot(allow_rogue_entry=False)
+
+        ui.config.is_task_enabled.assert_called_once_with('ChaoszeroRogue')
+        ui.config.task_delay.assert_called_once_with(minute=15)
+        ui.config.task_call.assert_called_once_with('ChaoszeroRogue', force_call=False)
+        ui.config.task_stop.assert_called_once()
+        stop_msg = ui.config.task_stop.call_args.args[0]
+        self.assertNotIn('维护', stop_msg)
+        self.assertNotIn('maintenance', stop_msg.lower())
+        ui.tap_point.assert_not_called()
+        ui.device.click.assert_not_called()
+
+    def test_boot_requests_takeover_when_rogue_disabled_on_rogue_resume(self):
+        from module.exception import RequestHumanTakeover
+
+        ui = _new_ui()
+        ui.config = SimpleNamespace(
+            task='ChaoszeroTwilight',
+            is_task_enabled=Mock(return_value=False),
+            task_delay=Mock(),
+            task_call=Mock(return_value=True),
+            task_stop=Mock(),
+        )
+        ui.device.image = load_image(ROGUE_RESUME_SHOT)
+        ui.device.has_cached_image = True
+        ui.tap_point = Mock()
+        ui.ui_page_appear = Mock(return_value=False)
+
+        with self.assertRaises(RequestHumanTakeover):
+            ui.handle_app_boot(allow_rogue_entry=False)
+
+        ui.config.task_call.assert_not_called()
+        ui.config.task_delay.assert_not_called()
+        ui.tap_point.assert_not_called()
+        ui.device.click.assert_not_called()
+
+    def test_boot_requests_takeover_for_goto_main_on_rogue_resume(self):
+        from module.exception import RequestHumanTakeover
+
+        ui = _new_ui()
+        ui.config = SimpleNamespace(
+            task='GotoMain',
+            is_task_enabled=Mock(return_value=True),
+            task_delay=Mock(),
+            task_call=Mock(return_value=True),
+            task_stop=Mock(),
+        )
+        ui.device.image = load_image(ROGUE_RESUME_SHOT)
+        ui.device.has_cached_image = True
+        ui.tap_point = Mock()
+        ui.ui_page_appear = Mock(return_value=False)
+
+        with self.assertRaises(RequestHumanTakeover):
+            ui.handle_app_boot(allow_rogue_entry=False)
+
+        ui.config.task_call.assert_not_called()
+        ui.config.task_delay.assert_not_called()
+        ui.tap_point.assert_not_called()
+        ui.device.click.assert_not_called()

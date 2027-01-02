@@ -860,6 +860,81 @@ class TestNemuScreenshotFallback(unittest.TestCase):
                 self.assertEqual(device._nemu_retry_at, 0.0)
 
     @patch('module.device.screenshot.BackendBridge')
+    @patch('module.device.screenshot.time.monotonic', return_value=1350.0)
+    def test_lazy_emulator_instance_population_does_not_false_trigger_identity_change(self, now, bridge_cls):
+        bridge_cls.return_value = _make_fake_bridge()
+
+        for mode in ('initial_fallback', 'adb_cooldown'):
+            with self.subTest(mode=mode, case='matching_lazy_instance'):
+                device = _make_screenshot_device()
+                _configure_fallback_path(device, mode, now_value=1350.0)
+                device.__dict__.pop('emulator_instance', None)
+                captured = _valid_frame(88)
+                device.screenshot_adb.return_value = captured
+
+                def _lazy_match():
+                    if 'emulator_instance' not in device.__dict__:
+                        device.emulator_instance = SimpleNamespace(
+                            serial=device.serial,
+                            type='MuMuPlayer12',
+                            name='MuMuPlayer-12.0-8',
+                            path='E:/MuMuPlayer-12.0/shell/MuMuPlayer.exe',
+                        )
+                    return True
+
+                device.emulator_instance_matches_config.side_effect = _lazy_match
+                frame = device.screenshot()
+                np.testing.assert_array_equal(frame, captured)
+                device.screenshot_adb.assert_called_once()
+
+            with self.subTest(mode=mode, case='lazy_instance_mutated_during_capture'):
+                device = _make_screenshot_device()
+                _configure_fallback_path(device, mode, now_value=1350.0)
+                device.__dict__.pop('emulator_instance', None)
+                device.image = _valid_frame(44)
+
+                def _lazy_match():
+                    if 'emulator_instance' not in device.__dict__:
+                        device.emulator_instance = SimpleNamespace(
+                            serial=device.serial,
+                            type='MuMuPlayer12',
+                            name='MuMuPlayer-12.0-8',
+                            path='E:/MuMuPlayer-12.0/shell/MuMuPlayer.exe',
+                        )
+                    return True
+
+                def _adb_mutate_instance():
+                    device.emulator_instance.name = 'MuMuPlayer-12.0-9'
+                    return _valid_frame(99)
+
+                device.emulator_instance_matches_config.side_effect = _lazy_match
+                device.screenshot_adb.side_effect = _adb_mutate_instance
+                with self.assertRaises(RequestHumanTakeover):
+                    device.screenshot()
+                self.assertIsNone(device.image)
+
+            with self.subTest(mode=mode, case='lazy_instance_mismatches_config_before_capture'):
+                device = _make_screenshot_device()
+                _configure_fallback_path(device, mode, now_value=1350.0)
+                device.__dict__.pop('emulator_instance', None)
+                device.image = _valid_frame(45)
+
+                def _lazy_match_mismatch():
+                    device.emulator_instance = SimpleNamespace(
+                        serial=device.serial,
+                        type='MuMuPlayer12',
+                        name='MuMuPlayer-12.0-9',
+                        path='E:/MuMuPlayer-12.0/shell/MuMuPlayer.exe',
+                    )
+                    return True
+
+                device.emulator_instance_matches_config.side_effect = _lazy_match_mismatch
+                with self.assertRaises(RequestHumanTakeover):
+                    device.screenshot()
+                device.screenshot_adb.assert_not_called()
+                self.assertIsNone(device.image)
+
+    @patch('module.device.screenshot.BackendBridge')
     @patch('module.device.screenshot.time.monotonic', return_value=1400.0)
     def test_closing_flag_rejected_before_and_during_capture_for_initial_and_cooldown(self, now, bridge_cls):
         bridge_cls.return_value = _make_fake_bridge()
