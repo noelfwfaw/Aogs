@@ -591,6 +591,7 @@ class RogueSparkAlasioAPITest(unittest.TestCase):
             'sub-cooking',
             'RogueCookingDish1', 'RogueCookingDish2', 'RogueCookingPriority',
             'RogueCookingSlot1', 'RogueCookingSlot2', 'RogueCookingSlot3',
+            'RogueWorkshopEnable', 'RogueWorkshopDispatch', 'RogueCookingAutoLearn',
             'sub-memory',
             'RogueSeasonMemoryCard', 'RogueSeasonMemoryMember', 'RogueSeasonMemoryFallbackMember',
             'sec-inrun',

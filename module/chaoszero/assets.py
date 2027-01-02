@@ -111,6 +111,13 @@ TWILIGHT_SUPPORT_CONFIRM_2 = Button(area={'chaoszero': (225, 638, 405, 676)}, co
 TWILIGHT_SUPPORT_EMPTY_1 = Button(area={'chaoszero': (52, 138, 102, 188)}, color={'chaoszero': (222, 223, 226)}, button={'chaoszero': (52, 138, 102, 188)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_SUPPORT_EMPTY_1.png'})
 TWILIGHT_SUPPORT_EMPTY_2 = Button(area={'chaoszero': (1188, 138, 1238, 188)}, color={'chaoszero': (203, 211, 218)}, button={'chaoszero': (1188, 138, 1238, 188)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_SUPPORT_EMPTY_2.png'})
 TWILIGHT_VICTORY = Button(area={'chaoszero': (555, 145, 725, 195)}, color={'chaoszero': (63, 72, 111)}, button={'chaoszero': (555, 145, 725, 195)}, file={'chaoszero': './assets/chaoszero/chaoszero/TWILIGHT_VICTORY.png'})
+WORKSHOP_COOK_LEARN_BTN = Button(area={'chaoszero': (892, 634, 998, 672)}, color={'chaoszero': (50, 98, 84)}, button={'chaoszero': (892, 634, 998, 672)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_COOK_LEARN_BTN.png'})
+WORKSHOP_COOK_RESEARCH_DONE = Button(area={'chaoszero': (153, 355, 237, 377)}, color={'chaoszero': (99, 122, 98)}, button={'chaoszero': (153, 355, 237, 377)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_COOK_RESEARCH_DONE.png'})
+WORKSHOP_COOK_UNLEARNED = Button(area={'chaoszero': (984, 496, 1158, 530)}, color={'chaoszero': (50, 71, 64)}, button={'chaoszero': (984, 496, 1158, 530)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_COOK_UNLEARNED.png'})
+WORKSHOP_DISPATCH_IN_PROGRESS = Button(area={'chaoszero': (326, 158, 444, 186)}, color={'chaoszero': (38, 108, 84)}, button={'chaoszero': (326, 158, 444, 186)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_DISPATCH_IN_PROGRESS.png'})
+WORKSHOP_DISPATCH_TITLE = Button(area={'chaoszero': (100, 16, 224, 54)}, color={'chaoszero': (61, 67, 68)}, button={'chaoszero': (100, 16, 224, 54)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_DISPATCH_TITLE.png'})
+WORKSHOP_PROGRESS_TITLE = Button(area={'chaoszero': (100, 16, 224, 54)}, color={'chaoszero': (57, 69, 67)}, button={'chaoszero': (100, 16, 224, 54)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_PROGRESS_TITLE.png'})
+WORKSHOP_TITLE = Button(area={'chaoszero': (100, 16, 224, 54)}, color={'chaoszero': (28, 39, 41)}, button={'chaoszero': (100, 16, 224, 54)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_TITLE.png'})
 
 from module.chaoszero.asset_overrides import (
     ANNOUNCE_CLOSE,
@@ -216,4 +223,8 @@ from module.chaoszero.asset_overrides import (
     SIM_RESUME,
     TRAINING_TITLE,
     WEEKLY_TITLE,
+    WORKSHOP_COOK_BTN,
+    WORKSHOP_DISPATCH_BTN,
+    WORKSHOP_ENTRY,
+    WORKSHOP_PROGRESS_BTN,
 )

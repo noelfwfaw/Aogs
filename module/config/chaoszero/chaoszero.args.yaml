@@ -206,6 +206,9 @@ ChaoszeroRogue:
     RogueCookingSlot3:
       value: 兩者都要
       option: *rogue_cooking_slots
+    RogueWorkshopEnable: true
+    RogueWorkshopDispatch: true
+    RogueCookingAutoLearn: true
     RogueSeasonMemoryCard:
       value: 記憶：壓抑
       option:

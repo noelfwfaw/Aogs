@@ -104,6 +104,9 @@ class ChaoszeroRogue(a.GroupBase):
     RogueCookingSlot1: LITERAL_ChaoszeroRogue_RogueCookingSlot1 = '兩者都要'
     RogueCookingSlot2: LITERAL_ChaoszeroRogue_RogueCookingSlot1 = '兩者都要'
     RogueCookingSlot3: LITERAL_ChaoszeroRogue_RogueCookingSlot1 = '兩者都要'
+    RogueWorkshopEnable: bool = True
+    RogueWorkshopDispatch: bool = True
+    RogueCookingAutoLearn: bool = True
     RogueSeasonMemoryCard: LITERAL_ChaoszeroRogue_RogueSeasonMemoryCard = '記憶：壓抑'
     RogueSeasonMemoryMember: LITERAL_ChaoszeroRogue_RogueMember = 1
     RogueSeasonMemoryFallbackMember: LITERAL_ChaoszeroRogue_RogueMember = 1

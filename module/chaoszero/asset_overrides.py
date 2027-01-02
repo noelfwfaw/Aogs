@@ -207,3 +207,11 @@ SIM_RESUME = Button(area={'chaoszero': (515, 298, 762, 331)}, color={'chaoszero'
 TRAINING_TITLE = Button(area={'chaoszero': (102, 14, 212, 54)}, color={'chaoszero': (82, 85, 92)}, button={'chaoszero': (102, 14, 212, 54)}, file={'chaoszero': './assets/chaoszero/chaoszero/TRAINING_TITLE.png'})
 
 WEEKLY_TITLE = Button(area={'chaoszero': (144, 66, 246, 98)}, color={'chaoszero': (195, 193, 197)}, button={'chaoszero': (144, 66, 246, 98)}, file={'chaoszero': './assets/chaoszero/chaoszero/WEEKLY_TITLE.png'})
+
+WORKSHOP_COOK_BTN = Button(area={'chaoszero': (852, 345, 964, 380)}, color={'chaoszero': (88, 148, 131)}, button={'chaoszero': (762, 325, 826, 392)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_COOK_BTN.png'})
+
+WORKSHOP_DISPATCH_BTN = Button(area={'chaoszero': (450, 322, 560, 355)}, color={'chaoszero': (93, 152, 136)}, button={'chaoszero': (355, 305, 425, 370)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_DISPATCH_BTN.png'})
+
+WORKSHOP_ENTRY = Button(area={'chaoszero': (1042, 92, 1154, 125)}, color={'chaoszero': (120, 137, 127)}, button={'chaoszero': (1174, 88, 1246, 154)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_ENTRY.png'})
+
+WORKSHOP_PROGRESS_BTN = Button(area={'chaoszero': (130, 660, 240, 695)}, color={'chaoszero': (46, 101, 88)}, button={'chaoszero': (42, 618, 114, 686)}, file={'chaoszero': './assets/chaoszero/chaoszero/WORKSHOP_PROGRESS_BTN.png'})

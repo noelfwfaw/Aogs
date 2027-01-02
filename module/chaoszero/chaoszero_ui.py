@@ -51,7 +51,8 @@ from module.chaoszero.assets import (ANNOUNCE_CLOSE, ARK_TITLE, ARK_WAR_AUTO, AR
                                      ROGUE_TEAM_MODE, ROGUE_TEAM_MODE_DARK,
                                      SIM_PAGE, SIM_RESUME, SIM_TITLE, TEAM_TITLE, TRAINING_TABS, TRAINING_TITLE,
                                      TWILIGHT_MAP_TITLE, TWILIGHT_MODE_ENTRY, TWILIGHT_REWARD_TITLE,
-                                     TWILIGHT_SAVE_TITLE, TWILIGHT_STAGE_CONFIG)
+                                     TWILIGHT_SAVE_TITLE, TWILIGHT_STAGE_CONFIG,
+                                     WORKSHOP_DISPATCH_TITLE, WORKSHOP_PROGRESS_TITLE, WORKSHOP_TITLE)
 from module.chaoszero.maintenance import Maintenance
 from module.chaoszero.page import page_cafe, page_main
 from module.exception import GameStuckError, RequestHumanTakeover
@@ -474,6 +475,14 @@ class ChaoszeroUI(Maintenance, UI):
                 if back.reached():
                     back.reset()
                     logger.info('At the 卡厄思 entry page, tap the back arrow')
+                    self.device.click(CHAOSZERO_BACK)
+
+            elif (self.appear(WORKSHOP_TITLE, offset=(20, 20), similarity=0.88)
+                    or self.appear(WORKSHOP_DISPATCH_TITLE, offset=(20, 20), similarity=0.88)
+                    or self.appear(WORKSHOP_PROGRESS_TITLE, offset=(20, 20), similarity=0.88)):
+                if back.reached():
+                    back.reset()
+                    logger.info('Inside Season Workshop, tap the back arrow')
                     self.device.click(CHAOSZERO_BACK)
 
             # 游戏停在模擬那几张页里（上一个任务退出时留的、或者手动点进去的）：

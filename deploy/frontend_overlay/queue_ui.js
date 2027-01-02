@@ -3657,12 +3657,12 @@
       meditate: findRogueAnchorRow(rowsHit.nativeRows, ['冥想重掷', 'Meditation rerolls'], 10),
       member: findRogueAnchorRow(rowsHit.nativeRows, ['人物灵光优先位', 'Preferred slot for character flash'], 12),
       cooking: findRogueAnchorRow(rowsHit.nativeRows, ['目标料理 1（书签 1）', 'Target Dish 1 (Bookmark 1)'], 15),
-      memory: findRogueAnchorRow(rowsHit.nativeRows, ['赛季第二层刻印记忆卡牌', 'Season floor-2 engraved memory card'], 21),
-      route: findRogueAnchorRow(rowsHit.nativeRows, ['路线偏好', 'Route preference'], 24),
-      equip: findRogueAnchorRow(rowsHit.nativeRows, ['装备分配与优先级', 'Equipment assignment and priority'], 28),
-      fateMain: findRogueAnchorRow(rowsHit.nativeRows, ['第一面命运', 'First map fates'], 29),
-      eventPick: findRogueAnchorRow(rowsHit.nativeRows, ['按配置自动选择事件', 'Choose events from rules'], 31),
-      stopBeacon: findRogueAnchorRow(rowsHit.nativeRows, ['提前撤退航点', 'Retreat at waypoint'], 32),
+      memory: findRogueAnchorRow(rowsHit.nativeRows, ['赛季第二层刻印记忆卡牌', 'Season floor-2 engraved memory card'], 24),
+      route: findRogueAnchorRow(rowsHit.nativeRows, ['路线偏好', 'Route preference'], 27),
+      equip: findRogueAnchorRow(rowsHit.nativeRows, ['装备分配与优先级', 'Equipment assignment and priority'], 31),
+      fateMain: findRogueAnchorRow(rowsHit.nativeRows, ['第一面命运', 'First map fates'], 32),
+      eventPick: findRogueAnchorRow(rowsHit.nativeRows, ['按配置自动选择事件', 'Choose events from rules'], 34),
+      stopBeacon: findRogueAnchorRow(rowsHit.nativeRows, ['提前撤退航点', 'Retreat at waypoint'], 35),
     } : null;
 
     const canInline = !!(

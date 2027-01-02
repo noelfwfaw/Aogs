@@ -457,6 +457,27 @@
         "value": "兩者都要",
         "option": ["兩者都要", "料理1", "料理2", "不要"]
       },
+      "RogueWorkshopEnable": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueWorkshopEnable",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueWorkshopDispatch": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueWorkshopDispatch",
+        "dt": "checkbox",
+        "value": true
+      },
+      "RogueCookingAutoLearn": {
+        "task": "ChaoszeroRogue",
+        "group": "ChaoszeroRogue",
+        "arg": "RogueCookingAutoLearn",
+        "dt": "checkbox",
+        "value": true
+      },
       "RogueSeasonMemoryCard": {
         "task": "ChaoszeroRogue",
         "group": "ChaoszeroRogue",

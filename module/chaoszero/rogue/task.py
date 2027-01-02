@@ -49,8 +49,9 @@ from module.chaoszero.rogue.events import SEASON_WORLDS
 from module.chaoszero.ocr import ChaoszeroOcr
 from module.chaoszero.rogue.save_cap import RogueSaveCap
 from module.chaoszero.rogue.treatment import CURE_APPROVE_POINT, CURE_BACK_POINT, RogueTreatment
+from module.chaoszero.rogue.workshop import RogueWorkshop
 from module.config.utils import filepath_config
-from module.exception import RequestHumanTakeover, TaskFailed
+from module.exception import GameStuckError, RequestHumanTakeover, TaskFailed
 from module.log_retention import prune_diagnostics
 from module.logger import logger
 
@@ -669,7 +670,9 @@ STUCK_SAMPLES = 12
 STUCK_STATES = 2
 
 
-class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, RogueCooking, ChaoszeroUI):
+class ChaoszeroRogue(
+    RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, RogueCooking, RogueWorkshop, ChaoszeroUI,
+):
     """卡厄思肉鸽：进本 → 推进到底 → 回主界面。"""
 
     # 卡牌形态库、逐行 OCR、事件库，第一次用到时才建（读 gzip + 加载模型都要时间）
@@ -2083,6 +2086,8 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         if not self.rogue_quit(timeout=300, discard_saves=True):
             logger.warning('Spark reroll retreat did not reach the lobby or team, stop for review')
             self.stopped_by_stuck = True
+        else:
+            self._spark_restarted = True
         return True
 
     def rogue_god_pick(self):
@@ -5531,6 +5536,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
         self.event_badge_node = None
         self.event_badge_tries = 0
         self.event_badge_wait = Timer(0)
+        self._spark_restarted = False
         self.rogue_cook_reset_run()
         self.template_cache = {}
         self.fate_tries = 0
@@ -6959,6 +6965,26 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             return 1
         return index if 1 <= index <= 3 else 1
 
+    def _run_post_rogue_workshop(self):
+        """Run Season Workshop post-rogue routine after a completed Season Chaos run."""
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if getattr(rogue_cfg, 'RogueWorld', '') not in SEASON_WORLDS:
+            return
+        enable = getattr(rogue_cfg, 'RogueWorkshopEnable', False)
+        if not (isinstance(enable, (bool, int)) and enable):
+            return
+        if getattr(self, '_spark_restarted', False):
+            logger.info('Floor-1 spark-check abort, skip Season Workshop this round')
+            return
+        try:
+            self.rogue_workshop_run()
+        except (GameStuckError, RequestHumanTakeover):
+            raise
+        except Exception as error:
+            logger.warning('Season Workshop failed transiently, continue Rogue loop: %s' % error)
+            if not self.rogue_outside_appear():
+                self.handle_app_boot(allow_rogue_entry=True)
+
     # ---------------------------------------------------------------- 入口
 
     @alasio_task('ChaoszeroRogue')
@@ -7058,6 +7084,7 @@ class ChaoszeroRogue(RogueEntry, RogueSaveCap, RogueTreatment, RogueEventUI, Rog
             # 治完继续刷就行，对产出没有影响（用户确认）。
             if self.config.ChaoszeroRogue.RogueCure and self.rogue_crash_appear():
                 self.rogue_crash_handle()
+            self._run_post_rogue_workshop()
             if not limit or runs < limit:
                 from module.scheduler.emulator_queue import should_yield_emulator
                 if should_yield_emulator(self.config.config_name):

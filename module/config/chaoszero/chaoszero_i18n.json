@@ -782,6 +782,36 @@
         }
       }
     },
+    "RogueWorkshopEnable": {
+      "zh-CN": {
+        "name": "肉鸽结束后自动处理赛季工坊",
+        "help": "仅在赛季卡厄思结束后自动进入工坊：领奖并读取工坊进度任务，有「在工坊烹饪 N 次」时优先用未完成研究的料理在工坊料理台完成，有指定料理制作任务时自动把料理书签切换为目标料理交由肉鸽自动刷取。"
+      },
+      "en-US": {
+        "name": "Auto Season Workshop after rogue",
+        "help": "After each Season Chaos run, automatically enters the Workshop to claim/read progress missions, cooks unresearched dishes for workshop-cooking missions, and syncs dish bookmarks for dish-crafting missions."
+      }
+    },
+    "RogueWorkshopDispatch": {
+      "zh-CN": {
+        "name": "工坊每日材料派遣",
+        "help": "开启赛季工坊后生效。每天在 02:00（UTC+8）刷新后检查一次材料派遣，自动领取产出并重新派遣；当日完成后不再重复进入。"
+      },
+      "en-US": {
+        "name": "Daily Workshop material dispatch",
+        "help": "Active when Season Workshop is enabled. Checks Material Dispatch once per day after the 02:00 (UTC+8) reset to claim and re-dispatch."
+      }
+    },
+    "RogueCookingAutoLearn": {
+      "zh-CN": {
+        "name": "制作料理时自动学习未知料理",
+        "help": "进入工坊或局内休息点的「製作料理」页面时，如果食谱点数足够，自动选中并学习尚未习得的未知料理。"
+      },
+      "en-US": {
+        "name": "Auto-learn unknown dishes",
+        "help": "When visiting the Cooking screen in the Workshop or rogue rest points, automatically learns unlearned recipes whenever enough recipe points are available."
+      }
+    },
     "RogueSeasonMemoryCard": {
       "zh-CN": {
         "name": "赛季第二层刻印记忆卡牌",

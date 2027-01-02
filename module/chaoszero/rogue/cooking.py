@@ -21,10 +21,14 @@ from module.chaoszero.assets import (
     ROGUE_MATERIAL_DETAIL, ROGUE_REST_COOK, ROGUE_SAVE_MATERIAL,
 )
 from module.chaoszero.rogue import DATA_DIR, cards as rogue_cards
+from module.chaoszero.rogue.workshop_state import (
+    decrement_mission_dish, get_mission_dishes, workshop_state_path,
+)
 from module.logger import logger
 
 DISHES_FILE = DATA_DIR / 'rogue_dishes.json'
 GATHER_MAG_FILE = './assets/chaoszero/chaoszero/ROGUE_GATHER_MAG.png'
+_DISH_CATALOG_CACHE = None
 _DISH_NAMES_CACHE = None
 _GATHER_MAG_CACHE = None
 
@@ -132,19 +136,31 @@ DISH_AUTO_VALUES = ('', '自動', '自动', 'Auto') + DISH_NONE_VALUES
 DISH_MATCH_MIN = 0.55
 
 
+def load_dish_catalog():
+    """Return the full list of Season Chaos dish dicts from `rogue_dishes.json`."""
+    global _DISH_CATALOG_CACHE
+    if _DISH_CATALOG_CACHE is None:
+        items = []
+        if os.path.exists(str(DISHES_FILE)):
+            with open(str(DISHES_FILE), 'r', encoding='utf-8') as handle:
+                payload = json.load(handle)
+            for item in payload.get('dishes') or ():
+                if isinstance(item, dict) and (item.get('name') or '').strip():
+                    items.append(item)
+        _DISH_CATALOG_CACHE = tuple(items)
+    return list(_DISH_CATALOG_CACHE)
+
+
 def load_dish_names():
     """Return the official ordered tuple of Season Chaos dish names."""
     global _DISH_NAMES_CACHE
     if _DISH_NAMES_CACHE is not None:
         return _DISH_NAMES_CACHE
     names = []
-    if os.path.exists(str(DISHES_FILE)):
-        with open(str(DISHES_FILE), 'r', encoding='utf-8') as handle:
-            payload = json.load(handle)
-        for item in payload.get('dishes') or ():
-            name = (item.get('name') or '').strip()
-            if name and name not in names:
-                names.append(name)
+    for item in load_dish_catalog():
+        name = (item.get('name') or '').strip()
+        if name and name not in names:
+            names.append(name)
     _DISH_NAMES_CACHE = tuple(names)
     return _DISH_NAMES_CACHE
 
@@ -269,11 +285,13 @@ class RogueCooking:
         self.cook_enter_tries = 0
         self.cook_cooldown = Timer(1, count=1)
         self.cook_filter_toggled = False
+        self.cook_learn_checked = False
         self.cook_crafts = 0
         self.cook_done_here = False
         self.cook_scrolls = 0
         self.cook_craft_wait = Timer(0)
         self.cook_last_crafted_dish = None
+        self.cook_mission_craft_pending = None
         self.cook_hide_confirm_clicked = False
         self.cook_assign_card = None
         self.cook_assign_pending_slot = None
@@ -292,9 +310,11 @@ class RogueCooking:
         self.cook_enter_tries = 0
         self.cook_cooldown = Timer(0)
         self.cook_filter_toggled = False
+        self.cook_learn_checked = False
         self.cook_crafts = 0
         self.cook_done_here = False
         self.cook_scrolls = 0
+        self.cook_mission_craft_pending = None
 
     def _cook_load_state(self):
         if not hasattr(self, 'rogue_state_load') or not isinstance(getattr(self.config, 'config_name', None), str):
@@ -375,9 +395,47 @@ class RogueCooking:
             return SLOT_PREF_DISH2
         return SLOT_PREF_BOTH
 
-    def rogue_cooking_any_wanted(self):
+    def _cook_cfg_bool(self, attr, default=False):
+        rogue_cfg = getattr(getattr(self, 'config', None), 'ChaoszeroRogue', None)
+        if rogue_cfg is None:
+            return default
+        val = getattr(rogue_cfg, attr, default)
+        return bool(val) if isinstance(val, (bool, int)) else default
+
+    def rogue_workshop_mission_dishes(self):
+        """Return up to 2 deduplicated active Season Workshop mission dish names."""
+        if not self._cook_cfg_bool('RogueWorkshopEnable', False):
+            return []
+        path = workshop_state_path(getattr(self, 'config', None))
+        if not path:
+            return []
+        dishes = []
+        for entry in get_mission_dishes(path) or ():
+            if not isinstance(entry, dict):
+                continue
+            try:
+                remaining = int(entry.get('remaining', 0) or 0)
+            except (TypeError, ValueError):
+                remaining = 0
+            if remaining <= 0:
+                continue
+            raw_name = str(entry.get('dish', '') or '').strip()
+            if not raw_name:
+                continue
+            dish = match_dish_name(raw_name) or raw_name
+            if dish not in dishes:
+                dishes.append(dish)
+            if len(dishes) >= 2:
+                break
+        return dishes
+
+    def rogue_cooking_any_slot_wanted(self):
         """Whether at least one party slot wants any dish card."""
         return any(self.rogue_cooking_slot_pref(s) != SLOT_PREF_NONE for s in (1, 2, 3))
+
+    def rogue_cooking_any_wanted(self):
+        """Whether any party slot wants a dish card or a Workshop mission needs crafting."""
+        return self.rogue_cooking_any_slot_wanted() or bool(self.rogue_workshop_mission_dishes())
 
     def _cook_raw_dish_cfg(self):
         rogue_cfg = getattr(self.config, 'ChaoszeroRogue', None)
@@ -407,12 +465,14 @@ class RogueCooking:
         return d1, d2
 
     def rogue_cooking_targets(self):
-        """Return configured target dishes (up to 2) needed by at least one party slot."""
+        """Return target dishes (up to 2), prioritizing active Workshop mission dishes."""
+        targets = list(self.rogue_workshop_mission_dishes()[:2])
         raw1, raw2 = self._cook_raw_dish_cfg()
         need1 = any(self.rogue_cooking_slot_pref(s) in (SLOT_PREF_BOTH, SLOT_PREF_DISH1) for s in (1, 2, 3))
         need2 = any(self.rogue_cooking_slot_pref(s) in (SLOT_PREF_BOTH, SLOT_PREF_DISH2) for s in (1, 2, 3))
-        targets = []
         for raw, needed in ((raw1, need1), (raw2, need2)):
+            if len(targets) >= 2:
+                break
             if not needed or raw in DISH_AUTO_VALUES:
                 continue
             matched = match_dish_name(raw) or raw
@@ -453,8 +513,8 @@ class RogueCooking:
         return (raw1 not in DISH_NONE_VALUES) or (raw2 not in DISH_NONE_VALUES)
 
     def rogue_cooking_needed_dishes(self):
-        """Return deduplicated dishes still below Mythic (`3`) on wanted slots, in slot priority order."""
-        needed = []
+        """Return deduplicated Workshop mission dishes plus dishes below Mythic on wanted slots."""
+        needed = list(self.rogue_workshop_mission_dishes())
         slots_state = getattr(self, 'cook_slot_dishes', {}) or {}
         for slot in self.rogue_cooking_priority():
             have = slots_state.get(slot, {})
@@ -882,15 +942,75 @@ class RogueCooking:
             })
         return rows
 
+    def _cook_filter_is_on(self, image=None):
+        """Whether the `僅顯示可製作的料理` checkbox is currently checked."""
+        if image is None:
+            image = self.device.image
+        if image is None or image.ndim < 3:
+            return False
+        x1, y1, x2, y2 = COOK_FILTER_BOX_AREA
+        return float(image[y1:y2, x1:x2, 1].mean()) >= 90.0
+
+    def _cook_toggle_filter(self, enable=True, image=None):
+        """Toggle `僅顯示可製作的料理` if its state differs from `enable`. Returns True if tapped."""
+        if self._cook_filter_is_on(image) == bool(enable):
+            return False
+        logger.info('Enable 僅顯示可製作的料理 filter' if enable else 'Disable 僅顯示可製作的料理 filter')
+        self.tap_point(*COOK_FILTER_BOX_POINT, name='ROGUE_COOK_FILTER')
+        return True
+
+    def _cook_confirm_mission_craft(self, dish=None):
+        """Decrement persisted Workshop mission count once a pending mission craft is confirmed."""
+        pending = getattr(self, 'cook_mission_craft_pending', None)
+        if not pending:
+            return
+        pending_dish, _ = pending
+        target = dish if (dish and dish == pending_dish) else pending_dish
+        self.cook_mission_craft_pending = None
+        if not self._cook_cfg_bool('RogueWorkshopEnable', False):
+            return
+        path = workshop_state_path(getattr(self, 'config', None))
+        if path and target:
+            logger.info('Workshop mission dish crafted: %s (-1)' % target)
+            decrement_mission_dish(path, target, 1)
+
+    def _cook_reconcile_pending_craft(self, rows):
+        """Confirm or discard a pending mission craft after returning directly to `製作料理`."""
+        pending = getattr(self, 'cook_mission_craft_pending', None)
+        if not pending:
+            return
+        pending_dish, prev_count = pending
+        match_row = next((r for r in rows if r['dish'] == pending_dish), None)
+        cur_count = match_row['count'] if match_row else 0
+        if cur_count < prev_count:
+            self._cook_confirm_mission_craft(pending_dish)
+        else:
+            self.cook_mission_craft_pending = None
+
     def _cook_leave_page(self):
         self.cook_visited_rest = True
         self.cook_done_here = True
         self.cook_filter_toggled = False
+        self.cook_learn_checked = False
+        self.cook_mission_craft_pending = None
         logger.info('Finished cooking at this rest point, return to 派遣支援所')
         self.tap_point(*COOK_BACK_POINT, name='ROGUE_COOK_BACK')
 
+    def _cook_start_craft(self, pick, crafts, needed):
+        """Trigger crafting for selected row `pick` and arm pending Workshop mission tracking."""
+        self.cook_crafts = crafts + 1
+        self.cook_last_crafted_dish = pick['dish']
+        if pick['dish'] in self.rogue_workshop_mission_dishes():
+            self.cook_mission_craft_pending = (pick['dish'], max(1, int(pick.get('count', 1))))
+        else:
+            self.cook_mission_craft_pending = None
+        self.cook_craft_wait = Timer(3.0, count=1).start()
+        logger.info('Craft %s toward Mythic (%s/%s, needed=%s)'
+                    % (pick['dish'], self.cook_crafts, COOK_MAX_CRAFTS_PER_VISIT, needed))
+        self.tap_point(*COOK_CRAFT_BTN_POINT, name='ROGUE_COOK_CRAFT')
+
     def handle_rogue_cook_page(self, press):
-        """Craft target dishes up to Mythic (`3`) in party-slot priority order."""
+        """Craft mission dishes and target dishes up to Mythic (`3`) in slot priority order."""
         if not self.rogue_cook_page_appear():
             return False
         if not press.reached() or not getattr(self, 'cook_craft_wait', Timer(0)).reached():
@@ -904,18 +1024,21 @@ class RogueCooking:
             self._cook_leave_page()
             return True
 
+        if (not getattr(self, 'cook_learn_checked', False)
+                and self._cook_cfg_bool('RogueCookingAutoLearn', False)
+                and hasattr(self, 'rogue_cook_learn_unknown')):
+            self.cook_learn_checked = True
+            self.rogue_cook_learn_unknown(in_workshop=False)
+            return True
+
         image = self.device.image
-        # Step 1: Turn on `僅顯示可製作的料理` once so craftable dishes jump to the top rows.
-        # shortcut: checked checkbox threshold inferred from unchecked dark fill (G=63), guarded to toggle at most once per visit
         if not getattr(self, 'cook_filter_toggled', False):
             self.cook_filter_toggled = True
-            x1, y1, x2, y2 = COOK_FILTER_BOX_AREA
-            if float(image[y1:y2, x1:x2, 1].mean()) < 90:
-                logger.info('Enable 僅顯示可製作的料理 filter')
-                self.tap_point(*COOK_FILTER_BOX_POINT, name='ROGUE_COOK_FILTER')
+            if self._cook_toggle_filter(True, image):
                 return True
 
         rows = self._cook_scan_rows(image)
+        self._cook_reconcile_pending_craft(rows)
         if not getattr(self, 'cook_active_dishes', []):
             bookmarked = [r['dish'] for r in rows if r['dish'] and r['bookmarked']]
             if bookmarked:
@@ -954,12 +1077,7 @@ class RogueCooking:
         pick = wanted[0]
         sel = next((r for r in craftable if r['selected']), None)
         if sel and sel['idx'] == pick['idx'] and lit:
-            self.cook_crafts = crafts + 1
-            self.cook_last_crafted_dish = pick['dish']
-            self.cook_craft_wait = Timer(3.0, count=1).start()
-            logger.info('Craft %s toward Mythic (%s/%s, needed=%s)'
-                        % (pick['dish'], self.cook_crafts, COOK_MAX_CRAFTS_PER_VISIT, needed))
-            self.tap_point(*COOK_CRAFT_BTN_POINT, name='ROGUE_COOK_CRAFT')
+            self._cook_start_craft(pick, crafts, needed)
             return True
 
         logger.info('Select craftable dish %s (priority order=%s)' % (pick['dish'], needed))
@@ -994,6 +1112,8 @@ class RogueCooking:
         reader = self._cook_reader()
         dish = (match_dish_name(reader.read_name(image, ASSIGN_CARD_NAME_AREA, scale=2, raw=True))
                 or getattr(self, 'cook_last_crafted_dish', None))
+        if getattr(self, 'cook_mission_craft_pending', None):
+            self._cook_confirm_mission_craft(dish)
         rarity = detect_card_rarity(image, ASSIGN_CARD_NAME_AREA)
         card_key = (dish, rarity)
         if getattr(self, 'cook_assign_card', None) != card_key:
@@ -1067,7 +1187,7 @@ class RogueCooking:
         press.reset()
         self.device.click_record_clear()
 
-        if not self.rogue_cooking_any_wanted():
+        if not self.rogue_cooking_any_slot_wanted():
             logger.info('All slots set to 不要 -> skip dish upgrade')
             self.cook_upgrade_pending = None
             self.tap_point(*SECONDARY_SKIP_POINT, name='ROGUE_COOK_UPGRADE_SKIP')
