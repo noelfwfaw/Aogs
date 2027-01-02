@@ -47,7 +47,7 @@
 .aogs-q-running-name {
   min-width: 0;
   flex: 1;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 600;
   color: var(--foreground);
   white-space: nowrap;
@@ -57,7 +57,7 @@
 
 .aogs-q-pill {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 600;
   line-height: 1;
   padding: 2.5px 5px;
@@ -120,7 +120,7 @@
 .aogs-q-row-name {
   min-width: 0;
   flex: 1;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--foreground);
   white-space: nowrap;
   overflow: hidden;
@@ -129,13 +129,13 @@
 
 .aogs-q-row-time {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--muted-foreground);
   white-space: nowrap;
 }
 
 .aogs-q-empty {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted-foreground);
   text-align: center;
   padding: 10px 4px;
@@ -175,7 +175,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: var(--muted-foreground);
   flex-wrap: wrap;
 }
@@ -215,7 +215,7 @@
   border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
   background: var(--card);
   color: var(--primary);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 600;
   padding: 4px 8px;
   border-radius: 7px;
@@ -246,7 +246,7 @@
   position: absolute;
   top: 6px;
   right: 10px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 600;
   color: var(--primary);
   opacity: 0.72;
@@ -303,13 +303,13 @@
 
 .aogs-q-modal-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 700;
   color: var(--foreground);
 }
 
 .aogs-q-state-badge {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 99px;
@@ -336,7 +336,7 @@
 }
 
 .aogs-q-modal-meta {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted-foreground);
 }
 
@@ -347,7 +347,7 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 20px;
+  font-size: 1.25rem;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -394,7 +394,7 @@
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.14s ease;
@@ -412,7 +412,7 @@
 }
 
 .aogs-q-tab-cnt {
-  font-size: 11px;
+  font-size: 0.6875rem;
   opacity: 0.85;
 }
 
@@ -425,7 +425,7 @@
   border: 1px solid var(--input);
   background: var(--card);
   color: var(--foreground);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   outline: none;
 }
 
@@ -441,7 +441,7 @@
 }
 
 .aogs-q-game-chip {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   padding: 2px 8px;
   border-radius: 99px;
@@ -484,7 +484,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--muted-foreground);
   padding: 0 2px;
@@ -530,14 +530,14 @@
 .aogs-q-idx {
   width: 28px;
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   color: var(--muted-foreground);
 }
 
 .aogs-q-game-tag {
   flex-shrink: 0;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 5px;
@@ -628,7 +628,7 @@
 .aogs-q-item-name {
   min-width: 0;
   flex: 1;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--foreground);
   white-space: nowrap;
@@ -641,20 +641,20 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted-foreground);
   white-space: nowrap;
 }
 
 .aogs-q-rel {
-  font-size: 11px;
+  font-size: 0.6875rem;
   opacity: 0.85;
 }
 
 .aogs-q-modal-empty {
   padding: 36px 16px;
   text-align: center;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--muted-foreground);
 }
 
@@ -682,7 +682,7 @@
   color: #b91c1c;
   border-radius: 8px;
   padding: 5px 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -705,7 +705,7 @@
   background: transparent;
   color: var(--muted-foreground);
   padding: 6px 10px 8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   cursor: pointer;
 }
@@ -731,7 +731,7 @@
 }
 
 .aogs-q-card-title {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -746,7 +746,7 @@
 }
 
 .aogs-q-card-subhead {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--foreground);
 }
@@ -763,7 +763,7 @@
 }
 
 .aogs-q-alert-title {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: #b91c1c;
 }
@@ -773,7 +773,7 @@
 }
 
 .aogs-q-alert-reason {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--foreground);
   margin-top: 2px;
 }
@@ -789,11 +789,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .aogs-q-kv-text {
-  font-size: 12px;
+  font-size: 0.75rem;
   word-break: break-word;
 }
 
@@ -802,20 +802,20 @@
   align-self: flex-start;
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   background: color-mix(in srgb, var(--primary) 16%, transparent);
   color: var(--primary);
 }
 
 .aogs-q-muted {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted-foreground);
   word-break: break-word;
 }
 
 .aogs-q-status-note {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--primary);
 }
 
@@ -824,7 +824,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .aogs-q-num-input {
@@ -834,7 +834,7 @@
   border: 1px solid var(--border);
   background: var(--background);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .aogs-q-member-grid {
@@ -850,7 +850,7 @@
   padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 
@@ -861,7 +861,7 @@
   background: var(--primary);
   color: var(--primary-foreground, #fff);
   padding: 5px 12px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -883,7 +883,7 @@
   background: transparent;
   color: var(--foreground);
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   cursor: pointer;
 }
 
@@ -900,7 +900,7 @@
   padding: 4px 8px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--background) 80%, transparent);
-  font-size: 11px;
+  font-size: 0.6875rem;
   overflow-x: auto;
 }
 
@@ -932,7 +932,7 @@
 }
 
 .aogs-tool-inline-title {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--foreground);
 }
@@ -942,7 +942,7 @@
   align-items: center;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 600;
   background: color-mix(in srgb, var(--primary) 16%, transparent);
   color: var(--primary);
@@ -1075,7 +1075,7 @@
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--foreground);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 600;
   padding: 4px 8px;
   border-radius: 7px;
@@ -1098,7 +1098,7 @@
 }
 
 .aogs-sq-setting-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--foreground);
 }
@@ -1117,7 +1117,7 @@
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
@@ -1176,7 +1176,7 @@
 }
 
 .aogs-sq-scope-text {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--muted-foreground);
 }
 
@@ -1190,7 +1190,7 @@
 .aogs-sq-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .aogs-sq-table th,
@@ -1202,7 +1202,7 @@
 }
 
 .aogs-sq-table th {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   color: var(--muted-foreground);
   white-space: nowrap;
@@ -1230,7 +1230,7 @@
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -1250,7 +1250,7 @@
   display: inline-block;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   white-space: nowrap;
   background: var(--muted);
@@ -1293,7 +1293,7 @@
 }
 
 .aogs-sq-fail-reason {
-  font-size: 11px;
+  font-size: 0.6875rem;
   color: #b91c1c;
   margin-top: 2px;
   word-break: break-word;
@@ -1370,13 +1370,13 @@
 }
 
 .aogs-tool-standalone-title {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--foreground);
 }
 
 .aogs-tool-standalone-desc {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.5;
   color: var(--muted-foreground);
 }
@@ -1394,7 +1394,7 @@
   border-radius: 9px;
   background: transparent;
   color: var(--foreground);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
   line-height: 1.35;
   text-align: left;
@@ -1419,7 +1419,7 @@
 
 .aogs-nav-tool-pill {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 600;
   line-height: 1;
   padding: 2.5px 6px;
@@ -1457,7 +1457,7 @@
   border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
   background: var(--card);
   color: var(--foreground);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 600;
   padding: 3px 9px;
   border-radius: 999px;
@@ -1521,20 +1521,20 @@
 }
 
 .aogs-rogue-sec-title {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--foreground);
 }
 
 .aogs-rogue-sec-sub {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 400;
   color: var(--muted-foreground);
 }
 
 .aogs-rogue-sec-chevron {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--muted-foreground);
   transition: transform 0.16s ease;
@@ -1549,7 +1549,7 @@
   margin-bottom: 2px;
   padding: 6px 0 3px;
   border-top: 1px dashed color-mix(in srgb, var(--border) 75%, transparent);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
   color: var(--muted-foreground);
   letter-spacing: 0.01em;
@@ -1568,7 +1568,7 @@
   border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
   background: var(--background);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 5px 10px;
   border-radius: 7px;
@@ -1588,7 +1588,7 @@
 }
 
 .aogs-rogue-deck-tab-badge {
-  font-size: 10px;
+  font-size: 0.625rem;
   font-weight: 700;
   line-height: 1;
   padding: 2px 5px;
@@ -1611,7 +1611,7 @@
   padding-top: 12px;
   padding-bottom: 2px;
   border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--foreground);
 }
@@ -1652,7 +1652,7 @@
 }
 
 .aogs-rogue-inline-title {
-  font-size: 13.5px;
+  font-size: 0.84375rem;
   font-weight: 600;
   color: var(--foreground);
 }
@@ -1679,7 +1679,7 @@
 }
 
 .aogs-rogue-status-ok {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: #15803d;
 }
 
@@ -1688,7 +1688,7 @@
 }
 
 .aogs-rogue-status-err {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: #b91c1c;
 }
 
@@ -1716,7 +1716,7 @@
 }
 
 .aogs-rogue-field-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--foreground);
 }
@@ -1730,7 +1730,7 @@
   border: 1px solid var(--border);
   background: var(--background);
   color: var(--foreground);
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   outline: none;
 }
 
@@ -1754,7 +1754,7 @@
 }
 
 .aogs-rogue-char-title {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 700;
   color: var(--primary);
 }
@@ -1773,7 +1773,7 @@
 }
 
 .aogs-rogue-card-name {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   font-weight: 600;
   color: var(--foreground);
 }
@@ -1787,7 +1787,7 @@
 }
 
 .aogs-rogue-god-help {
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.45;
 }
 
@@ -1811,7 +1811,7 @@
   border: 0;
   background: transparent;
   color: var(--foreground);
-  font-size: 11px;
+  font-size: 0.6875rem;
   padding: 3px 7px;
   cursor: pointer;
 }
@@ -1826,7 +1826,7 @@
 
 .aogs-rogue-mini-btn {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .aogs-rogue-check-wrap {
@@ -1850,7 +1850,7 @@
 }
 
 .aogs-rogue-check-slot-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted-foreground);
   min-width: 68px;
   flex-shrink: 0;
@@ -1865,7 +1865,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1927,7 +1927,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -1998,7 +1998,7 @@
 }
 
 .aogs-rogue-deck-kind {
-  font-size: 11px;
+  font-size: 0.6875rem;
   opacity: 0.72;
   white-space: nowrap;
 }
@@ -2010,7 +2010,7 @@
 }
 
 .aogs-rogue-deck-count {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   min-width: 44px;
   text-align: center;
@@ -2018,7 +2018,7 @@
 
 .aogs-rogue-deck-select {
   width: 100%;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .aogs-rogue-details {
@@ -2030,7 +2030,7 @@
 
 .aogs-rogue-details > summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--foreground);
   user-select: none;
@@ -2050,7 +2050,7 @@
   border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
   background: var(--background);
   color: var(--foreground);
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -2070,7 +2070,7 @@
   margin-top: 6px;
   max-height: 220px;
   overflow-y: auto;
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .aogs-rogue-seen-row {
@@ -2122,14 +2122,14 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 
 .aogs-ovr-title {
   margin: 0;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 700;
   color: var(--foreground);
   white-space: nowrap;
 }
 
 .aogs-ovr-status {
-  font-size: 11px;
+  font-size: 0.6875rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2139,7 +2139,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 .aogs-ovr-refresh-btn {
   flex-shrink: 0;
   padding: 2px 9px;
-  font-size: 11px;
+  font-size: 0.6875rem;
 }
 
 .aogs-ovr-body {
@@ -2174,23 +2174,23 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-ovr-card-head {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   font-weight: 700;
   color: var(--foreground);
 }
 
 .aogs-ovr-card .aogs-q-kv-text {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.4;
 }
 
 .aogs-ovr-card .aogs-q-kv-row {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   line-height: 1.35;
 }
 
 .aogs-ovr-card .aogs-q-muted {
-  font-size: 11px;
+  font-size: 0.6875rem;
   line-height: 1.35;
 }
 
@@ -2221,7 +2221,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 
 .aogs-prison-summary {
   padding: 10px 14px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--foreground);
   cursor: pointer;
@@ -2246,11 +2246,11 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-prison-meta {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
 }
 
 .aogs-prison-section-title {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--foreground);
   margin-top: 2px;
@@ -2264,7 +2264,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 .aogs-prison-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .aogs-prison-table th,
@@ -2276,7 +2276,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-prison-table th {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 700;
   color: var(--muted-foreground);
 }
@@ -2290,7 +2290,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
   align-items: center;
   padding: 1.5px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 600;
   white-space: nowrap;
   background: var(--muted);
@@ -2318,7 +2318,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-ovr-card .aogs-q-badge-line {
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   padding: 1.5px 7px;
 }
 
@@ -2354,7 +2354,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-trade-card-title {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--foreground);
 }
@@ -2365,7 +2365,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-trade-market-badge {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 700;
   line-height: 1.35;
 }
@@ -2377,21 +2377,21 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-trade-market-line {
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.5;
   color: var(--muted-foreground);
   word-break: break-word;
 }
 
 .aogs-trade-profit-hero {
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.55;
   color: var(--foreground);
   word-break: break-word;
 }
 
 .aogs-trade-profit-sub {
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.5;
   color: var(--muted-foreground);
   word-break: break-word;
@@ -2493,7 +2493,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -2512,13 +2512,13 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
   color: var(--primary);
   text-decoration: underline;
   word-break: break-all;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
 }
 
 .aogs-remote-alert {
   padding: 8px 10px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.45;
   border: 1px solid var(--border);
 }
@@ -2550,7 +2550,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-remote-guide {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--muted-foreground);
 }
 
@@ -2591,7 +2591,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 .aogs-remote-pwd-pill {
   padding: 1.5px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 0.65625rem;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2631,7 +2631,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-remote-msg-ok {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: #15803d;
 }
 
@@ -2640,7 +2640,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-remote-msg-error {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: #b91c1c;
 }
 
@@ -2662,7 +2662,7 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-prison-profit-line {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--foreground);
 }
@@ -2672,13 +2672,13 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-balance-help {
-  font-size: 12px;
+  font-size: 0.75rem;
   line-height: 1.45;
   margin-bottom: 4px;
 }
 
 .aogs-dispatch-uncertain {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   color: #b45309;
   margin-bottom: 4px;
@@ -2705,12 +2705,12 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 }
 
 .aogs-dispatch-stock-label {
-  font-size: 11.5px;
+  font-size: 0.71875rem;
   color: var(--muted-foreground);
 }
 
 .aogs-dispatch-stock-value {
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 700;
   color: var(--foreground);
 }
@@ -2718,4 +2718,239 @@ section.aogs-games.aogs-games-replaced > :not(.aogs-overview-resonance) {
 .aogs-planner-recheck-btn {
   align-self: center;
   white-space: nowrap;
+}
+
+/* Global header UI zoom button & floating popover (Chromium 108 compatible) */
+.aogs-header-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+  height: 28px;
+  padding: 0 9px;
+  margin-right: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.aogs-header-zoom-btn:hover,
+.aogs-header-zoom-btn:focus-visible {
+  background: var(--accent);
+  border-color: var(--primary);
+  outline: none;
+}
+
+.aogs-header-zoom-btn[data-scaled="1"],
+.aogs-header-zoom-btn[aria-expanded="true"] {
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--primary);
+}
+
+.aogs-zoom-popover {
+  position: fixed;
+  z-index: 10020;
+  width: 232px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--popover, var(--card));
+  color: var(--foreground);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.dark .aogs-zoom-popover {
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.48);
+}
+
+.aogs-zoom-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aogs-zoom-pop-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.aogs-zoom-reset-btn {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.aogs-zoom-reset-btn:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+
+.aogs-zoom-reset-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.aogs-zoom-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+}
+
+.aogs-zoom-step-btn {
+  width: 32px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.aogs-zoom-step-btn:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.aogs-zoom-step-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.aogs-zoom-value {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.aogs-zoom-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.aogs-zoom-preset-btn {
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.aogs-zoom-preset-btn:hover {
+  background: var(--accent);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.aogs-zoom-preset-btn.active {
+  background: var(--primary-static, var(--primary));
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.aogs-zoom-hint {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted-foreground);
+  text-align: center;
+}
+
+/* Tier 2 CSS zoom fallback: pin Electron 48px header chrome to align with outer WindowControls */
+html[data-aogs-zoom-mode="css"][data-aogs-embedded="1"] header.app-header,
+html[data-aogs-zoom-mode="css"][data-aogs-embedded="1"] [data-slot="header-actions"] {
+  height: 48px !important;
+  min-height: 48px !important;
+}
+
+html[data-aogs-zoom-mode="css"][data-aogs-embedded="1"] [data-slot="header-actions"] > div > button:not(.aogs-header-serial-btn):not(.aogs-header-remote-btn):not(.aogs-header-zoom-btn),
+html[data-aogs-zoom-mode="css"][data-aogs-embedded="1"] header.app-header > div[aria-hidden="true"] {
+  width: 36px;
+  height: 36px;
+}
+
+/* Tier 2 CSS zoom fallback: mirror key theme.css content font-sizes in rem for un-rebuilt Aogs.exe */
+html[data-aogs-zoom-mode="css"] .app-content .text-3xl {
+  font-size: 1.4375rem;
+}
+
+html[data-aogs-zoom-mode="css"] [data-group-key] [data-slot="card-title"] {
+  font-size: 1.1875rem;
+}
+
+html[data-aogs-zoom-mode="css"] [data-group-key] [data-slot="card-description"] {
+  font-size: 0.8125rem;
+}
+
+html[data-aogs-zoom-mode="css"] .aogs-tiles button {
+  font-size: 0.8125rem;
+}
+
+html[data-aogs-zoom-mode="css"] .aogs-stats dt {
+  font-size: 0.75rem;
+}
+
+html[data-aogs-zoom-mode="css"] .aogs-stats dd {
+  font-size: 1.3125rem;
+}
+
+html[data-aogs-zoom-mode="css"] .aogs-panel-title {
+  font-size: 0.9375rem;
+}
+
+html[data-aogs-zoom-mode="css"] .aogs-log-empty {
+  font-size: 0.875rem;
+}
+
+html[data-aogs-zoom-mode="css"] .aogs-log-bar input {
+  font-size: 0.8125rem;
+}
+
+html[data-aogs-zoom-mode="css"] .aogs-preview-title {
+  font-size: 0.875rem;
 }

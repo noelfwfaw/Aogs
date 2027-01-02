@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Iterator
 
 from dev_tools.frontend_branding import frontend_branding
+from dev_tools.webapp_branding import webapp_branding
 
 AOGS_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ALASIO_DIR = AOGS_ROOT.parent / 'Alasio'
@@ -374,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
 
         unpacked = alasio_dir / 'webapp' / 'release' / 'win-unpacked'
         if not args.skip_webapp:
-            with _temporary_webapp_icons(alasio_dir):
+            with _temporary_webapp_icons(alasio_dir), webapp_branding(alasio_dir):
                 unpacked = _build_webapp(alasio_dir, npx, env)
 
         if not args.skip_wheel:
