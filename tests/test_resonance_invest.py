@@ -417,3 +417,80 @@ class TestResonanceInvest(unittest.TestCase):
         clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in inv_open.device.click.call_args_list]
         self.assertEqual(clicked, ['TRADE_HUB_INVEST'])
         inv_open.ui_ensure.assert_not_called()
+
+    def test_invest_gold_guard_blocks_before_confirm_and_records_spend(self):
+        import tempfile
+        from pathlib import Path
+        from module.resonance import assets
+        from module.resonance import state_store
+        from module.resonance.gold_guard import get_fresh_gold_balance, record_gold_balance
+        from module.resonance.invest import GRID_DX, GRID_DY, GRID_X0, GRID_Y0, ResonanceInvest
+
+        base = load_image(assets.INVEST_CHECK.file) + load_image(assets.INVEST_MAX.file) + load_image(assets.INVEST_CONFIRM.file)
+        lock = assets.TEMPLATE_INVEST_LOCK.image
+
+        def make_frame(sel_col):
+            img = base.copy()
+            sx = GRID_X0 + sel_col * GRID_DX
+            img[GRID_Y0:GRID_Y0 + 7, sx + 10:sx + 100] = (240, 190, 20)
+            for r in range(3):
+                for c in range(3):
+                    x1 = GRID_X0 + c * GRID_DX
+                    y1 = GRID_Y0 + r * GRID_DY
+                    img[y1 + 112:y1 + 122, x1 + 15:x1 + 95] = (15, 15, 15)
+                    if r * 3 + c >= 2:
+                        img[y1 + 48:y1 + 48 + lock.shape[0], x1 + 41:x1 + 41 + lock.shape[1]] = lock
+            return img
+
+        def make_guard_config(min_gold=10000000, auto_invest=True):
+            opts = {'Enable': True, 'MinGold': min_gold, 'GuardAutoInvest': auto_invest}
+            return SimpleNamespace(
+                config_name='invest_guard_ut',
+                cross_get=lambda t, g, a, d=None: opts.get(a, d) if (t, g) == ('ResonanceGoldGuard', 'ResonanceGoldGuard') else d,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(state_store, 'STATE_DIR', Path(tmp)):
+                # 1. Cost pushes balance below floor -> blocks before INVEST_CONFIRM
+                record_gold_balance('invest_guard_ut', 12000000, source='ut')
+                inv = ResonanceInvest.__new__(ResonanceInvest)
+                inv.config = make_guard_config(min_gold=10000000)
+                inv.device = Mock(image=make_frame(0))
+                inv.interval_timer = {}
+                inv.wait_until_still = Mock(return_value=True)
+                inv.read_invest_cost = Mock(return_value=3000000)
+                self.assertEqual(inv._confirm_max_invest(0), (False, False))
+                clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in inv.device.click.call_args_list]
+                self.assertEqual(clicked, ['INVEST_MAX'])
+
+                # 2. Unreadable cost while guarded -> fail-safe blocks before INVEST_CONFIRM
+                inv_unknown = ResonanceInvest.__new__(ResonanceInvest)
+                inv_unknown.config = make_guard_config(min_gold=10000000)
+                inv_unknown.device = Mock(image=make_frame(0))
+                inv_unknown.interval_timer = {}
+                inv_unknown.wait_until_still = Mock(return_value=True)
+                inv_unknown.read_invest_cost = Mock(return_value=None)
+                self.assertEqual(inv_unknown._confirm_max_invest(0), (False, False))
+                clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in inv_unknown.device.click.call_args_list]
+                self.assertEqual(clicked, ['INVEST_MAX'])
+
+                # 3. First slot succeeds and decrements cached balance; second slot then breaches floor and stops
+                record_gold_balance('invest_guard_ut', 12000000, source='ut')
+                f0, f1 = make_frame(0), make_frame(1)
+                inv_mid = ResonanceInvest.__new__(ResonanceInvest)
+                inv_mid.config = make_guard_config(min_gold=10000000)
+                inv_mid.device = Mock(image=f0)
+                inv_mid.interval_timer = {}
+                inv_mid.enter_exchange = Mock()
+                inv_mid.ui_ensure = Mock()
+                inv_mid.wait_until_still = Mock(return_value=True)
+                inv_mid.read_invest_level = Mock(side_effect=[0, 20, 0])
+                inv_mid.read_invest_cost = Mock(side_effect=[1500000, 1000000])
+                frames = iter([f0, f1])
+                inv_mid.device.screenshot.side_effect = lambda: setattr(inv_mid.device, 'image', next(frames))
+                with patch('module.base.timer.time', side_effect=count(100, 1.0)):
+                    upgrades = inv_mid.invest_current_city()
+                self.assertEqual(upgrades, 1)
+                self.assertEqual(get_fresh_gold_balance('invest_guard_ut'), 10500000)
+                clicked = [getattr(c[0][0], 'name', str(c[0][0])) for c in inv_mid.device.click.call_args_list]
+                self.assertEqual(clicked, ['INVEST_MAX', 'INVEST_CONFIRM', 'INVEST_SLOT_0_1', 'INVEST_MAX'])

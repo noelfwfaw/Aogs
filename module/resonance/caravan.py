@@ -22,6 +22,10 @@ from module.resonance.fatigue import (
     mark_bento_done, mark_rest_area_done, nearest_rest_area_city,
     next_fatigue_refresh_minutes, normalize_fatigue_item_mode, server_day_key,
 )
+from module.resonance.gold_guard import (
+    ensure_gold_balance, get_fresh_gold_balance, get_gold_guard_settings,
+    is_feature_guarded, mark_gold_dirty, should_block_spend,
+)
 from module.resonance.invest import ResonanceInvest
 from module.resonance.island_invest import CAPE_CITY
 from module.resonance.map_nav import MAP_COORDS_05X, WILDERNESS_CITY, canonical_city_name, route_passes_wilderness
@@ -619,6 +623,8 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
                                from_city or '未知', current_city)
             if state.get('restock_used'):
                 record_restock_usage(config_name, state['restock_used'], from_city=from_city, to_city=current_city)
+        if current_city != WULIN_CITY and get_gold_guard_settings(getattr(self, 'config', None))['enable']:
+            mark_gold_dirty(config_name, reason='trade_sell')
         return True
 
     def _settled_trade_leg(self, current_city, state, profit_check=None):
@@ -1170,6 +1176,9 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         if totals is None or totals[1][0]:
             raise GameStuckError('Passenger arrival could not be verified')
         self._advance_passenger_leg(trade_state)
+        cfg = getattr(self, 'config', None)
+        if get_gold_guard_settings(cfg)['enable']:
+            mark_gold_dirty(getattr(cfg, 'config_name', ''), reason='passenger_revenue')
 
     @staticmethod
     def _clear_passenger_leg(journal):
@@ -1202,6 +1211,8 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
 
     def _prepare_passenger_departure(self, trade_state):
         journal = self._passenger
+        if not journal.get('ready') and getattr(getattr(self.config, 'ResonanceTrade', None), 'PassengerReprint', True):
+            ensure_gold_balance(self, ('passenger_reprint',), allow_probe=True, return_to_main=True)
         recruited = journal.get('ready') or self.recruit_passengers(journal)
         totals = self.formation_overview()
         if totals is None:
@@ -1338,6 +1349,10 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
             prison.load_prison_ledger()
             if prison.prisoner_transfer_on_cooldown(city):
                 return
+            ensure_gold_balance(self, ('prison_transfer',), allow_probe=True, return_to_main=True)
+            screen_blue = cross_get('ResonancePrison', 'ResonancePrison', 'PrisonerFilter', 'none') == 'blue'
+            if not screen_blue and should_block_spend(self, 'prison_transfer', allow_probe=False)[0]:
+                return
         try:
             if not prison.goto_prison():
                 logger.info('跑商停靠 %s 未进入整顿中心，跳过囚犯处理', city)
@@ -1437,12 +1452,25 @@ class ResonanceCaravan(ResonanceInvest, ResonanceWildernessRecycle, ResonancePas
         if current_city != CAPE_CITY:
             self._cape_island_invested = False
         if auto_invest and invest_state.get('city') != current_city and state.get('bought_city') != current_city:
-            self.invest_current_city()
+            blocked, _ = should_block_spend(self, 'auto_invest', allow_probe=True, return_to_main=True)
+            if not blocked:
+                self.invest_current_city()
             invest_state['city'] = current_city
         if (current_city == CAPE_CITY and self._island_invest_enabled()
                 and not getattr(self, '_cape_island_invested', False)
                 and state.get('bought_city') != current_city):
-            self._invest_island_at_cape()
+            skip_island_invest = False
+            if is_feature_guarded(self.config, 'invest_island_at_cape'):
+                fresh = get_fresh_gold_balance(config_name)
+                min_gold = get_gold_guard_settings(self.config)['min_gold']
+                if fresh is not None and fresh < min_gold:
+                    logger.info(
+                        '金币防破产拦截 [invest_island_at_cape]：缓存铁盟币 %s 低于安全底线 %s，跳过海岛投资',
+                        fresh, min_gold,
+                    )
+                    skip_island_invest = True
+            if not skip_island_invest:
+                self._invest_island_at_cape()
             self._cape_island_invested = True
         fatigue = self._read_current_fatigue(player_cfg)
         if fatigue is None:

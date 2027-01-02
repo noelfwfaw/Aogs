@@ -1,4 +1,136 @@
 {
+  "ResonanceGoldGuard": {
+    "_info": {
+      "zh-CN": {
+        "name": "雷索金币防破产",
+        "help": "设定铁盟币安全底线：当余额低于底线（或单笔花完后会跌破底线）时，自动暂停下方勾选的高耗金支出行为。核心盈利跑商买卖、收菜和领奖永远不会被拦截。"
+      },
+      "en-US": {
+        "name": "Resonance: Gold Guard",
+        "help": "Set a minimum Iron Coin reserve. When balance is below the floor (or a spend would drop below it), selected high-spend actions are paused. Profitable core trading, selling, and reward claims are never blocked."
+      }
+    },
+    "Enable": {
+      "zh-CN": {
+        "name": "启用金币防破产",
+        "help": "开启后，在执行下方勾选的铁盟币支出行为前会核对余额；余额低于安全底线、花完会跌破底线或无法确认余额时自动跳过该项支出。"
+      },
+      "en-US": {
+        "name": "Enable Gold Guard",
+        "help": "When enabled, guarded spending actions check your Iron Coin balance first and skip spending if below the floor, if the spend would breach it, or if balance cannot be verified."
+      }
+    },
+    "MinGold": {
+      "zh-CN": {
+        "name": "铁盟币安全底线",
+        "help": "单位为铁盟币（例如 10000000 = 1000万）。填 0 表示不限制。低于此线时停止已勾选的支出行为，但保留盈利跑商以回血。"
+      },
+      "en-US": {
+        "name": "Minimum Iron Coin reserve",
+        "help": "Threshold in Iron Coins (e.g. 10000000 = 10M). Set to 0 to disable the floor. Checked spending actions pause below this line while profitable trading continues."
+      }
+    },
+    "GuardAutoInvest": {
+      "zh-CN": {
+        "name": "保护：交易所交易品投资",
+        "help": "铁盟币不足底线时跳过跑商到站后的交易所交易品投资（最大耗金源之一）。"
+      },
+      "en-US": {
+        "name": "Guard: Exchange commodity investment",
+        "help": "Skip exchange commodity investment during caravan stops when Iron Coins are below the reserve."
+      }
+    },
+    "GuardPrisonRawDeposit": {
+      "zh-CN": {
+        "name": "保护：整顿中心原料车间预存",
+        "help": "铁盟币不足底线时跳过向整顿中心原料车间追加预存铁盟币（已预存余额仍可照常开工，交单和领奖不受影响）。"
+      },
+      "en-US": {
+        "name": "Guard: Prison raw workshop deposit",
+        "help": "Skip depositing extra Iron Coins into prison raw workshops below the reserve. Existing workshop funds, claims, and orders still run."
+      }
+    },
+    "GuardBuyFishAtCape": {
+      "zh-CN": {
+        "name": "保护：海角城水族馆买鱼",
+        "help": "铁盟币不足底线时跳过跑商停靠海角城时的水族馆批量买鱼。"
+      },
+      "en-US": {
+        "name": "Guard: Cape City Aquarium fish purchase",
+        "help": "Skip daily bulk fish buying at Cape City Aquarium when Iron Coins are below the reserve."
+      }
+    },
+    "GuardInvestIslandAtCape": {
+      "zh-CN": {
+        "name": "保护：海角城海岛投资",
+        "help": "铁盟币不足底线时跳过跑商停靠海角城时的海岛投资。"
+      },
+      "en-US": {
+        "name": "Guard: Cape City Island investment",
+        "help": "Skip island investment at Cape City when Iron Coins are below the reserve."
+      }
+    },
+    "GuardLocalShop": {
+      "zh-CN": {
+        "name": "保护：本地黑月商店扫货",
+        "help": "铁盟币不足底线时暂停本地黑月商店每周六城扫货（若车上已有未售清沿途货物，仍会先卖出回款）。"
+      },
+      "en-US": {
+        "name": "Guard: Local Night Chains shop sweep",
+        "help": "Pause weekly 6-city local shop purchasing below the reserve while still allowing pending sweep cargo to be sold."
+      }
+    },
+    "GuardShop": {
+      "zh-CN": {
+        "name": "保护：总部商店购买",
+        "help": "铁盟币不足底线时暂停总部商店每日金币商品扫货。"
+      },
+      "en-US": {
+        "name": "Guard: Headquarters shop purchases",
+        "help": "Pause daily gold-priced purchases in the Headquarters Shop below the reserve."
+      }
+    },
+    "GuardExchange": {
+      "zh-CN": {
+        "name": "保护：赴命商店购买",
+        "help": "默认关闭（默认仅兑换不花铁盟币的道具）。若你在赴命商店清单中添加了需要大量铁盟币的商品（如仓库扩建许可证），建议勾选。"
+      },
+      "en-US": {
+        "name": "Guard: Exchange Station purchases",
+        "help": "Off by default (default items cost medals only). Enable if your include list contains items requiring Iron Coins (such as warehouse expansion permits)."
+      }
+    },
+    "GuardPrisonTransfer": {
+      "zh-CN": {
+        "name": "保护：整顿中心转运运费",
+        "help": "默认关闭。勾选后在铁盟币不足底线时跳过整顿中心囚犯运输与成品外运的付费转运（免费释放和接纳不受影响）。"
+      },
+      "en-US": {
+        "name": "Guard: Prison transfer shipping fees",
+        "help": "Off by default. When enabled, skips paid prisoner and graduate-goods transfers below the reserve while keeping free release and admission active."
+      }
+    },
+    "GuardIslandGarbage": {
+      "zh-CN": {
+        "name": "保护：海岛车厢付费清理垃圾",
+        "help": "默认关闭。勾选后在铁盟币不足底线时跳过海岛物语中的车厢付费清理（收取自家垃圾、收益、排球与好友互动不受影响）。"
+      },
+      "en-US": {
+        "name": "Guard: Island paid train garbage cleanup",
+        "help": "Off by default. When enabled, skips paid train garbage cleanup below the reserve while keeping free island tasks active."
+      }
+    },
+    "GuardPassengerReprint": {
+      "zh-CN": {
+        "name": "保护：客运传单付费加印",
+        "help": "默认关闭。勾选后在铁盟币不足底线时跳过付费加印传单（仍可使用现有传单库存揽客）。"
+      },
+      "en-US": {
+        "name": "Guard: Paid passenger leaflet reprint",
+        "help": "Off by default. When enabled, skips paid leaflet reprinting below the reserve while still using existing flyer stock."
+      }
+    }
+  },
   "ResonanceMaterialPlanner": {
     "_info": {
       "zh-CN": {

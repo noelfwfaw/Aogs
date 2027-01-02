@@ -4909,3 +4909,118 @@ def test_caravan_sell_delayed_first_confirm_guard_and_disk_recovery(tmp_path):
         assert load_trade_state(str(sp_res)) == before_res
     finally:
         server.set_server(prev_server)
+
+
+def test_caravan_gold_guard_hooks_and_recovery_dirty_flags(tmp_path):
+    from module.resonance import state_store
+    from module.resonance.caravan import PRISON_CITY, ResonanceCaravan
+    from module.resonance.columba import load_columba_data
+    from module.resonance.gold_guard import get_fresh_gold_balance, load_gold_state, record_gold_balance
+
+    prev_server = server.server
+    server.set_server('resonance')
+    try:
+        with patch.object(state_store, 'STATE_DIR', tmp_path):
+            guard_opts = {
+                'Enable': True,
+                'MinGold': 10000000,
+                'GuardAutoInvest': True,
+                'GuardPassengerReprint': True,
+                'GuardPrisonTransfer': True,
+            }
+            prison_opts = {'TransportPrisoners': True, 'Admit': True, 'PrisonerFilter': 'none'}
+
+            def cross_get(t, g, a, d=None):
+                if (t, g) == ('ResonanceGoldGuard', 'ResonanceGoldGuard'):
+                    return guard_opts.get(a, d)
+                if (t, g) == ('ResonancePrison', 'ResonancePrison'):
+                    return prison_opts.get(a, d)
+                return d
+
+            # 1. AutoInvest blocked in _execute_one_leg when cached balance < MinGold
+            record_gold_balance('caravan_guard_ut', 9000000, source='ut')
+            c = ResonanceCaravan.__new__(ResonanceCaravan)
+            c.config = SimpleNamespace(
+                config_name='caravan_guard_ut',
+                cross_get=cross_get,
+                ResonanceTrade=SimpleNamespace(
+                    RecycleAtWilderness=False, InvestIslandAtCape=False, AutoInvest=True, RestockReserveBooks=0,
+                ),
+            )
+            c._cape_island_invested = False
+            c._wilderness_dock_cleaned = False
+            c.invest_current_city = Mock(return_value=1)
+            c.sell_all = Mock(return_value=False)
+            c._read_current_fatigue = Mock(return_value=(0, 912))
+            c._check_market_gate = Mock(return_value=False)
+            opts = ('profit', 20, 20, False, False, 'none', False, False, True, {}, 'auto', None, False, ('all', False, 30), load_columba_data())
+            with patch('module.resonance.caravan.clear_trade_state'):
+                c._execute_one_leg('修格里城', {}, {'roles': {}}, {}, opts)
+            c.invest_current_city.assert_not_called()
+
+            # 2. PassengerReprint blocked -> skips passenger_print and falls back to existing leaflet stock
+            record_gold_balance('caravan_guard_ut', 10002000, source='ut')
+            p = ResonanceCaravan.__new__(ResonanceCaravan)
+            p.config = SimpleNamespace(
+                config_name='caravan_guard_ut',
+                cross_get=cross_get,
+                ResonanceTrade=SimpleNamespace(PassengerReprint=True),
+            )
+            p.passenger_mode = Mock(return_value=True)
+            p.passenger_leaflet_numbers = Mock(return_value=((5, 100), (100, 192), 250))
+            p.passenger_print = Mock(return_value=True)
+            p.passenger_select_destination = Mock(return_value=False)
+            journal = {}
+            assert p.passenger_leaflets('岚心城', journal) is True
+            p.passenger_print.assert_not_called()
+            p.passenger_select_destination.assert_called_once_with('leaflet', '岚心城')
+
+            # PassengerReprint allowed -> prints and decrements cached balance by 300 * amount
+            record_gold_balance('caravan_guard_ut', 12000000, source='ut')
+            p.passenger_print.reset_mock()
+            assert p.passenger_leaflets('岚心城', journal) is False
+            p.passenger_print.assert_called_once()
+            reprint_amount = p.passenger_print.call_args[0][0]
+            assert get_fresh_gold_balance('caravan_guard_ut') == 12000000 - 300 * reprint_amount
+
+            # 3. _service_prison_stop skips outer city when blocked & PrisonerFilter == 'none',
+            #    but still enters when PrisonerFilter == 'blue' (free release) or at PRISON_CITY (free admit)
+            record_gold_balance('caravan_guard_ut', 9000000, source='ut')
+            cs = ResonanceCaravan.__new__(ResonanceCaravan)
+            cs.config = SimpleNamespace(config_name='caravan_guard_ut', cross_get=cross_get)
+            cs.device = SimpleNamespace(image=None)
+            cs.get_current_city = Mock(return_value='海角城')
+            fake_prison = Mock()
+            fake_prison.prisoner_transfer_on_cooldown.return_value = False
+            fake_prison.goto_prison.return_value = False
+            with patch('module.resonance.caravan.ResonancePrison', return_value=fake_prison):
+                cs._service_prison_stop('海角城')
+                fake_prison.goto_prison.assert_not_called()
+                prison_opts['PrisonerFilter'] = 'blue'
+                cs._service_prison_stop('海角城')
+                fake_prison.goto_prison.assert_called_once()
+                fake_prison.goto_prison.reset_mock()
+                cs.get_current_city.return_value = PRISON_CITY
+                cs._service_prison_stop(PRISON_CITY)
+                fake_prison.goto_prison.assert_called_once()
+
+            # 4. Gold-earning hooks mark cache dirty (non-Wulin trade sell & passenger arrival), Wulin does not
+            record_gold_balance('caravan_guard_ut', 9000000, source='ut')
+            seller = ResonanceCaravan.__new__(ResonanceCaravan)
+            seller.config = SimpleNamespace(config_name='caravan_guard_ut', cross_get=cross_get)
+            seller.sell_all = Mock(return_value=True)
+            seller._last_sell_profit_check = {'raw_profit': 1000, 'profit': 20000}
+            with patch('module.resonance.caravan.record_trade_profit'):
+                assert seller._sell_and_record_profit('武林源', {}) is True
+                assert load_gold_state('caravan_guard_ut').get('dirty') is False
+                assert seller._sell_and_record_profit('海角城', {}) is True
+                assert load_gold_state('caravan_guard_ut').get('dirty') is True
+
+            record_gold_balance('caravan_guard_ut', 9000000, source='ut')
+            seller._passenger = {'target': '岚心城', 'leg': 0}
+            seller.formation_overview = Mock(return_value=(None, (0, 192), (0, 500)))
+            seller._advance_passenger_leg = Mock()
+            seller._finish_passenger_leg('岚心城', {})
+            assert load_gold_state('caravan_guard_ut').get('dirty') is True
+    finally:
+        server.set_server(prev_server)

@@ -88,7 +88,7 @@
       "resonance/resonance_i18n.json"
     ],
     "config": {
-      "task": ["ResonanceMail", "ResonanceDispatch", "ResonanceDaily", "ResonanceDailyLike", "ResonanceMaterialPlanner", "ResonanceOperations", "ResonancePreparation", "ResonanceIsland", "ResonancePrison", "ResonanceBookMaze", "ResonanceWinterTower", "ResonanceDeepDive", "ResonancePass", "ResonanceShop", "ResonanceExchange", "ResonanceLocalShop", "ResonanceTrade"],
+      "task": ["ResonanceGoldGuard", "ResonanceMail", "ResonanceDispatch", "ResonanceDaily", "ResonanceDailyLike", "ResonanceMaterialPlanner", "ResonanceOperations", "ResonancePreparation", "ResonanceIsland", "ResonancePrison", "ResonanceBookMaze", "ResonanceWinterTower", "ResonanceDeepDive", "ResonancePass", "ResonanceShop", "ResonanceExchange", "ResonanceLocalShop", "ResonanceTrade"],
       "group": []
     }
   },

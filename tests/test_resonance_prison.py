@@ -9073,3 +9073,115 @@ class TestResonancePrison(unittest.TestCase):
             )
             self.assertEqual(t_retry._scroll_transfer_prisoners(1), 0)
         self.assertEqual(t_retry.wait_until_still.call_count, 2)
+
+    def test_prison_gold_guard_raw_deposit_transfers_and_order_dirty(self):
+        import numpy as np
+        from module.resonance import assets, state_store
+        from module.resonance.gold_guard import get_fresh_gold_balance, load_gold_state, record_gold_balance
+        from module.resonance.prison import RAW_DEPOSIT, RAW_DEPOSIT_AMOUNT, RAW_DEPOSIT_TITLE, ResonancePrison, TRANSFER_FIELD
+
+        guard_opts = {
+            'Enable': True,
+            'MinGold': 10000000,
+            'GuardPrisonRawDeposit': True,
+            'GuardPrisonTransfer': True,
+        }
+        cfg = SimpleNamespace(
+            config_name='prison_guard_ut',
+            cross_get=lambda t, g, a, d=None: guard_opts.get(a, d) if (t, g) == ('ResonanceGoldGuard', 'ResonanceGoldGuard') else d,
+        )
+
+        with TemporaryDirectory() as tmp, patch.object(state_store, 'STATE_DIR', Path(tmp)):
+            # 1a. deposit_raw_coins Hook A blocks before opening modal when deficit breaches floor
+            record_gold_balance('prison_guard_ut', 10005000, source='ut')
+            t = ResonancePrison.__new__(ResonancePrison)
+            t.config = cfg
+            t.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+            t.appear = Mock(return_value=True)
+            self.assertFalse(t.deposit_raw_coins(10000, mode='needed', before_balance=0))
+            t.device.click.assert_not_called()
+
+            # 1b. deposit_raw_coins Hook B cancels modal when max deposit (2.5M) breaches floor
+            record_gold_balance('prison_guard_ut', 11000000, source='ut')
+            t2 = ResonancePrison.__new__(ResonancePrison)
+            t2.config = cfg
+            t2.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+            t2.interval_clear = Mock()
+            t2.appear = Mock(return_value=True)
+            t2.appear_then_click = Mock(return_value=False)
+            t2.loop = Mock(side_effect=[iter([None]), iter([None])])
+            t2._cancel_raw_deposit = Mock(return_value=False)
+            with patch.object(RAW_DEPOSIT_TITLE, 'ocr', return_value='预存铁盟币'), \
+                    patch.object(RAW_DEPOSIT_AMOUNT, 'ocr', return_value='2500000/2500000'):
+                self.assertFalse(t2.deposit_raw_coins(10000, mode='max', before_balance=0))
+            t2._cancel_raw_deposit.assert_called_once()
+
+            # 1c. deposit_raw_coins Hook C records spend on confirmed deposit
+            record_gold_balance('prison_guard_ut', 15000000, source='ut')
+            t3 = ResonancePrison.__new__(ResonancePrison)
+            t3.config = cfg
+            t3.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+            t3.interval_clear = Mock()
+            t3.appear = Mock(return_value=True)
+            t3.appear_then_click = Mock(return_value=False)
+            t3.loop = Mock(side_effect=[iter([None]), iter([None]), iter([None])])
+            with patch.object(RAW_DEPOSIT_TITLE, 'ocr', return_value='预存铁盟币'), \
+                    patch.object(RAW_DEPOSIT_AMOUNT, 'ocr', return_value='2500000/2500000'), \
+                    patch.object(RAW_DEPOSIT, 'ocr', return_value='2500000'):
+                self.assertTrue(t3.deposit_raw_coins(10000, mode='max', before_balance=0))
+            self.assertEqual(get_fresh_gold_balance('prison_guard_ut'), 12500000)
+
+            # 2. transport_prisoners_from_city pre-check returns None (NOT False) when below floor
+            record_gold_balance('prison_guard_ut', 9000000, source='ut')
+            tp = ResonancePrison.__new__(ResonancePrison)
+            tp.config = cfg
+            tp.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+            self.assertIsNone(tp.transport_prisoners_from_city('海角城', (10, 132), True))
+            tp.device.click.assert_not_called()
+
+            # 3. transport_graduate_goods pre-check returns False when below floor
+            tg = ResonancePrison.__new__(ResonancePrison)
+            tg.config = cfg
+            tg.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+            self.assertFalse(tg.transport_graduate_goods('cape', {'海角城': (0, 350)}, True))
+            tg.device.click.assert_not_called()
+
+            # 4. transport_graduate_goods modal fee check cancels when fee breaches floor
+            record_gold_balance('prison_guard_ut', 10050000, source='ut')
+            tg2 = ResonancePrison.__new__(ResonancePrison)
+            tg2.config = cfg
+            img = np.zeros((720, 1280, 3), dtype=np.uint8)
+            img[216:302, 562:648] = np.arange(86 * 86 * 3, dtype=np.uint8).reshape(86, 86, 3)
+            tg2.device = Mock(image=img)
+            tg2.wait_until_still = Mock(return_value=True)
+            tg2._clear_prison_overlay = Mock()
+            tg2.appear = Mock(side_effect=lambda btn, **kw: btn in (
+                assets.PRISON_TRANSFER_GOODS_MODAL, assets.PRISON_WEEKLY_ACCEPT_CONFIRM,
+            ))
+            tg2.appear_then_click = Mock(return_value=True)
+            tg2.loop = Mock(side_effect=[iter([None]), iter([None]), iter([None])])
+            with patch('module.resonance.prison._find_transfer_modal_city_bands', return_value=[(145, 200, True)]), \
+                    patch.object(TRANSFER_FIELD, 'ocr', side_effect=[['海角城'], ['是否消耗65363将350件货物送至海角城']]):
+                self.assertFalse(tg2.transport_graduate_goods('cape', {'海角城': (0, 350)}, True))
+            tg2._clear_prison_overlay.assert_called_once()
+            self.assertNotIn(assets.PRISON_WEEKLY_ACCEPT_CONFIRM, [c[0][0] for c in tg2.appear_then_click.call_args_list])
+
+            # 5. Weekly order delivery marks gold cache dirty
+            record_gold_balance('prison_guard_ut', 9000000, source='ut')
+            td = ResonancePrison.__new__(ResonancePrison)
+            td.config = cfg
+            td._state_name = 'prison_guard_ut'
+            td.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+            td.wait_until_appear = Mock(return_value=True)
+            td.appear = Mock(side_effect=lambda btn, **kw: btn in (assets.PRISON_WEEKLY_AMOUNT, assets.PRISON_WEEKLY))
+            td.appear_then_click = Mock(side_effect=lambda btn, **kw: btn in (assets.PRISON_WEEKLY_DELIVER, assets.PRISON_WEEKLY_CONFIRM))
+            td.handle_reward_popup = Mock(return_value=False)
+            td._read_weekly_coins = Mock(return_value=50000)
+            td.loop = Mock(return_value=iter([None]))
+            from module.resonance.prison_plan import WeeklyOrder
+            order = WeeklyOrder('牛仔裤', 20, 0, 20, 10, True)
+            with patch('module.resonance.prison.WEEKLY_QUANTITY.ocr', return_value='20/20'), \
+                    patch('module.resonance.prison.WEEKLY_PROGRESS.ocr', return_value='20/20'), \
+                    patch('module.resonance.prison.record_trade_profit'):
+                self.assertTrue(td.deliver_weekly(order))
+            self.assertTrue(load_gold_state('prison_guard_ut').get('dirty'))

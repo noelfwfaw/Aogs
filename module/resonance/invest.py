@@ -11,6 +11,9 @@ from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr
 from module.resonance import assets
 from module.resonance.fatigue import ResonanceFatigue
+from module.resonance.gold_guard import (
+    get_gold_guard_settings, is_feature_guarded, mark_gold_dirty, record_gold_spend, should_block_spend,
+)
 from module.resonance.map_nav import _make_point_button
 from module.resonance.page import page_resonance_trade_hub, page_resonance_trade_invest
 
@@ -137,14 +140,26 @@ class ResonanceInvest(ResonanceFatigue):
 
     def _confirm_max_invest(self, level_before):
         """Click MAX and confirm direct investment; return (upgraded, reached_max)."""
+        cfg = getattr(self, 'config', None)
+        spend_cost = None
         if self.appear(assets.INVEST_CONFIRM, offset=OFFSET):
             if self.appear(assets.INVEST_MAX, offset=OFFSET):
                 self.device.click(assets.INVEST_MAX)
             self.wait_until_still((890, 215, 1120, 265), timeout=1.0, threshold=2, skip_first_screenshot=False)
+            if is_feature_guarded(cfg, 'auto_invest'):
+                spend_cost = self.read_invest_cost()
+                if spend_cost is None:
+                    logger.warning('交易品投资金额无法识别，金币防破产跳过确认')
+                    return False, False
+                blocked, _ = should_block_spend(self, 'auto_invest', cost=spend_cost, allow_probe=False)
+                if blocked:
+                    return False, False
             self.device.click(assets.INVEST_CONFIRM)
         else:
             return False, False
 
+        guard_enabled = get_gold_guard_settings(cfg)['enable']
+        config_name = getattr(cfg, 'config_name', '')
         for _ in self.loop(skip_first=False, timeout=1.8):
             if self.handle_reward_popup():
                 continue
@@ -152,8 +167,18 @@ class ResonanceInvest(ResonanceFatigue):
                 now_lv = self.read_invest_level()
                 if is_invest_panel_maxed(self.device.image) or (now_lv is not None and now_lv >= MAX_INVEST_LEVEL):
                     self.wait_until_still((55, 140, 435, 560), timeout=1.2, threshold=2, skip_first_screenshot=False)
+                    if guard_enabled:
+                        if spend_cost is not None and spend_cost > 0:
+                            record_gold_spend(config_name, spend_cost, source='auto_invest')
+                        else:
+                            mark_gold_dirty(config_name, reason='auto_invest')
                     return True, True
                 if level_before is not None and now_lv is not None and now_lv > level_before:
+                    if guard_enabled:
+                        if spend_cost is not None and spend_cost > 0:
+                            record_gold_spend(config_name, spend_cost, source='auto_invest')
+                        else:
+                            mark_gold_dirty(config_name, reason='auto_invest')
                     return True, False
         return False, False
 

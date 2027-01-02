@@ -18,6 +18,10 @@ from module.log_retention import prune_diagnostics
 from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr
 from module.resonance import assets
+from module.resonance.gold_guard import (
+    ensure_gold_balance, get_gold_guard_settings, is_feature_guarded,
+    mark_gold_dirty, record_gold_spend, should_block_spend,
+)
 from module.resonance.island import ISLAND_CARD_ROI, SIDEBAR_ROI, find_sidebar_template
 from module.resonance.page import (
     page_resonance_prison, page_resonance_prison_admission, page_resonance_prison_daily,
@@ -2197,6 +2201,9 @@ class ResonancePrison(ResonanceProfile):
         """Top up raw workshop pre-deposit coins when balance is below cycle cost."""
         if deficit <= 0 or mode not in ('needed', 'max') or getattr(self, '_has_committed_freight', False):
             return False
+        blocked, _ = should_block_spend(self, 'prison_raw_deposit', cost=deficit, allow_probe=False)
+        if blocked:
+            return False
         if self.appear(assets.PRISON_RAW, offset=OFFSET):
             self.interval_clear(assets.PRISON_RAW_DEPOSIT)
         else:
@@ -2241,6 +2248,10 @@ class ResonancePrison(ResonanceProfile):
             if not qty or qty[0] < deficit:
                 return self._cancel_raw_deposit()
 
+        blocked, _ = should_block_spend(self, 'prison_raw_deposit', cost=qty[0], allow_probe=False)
+        if blocked:
+            return self._cancel_raw_deposit()
+
         self.interval_clear(assets.PRISON_WEEKLY_CONFIRM)
         confirmed = False
         for _ in self.loop(skip_first=False, timeout=6):
@@ -2257,6 +2268,9 @@ class ResonancePrison(ResonanceProfile):
         after = prison_number(RAW_DEPOSIT.ocr(self.device.image))
         if after is not None and after > before_balance:
             logger.info('原料车间自动预存铁盟币 %d（余额 %d -> %d）', qty[0], before_balance, after)
+            cfg = getattr(self, 'config', None)
+            if get_gold_guard_settings(cfg)['enable']:
+                record_gold_spend(getattr(cfg, 'config_name', ''), after - before_balance, source='prison_raw_deposit')
             return True
         return False
 
@@ -2734,6 +2748,9 @@ class ResonancePrison(ResonanceProfile):
                 })
                 break
             logger.info('已交付整顿中心订单 %s', name)
+            cfg = getattr(self, 'config', None)
+            if get_gold_guard_settings(cfg)['enable']:
+                mark_gold_dirty(getattr(cfg, 'config_name', '') or profile, reason='prison_daily_order')
             if profile:
                 if reward and 0 < reward <= MAX_SINGLE_PROFIT:
                     record_trade_profit(profile, reward, prison_order=name)
@@ -2928,6 +2945,9 @@ class ResonancePrison(ResonanceProfile):
                             progress = prison_fraction(WEEKLY_PROGRESS.ocr(self.device.image))
                             if progress and progress[0] >= order.progress + qty[0]:
                                 logger.info('周单 %s 已交付 %s 份', order.name, qty[0])
+                                cfg = getattr(self, 'config', None)
+                                if get_gold_guard_settings(cfg)['enable']:
+                                    mark_gold_dirty(getattr(cfg, 'config_name', '') or profile, reason='prison_weekly_order')
                                 if profile and reward is not None:
                                     try:
                                         record_trade_profit(profile, reward, prison_order=order.name,
@@ -5734,6 +5754,7 @@ class ResonancePrison(ResonanceProfile):
             [self.device.image[594:625, 697:796]], direct_ocr=True)))
 
     def _select_transfer_prisoners(self, vacancies):
+        self._last_transfer_fee = 0
         initial_fee = self._transfer_fee()
         if initial_fee != 0:
             logger.warning('转运中心未能确认空选，停止选人（初始运费=%s）', initial_fee)
@@ -5854,11 +5875,14 @@ class ResonancePrison(ResonanceProfile):
                 return None
         logger.info('转运中心选人结束（空位 %s，候选 %s，已验证 %s，运费 %s）',
                     vacancies, len(candidates), selected, fee)
+        self._last_transfer_fee = fee
         return selected
 
     def transport_prisoners_from_city(self, city, residents, idle_fleet):
         """Return True for dispatch, False for no eligible prisoners, or None to retry."""
         if not (city and city != PRISON_CITY and residents and residents[0] < residents[1] and idle_fleet):
+            return None
+        if should_block_spend(self, 'prison_transfer', allow_probe=False)[0]:
             return None
         if getattr(self, '_prisoner_fleet_busy', False):
             logger.info('转运中心仍有囚犯车队在途或车队状态待确认，本轮暂缓运回囚犯')
@@ -5895,6 +5919,10 @@ class ResonancePrison(ResonanceProfile):
             logger.info('转运中心选人窗口显示基地已满（%s/%s）', *modal_res)
         else:
             logger.warning('转运中心未能识别选人窗口的入住人数')
+        transfer_fee = getattr(self, '_last_transfer_fee', 0) or 0
+        if selected and self.appear(modal, offset=OFFSET, similarity=0.92):
+            if should_block_spend(self, 'prison_transfer', cost=transfer_fee, allow_probe=False)[0]:
+                selected = None
         if selected and self.appear(modal, offset=OFFSET, similarity=0.92):
             self.device.click(prison_button('PRISON_TRANSFER_PRISONERS_CONFIRM', (978, 594, 1110, 625)))
             for _ in self.loop(skip_first=False, timeout=5):
@@ -5921,6 +5949,12 @@ class ResonancePrison(ResonanceProfile):
                     modal_visible = self.appear(modal, offset=OFFSET)
                     if not modal_visible:
                         logger.info('转运中心已派发车队从 %s 运回 %s 名囚犯', city, selected)
+                        cfg = getattr(self, 'config', None)
+                        if get_gold_guard_settings(cfg)['enable']:
+                            if transfer_fee > 0:
+                                record_gold_spend(getattr(cfg, 'config_name', ''), transfer_fee, source='prison_transfer_prisoners')
+                            else:
+                                mark_gold_dirty(getattr(cfg, 'config_name', ''), reason='prison_transfer_prisoners')
                         return True
             else:
                 logger.warning('转运中心等待%s超时（已验证 %s 名）', '派发回执' if confirmed else '派发预览', selected)
@@ -6034,6 +6068,8 @@ class ResonancePrison(ResonanceProfile):
         dest = choose_transfer_city(setting, routes, fallback_any=overflow_mode)
         if not dest or not idle_fleet:
             return False
+        if should_block_spend(self, 'prison_transfer', allow_probe=False)[0]:
+            return False
         opened = False
         click_timer = Timer(1.5)
         clicked_goods = False
@@ -6145,13 +6181,39 @@ class ResonancePrison(ResonanceProfile):
                 if use_fixed and remaining_budget is not None and remaining_budget <= 0:
                     break
             if picked:
+                cfg = getattr(self, 'config', None)
+                guard_enabled = get_gold_guard_settings(cfg)['enable']
+                goods_fee = 0
                 for _ in self.loop(skip_first=False, timeout=8):
-                    if self.appear_then_click(assets.PRISON_WEEKLY_ACCEPT_CONFIRM, offset=OFFSET, interval=1.5):
+                    if self.appear(assets.PRISON_WEEKLY_ACCEPT_CONFIRM, offset=OFFSET):
+                        if guard_enabled and not goods_fee and getattr(self.device.image, 'shape', (0, 0))[0] >= 385:
+                            confirm_text = _ocr_first(
+                                TRANSFER_FIELD.ocr([self.device.image[335:385, 340:940]], direct_ocr=True)
+                            ).replace(' ', '')
+                            fee_match = re.search(r'消耗\D*(\d+)将', confirm_text)
+                            if fee_match:
+                                goods_fee = int(fee_match.group(1))
+                        if is_feature_guarded(cfg, 'prison_transfer') and should_block_spend(
+                            self, 'prison_transfer', cost=goods_fee, allow_probe=False,
+                        )[0]:
+                            for _ in self.loop(skip_first=False, timeout=4):
+                                if (self.appear(assets.PRISON_TRANSFER_GOODS_MODAL, offset=OFFSET)
+                                        or self.appear(assets.PRISON_TRANSFER, offset=OFFSET)):
+                                    break
+                                self.appear_then_click(assets.PRISON_WEEKLY_ACCEPT_CANCEL, offset=OFFSET, interval=1.5)
+                            self._clear_prison_overlay()
+                            return False
+                        self.appear_then_click(assets.PRISON_WEEKLY_ACCEPT_CONFIRM, offset=OFFSET, interval=1.5)
                         continue
                     if self.appear(assets.PRISON_TRANSFER_GOODS_MODAL, offset=OFFSET):
                         self.appear_then_click(assets.PRISON_TRANSFER_CONFIRM, offset=OFFSET, interval=1)
                         continue
                     if self.appear(assets.PRISON_TRANSFER, offset=OFFSET):
+                        if guard_enabled:
+                            if goods_fee > 0:
+                                record_gold_spend(getattr(cfg, 'config_name', ''), goods_fee, source='prison_transfer_goods')
+                            else:
+                                mark_gold_dirty(getattr(cfg, 'config_name', ''), reason='prison_transfer_goods')
                         if overflow_mode:
                             logger.info('转运中心已派发多余成品前往 %s（成品仓防爆仓）', dest)
                         else:
@@ -6486,6 +6548,7 @@ class ResonancePrison(ResonanceProfile):
         self._consume_prison_breakout()
         self._clear_prison_overlay()
         city = self.get_current_city()
+        ensure_gold_balance(self, ('prison_raw_deposit', 'prison_transfer'), allow_probe=True, return_to_main=True)
         started = False
         started_tiers = []
         supplied = False

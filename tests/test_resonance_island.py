@@ -2261,3 +2261,60 @@ class TestResonanceIsland(unittest.TestCase):
         tab_clicks = [c for c in task_stuck.device.click.call_args_list
                       if getattr(c[0][0], 'name', '') == 'ISLAND_FRIEND_TAB']
         self.assertLess(len(tab_clicks), 10)
+
+    def test_island_gold_guard_skips_paid_garbage_only_and_income_marks_dirty(self):
+        import tempfile
+        from module.resonance import assets, gold_guard, island, state_store
+        from tests.helpers import make_config
+
+        with tempfile.TemporaryDirectory() as td, patch.object(state_store, 'STATE_DIR', Path(td)):
+            cfg = make_config(
+                ResonanceIsland={
+                    'PromotionType': 'none',
+                    'PlayVolleyball': False,
+                    'BuyVolleyballBall': False,
+                    'CollectOwnGarbage': False,
+                    'CollectIncome': True,
+                    'FriendFight': False,
+                    'FriendArrest': False,
+                    'FriendClean': False,
+                },
+                tasks={
+                    'ResonanceTrade': {'ResonanceTrade': {'RecycleAtWilderness': False}},
+                    'ResonanceGoldGuard': {'ResonanceGoldGuard': {
+                        'Enable': True, 'MinGold': 10_000_000, 'GuardIslandGarbage': True,
+                    }},
+                },
+            )
+            cfg.config_name = 'island-guard'
+            gold_guard.record_gold_balance('island-guard', 4_000_000, source='test')
+
+            task = island.ResonanceIsland.__new__(island.ResonanceIsland)
+            task.config = cfg
+            task.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+            task.interval_timer = {}
+            task.clean_train_garbage_once = Mock()
+            task.goto_island_hub = Mock()
+            task.ui_ensure = Mock()
+            task.ui_goto_main = Mock()
+            task.collect_daily_income = Mock()
+
+            task.run()
+            task.clean_train_garbage_once.assert_not_called()
+            task.goto_island_hub.assert_called_once()
+            task.collect_daily_income.assert_called_once()
+            cfg.task_delay.assert_called_once_with(server_update=True)
+
+            # collect_daily_income marks gold cache dirty when income is collected
+            task2 = island.ResonanceIsland.__new__(island.ResonanceIsland)
+            task2.config = cfg
+            task2.device = Mock(image=np.zeros((720, 1280, 3), dtype=np.uint8))
+            task2.interval_timer = {}
+            task2.ui_ensure = Mock()
+            task2.loop = Mock(side_effect=[iter([task2.device.image]), iter([task2.device.image, task2.device.image])])
+            task2.handle_reward_popup = Mock(side_effect=[True, False])
+            task2.appear = Mock(side_effect=lambda btn, **kw: btn is assets.ISLAND_REVENUE_CHECK)
+            task2.appear_then_click = Mock(return_value=False)
+            with patch.object(island, 'read_beach_income', return_value=50000):
+                task2.collect_daily_income()
+            self.assertTrue(gold_guard.load_gold_state('island-guard')['dirty'])

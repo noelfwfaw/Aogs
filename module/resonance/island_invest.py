@@ -10,6 +10,9 @@ from module.base.timer import Timer
 from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr
 from module.resonance import assets
+from module.resonance.gold_guard import (
+    get_gold_guard_settings, is_feature_guarded, record_gold_balance, record_gold_spend,
+)
 from module.resonance.page import page_resonance_island_beach, page_resonance_island_revenue
 
 
@@ -140,7 +143,7 @@ def read_invest_cards(image):
     return cards
 
 
-def choose_best_invest_card(cards, stats, gold):
+def choose_best_invest_card(cards, stats, gold, min_gold=0):
     """Choose best affordable card with uncapped gain matching `分成 > 票价 > 税率`."""
     if gold is None or not stats or any(stats.get(key) is None for key in ('share', 'ticket', 'tax')):
         return None
@@ -149,12 +152,15 @@ def choose_best_invest_card(cards, stats, gold):
     ticket_rem = max(0.0, TICKET_MAX - stats['ticket'])
     # 面板显示纳税减少比率，-5% 时游戏提示「税率已经降到最低」。
     tax_rem = max(0.0, stats['tax'] - TAX_REDUCTION_MIN)
+    floor = max(0, int(min_gold or 0))
 
     best_card = None
     best_key = None
     for card in cards:
         cost = card.get('cost')
         if cost is None or not 0 < cost <= gold:
+            continue
+        if floor > 0 and gold - cost < floor:
             continue
         eff_share = min(card.get('share', 0.0), share_rem)
         eff_ticket = min(card.get('ticket', 0.0), ticket_rem)
@@ -194,10 +200,27 @@ def run_island_invest(ui):
 
     stats = read_invest_stats(ui.device.image)
     gold = read_invest_gold(ui.device.image)
+    cfg = getattr(ui, 'config', None)
+    guard_settings = get_gold_guard_settings(cfg)
+    config_name = getattr(cfg, 'config_name', '')
+    if gold is not None and guard_settings['enable']:
+        record_gold_balance(config_name, gold, source='island_invest')
+    guarded = is_feature_guarded(cfg, 'invest_island_at_cape')
+    min_gold = guard_settings['min_gold'] if guarded else 0
     cards = read_invest_cards(ui.device.image)
-    best = choose_best_invest_card(cards, stats, gold=gold)
+    best = choose_best_invest_card(cards, stats, gold=gold, min_gold=min_gold)
     if best is None:
-        logger.info('海岛投资属性已全部达到上限或余额/选项不可用（%s），跳过海岛投资', stats)
+        if guarded and gold is None:
+            logger.warning('金币防破产拦截 [invest_island_at_cape]：无法确认当前铁盟币余额（安全底线 %s），跳过海岛投资', min_gold)
+        elif guarded and gold < min_gold:
+            logger.info('金币防破产拦截 [invest_island_at_cape]：当前铁盟币 %s 低于安全底线 %s，跳过海岛投资', gold, min_gold)
+        elif guarded and choose_best_invest_card(cards, stats, gold=gold, min_gold=0) is not None:
+            logger.info(
+                '金币防破产拦截 [invest_island_at_cape]：所有可选投资项均会使铁盟币低于安全底线 %s（当前 %s），跳过海岛投资',
+                min_gold, gold,
+            )
+        else:
+            logger.info('海岛投资属性已全部达到上限或余额/选项不可用（%s），跳过海岛投资', stats)
         ui.ui_goto_main()
         return False
 
@@ -230,6 +253,8 @@ def run_island_invest(ui):
                 invested = True
                 break
 
+    if invested and guard_settings['enable']:
+        record_gold_spend(config_name, best['cost'], source='island_invest')
     logger.info('海岛投资完成' if invested else '海岛投资结果未确认，继续后续跑商')
     ui.ui_goto_main()
     return invested

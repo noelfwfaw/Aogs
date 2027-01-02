@@ -8,6 +8,10 @@ from module.exception import GameStuckError, TaskFailed
 from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr
 from module.resonance import assets
+from module.resonance.gold_guard import (
+    is_feature_guarded, mark_gold_dirty, parse_gold_amount, read_hq_shop_gold,
+    record_gold_balance, should_block_spend,
+)
 from module.resonance.page import page_resonance_shop
 from module.resonance.resonance_ui import ResonanceUI
 
@@ -35,6 +39,7 @@ def filter_names(text):
 class ResonanceShop(ResonanceUI):
     @alasio_task('ResonanceShop')
     def run(self):
+        self._gold_guard_triggered = False
         shop_cfg = self.config.ResonanceShop
         include = filter_names(shop_cfg.Include)
         exclude = filter_names(shop_cfg.Exclude)
@@ -42,6 +47,15 @@ class ResonanceShop(ResonanceUI):
         self.ui_click(assets.SHOP_HQ_TAB, assets.SHOP_HQ, offset=OFFSET, retry_wait=2, skip_first_screenshot=True)
         self.ui_click(assets.SHOP_BATCH_ON, assets.SHOP_BATCH_OFF, offset=OFFSET, retry_wait=2,
                       skip_first_screenshot=True)
+        bal = read_hq_shop_gold(self)
+        if bal is not None:
+            record_gold_balance(getattr(getattr(self, 'config', None), 'config_name', ''), bal, source='shop')
+        blocked, reason = should_block_spend(self, 'shop', balance=bal, allow_probe=False, source='shop')
+        if blocked:
+            logger.info('总部商店已触发金币防破产（%s），本轮跳过扫货', reason)
+            self.ui_goto_main()
+            self.config.task_delay(server_update=True)
+            return
         self.scan_shop(include, exclude)
         self.ui_goto_main()
         self.config.task_delay(server_update=True)
@@ -54,7 +68,7 @@ class ResonanceShop(ResonanceUI):
             raise GameStuckError('Resonance shop did not reach the top')
         for _ in range(24):
             self.buy_visible(include, exclude)
-            if not self.scroll_shop(-1):
+            if getattr(self, '_gold_guard_triggered', False) or not self.scroll_shop(-1):
                 return
         raise GameStuckError('Resonance shop did not reach the bottom')
 
@@ -99,6 +113,8 @@ class ResonanceShop(ResonanceUI):
                     self.device.click(icon)
                     if self.buy_item(name, balance):
                         tried[-1] = (icon_x, icon_y, title, quota, True)
+                    if getattr(self, '_gold_guard_triggered', False):
+                        return
                     break
                 else:
                     return
@@ -143,6 +159,23 @@ class ResonanceShop(ResonanceUI):
                     current, maximum = map(int, quantity.groups())
                     if 0 < current == maximum and self.appear(assets.SHOP_CONFIRM, offset=OFFSET):
                         total = self.image_crop(GOLD_TOTAL)
+                        if is_feature_guarded(getattr(self, 'config', None), 'shop'):
+                            amounts = MONEY.ocr([balance, total], direct_ocr=True)
+                            if not isinstance(amounts, list):
+                                amounts = [amounts]
+                            bal_val = parse_gold_amount(amounts[0] if len(amounts) > 0 else None)
+                            total_val = parse_gold_amount(amounts[1] if len(amounts) > 1 else None)
+                            if total_val is None:
+                                logger.warning('总部商店金币防破产：无法读取订单总价，取消购买并停止本轮扫货')
+                                self._gold_guard_triggered = True
+                                break
+                            blocked, reason = should_block_spend(
+                                self, 'shop', balance=bal_val, cost=total_val, allow_probe=False, source='shop',
+                            )
+                            if blocked:
+                                logger.info('总部商店单笔触发金币防破产（%s），取消购买并停止本轮扫货', reason)
+                                self._gold_guard_triggered = True
+                                break
                         self.device.click(assets.SHOP_CONFIRM)
                         return self.wait_for_purchase(balance, total)
                     if 0 < current < maximum:
@@ -162,6 +195,12 @@ class ResonanceShop(ResonanceUI):
                 self.handle_reward_popup()
                 continue
             if received and self.purchase_list_ready():
+                cfg_name = getattr(getattr(self, 'config', None), 'config_name', '')
+                remaining = read_hq_shop_gold(self)
+                if remaining is not None:
+                    record_gold_balance(cfg_name, remaining, source='shop')
+                else:
+                    mark_gold_dirty(cfg_name, reason='shop')
                 return True
 
         if not received and self.purchase_list_ready():
@@ -183,10 +222,13 @@ class ResonanceShop(ResonanceUI):
         amounts = MONEY.ocr([balance, total, after], direct_ocr=True)
         if len(amounts) == 3 and all(amount.isascii() and amount.isdigit() for amount in amounts):
             before, cost, remaining = map(int, amounts)
+            cfg_name = getattr(getattr(self, 'config', None), 'config_name', '')
             if 0 < cost == before - remaining:
+                record_gold_balance(cfg_name, remaining, source='shop')
                 logger.info(f'琐呐总部商店未看到领奖弹窗，已核实扣除金币 {cost}，继续扫货')
                 return True
             if before == remaining and cv2.absdiff(balance, after).mean() < 1:
+                record_gold_balance(cfg_name, remaining, source='shop')
                 logger.warning('琐呐总部商店未看到领奖弹窗且金币余额未变，跳过该订单并继续扫货')
                 return False
         return None

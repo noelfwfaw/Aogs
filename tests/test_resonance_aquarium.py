@@ -352,3 +352,35 @@ class TestResonanceAquarium(unittest.TestCase):
                 self.ui.config.config_name = 'second'
                 buy(self.ui, aquarium.CAPE_CITY, state_dir)
                 self.assertEqual(bought.call_count, 4)
+
+    def test_aquarium_gold_guard_fast_skip_live_block_and_spend_record(self):
+        from module.resonance import state_store
+        from module.resonance.gold_guard import get_fresh_gold_balance, record_gold_balance
+
+        opts = {'Enable': True, 'MinGold': 10000000, 'GuardBuyFishAtCape': True}
+        self.ui.config = SimpleNamespace(
+            config_name='aq_guard_ut',
+            ResonanceTrade=SimpleNamespace(BuyFishAtCape=True),
+            Emulator=SimpleNamespace(ControlMethod='nemu_ipc'),
+            cross_get=lambda t, g, a, d=None: opts.get(a, d) if (t, g) == ('ResonanceGoldGuard', 'ResonanceGoldGuard') else d,
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            state_dir = Path(folder)
+            with patch.object(state_store, 'STATE_DIR', state_dir):
+                # 1. Fresh cached balance below floor -> fast skip without opening aquarium
+                record_gold_balance('aq_guard_ut', 9000000, source='ut')
+                with patch.object(self.aquarium, '_open_aquarium') as open_aq:
+                    self.aquarium.maybe_buy_aquarium(self.ui, self.aquarium.CAPE_CITY, state_dir)
+                open_aq.assert_not_called()
+
+                # 2. Live balance - total < floor -> blocks before confirm & records live balance
+                success, events, _ = self.replay(amounts=('10500000', '756000'))
+                self.assertFalse(success)
+                self.assertNotIn('confirm', events)
+                self.assertEqual(get_fresh_gold_balance('aq_guard_ut'), 10500000)
+
+                # 3. Live balance - total >= floor -> buys and decrements cached balance
+                success, events, _ = self.replay(amounts=('12000000', '756000'))
+                self.assertTrue(success)
+                self.assertIn('confirm', events)
+                self.assertEqual(get_fresh_gold_balance('aq_guard_ut'), 11244000)

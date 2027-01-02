@@ -239,3 +239,44 @@ class TestResonanceExchange(unittest.TestCase):
         task.interval_timer = {}
         button = Mock(area=(1128, 606, 1227, 672), name='EXCHANGE_OFFER_606')
         self.assertFalse(task.same_offer_available(button, None))
+
+    def test_gold_guard_blocks_exchange_when_enabled_and_marks_dirty_on_finish(self):
+        from pathlib import Path
+        import tempfile
+        from module.resonance import assets, exchange, gold_guard, state_store
+        from tests.helpers import make_config
+
+        with tempfile.TemporaryDirectory() as td, patch.object(state_store, 'STATE_DIR', Path(td)):
+            task = exchange.ResonanceExchange.__new__(exchange.ResonanceExchange)
+            task.config = make_config(
+                ResonanceExchange={'Include': '仓库扩建许可证'},
+                tasks={'ResonanceGoldGuard': {'ResonanceGoldGuard': {
+                    'Enable': True, 'MinGold': 10_000_000, 'GuardExchange': True,
+                }}},
+            )
+            task.config.config_name = 'ex-guard'
+            task.device = Mock()
+            task.ui_get_current_page = Mock(return_value=None)
+            task.ui_ensure = Mock()
+            task.ui_click = Mock()
+            task.ui_goto_main = Mock()
+            task.scan = Mock()
+
+            with patch.object(exchange, 'read_hq_shop_gold', return_value=8_000_000):
+                task.run()
+
+            task.scan.assert_not_called()
+            task.ui_goto_main.assert_called_once_with()
+            task.config.task_delay.assert_called_once_with(server_update=True)
+            self.assertEqual(gold_guard.load_gold_state('ex-guard')['balance'], 8_000_000)
+
+            # finish_exchange marks cached gold dirty after confirmed receipt
+            gold_guard.record_gold_balance('ex-guard', 20_000_000, source='test')
+            task2 = exchange.ResonanceExchange.__new__(exchange.ResonanceExchange)
+            task2.config = task.config
+            task2.device = Mock()
+            task2.interval_timer = {}
+            frames = iter([load_image(assets.LOGIN_REWARD.file), load_image(assets.EXCHANGE_HUB.file)])
+            task2.device.screenshot.side_effect = lambda: setattr(task2.device, 'image', next(frames))
+            task2.finish_exchange('仓库扩建许可证')
+            self.assertTrue(gold_guard.load_gold_state('ex-guard')['dirty'])

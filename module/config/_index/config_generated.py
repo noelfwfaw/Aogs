@@ -320,6 +320,9 @@ class ConfigGenerated(AlasioConfigBase):
     """
     ========== nav: resonance ==========
     """
+    # ----- ResonanceGoldGuard -----
+    ResonanceGoldGuard: "resonance.ResonanceGoldGuard"
+
     # ----- ResonanceMail -----
     # Scheduler: "alas.SchedulerU0518"
 

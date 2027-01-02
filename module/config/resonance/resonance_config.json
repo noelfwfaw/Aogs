@@ -1,4 +1,94 @@
 {
+  "card-ResonanceGoldGuard-ResonanceGoldGuard": {
+    "_info": {"group": "ResonanceGoldGuard", "arg": "_info", "card": "card-ResonanceGoldGuard-ResonanceGoldGuard"},
+    "ResonanceGoldGuard": {
+      "Enable": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "Enable",
+        "dt": "checkbox",
+        "value": false
+      },
+      "MinGold": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "MinGold",
+        "dt": "input-int",
+        "value": 10000000,
+        "ge": 0
+      },
+      "GuardAutoInvest": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardAutoInvest",
+        "dt": "checkbox",
+        "value": true
+      },
+      "GuardPrisonRawDeposit": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardPrisonRawDeposit",
+        "dt": "checkbox",
+        "value": true
+      },
+      "GuardBuyFishAtCape": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardBuyFishAtCape",
+        "dt": "checkbox",
+        "value": true
+      },
+      "GuardInvestIslandAtCape": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardInvestIslandAtCape",
+        "dt": "checkbox",
+        "value": true
+      },
+      "GuardLocalShop": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardLocalShop",
+        "dt": "checkbox",
+        "value": true
+      },
+      "GuardShop": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardShop",
+        "dt": "checkbox",
+        "value": true
+      },
+      "GuardExchange": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardExchange",
+        "dt": "checkbox",
+        "value": false
+      },
+      "GuardPrisonTransfer": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardPrisonTransfer",
+        "dt": "checkbox",
+        "value": false
+      },
+      "GuardIslandGarbage": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardIslandGarbage",
+        "dt": "checkbox",
+        "value": false
+      },
+      "GuardPassengerReprint": {
+        "task": "ResonanceGoldGuard",
+        "group": "ResonanceGoldGuard",
+        "arg": "GuardPassengerReprint",
+        "dt": "checkbox",
+        "value": false
+      }
+    }
+  },
   "card-ResonanceMail-ResonanceMail": {
     "_info": {"group": "ResonanceMail", "arg": "_info", "card": "card-ResonanceMail-ResonanceMail"},
     "Scheduler": {

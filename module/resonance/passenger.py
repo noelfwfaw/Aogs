@@ -17,6 +17,7 @@ from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr
 from module.resonance import assets
 from module.resonance.fatigue import server_day_key
+from module.resonance.gold_guard import get_gold_guard_settings, record_gold_spend, should_block_spend
 from module.resonance.map_nav import MAP_COORDS_05X
 from module.resonance.page import page_main, page_resonance_passenger_hub
 from module.resonance.passenger_state import passenger_path
@@ -469,11 +470,20 @@ class ResonancePassenger(ResonanceTrainFormation):
         if stock[0] < 10 and quota and getattr(getattr(self.config, 'ResonanceTrade', None), 'PassengerReprint', True):
             amount = min(quota, stock[1] - stock[0], max(10 - stock[0], seats[1] - seats[0] - stock[0]))
             if amount > 0:
-                if self.passenger_print(amount, journal, stock[0], quota):
-                    return False
-                if not self._close_unconfirmed_print():
-                    raise GameStuckError('Could not close the unconfirmed leaflet print dialog')
-                logger.warning('加印传单未完成，尝试使用现有库存 %s 张（载客 %s/%s）', stock[0], *seats)
+                reprint_cost = 300 * amount
+                blocked, _ = should_block_spend(self, 'passenger_reprint', cost=reprint_cost, allow_probe=False)
+                if blocked:
+                    logger.info('金币防破产跳过客运传单付费加印（预计 %d 铁盟币），改用现有库存 %s 张',
+                                reprint_cost, stock[0])
+                else:
+                    if self.passenger_print(amount, journal, stock[0], quota):
+                        cfg = getattr(self, 'config', None)
+                        if get_gold_guard_settings(cfg)['enable']:
+                            record_gold_spend(getattr(cfg, 'config_name', ''), reprint_cost, source='passenger_reprint')
+                        return False
+                    if not self._close_unconfirmed_print():
+                        raise GameStuckError('Could not close the unconfirmed leaflet print dialog')
+                    logger.warning('加印传单未完成，尝试使用现有库存 %s 张（载客 %s/%s）', stock[0], *seats)
         if not stock[0]:
             logger.warning('传单库存为空，保留当前乘客（载客 %s/%s，加印额度 %s）', *seats, quota)
             return True

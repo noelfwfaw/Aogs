@@ -143,3 +143,73 @@ class TestResonanceShop(unittest.TestCase):
         task.buy_visible(set(), set())
         self.assertEqual(task.buy_item.call_count, 2)
         self.assertEqual(task.device.click.call_count, 2)
+
+    def test_gold_guard_skips_scan_when_balance_below_floor(self):
+        from pathlib import Path
+        import tempfile
+        from module.resonance import shop, state_store
+        from tests.helpers import make_config
+
+        with tempfile.TemporaryDirectory() as td, patch.object(state_store, 'STATE_DIR', Path(td)):
+            task = shop.ResonanceShop.__new__(shop.ResonanceShop)
+            task.config = make_config(
+                ResonanceShop={'Include': '', 'Exclude': ''},
+                tasks={'ResonanceGoldGuard': {'ResonanceGoldGuard': {
+                    'Enable': True, 'MinGold': 10_000_000, 'GuardShop': True,
+                }}},
+            )
+            task.config.config_name = 'shop-guard'
+            task.device = Mock()
+            task.ui_ensure = Mock()
+            task.ui_click = Mock()
+            task.ui_goto_main = Mock()
+            task.scan_shop = Mock()
+            with patch.object(shop, 'read_hq_shop_gold', return_value=8_000_000):
+                task.run()
+            task.scan_shop.assert_not_called()
+            task.ui_goto_main.assert_called_once_with()
+            task.config.task_delay.assert_called_once_with(server_update=True)
+
+    def test_gold_guard_cancels_single_item_and_aborts_scan(self):
+        from pathlib import Path
+        import tempfile
+        from module.resonance import assets, shop, state_store
+        from tests.helpers import make_config
+
+        modal = sum(load_image(button.file) for button in (
+            assets.SHOP_MODAL_PRICE, assets.SHOP_MAX, assets.SHOP_CANCEL, assets.SHOP_CONFIRM,
+        ))
+        gold = modal.copy()
+        gold[442:465, 605:628] = assets.TEMPLATE_SHOP_MODAL_GOLD.image
+
+        with tempfile.TemporaryDirectory() as td, patch.object(state_store, 'STATE_DIR', Path(td)):
+            task = shop.ResonanceShop.__new__(shop.ResonanceShop)
+            task.config = make_config(
+                tasks={'ResonanceGoldGuard': {'ResonanceGoldGuard': {
+                    'Enable': True, 'MinGold': 10_000_000, 'GuardShop': True,
+                }}},
+            )
+            task.config.config_name = 'shop-item-guard'
+            task.device = Mock(image=gold)
+            task.interval_timer = {}
+            task.ui_click = Mock()
+            task.wait_for_purchase = Mock(return_value=True)
+            task._gold_guard_triggered = False
+            balance = task.image_crop(shop.GOLD_BALANCE)
+
+            with patch.object(shop.QUANTITY, 'ocr', return_value='5/5'), \
+                    patch.object(shop.MONEY, 'ocr', return_value=['10200000', '500000']):
+                result = task.confirm_item(None, balance)
+
+            self.assertFalse(result)
+            self.assertTrue(task._gold_guard_triggered)
+            task.wait_for_purchase.assert_not_called()
+            task.device.click.assert_not_called()
+            self.assertIs(task.ui_click.call_args[0][0], assets.SHOP_CANCEL)
+
+            # scan_shop stops immediately after buy_visible trips _gold_guard_triggered
+            task.scroll_shop = Mock(side_effect=[False, True])
+            task.buy_visible = Mock(side_effect=lambda *a: setattr(task, '_gold_guard_triggered', True))
+            task.scan_shop(set(), set())
+            self.assertEqual(task.buy_visible.call_count, 1)
+            self.assertEqual(task.scroll_shop.call_count, 1)

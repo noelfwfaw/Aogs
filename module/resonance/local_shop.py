@@ -18,6 +18,9 @@ from module.resonance import assets
 from module.resonance.caravan import read_sell_profit
 from module.resonance.columba import fetch_prices, load_columba_data, normalize_player_config
 from module.resonance.fatigue import compute_fatigue_recovery_minutes
+from module.resonance.gold_guard import (
+    is_feature_guarded, mark_gold_dirty, record_gold_balance, record_gold_spend, should_block_spend,
+)
 from module.resonance.map_nav import canonical_city_name
 from module.resonance.page import (
     page_resonance_fatigue, page_resonance_rest_area, page_resonance_trade_buy, page_resonance_trade_sell,
@@ -122,6 +125,7 @@ class ResonanceLocalShop(ResonanceProfile):
     def run(self):
         from module.resonance.passenger_state import passenger_state
 
+        self._local_shop_gold_blocked = False
         passenger = passenger_state(self.config.config_name)
         if passenger.get('target') or passenger.get('formation'):
             logger.info('客运行程或编组仍待恢复，本地黑月商店稍后执行')
@@ -149,6 +153,16 @@ class ResonanceLocalShop(ResonanceProfile):
             logger.info('琐呐本地黑月商店本周已完成')
             self.config.task_delay(target=next_week)
             return
+        if pending and is_feature_guarded(self.config, 'local_shop'):
+            blocked, reason = should_block_spend(self, 'local_shop', allow_probe=True, return_to_main=True)
+            if blocked:
+                self._local_shop_gold_blocked = True
+                logger.info('本地黑月商店触发金币防破产（%s），%s',
+                            reason, '仅送完车上沿途货物后暂停扫货' if cargo else '本轮跳过扫货')
+                if not cargo:
+                    self.config.task_delay(server_update=True)
+                    return
+                pending = set()
 
         current = canonical_city_name(self.get_current_city())
         data = load_columba_data()
@@ -164,6 +178,12 @@ class ResonanceLocalShop(ResonanceProfile):
                 state.pop('cargo')
                 save_local_shop_state(self.config.config_name, state)
                 cargo = None
+        if not pending and not cargo:
+            if self._local_shop_gold_blocked:
+                self.config.task_delay(server_update=True)
+            else:
+                self.config.task_delay(target=next_week)
+            return
         fatigue = data['fatigue_map']
         stops = pending | ({cargo['target_city']} if cargo else set())
         route = plan_route(current, stops, fatigue)
@@ -174,6 +194,13 @@ class ResonanceLocalShop(ResonanceProfile):
             if week_reset() != reset:
                 self.config.task_delay(minute=1)
                 return
+            if self._local_shop_gold_blocked:
+                cargo_target = state.get('cargo', {}).get('target_city')
+                if not cargo_target:
+                    self.config.task_delay(server_update=True)
+                    return
+                if city != cargo_target:
+                    continue
             if city != current:
                 self._open_profile_drawer()
                 meter, max_lot = self._read_drawer_bars()
@@ -188,7 +215,7 @@ class ResonanceLocalShop(ResonanceProfile):
                     logger.info('前往 %s 的疲劳额度不足，等待自然恢复', city)
                     self.config.task_delay(minute=wait, target=next_week)
                     return
-                if not self.buy_sweep_cargo(route[index - 1:], data, state, path):
+                if not self._local_shop_gold_blocked and not self.buy_sweep_cargo(route[index - 1:], data, state, path):
                     self.ui_goto_main()
                     self.config.task_delay(minute=15, target=next_week)
                     return
@@ -196,24 +223,39 @@ class ResonanceLocalShop(ResonanceProfile):
                 current = canonical_city_name(self.get_current_city())
                 if current != city:
                     raise GameStuckError(f'Resonance local shop did not verify arrival at {city}')
-            if city in pending:
+            if city in pending and not self._local_shop_gold_blocked:
                 self.open_local_shop()
                 if not self.buy_local_stock(reset):
-                    logger.warning('%s 本地黑月商店尚未完成，稍后重试', city)
                     self.ui_goto_main()
-                    self.config.task_delay(minute=60, target=next_week)
-                    return
-                done.add(city)
-                state['cities'] = sorted(done)
-                save_local_shop_state(self.config.config_name, state)
-                logger.info('%s 本地黑月商店已完成（%s/%s）', city, len(done), len(CITIES))
-                self.ui_goto_main()
+                    if self._local_shop_gold_blocked:
+                        pending.clear()
+                        if not state.get('cargo'):
+                            logger.info('%s 本地黑月商店触发金币防破产，停止后续城市扫货', city)
+                            self.config.task_delay(server_update=True)
+                            return
+                        logger.info('%s 本地黑月商店触发金币防破产，先送完车上沿途货物再停止', city)
+                    else:
+                        logger.warning('%s 本地黑月商店尚未完成，稍后重试', city)
+                        self.config.task_delay(minute=60, target=next_week)
+                        return
+                else:
+                    done.add(city)
+                    state['cities'] = sorted(done)
+                    save_local_shop_state(self.config.config_name, state)
+                    logger.info('%s 本地黑月商店已完成（%s/%s）', city, len(done), len(CITIES))
+                    self.ui_goto_main()
             if state.get('cargo', {}).get('target_city') == city:
                 if not self.sell_sweep_cargo(city, state, path):
                     self.ui_goto_main()
                     self.config.task_delay(minute=30, target=next_week)
                     return
-        self.config.task_delay(target=next_week)
+                if self._local_shop_gold_blocked and not state.get('cargo'):
+                    self.config.task_delay(server_update=True)
+                    return
+        if self._local_shop_gold_blocked:
+            self.config.task_delay(server_update=True)
+        else:
+            self.config.task_delay(target=next_week)
 
     def read_sweep_cargo(self, page):
         self.enter_exchange(page)
@@ -321,6 +363,7 @@ class ResonanceLocalShop(ResonanceProfile):
             approved_profit = approved_snapshot[0]
             record_trade_profit(self.config.config_name, approved_profit, from_city=state['cargo']['bought_city'],
                                 to_city=city, restock_used=state['cargo'].get('restock_used'))
+            mark_gold_dirty(getattr(getattr(self, 'config', None), 'config_name', ''), reason='local_shop_sell')
             logger.info('扫货沿途卖出利润：+%s（%s）', approved_profit, city)
             snapshot = getattr(self, '_last_sell_approval_snapshot', None)
             snap_cargo = snapshot.get('cargo') if snapshot is not None else None
@@ -404,8 +447,18 @@ class ResonanceLocalShop(ResonanceProfile):
         if total is None:
             return False
         balance = self.read_gold_balance()
+        cfg_name = getattr(getattr(self, 'config', None), 'config_name', '')
+        if balance is not None:
+            record_gold_balance(cfg_name, balance, source='local_shop')
         if balance is None or balance < total:
             logger.warning('本地商店无法核对金币余额或余额不足（合计 %s，余额 %s）', total, balance)
+            return False
+        blocked, reason = should_block_spend(
+            self, 'local_shop', balance=balance, cost=total, allow_probe=False, source='local_shop',
+        )
+        if blocked:
+            self._local_shop_gold_blocked = True
+            logger.info('本地商店触发金币防破产（%s），暂缓购买', reason)
             return False
         for attempt in range(2):
             if week_reset() != reset:
@@ -414,8 +467,11 @@ class ResonanceLocalShop(ResonanceProfile):
                 self.device.click(assets.LOCAL_SHOP_BUY)
             else:
                 return False
+            self._local_shop_verified_remaining = None
             result = self.wait_for_local_purchase(balance, total)
             if result:
+                if self._local_shop_verified_remaining is None:
+                    record_gold_spend(cfg_name, total, source='local_shop')
                 return True
             if (result is None or attempt or not self.local_batch_ready() or self.read_gold_balance() != balance
                     or self.read_gold_total() != total):
@@ -446,10 +502,15 @@ class ResonanceLocalShop(ResonanceProfile):
                     remaining = self.read_gold_balance()
                     if remaining is not None and remaining != balance:
                         balance_changed = True
+                        cfg_name = getattr(getattr(self, 'config', None), 'config_name', '')
                         if remaining == balance - total:
+                            self._local_shop_verified_remaining = remaining
+                            record_gold_balance(cfg_name, remaining, source='local_shop')
                             logger.info('本地商店未看到获得物品弹窗，已核实扣除金币 %s', total)
                             return True
                         if remaining < balance and self.local_shop_empty():
+                            self._local_shop_verified_remaining = remaining
+                            record_gold_balance(cfg_name, remaining, source='local_shop')
                             logger.info('本地商店未看到获得物品弹窗，已核实余额减少 %s 且商品全部售罄', balance - remaining)
                             return True
         return None if received or balance_changed else False

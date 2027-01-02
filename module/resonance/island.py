@@ -12,6 +12,7 @@ from module.exception import GamePageUnknownError, GameStuckError
 from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr
 from module.resonance import assets
+from module.resonance.gold_guard import mark_gold_dirty, should_block_spend
 from module.resonance.island_exchange import run_island_exchange_ball_purchase
 from module.resonance.island_friends import TOAST_OCR, run_island_friends
 from module.resonance.island_invest import run_island_invest
@@ -177,6 +178,7 @@ class ResonanceIsland(ResonanceUI):
             logger.info('今日列车垃圾已清理过，跳过车厢付费清理')
             return
         self.clean_train_garbage()
+        mark_gold_dirty(getattr(getattr(self, 'config', None), 'config_name', ''), reason='island_garbage')
         mark_cleaned(config_name)
         logger.info('车厢付费清理完成，已记录今日清理')
 
@@ -392,6 +394,8 @@ class ResonanceIsland(ResonanceUI):
                 continue
             if settle.reached():
                 break
+        if collected:
+            mark_gold_dirty(getattr(getattr(self, 'config', None), 'config_name', ''), reason='island_income')
         self.ui_ensure(page_resonance_island_beach, skip_first_screenshot=False)
 
     def collect_own_island_garbage(self):
@@ -476,7 +480,11 @@ class ResonanceIsland(ResonanceUI):
             else:
                 logger.info('已开启跑商顺路荒原站回收，海岛跳过车厢付费清理')
         else:
-            self.clean_train_garbage_once()
+            blocked, reason = should_block_spend(self, 'island_garbage', allow_probe=True, return_to_main=True)
+            if blocked:
+                logger.info('海岛物语触发金币防破产（%s），跳过车厢付费清理垃圾', reason)
+            else:
+                self.clean_train_garbage_once()
 
         if promo_type != 'none' or play_vb or collect_own or collect_income or friend_fight or friend_clean:
             self.goto_island_hub()

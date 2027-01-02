@@ -1,3 +1,9 @@
+ResonanceGoldGuard:
+  groups:
+    ResonanceGoldGuard:
+  displays:
+    - [{ info: ResonanceGoldGuard }, ResonanceGoldGuard]
+
 ResonanceMail:
   groups:
     Scheduler: SchedulerU0518

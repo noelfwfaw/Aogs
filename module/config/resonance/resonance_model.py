@@ -8,6 +8,21 @@ import typing_extensions as e
 # This file was auto-generated, do not modify it manually. To generate:
 # ``` python -m module.config.gen ```
 
+class ResonanceGoldGuard(a.GroupBase):
+    Enable: bool = False
+    MinGold: a.T_INT_GE0 = 10000000
+    GuardAutoInvest: bool = True
+    GuardPrisonRawDeposit: bool = True
+    GuardBuyFishAtCape: bool = True
+    GuardInvestIslandAtCape: bool = True
+    GuardLocalShop: bool = True
+    GuardShop: bool = True
+    GuardExchange: bool = False
+    GuardPrisonTransfer: bool = False
+    GuardIslandGarbage: bool = False
+    GuardPassengerReprint: bool = False
+
+
 LITERAL_ResonanceMaterialPlanner_UseClarityItem = t.Literal['none', 'lollipop', 'lollipop_gum', 'all']
 
 

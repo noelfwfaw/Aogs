@@ -430,6 +430,12 @@
     },
     "config": {"task": ["PromiliaActivity"], "group": []}
   },
+  "ResonanceGoldGuard": {
+    "group": {
+      "ResonanceGoldGuard": {"file": "resonance/resonance_model.py", "cls": "ResonanceGoldGuard", "task": "ResonanceGoldGuard"}
+    },
+    "config": {"task": ["ResonanceGoldGuard"], "group": []}
+  },
   "ResonanceMail": {
     "group": {
       "Scheduler": {"file": "alas/alas_model.py", "cls": "SchedulerU0518", "task": "ResonanceMail"}

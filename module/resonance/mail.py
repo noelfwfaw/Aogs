@@ -7,6 +7,7 @@ from module.base.timer import Timer
 from module.exception import GameStuckError, TaskFailed
 from module.logger import logger
 from module.resonance import assets
+from module.resonance.gold_guard import mark_gold_dirty
 from module.resonance.page import page_main, page_resonance_mail, page_resonance_profile_drawer
 from module.resonance.profile import MAIN_AVATAR_BTN
 from module.resonance.resonance_ui import ResonanceUI
@@ -92,7 +93,10 @@ class ResonanceMail(ResonanceUI):
                         clicks += 1
                         settle = Timer(3.0).start()
                 else:
-                    return clicks > 0
+                    claimed = clicks > 0
+                    if claimed:
+                        mark_gold_dirty(getattr(getattr(self, 'config', None), 'config_name', ''), reason='mail_claim')
+                    return claimed
         if not (self.ui_page_appear(page_resonance_mail, offset=OFFSET)
                 or self.ui_page_appear(page_resonance_profile_drawer, offset=OFFSET)):
             raise GameStuckError('Resonance mail claim did not return to the mailbox or profile drawer')

@@ -8,6 +8,10 @@ from module.exception import GameStuckError, TaskFailed
 from module.logger import logger
 from module.resonance.ocr import ResonanceOcr as Ocr, get_resonance_ocr
 from module.resonance import assets
+from module.resonance.gold_guard import (
+    ensure_gold_balance, is_feature_guarded, mark_gold_dirty, read_hq_shop_gold,
+    record_gold_balance, should_block_spend,
+)
 from module.resonance.page import page_resonance_exchange, page_resonance_shop
 from module.resonance.resonance_ui import EXCHANGE_MODAL_OFFSET, ResonanceUI
 from module.resonance.shop import QUANTITY, filter_names, normalize_name
@@ -28,12 +32,39 @@ class ResonanceExchange(ResonanceUI):
     def run(self):
         wanted = filter_names(self.config.ResonanceExchange.Include)
         if wanted:
-            if self.ui_get_current_page(skip_first_screenshot=False) is not page_resonance_exchange:
+            on_exchange = self.ui_get_current_page(skip_first_screenshot=False) is page_resonance_exchange
+            guarded = is_feature_guarded(self.config, 'exchange')
+            if not on_exchange:
                 self.ui_ensure(page_resonance_shop)
                 self.ui_click(assets.SHOP_HQ_TAB, assets.SHOP_HQ, offset=OFFSET, retry_wait=2,
                               skip_first_screenshot=True)
+                bal = read_hq_shop_gold(self)
+                if bal is not None:
+                    record_gold_balance(getattr(getattr(self, 'config', None), 'config_name', ''), bal, source='exchange')
+                if guarded:
+                    blocked, reason = should_block_spend(
+                        self, 'exchange', balance=bal, allow_probe=False, source='exchange',
+                    )
+                    if blocked:
+                        logger.info('赴命商店触发金币防破产（%s），本轮跳过兑换', reason)
+                        self.ui_goto_main()
+                        self.config.task_delay(server_update=True)
+                        return
                 self.ui_click(assets.EXCHANGE_TAB, assets.EXCHANGE_HUB, offset=OFFSET, retry_wait=2,
                               skip_first_screenshot=True)
+            elif guarded:
+                bal = ensure_gold_balance(self, ('exchange',), allow_probe=True, return_to_main=False)
+                blocked, reason = should_block_spend(
+                    self, 'exchange', balance=bal, allow_probe=False, source='exchange',
+                )
+                if blocked:
+                    logger.info('赴命商店触发金币防破产（%s），本轮跳过兑换', reason)
+                    self.ui_goto_main()
+                    self.config.task_delay(server_update=True)
+                    return
+                if self.ui_get_current_page(skip_first_screenshot=False) is not page_resonance_exchange:
+                    self.ui_click(assets.EXCHANGE_TAB, assets.EXCHANGE_HUB, offset=OFFSET, retry_wait=2,
+                                  skip_first_screenshot=True)
             self.scan(wanted)
             if wanted:
                 logger.info(f'赴命商店没有提交兑换的道具：{", ".join(sorted(wanted))}')
@@ -191,8 +222,10 @@ class ResonanceExchange(ResonanceUI):
                 self.handle_reward_popup()
                 continue
             if received and self.appear(assets.EXCHANGE_HUB, offset=OFFSET):
+                mark_gold_dirty(getattr(getattr(self, 'config', None), 'config_name', ''), reason='exchange')
                 return
         if self.appear(assets.EXCHANGE_HUB, offset=OFFSET):
+            mark_gold_dirty(getattr(getattr(self, 'config', None), 'config_name', ''), reason='exchange')
             logger.warning(f'赴命商店未看到 {name} 的领奖弹窗，本轮跳过重复提交')
             return
         self.config.task_delay(server_update=True)

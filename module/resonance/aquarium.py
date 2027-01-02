@@ -11,6 +11,10 @@ from module.config.utils import filepath_config
 from module.logger import logger
 from module.resonance import assets
 from module.resonance.fatigue import server_day_key
+from module.resonance.gold_guard import (
+    get_fresh_gold_balance, get_gold_guard_settings, is_feature_guarded,
+    record_gold_balance, record_gold_spend, should_block_spend,
+)
 from module.resonance.island_invest import CAPE_CITY
 from module.resonance.ocr import ResonanceOcr
 from module.resonance.page import (
@@ -249,6 +253,10 @@ def _buy_all(ui):
         return True
 
     previous_amounts = None
+    cfg = getattr(ui, 'config', None)
+    guard_enabled = get_gold_guard_settings(cfg)['enable']
+    config_name = getattr(cfg, 'config_name', '')
+    confirmed_total = 0
     for _ in ui.loop(skip_first=False, timeout=5):
         ui.device.stuck_record_clear()
         if ui.ui_additional():
@@ -259,9 +267,17 @@ def _buy_all(ui):
             if len(amounts) == 2 and all(amount.isascii() and amount.isdigit() for amount in amounts):
                 balance, total = map(int, amounts)
                 if amounts == previous_amounts and total > 0:
+                    if guard_enabled:
+                        record_gold_balance(config_name, balance, source='aquarium')
                     if total > balance:
                         logger.info('水族馆余额 %s，批量总价 %s，暂缓购买', balance, total)
                         return False
+                    blocked, _ = should_block_spend(
+                        ui, 'buy_fish_at_cape', balance=balance, cost=total, allow_probe=False, source='aquarium',
+                    )
+                    if blocked:
+                        return False
+                    confirmed_total = total
                     break
             previous_amounts = amounts
         else:
@@ -291,6 +307,8 @@ def _buy_all(ui):
                         and _same_card(before, ui.device.image, x, y, cy)
                         for x, y in selected_cards for cx, cy in cards)):
                     logger.info('水族馆批量买鱼已完成')
+                    if guard_enabled and confirmed_total > 0:
+                        record_gold_spend(config_name, confirmed_total, source='aquarium')
                     return True
                 sold_image, sold_cards = ui.device.image, cards
                 continue
@@ -308,6 +326,13 @@ def maybe_buy_aquarium(ui, city, state_dir=STATE_DIR):
     state = load_section(profile, 'aquarium', {}, state_dir=state_dir, legacy_path=legacy)
     if isinstance(state, dict) and state.get('day') == day:
         return
+    cfg = getattr(ui, 'config', None)
+    if is_feature_guarded(cfg, 'buy_fish_at_cape'):
+        fresh = get_fresh_gold_balance(getattr(cfg, 'config_name', ''))
+        min_gold = get_gold_guard_settings(cfg)['min_gold']
+        if fresh is not None and fresh < min_gold:
+            logger.info('金币防破产拦截 [buy_fish_at_cape]：缓存铁盟币 %s 低于安全底线 %s，跳过水族馆', fresh, min_gold)
+            return
     try:
         if _open_aquarium(ui) and _buy_all(ui):
             save_section(profile, 'aquarium', {'day': day}, state_dir=state_dir)

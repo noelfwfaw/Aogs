@@ -631,6 +631,12 @@
         "en-US": "Resonance Solstice"
       }
     },
+    "card-ResonanceGoldGuard-ResonanceGoldGuard": {
+      "i18n": {
+        "zh-CN": "雷索金币防破产",
+        "en-US": "Resonance: Gold Guard"
+      }
+    },
     "card-ResonanceMail-ResonanceMail": {
       "scheduler": true,
       "i18n": {

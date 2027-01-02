@@ -934,3 +934,92 @@ def test_sweep_sell_delayed_first_confirm_guard_and_disk_recovery(tmp_path):
                 assert saved_part['cargo']['restock_used'] == 0
     finally:
         server.set_server(prev_server)
+
+
+def test_local_shop_gold_guard_precheck_and_cargo_delivery(tmp_path, monkeypatch):
+    from module.resonance import gold_guard, local_shop, state_store
+    from tests.helpers import make_config
+
+    prev_server = server.server
+    server.set_server('resonance')
+    monkeypatch.setattr(state_store, 'STATE_DIR', tmp_path)
+    try:
+        # 1. No cargo & below floor -> skip sweep immediately with server_update=True
+        cfg1 = make_config(
+            ResonanceLocalShop={'Rescan': False},
+            tasks={'ResonanceGoldGuard': {'ResonanceGoldGuard': {
+                'Enable': True, 'MinGold': 10_000_000, 'GuardLocalShop': True,
+            }}},
+        )
+        cfg1.config_name = 'ls-guard-empty'
+        gold_guard.record_gold_balance(cfg1.config_name, 5_000_000, source='test')
+
+        task1 = local_shop.ResonanceLocalShop.__new__(local_shop.ResonanceLocalShop)
+        task1.config = cfg1
+        task1.device = Mock(image=None)
+        task1.get_current_city = Mock(return_value='修格里城')
+        task1.open_local_shop = Mock()
+        task1.ui_goto_main = Mock()
+        task1.run()
+        task1.get_current_city.assert_not_called()
+        task1.open_local_shop.assert_not_called()
+        cfg1.task_delay.assert_called_once_with(server_update=True)
+
+        # 2. Has pending sweep cargo & below floor -> deliver/sell cargo ONLY, then delay server_update=True
+        cfg2 = make_config(
+            ResonanceLocalShop={'Rescan': False},
+            tasks={'ResonanceGoldGuard': {'ResonanceGoldGuard': {
+                'Enable': True, 'MinGold': 10_000_000, 'GuardLocalShop': True,
+            }}},
+        )
+        cfg2.config_name = 'ls-guard-cargo'
+        gold_guard.record_gold_balance(cfg2.config_name, 5_000_000, source='test')
+        week_str = local_shop.week_reset().date().isoformat()
+        local_shop.save_local_shop_state(cfg2.config_name, {
+            'week': week_str,
+            'cities': [],
+            'cargo': {'bought_city': '贡露城', 'target_city': '修格里城', 'restock_used': 0},
+        })
+
+        task2 = local_shop.ResonanceLocalShop.__new__(local_shop.ResonanceLocalShop)
+        task2.config = cfg2
+        task2.device = Mock(image=None)
+        task2.get_current_city = Mock(return_value='修格里城')
+        task2.open_local_shop = Mock()
+        task2.buy_sweep_cargo = Mock()
+        task2.ui_goto_main = Mock()
+
+        def fake_sell(city, state, path):
+            state.pop('cargo', None)
+            local_shop.save_local_shop_state(cfg2.config_name, state)
+            gold_guard.mark_gold_dirty(cfg2.config_name, reason='local_shop_sell')
+            return True
+
+        task2.sell_sweep_cargo = Mock(side_effect=fake_sell)
+        task2.run()
+        task2.open_local_shop.assert_not_called()
+        task2.buy_sweep_cargo.assert_not_called()
+        task2.sell_sweep_cargo.assert_called_once()
+        cfg2.task_delay.assert_called_once_with(server_update=True)
+        assert gold_guard.load_gold_state(cfg2.config_name)['dirty'] is True
+
+        # 3. Mid-sweep buy_local_stock triggers guard when balance - total < min_gold
+        cfg3 = make_config(
+            ResonanceLocalShop={'Rescan': False},
+            tasks={'ResonanceGoldGuard': {'ResonanceGoldGuard': {
+                'Enable': True, 'MinGold': 10_000_000, 'GuardLocalShop': True,
+            }}},
+        )
+        cfg3.config_name = 'ls-guard-mid'
+        task3 = local_shop.ResonanceLocalShop.__new__(local_shop.ResonanceLocalShop)
+        task3.config = cfg3
+        task3.device = Mock(image=None)
+        task3._local_shop_gold_blocked = False
+        task3.select_all = Mock(return_value=500_000)
+        task3.read_gold_balance = Mock(return_value=10_200_000)
+        assert task3.buy_local_stock(local_shop.week_reset()) is False
+        assert task3._local_shop_gold_blocked is True
+        task3.device.click.assert_not_called()
+        assert gold_guard.load_gold_state(cfg3.config_name)['balance'] == 10_200_000
+    finally:
+        server.set_server(prev_server)

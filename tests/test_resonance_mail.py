@@ -245,3 +245,37 @@ class TestResonanceMail(unittest.TestCase):
         stuck.device.screenshot.side_effect = lambda: None
         with patch('module.base.timer.time', side_effect=count(200, 1.0)), self.assertRaises(GameStuckError):
             stuck._open_mail()
+
+    def test_mail_claim_marks_gold_cache_dirty_only_when_claimed(self):
+        from pathlib import Path
+        import tempfile
+        from module.resonance import assets, gold_guard, state_store
+        from module.resonance.mail import ResonanceMail
+
+        mail_empty = _blank_with(assets.MAIL_CHECK, assets.MAIL_CLAIM_ALL)
+        mail_claimable = mail_empty.copy()
+        mail_claimable[150:210, 1075:1195] = (40, 140, 230)
+
+        with tempfile.TemporaryDirectory() as td, patch.object(state_store, 'STATE_DIR', Path(td)):
+            gold_guard.record_gold_balance('mail-guard', 12_000_000, source='test')
+
+            # Unclaimed (empty mailbox) leaves cache fresh
+            t_empty = ResonanceMail.__new__(ResonanceMail)
+            t_empty.config = Mock(config_name='mail-guard')
+            t_empty.device = Mock(image=mail_empty)
+            t_empty.interval_timer = {}
+            t_empty.device.screenshot.side_effect = lambda: None
+            with patch('module.base.timer.time', side_effect=count(100, 2.0)):
+                self.assertFalse(t_empty.claim_all_mail())
+            self.assertFalse(gold_guard.load_gold_state('mail-guard')['dirty'])
+
+            # Claimed mailbox marks cache dirty
+            t_claim = ResonanceMail.__new__(ResonanceMail)
+            t_claim.config = Mock(config_name='mail-guard')
+            t_claim.device = Mock(image=mail_claimable)
+            t_claim.interval_timer = {}
+            seq = iter([mail_claimable, mail_empty, mail_empty])
+            t_claim.device.screenshot.side_effect = lambda: setattr(t_claim.device, 'image', next(seq))
+            with patch('module.base.timer.time', side_effect=count(200, 4.0)):
+                self.assertTrue(t_claim.claim_all_mail())
+            self.assertTrue(gold_guard.load_gold_state('mail-guard')['dirty'])

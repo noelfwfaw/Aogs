@@ -288,3 +288,74 @@ class TestResonanceIslandInvest(unittest.TestCase):
         c_off = make_caravan(False)
         c_off._execute_one_leg('海角城', {}, {'roles': {}}, {}, opts)
         c_off._invest_island_at_cape.assert_not_called()
+
+    def test_island_invest_gold_guard_picks_safe_card_blocks_floor_and_fast_skips(self):
+        import tempfile
+        from pathlib import Path
+        from module.resonance import assets, state_store
+        from module.resonance.caravan import ResonanceCaravan
+        from module.resonance.columba import load_columba_data
+        from module.resonance.gold_guard import get_fresh_gold_balance, record_gold_balance
+        from module.resonance.island_invest import choose_best_invest_card, run_island_invest
+
+        cards = [
+            {'index': 0, 'cost': 80000, 'share': 0.0, 'ticket': 0.0, 'tax': 0.2},
+            {'index': 1, 'cost': 120000, 'share': 0.0, 'ticket': 20.0, 'tax': 0.0},
+            {'index': 2, 'cost': 500000, 'share': 1.2, 'ticket': 50.0, 'tax': 0.5},
+        ]
+        stats = {'share': 13.3, 'tax': -5.0, 'ticket': 640.0}
+        # Card 2 breaches 10M floor at gold=10.2M, so card 1 (cost 120k) is picked instead
+        self.assertEqual(choose_best_invest_card(cards, stats, gold=10200000, min_gold=10000000)['index'], 1)
+        # All cards breach 10M floor at gold=10.05M -> returns None
+        self.assertIsNone(choose_best_invest_card(cards, stats, gold=10050000, min_gold=10000000))
+
+        guard_opts = {'Enable': True, 'MinGold': 10000000, 'GuardInvestIslandAtCape': True}
+        cross = lambda t, g, a, d=None: guard_opts.get(a, d) if (t, g) == ('ResonanceGoldGuard', 'ResonanceGoldGuard') else d
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(state_store, 'STATE_DIR', Path(tmp)):
+            # 1. Blocked on screen -> zero clicks, records live balance
+            task = _new_island_task()
+            task.config = SimpleNamespace(config_name='isl_guard_ut', cross_get=cross)
+            task.appear = Mock(side_effect=lambda btn, **kw: btn is assets.ISLAND_INVEST_TAB_CHECK)
+            task.loop = Mock(return_value=iter([None]))
+            with patch('module.resonance.island_invest.read_invest_remaining', return_value=2), \
+                    patch('module.resonance.island_invest.read_invest_stats', return_value=stats), \
+                    patch('module.resonance.island_invest.read_invest_gold', return_value=10050000), \
+                    patch('module.resonance.island_invest.read_invest_cards', return_value=cards):
+                self.assertFalse(run_island_invest(task))
+            task.device.click.assert_not_called()
+            self.assertEqual(get_fresh_gold_balance('isl_guard_ut'), 10050000)
+
+            # 2. Allowed card succeeds -> decrements cached balance by card cost
+            task2 = _new_island_task()
+            task2.config = SimpleNamespace(config_name='isl_guard_ut', cross_get=cross)
+            task2.appear = Mock(side_effect=lambda btn, **kw: btn is assets.ISLAND_INVEST_TAB_CHECK)
+            task2.loop = Mock(side_effect=[iter([None]), iter([None])])
+            with patch('module.resonance.island_invest.read_invest_remaining', side_effect=[2, 1]), \
+                    patch('module.resonance.island_invest.read_invest_stats', return_value=stats), \
+                    patch('module.resonance.island_invest.read_invest_gold', return_value=10200000), \
+                    patch('module.resonance.island_invest.read_invest_cards', return_value=cards):
+                self.assertTrue(run_island_invest(task2))
+            self.assertEqual(task2.device.click.call_args[0][0].name, 'ISLAND_INVEST_CARD_1')
+            self.assertEqual(get_fresh_gold_balance('isl_guard_ut'), 10080000)
+
+            # 3. Caravan fast-skips _invest_island_at_cape when fresh cache is below floor
+            record_gold_balance('isl_guard_ut', 9500000, source='ut')
+            c = ResonanceCaravan.__new__(ResonanceCaravan)
+            c.config = SimpleNamespace(
+                config_name='isl_guard_ut',
+                cross_get=cross,
+                ResonanceTrade=SimpleNamespace(
+                    RecycleAtWilderness=False, InvestIslandAtCape=True, AutoInvest=False, RestockReserveBooks=0,
+                ),
+            )
+            c._cape_island_invested = False
+            c._wilderness_dock_cleaned = False
+            c._invest_island_at_cape = Mock(return_value=True)
+            c.sell_all = Mock(return_value=False)
+            c._read_current_fatigue = Mock(return_value=(0, 912))
+            c._check_market_gate = Mock(return_value=False)
+            opts = ('profit', 20, 20, False, False, 'none', False, False, False, {}, 'auto', None, False, ('all', False, 30), load_columba_data())
+            with patch('module.resonance.caravan.clear_trade_state'):
+                c._execute_one_leg('海角城', {}, {'roles': {}}, {}, opts)
+            c._invest_island_at_cape.assert_not_called()

@@ -1,3 +1,20 @@
+ResonanceGoldGuard:
+  args:
+    Enable: false
+    MinGold:
+      value: 10000000
+      ge: 0
+    GuardAutoInvest: true
+    GuardPrisonRawDeposit: true
+    GuardBuyFishAtCape: true
+    GuardInvestIslandAtCape: true
+    GuardLocalShop: true
+    GuardShop: true
+    GuardExchange: false
+    GuardPrisonTransfer: false
+    GuardIslandGarbage: false
+    GuardPassengerReprint: false
+
 ResonanceMaterialPlanner:
   args:
     Targets:
