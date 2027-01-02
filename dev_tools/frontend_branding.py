@@ -13,8 +13,11 @@ def _patches() -> Iterator[tuple[str, str, str]]:
     """Keep Alasio's reactive state, routing, window geometry and input handlers intact."""
     yield 'app.html', '<head>', '<head>\n    <title>Aogs</title>'
     yield 'routes/+layout.svelte', 'import "../app.css";', 'import "../app.css";\n  import "$lib/aogs/theme.css";'
+    yield f'{COMPONENTS}/header/Header.svelte', 'import AppHeader from "./AppHeader.svelte";', (
+        'import AppHeader from "./AppHeader.svelte";\n  import Versions from "$lib/aogs/Versions.svelte";'
+    )
     yield f'{COMPONENTS}/header/Header.svelte', '<!-- Other header content -->', (
-        '<div class="aogs-brand"><img src="/static/icon/aogs-brand.svg" alt="" />Aogs</div>'
+        '<div class="aogs-brand"><img src="/static/icon/aogs-brand.svg" alt="" />Aogs</div>\n  <Versions />'
     )
     yield f'{COMPONENTS}/aside/ModIcon.svelte', '{#if mod && !failed}', '{#if mod && mod !== "aogs" && !failed}'
     yield f'{COMPONENTS}/aside/ModIcon.svelte', 'icons/play"', 'icons/panels-top-left"'
@@ -68,7 +71,7 @@ def frontend_branding(alasio_dir: Path) -> Iterator[None]:
         src / CONFIG / 'overview' / 'Log.svelte': UI / 'Log.svelte',
         src / 'i18n' / 'Aogs.json': UI / 'Aogs.json',
     }
-    for name in ('theme.css', 'dusk.svg', 'GameIcon.svelte', 'Games.svelte'):
+    for name in ('theme.css', 'dusk.svg', 'GameIcon.svelte', 'Games.svelte', 'Versions.svelte'):
         files[extra / name] = UI / name
     changes: dict[Path, str] = {}
     for name, old, new in _patches():

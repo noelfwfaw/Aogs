@@ -17,6 +17,7 @@ log/
 temp/
 screenshots/
 /toolkit/
+/.aogs-framework-upgrade/
 *.lock
 adb_port.txt
 adb_port.ini

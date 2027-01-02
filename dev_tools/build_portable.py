@@ -560,6 +560,25 @@ def _compress_stage(stage_parent: Path, output_path: Path, ultra: bool) -> Path:
     return zip_out
 
 
+def _build_framework_upgrade(stage: Path, output: Path) -> None:
+    """Publish only the portable runtime and the installer that swaps it."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    launcher = (
+        '@echo off\r\nsetlocal\r\nchcp 65001 >nul\r\n'
+        'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0upgrade_framework.ps1"\r\n'
+        'set "EXIT_CODE=%ERRORLEVEL%"\r\npause\r\nexit /b %EXIT_CODE%\r\n'
+    )
+    with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        archive.writestr('Upgrade.bat', launcher)
+        script = Path(__file__).with_name('upgrade_framework.ps1').read_text(encoding='utf-8')
+        archive.writestr('upgrade_framework.ps1', script.encode('utf-8-sig'))
+        archive.write(stage / 'Aogs.exe', 'payload/Aogs.exe')
+        for name in ('toolkit', 'desktop'):
+            for path in (stage / name).rglob('*'):
+                if path.is_file():
+                    archive.write(path, 'payload/' + path.relative_to(stage).as_posix())
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     version = _project_version()
     parser = argparse.ArgumentParser(description='Build portable Aogs Windows bundle (.7z).')
@@ -577,9 +596,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument('--alasio-wheel', type=Path, default=None, help='Install explicit alasio .whl.')
     parser.add_argument('--pypi-mirror', type=str, default=None, help='Preferred PyPI simple index URL.')
     parser.add_argument('--rebuild-desktop', action='store_true', help='Run build_desktop before packaging.')
+    parser.add_argument('--framework-output', type=Path, help='Also build a standalone framework upgrade ZIP (full mode).')
     parser.add_argument('--ultra', action='store_true', help='Use 7z -mx=9 compression.')
     parser.add_argument('--keep-staging', action='store_true', help='Keep build/portable/stage after packing.')
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.framework_output and (
+        args.mode != 'full' or args.framework_output.suffix.lower() != '.zip'
+        or args.framework_output.resolve() == args.output.with_suffix('.zip').resolve()
+    ):
+        parser.error('--framework-output needs full mode and a separate .zip path')
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -612,6 +638,9 @@ def main(argv: list[str] | None = None) -> int:
     _validate_stage(stage)
 
     archive_path = _compress_stage(STAGE_PARENT, args.output.resolve(), ultra=args.ultra)
+    if args.framework_output:
+        _build_framework_upgrade(stage, args.framework_output.resolve())
+        print(f'==> Framework upgrade: {args.framework_output.resolve()}', flush=True)
 
     print('\n==> Portable build complete:')
     print(f'    Archive:      {archive_path} ({archive_path.stat().st_size / 1024 / 1024:.2f} MB)')

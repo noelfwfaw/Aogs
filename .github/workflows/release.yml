@@ -121,27 +121,25 @@ jobs:
           Write-Host "Downloading $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB)..."
           Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath -TimeoutSec 180
 
-      - name: Build portable full and lite archives
+      - name: Build portable and framework upgrade archives
         env:
           TAG: ${{ steps.meta.outputs.tag }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $fullOut = "dist\Aogs_Portable_${env:TAG}_full.7z"
           $liteOut = "dist\Aogs_Portable_${env:TAG}_lite.7z"
+          $frameworkOut = "dist\Aogs_Framework_${env:TAG}.zip"
           $gitZip = 'build\portable\cache\MinGit-64-bit.zip'
 
-          .\.venv\Scripts\python.exe -m dev_tools.build_portable --mode full --git-zip $gitZip --output $fullOut
+          .\.venv\Scripts\python.exe -m dev_tools.build_portable --mode full --git-zip $gitZip --output $fullOut --framework-output $frameworkOut
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           .\.venv\Scripts\python.exe -m dev_tools.build_portable --mode lite --git-zip $gitZip --output $liteOut
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          7z t $fullOut
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          7z t $liteOut
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          $lines = foreach ($path in @($fullOut, $liteOut)) {
+          $lines = foreach ($path in @($fullOut, $liteOut, $frameworkOut)) {
+            7z t $path | Out-Host
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $hash = (Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $path -Leaf)"
           }
@@ -168,6 +166,7 @@ jobs:
         run: |
           $fullOut = "dist\Aogs_Portable_${env:TAG}_full.7z"
           $liteOut = "dist\Aogs_Portable_${env:TAG}_lite.7z"
+          $frameworkOut = "dist\Aogs_Framework_${env:TAG}.zip"
           $sumsOut = 'dist\SHA256SUMS.txt'
           $extraArgs = @()
           if ($env:TAG -match '-(alpha|beta|rc|dev)') {
@@ -178,9 +177,9 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release edit $env:TAG --title "Aogs $($env:TAG)" --notes-file release-notes.md @extraArgs
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            gh release upload $env:TAG $fullOut $liteOut $sumsOut --clobber
+            gh release upload $env:TAG $fullOut $liteOut $frameworkOut $sumsOut --clobber
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } else {
-            gh release create $env:TAG --verify-tag --title "Aogs $($env:TAG)" --notes-file release-notes.md @extraArgs $fullOut $liteOut $sumsOut
+            gh release create $env:TAG --verify-tag --title "Aogs $($env:TAG)" --notes-file release-notes.md @extraArgs $fullOut $liteOut $frameworkOut $sumsOut
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }

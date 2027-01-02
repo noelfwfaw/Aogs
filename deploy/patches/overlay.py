@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import tomllib
 from pathlib import Path
 
 from deploy.patches import (
@@ -29,9 +30,21 @@ _OVERLAY_TAGS = (
 
 
 async def _aogs_overlay_asset(request):
-    from starlette.responses import Response
+    from starlette.responses import JSONResponse, Response
 
     filename = request.path_params.get('filename', '')
+    if filename == 'version.json':
+        from alasio import __version__
+        from alasio.ext.env import PROJECT_ROOT
+
+        try:
+            project = tomllib.loads((Path(str(PROJECT_ROOT)) / 'pyproject.toml').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            project = {}
+        return JSONResponse(
+            {'aogs': project.get('project', {}).get('version'), 'alasio': __version__},
+            headers=patch_state._NO_CACHE_HEADERS,
+        )
     media_type = _OVERLAY_FILES.get(filename)
     if media_type is None:
         return Response('Not found', status_code=404)

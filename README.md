@@ -142,6 +142,7 @@ Aogs 在 Windows 上通过 Android 模拟器操作游戏。勾选任务后，Aog
 
 - **首次安装**推荐 `_full.7z`。`_lite.7z` 体积更小，首次启动会在线补齐依赖。两个包都可以用发布页的 `SHA256SUMS.txt` 校验。
 - **日常更新**由 `Aogs.exe` 在启动时检查。也可以打开「更新器」查看提交记录并应用更新，或运行便携包里的 `update.bat`。
+- **框架升级**使用发布页的 `Aogs_Framework_*.zip`。到运行 Aogs 的 Windows 电脑上停止任务、退出 Aogs，解压后双击 `Upgrade.bat`。升级器会提示使用附近找到的实例，也可以输入包含 `Aogs.exe` 的本机目录。它会替换 `toolkit/`、`desktop/` 和 `Aogs.exe`，保留实例的 `config/`、日志和项目代码。重新打开 Aogs 后，页面顶部会显示项目和框架的版本。自装的 Python 包随旧 `toolkit/` 保存在 `.aogs-framework-upgrade/backup-*/old/`，需要时可再次安装。要手动退回旧版，先退出 Aogs，把当前这三项移到别处，再将备份中的三项移回实例目录。
 - **实例配置**分别保存在 `config/<实例名>.db`。换电脑或迁移前，请先停止任务、退出程序并备份 `config/`。
 
 <details>
