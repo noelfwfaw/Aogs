@@ -48,9 +48,11 @@ PASS_INTERVAL = 2
 # 弹窗淡出的那一两帧谁都不匹配，连着干净几帧才算真的关了。
 PASS_SETTLE = 2
 
-# 便装通行证与限时活动共有相同位置和配色的一键领取按钮，但在大厅位置靠左；
-# 用宽 x offset 兼容「等级通行证」结束后入口左移一格的情况。
-COSTUME_PASS_ENTRY_OFFSET = (100, 15)
+# 大厅左侧通行证栏每格水平间距约 89px（槽 1~5 约 x=30..450）。
+# 放宽横向搜索偏移以覆盖活动/等级通行证增减导致的左右挪位。
+PASS_ENTRY_OFFSET = (-100, -15, 280, 15)
+PASS_ENTRY_NEW_OFFSET = (-190, -15, 190, 15)
+COSTUME_PASS_ENTRY_OFFSET = (-100, -15, 280, 15)
 COSTUME_PASS_OPEN_TIMEOUT = 15
 COSTUME_PASS_FIND_FRAMES = 4
 COSTUME_PASS_CLAIM_COLOR_THRESHOLD = 40
@@ -132,10 +134,14 @@ class TrickcalPass(TrickcalUI):
                 return True
             if self.ui_additional():
                 continue
-            for entry in (PASS_ENTRY_NEW, PASS_ENTRY):
-                if self.appear(entry, offset=PASS_OFFSET, interval=PASS_INTERVAL):
+            for entry, entry_offset in (
+                (PASS_ENTRY, PASS_ENTRY_OFFSET),
+                (PASS_ENTRY_NEW, PASS_ENTRY_NEW_OFFSET),
+            ):
+                if self.appear(entry, offset=entry_offset, interval=PASS_INTERVAL):
                     logger.info(f'Open pass via {entry.name}')
                     self.device.click(entry)  # alas-lint: allow - 上一条 appear() 就是这一帧的判据
+                    continue
         if self.ui_page_appear(page_pass):
             logger.info('Page arrive: page_pass')
             return True

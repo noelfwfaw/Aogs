@@ -11,6 +11,7 @@ from module.trickcal.assets import (
     E_4_1,
     EVENT_PASS_CLAIM_ALL,
     EVENT_PASS_ENTRY_PARTY,
+    EVENT_PASS_ENTRY_WALKER,
     EVENT_SHOP_BUY_TITLE,
     EVENT_SHOP_CANCEL,
     EVENT_SHOP_CONFIRM,
@@ -28,6 +29,7 @@ from module.trickcal.page import (
     page_event_shop,
     page_event_story,
     page_event_task,
+    page_event_walker,
 )
 
 EXTRA_OFFSET = (20, 20)
@@ -293,7 +295,8 @@ class TrickcalEventExtra:
         claim all lit rewards via `一键领取`.
         """
         logger.hr('Event pass', level=2)
-        self.ui_ensure(page_event)
+        hub = getattr(self, '_event_hub', page_event)
+        self.ui_ensure(hub)
 
         entry_retry = Timer(2.0)
         opened = False
@@ -301,13 +304,17 @@ class TrickcalEventExtra:
             if self.ui_page_appear(page_event_pass):
                 opened = True
                 break
-            if self.ui_page_appear(page_event) and entry_retry.reached():
+            if (self.ui_page_appear(page_event) or self.ui_page_appear(page_event_walker)) and entry_retry.reached():
                 entry_retry.reset()
+                if self.appear(EVENT_PASS_ENTRY_WALKER, offset=(8, 8)):
+                    logger.info('Open event-exclusive pass via EVENT_PASS_ENTRY_WALKER')
+                    self.device.click(EVENT_PASS_ENTRY_WALKER)
+                    continue
                 if self.appear(EVENT_PASS_ENTRY_PARTY, offset=(8, 8)):
                     self.device.click(EVENT_PASS_ENTRY_PARTY)
                     continue
                 logger.info('Open event-exclusive pass from legacy top-right plaque')
-                self.device.click(_tap_box(EVENT_PASS_ENTRY_AREA, 'EVENT_PASS_ENTRY'))  # alas-lint: allow - guarded by ui_page_appear(page_event)
+                self.device.click(_tap_box(EVENT_PASS_ENTRY_AREA, 'EVENT_PASS_ENTRY'))  # alas-lint: allow - guarded by ui_page_appear(page_event / page_event_walker)
         if not opened:
             logger.warning('Event-exclusive pass did not open, skip')
             return False

@@ -18,11 +18,14 @@ from module.trickcal.assets import (  # noqa: E402
     EVENT_BONUS_CONFIRM,
     EVENT_DEPART,
     EVENT_DIFF_HARD_LOCKED,
+    EVENT_DIFF_HARD_LOCKED_WALKER,
     EVENT_DIFF_MEDIUM_LOCKED,
+    EVENT_DIFF_MEDIUM_LOCKED_WALKER,
     EVENT_GUIDE_CLOSE,
     EVENT_NEW_STORY,
     EVENT_PASS_CLAIM_ALL,
     EVENT_PASS_ENTRY_PARTY,
+    EVENT_PASS_ENTRY_WALKER,
     EVENT_SELECT_DECK,
     EVENT_SHOP_BUY_TITLE,
     EVENT_SHOP_CANCEL,
@@ -37,6 +40,8 @@ from module.trickcal.assets import (  # noqa: E402
     EVENT_STAGE_PERFECT_CLEAR,
     EVENT_STAGE_TITLE,
     EVENT_STAGE_UNCLEARED,
+    EVENT_STAGE_WALKER_MILD_SELECTED,
+    EVENT_STAGE_WALKER_UNCLEARED,
     EVENT_STAMINA_BUY,
     EVENT_STORY_CONTINUE,
     EVENT_STORY_LEAVE,
@@ -58,13 +63,16 @@ from module.trickcal.event import (  # noqa: E402
     EVENT_DIFF_MEDIUM_AREA,
     EVENT_DIFF_MEDIUM_BAG_AREA,
     EVENT_DIFF_MILD_BAG_AREA,
+    EVENT_DIFF_MILD_WALKER_AREA,
     EVENT_QUICK_AREA,
     STAGE_BAG_UNCLEARED_OFFSET,
     STAGE_UNCLEARED_OFFSET,
+    STAGE_WALKER_UNCLEARED_OFFSET,
     STORY_MENU_OFFSET,
     STORY_MENU_SIMILARITY,
     VICTORY_NEXT_OFFSET,
     TrickcalEvent,
+    _find_gold_three_star_stage,
     _toggle_is_on,
 )
 from module.trickcal.event_extra import (  # noqa: E402
@@ -82,7 +90,9 @@ from module.trickcal.page import (  # noqa: E402
     page_event_stage,
     page_event_story,
     page_event_task,
+    page_event_walker,
 )
+from module.ui.page import Page  # noqa: E402
 
 
 class _FakeClockTimer:
@@ -153,6 +163,20 @@ def _bag_frame(name):
 def _replay_bag(name):
     ev = _make_event()
     ev.device.image = _bag_frame(name)
+    ev.appear = lambda button, offset=(20, 20), interval=0, similarity=0.85: button.match(
+        ev.device.image, offset=offset, similarity=similarity
+    )
+    ev.ui_page_appear = TrickcalEvent.ui_page_appear.__get__(ev)
+    return ev
+
+
+def _walker_frame(name):
+    return load_image(f'./dev_tools/fixtures/trickcal/event/walker_{name}.png')
+
+
+def _replay_walker(name):
+    ev = _make_event()
+    ev.device.image = _walker_frame(name)
     ev.appear = lambda button, offset=(20, 20), interval=0, similarity=0.85: button.match(
         ev.device.image, offset=offset, similarity=similarity
     )
@@ -1475,6 +1499,146 @@ class TestTrickcalEvent(unittest.TestCase):
         self.assertFalse(EVENT_TASK_CLAIM_ALL.appear_on(task, threshold=30))  # greyed: nothing to claim
 
         cards = find_event_shop_unsold_cards(_bag_frame('shop'))
+        self.assertEqual(len(cards), 6)
+        self.assertEqual(cards[0], (568, 148, 763, 343))
+        self.assertEqual(cards[-1], (998, 363, 1193, 558))
+
+    def test_walker_skin_pages_mutually_exclusive_and_routes(self):
+        pages = (
+            ('main', page_event_walker),
+            ('stage', page_event_stage),
+            ('task', page_event_task),
+            ('shop', page_event_shop),
+            ('story', page_event_story),
+        )
+        all_pages = (
+            page_event,
+            page_event_walker,
+            page_event_stage,
+            page_event_task,
+            page_event_shop,
+            page_event_story,
+        )
+        for name, expected in pages:
+            ev = _replay_walker(name)
+            for page in all_pages:
+                self.assertEqual(
+                    ev.ui_page_appear(page),
+                    page is expected,
+                    f'walker_{name} should map to {expected} only, got {page}',
+                )
+
+        # Verify routing from page_event_walker to subpages and back.
+        for sub in (page_event_stage, page_event_task, page_event_story, page_event_shop):
+            Page.init_connection(sub, pages=list(all_pages))
+            self.assertIs(page_event_walker.parent, sub)
+            Page.clear_connection(pages=list(all_pages))
+
+            Page.init_connection(page_event_walker, pages=list(all_pages))
+            self.assertIs(sub.parent, page_event_walker)
+            Page.clear_connection(pages=list(all_pages))
+
+    def test_walker_stage_layout_locks_and_uncleared_stars(self):
+        ev = _replay_walker('stage')
+        self.assertFalse(ev._stage_carousel_appear())
+        self.assertFalse(ev._stage_bag_appear())
+        self.assertTrue(ev._stage_walker_appear())
+        self.assertTrue(ev._mild_selected())
+        self.assertTrue(ev._diff_locked(EVENT_DIFF_MEDIUM_LOCKED))
+        self.assertTrue(ev._diff_locked(EVENT_DIFF_HARD_LOCKED))
+        self.assertGreaterEqual(EVENT_DIFF_HARD_LOCKED_WALKER.area[1], 625)
+
+        # Dimmed mild tablet must not read as selected.
+        dim = _walker_frame('stage').copy()
+        x1, y1, x2, y2 = EVENT_STAGE_WALKER_MILD_SELECTED.area
+        dim[y1:y2, x1:x2] = (dim[y1:y2, x1:x2].astype(np.float32) * 0.55).astype(np.uint8)
+        ev_dim = _replay_walker('stage')
+        ev_dim.device.image = dim
+        self.assertFalse(ev_dim._mild_selected())
+
+        # Unlocked recolored medium tablet must not read as locked.
+        unlocked = _walker_frame('stage').copy()
+        mx1, my1, mx2, my2 = EVENT_DIFF_MEDIUM_LOCKED_WALKER.area
+        unlocked[my1:my2, mx1:mx2] = (230, 175, 85)
+        ev_u = _replay_walker('stage')
+        ev_u.device.image = unlocked
+        self.assertFalse(ev_u._diff_locked(EVENT_DIFF_MEDIUM_LOCKED))
+
+        # Offset bounds and shifted dark-star row matching.
+        EVENT_STAGE_WALKER_UNCLEARED.clear_offset()
+        for idx, d in enumerate(STAGE_WALKER_UNCLEARED_OFFSET):
+            base_val = EVENT_STAGE_WALKER_UNCLEARED.area[idx]
+            bound = 0 if idx < 2 else (1280 if idx == 2 else 720)
+            if idx < 2:
+                self.assertGreaterEqual(base_val + d, bound)
+            else:
+                self.assertLessEqual(base_val + d, bound)
+
+        stage = ev._uncleared_stage()
+        self.assertIs(stage, EVENT_STAGE_WALKER_UNCLEARED)
+        self.assertTrue(340 <= stage.button[0] < stage.button[2] <= 440)
+        self.assertTrue(195 <= stage.button[1] < stage.button[3] <= 295)
+
+        frame = _walker_frame('stage')
+        ax1, ay1, ax2, ay2 = EVENT_STAGE_WALKER_UNCLEARED.area
+        bx1, by1, bx2, by2 = EVENT_STAGE_WALKER_UNCLEARED.button
+        shifted = np.zeros_like(frame)
+        dx, dy = 200, 80
+        shifted[ay1 + dy:ay2 + dy, ax1 + dx:ax2 + dx] = frame[ay1:ay2, ax1:ax2]
+        self.assertTrue(EVENT_STAGE_WALKER_UNCLEARED.match_luma(shifted, offset=STAGE_WALKER_UNCLEARED_OFFSET))
+        self.assertEqual(EVENT_STAGE_WALKER_UNCLEARED.button, (bx1 + dx, by1 + dy, bx2 + dx, by2 + dy))
+        EVENT_STAGE_WALKER_UNCLEARED.clear_offset()
+
+        # Mild progression stops cleanly when 中辣 stays locked.
+        ev.event_clear_current_difficulty = MagicMock(return_value=True)
+        with patch('module.trickcal.event.Timer') as timer:
+            timer.return_value.reached.return_value = True
+            ev.event_battle_clear()
+        ev.event_clear_current_difficulty.assert_called_once_with('微微辣')
+        self.assertIs(ev._event_hub, page_event_walker)
+        self.assertEqual(EVENT_DIFF_MILD_WALKER_AREA, (786, 616, 900, 700))
+
+    def test_walker_gold_three_star_detector(self):
+        self.assertIsNone(_find_gold_three_star_stage(_walker_frame('stage')))
+
+        for bag_name in ('stage8', 'stage10'):
+            btn = _find_gold_three_star_stage(_bag_frame(bag_name))
+            self.assertIsNotNone(btn, bag_name)
+            cx = (btn.button[0] + btn.button[2]) // 2
+            cy = (btn.button[1] + btn.button[3]) // 2
+            self.assertTrue(90 <= cx <= 210, btn.button)
+            self.assertTrue(200 <= cy <= 320, btn.button)
+
+        syn = _walker_frame('stage').copy()
+        patch_s = syn[266:304, 336:445]
+        luma = patch_s.mean(axis=2)
+        patch_s[luma < 28] = (245, 200, 50)
+        btn = _find_gold_three_star_stage(syn)
+        self.assertIsNotNone(btn)
+        self.assertEqual(btn.name, 'EVENT_STAGE_WALKER_CLEARED_TAP')
+        # Uncleared dark-star matcher must not fire on 3 gold stars.
+        EVENT_STAGE_WALKER_UNCLEARED.clear_offset()
+        self.assertFalse(EVENT_STAGE_WALKER_UNCLEARED.match_luma(syn, offset=STAGE_WALKER_UNCLEARED_OFFSET))
+
+    def test_walker_pass_task_and_shop(self):
+        ev = _replay_walker('main')
+        ev._event_hub = page_event_walker
+        opened = load_image(page_event_pass.check_button.file).copy()
+        x1, y1, x2, y2 = EVENT_PASS_CLAIM_ALL.area
+        opened[y1:y2, x1:x2] = 162
+        ev.device.click.side_effect = lambda button: setattr(ev.device, 'image', opened)
+        self.assertTrue(ev.event_claim_pass())
+        ev.ui_ensure.assert_called_once_with(page_event_walker)
+        ev.device.click.assert_called_once_with(EVENT_PASS_ENTRY_WALKER)
+
+        task = _walker_frame('task')
+        self.assertTrue(_task_tab_selected(task, EVENT_TASK_TABS[0][1]))
+        self.assertFalse(_task_tab_selected(task, EVENT_TASK_TABS[1][1]))
+        self.assertFalse(_task_tab_selected(task, EVENT_TASK_TABS[2][1]))
+        self.assertTrue(EVENT_TASK_CLAIM_ALL.match(task, offset=(20, 20)))
+        self.assertFalse(EVENT_TASK_CLAIM_ALL.appear_on(task, threshold=30))
+
+        cards = find_event_shop_unsold_cards(_walker_frame('shop'))
         self.assertEqual(len(cards), 6)
         self.assertEqual(cards[0], (568, 148, 763, 343))
         self.assertEqual(cards[-1], (998, 363, 1193, 558))

@@ -14,6 +14,7 @@ from module.trickcal.assets import (  # noqa: E402
     COSTUME_PASS_ENTRY,
     COSTUME_PASS_TITLE,
     EVENT_PASS_CLAIM_ALL,
+    PASS_ENTRY,
 )
 from module.trickcal.page import (  # noqa: E402
     page_costume_pass,
@@ -22,6 +23,7 @@ from module.trickcal.page import (  # noqa: E402
 )
 from module.trickcal.pass_task import (  # noqa: E402
     COSTUME_PASS_ENTRY_OFFSET,
+    PASS_ENTRY_OFFSET,
     TrickcalPass,
     costume_pass_claim_lit,
 )
@@ -183,6 +185,35 @@ class TestTrickcalPass(unittest.TestCase):
         task.device.click.assert_not_called()
         task.pass_claim.assert_called_once()
         task.config.task_delay.assert_called_once_with(server_update=True)
+
+    def test_lobby_dynamic_pass_positions(self):
+        lobby_path = 'dev_tools/fixtures/trickcal/pass/lobby_20270102.png'
+        bgr = cv2.imdecode(np.fromfile(lobby_path, dtype=np.uint8), cv2.IMREAD_COLOR)
+        lobby = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+
+        # 2027-01-02 layout: slot 2 = 便装通行证 (119,304), slot 3 = 冒险通行证 (208,304).
+        COSTUME_PASS_ENTRY.clear_offset()
+        PASS_ENTRY.clear_offset()
+        self.assertTrue(COSTUME_PASS_ENTRY.match(lobby, offset=COSTUME_PASS_ENTRY_OFFSET))
+        self.assertEqual(tuple(COSTUME_PASS_ENTRY.button), (119, 304, 183, 324))
+        self.assertTrue(PASS_ENTRY.match(lobby, offset=PASS_ENTRY_OFFSET))
+        self.assertEqual(tuple(PASS_ENTRY.button), (208, 304, 272, 324))
+
+        # Check horizontal slot shifts across slots 1..4 (x=30, 119, 208, 297).
+        for btn, off in (
+            (COSTUME_PASS_ENTRY, COSTUME_PASS_ENTRY_OFFSET),
+            (PASS_ENTRY, PASS_ENTRY_OFFSET),
+        ):
+            btn.clear_offset()
+            btn.ensure_template()
+            x1, y1, x2, y2 = btn.area
+            w = x2 - x1
+            for target_x in (30, 119, 208, 297):
+                canvas = np.zeros((720, 1280, 3), dtype=np.uint8)
+                canvas[y1:y2, target_x:target_x + w] = btn.image
+                self.assertTrue(btn.match(canvas, offset=off), (btn.name, target_x))
+                self.assertEqual(tuple(btn.button), (target_x, y1, target_x + w, y2))
+            btn.clear_offset()
 
 
 if __name__ == '__main__':

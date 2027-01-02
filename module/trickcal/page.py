@@ -82,11 +82,15 @@ from module.trickcal.assets import (ADVENTURE_ENTRY, ADVENTURE_TITLE, BACK,
                                    DUNGEON_GOLD_ENTER, DUNGEON_GOLD_ENTRY,
                                    DUNGEON_GOLD_SWEEP, DUNGEON_HUB_TITLE,
                                    E_7_1, EVENT_ACHIEVEMENT_ENTRY,
-                                   EVENT_BATTLE_ENTRY, EVENT_PASS_CHECK,
-                                   EVENT_SHOP_ENTRY, EVENT_SHOP_TITLE,
+                                   EVENT_ACHIEVEMENT_ENTRY_WALKER,
+                                   EVENT_BATTLE_ENTRY,
+                                   EVENT_BATTLE_ENTRY_WALKER, EVENT_PASS_CHECK,
+                                   EVENT_SHOP_ENTRY, EVENT_SHOP_ENTRY_WALKER,
+                                   EVENT_SHOP_TITLE, EVENT_SHOP_TITLE_WALKER,
                                    EVENT_STAGE_TITLE, EVENT_STAGE_TITLE_BAG,
-                                   EVENT_STORY_ENTRY, EVENT_STORY_TITLE,
-                                   EVENT_TASK_TITLE,
+                                   EVENT_STORY_ENTRY, EVENT_STORY_ENTRY_WALKER,
+                                   EVENT_STORY_TITLE, EVENT_TASK_TITLE,
+                                   EVENT_TASK_TITLE_WALKER,
                                    FRIEND_ENTRY, FRIEND_TITLE, HOME,
                                    MAIL_CLOSE, MAIL_ENTRY, NORMAL_SHOP_ENTRY,
                                    NORMAL_SHOP_TITLE, ORDER_CHECK,
@@ -122,12 +126,14 @@ page_costume_pass = Page(COSTUME_PASS_TITLE)
 # 主题剧院活动主页及「战斗」关卡列表页。每期活动名/入口图标会换，大厅进活动走
 # `TrickcalEvent.event_open()` 处理固定入口与首次开场剧情弹窗，因此不从 `page_main` 单向连出。
 page_event = Page(EVENT_BATTLE_ENTRY)
+# 新一期「记忆中的行者」活动主页改成左侧竖排文字菜单 + 右下大字「战斗」。
+page_event_walker = Page(EVENT_BATTLE_ENTRY_WALKER)
 # 关卡列表随活动换皮：保留旧标题模板给旧布局回退，新一期「祝福与慰藉的派对」
 # 的袋子关卡皮肤用 EVENT_STAGE_TITLE_BAG（两版任中其一即认作该页）。
 page_event_stage = Page((EVENT_STAGE_TITLE, EVENT_STAGE_TITLE_BAG))
-page_event_task = Page(EVENT_TASK_TITLE)
+page_event_task = Page((EVENT_TASK_TITLE, EVENT_TASK_TITLE_WALKER))
 page_event_story = Page(EVENT_STORY_TITLE)
-page_event_shop = Page(EVENT_SHOP_TITLE)
+page_event_shop = Page((EVENT_SHOP_TITLE, EVENT_SHOP_TITLE_WALKER))
 page_event_pass = Page(EVENT_PASS_CHECK)
 
 # 冒险 -> 副本及五个资源副本页面图
@@ -187,6 +193,16 @@ page_event_story.link(button=BACK, destination=page_event)
 page_event.link(button=EVENT_SHOP_ENTRY, destination=page_event_shop)
 page_event_shop.link(button=BACK, destination=page_event)
 page_event_pass.link(button=BACK, destination=page_event)
+page_event_walker.link(button=HOME, destination=page_main)
+page_event_walker.link(button=EVENT_BATTLE_ENTRY_WALKER, destination=page_event_stage)
+page_event_walker.link(button=EVENT_ACHIEVEMENT_ENTRY_WALKER, destination=page_event_task)
+page_event_walker.link(button=EVENT_STORY_ENTRY_WALKER, destination=page_event_story)
+page_event_walker.link(button=EVENT_SHOP_ENTRY_WALKER, destination=page_event_shop)
+page_event_stage.link(button=BACK, destination=page_event_walker)
+page_event_task.link(button=BACK, destination=page_event_walker)
+page_event_story.link(button=BACK, destination=page_event_walker)
+page_event_shop.link(button=BACK, destination=page_event_walker)
+page_event_pass.link(button=BACK, destination=page_event_walker)
 
 page_main.link(button=ADVENTURE_ENTRY, destination=page_adventure)
 page_adventure.link(button=HOME, destination=page_main)

@@ -13,6 +13,7 @@ from alasio.base.scheduler.task_entry import alasio_task
 
 import re
 
+import cv2
 import numpy as np
 
 from module.base.button import Button
@@ -30,8 +31,10 @@ from module.trickcal.assets import (
     EVENT_DEPART,
     EVENT_DIFF_HARD_LOCKED,
     EVENT_DIFF_HARD_LOCKED_BAG,
+    EVENT_DIFF_HARD_LOCKED_WALKER,
     EVENT_DIFF_MEDIUM_LOCKED,
     EVENT_DIFF_MEDIUM_LOCKED_BAG,
+    EVENT_DIFF_MEDIUM_LOCKED_WALKER,
     EVENT_SELECT_DECK,
     EVENT_SHOP_CANCEL,
     EVENT_SHOP_REWARD,
@@ -47,6 +50,8 @@ from module.trickcal.assets import (
     EVENT_STAGE_MILD_SELECTED,
     EVENT_STAGE_PERFECT_CLEAR,
     EVENT_STAGE_UNCLEARED,
+    EVENT_STAGE_WALKER_MILD_SELECTED,
+    EVENT_STAGE_WALKER_UNCLEARED,
     EVENT_STAMINA_BUY,
     EVENT_SWEEP_BTN,
     EVENT_SWEEP_CANCEL,
@@ -57,7 +62,12 @@ from module.trickcal.assets import (
 )
 from module.trickcal.assets import EVENT_VICTORY_NEXT
 from module.trickcal.event_extra import TrickcalEventExtra
-from module.trickcal.page import page_event, page_event_stage, page_main
+from module.trickcal.page import (
+    page_event,
+    page_event_stage,
+    page_event_walker,
+    page_main,
+)
 from module.trickcal.trickcal_ui import (
     STORY_MENU_OFFSET,
     STORY_MENU_SIMILARITY,
@@ -90,6 +100,10 @@ EVENT_DIFF_HARD_AREA = (1122, 646, 1260, 692)
 EVENT_DIFF_MILD_BAG_AREA = (740, 636, 902, 704)
 EVENT_DIFF_MEDIUM_BAG_AREA = (922, 638, 1062, 704)
 EVENT_DIFF_HARD_BAG_AREA = (1095, 646, 1235, 704)
+# 「记忆中的行者」难度为右下三块石碑（避开变态辣上方 y=579..624 的倒计时胶囊）。
+EVENT_DIFF_MILD_WALKER_AREA = (786, 616, 900, 700)
+EVENT_DIFF_MEDIUM_WALKER_AREA = (944, 625, 1068, 700)
+EVENT_DIFF_HARD_WALKER_AREA = (1114, 625, 1238, 700)
 # 袋子关卡列表里聚焦关卡（速战用）由已三星袋子的金星行定位，button 跟着平移到袋身。
 EVENT_CAROUSEL_DIFF_AREAS = {
     EVENT_DIFF_MILD_AREA: (699, 655, 790, 687),
@@ -99,6 +113,8 @@ EVENT_CAROUSEL_DIFF_AREAS = {
 # 袋子关卡的空星行 (330,296)-(450,336) 会跟着关卡节点分布在整屏上半部，
 # 搜索范围裁在 [30,116]-[1250,476] 内，匹配后 button 跟着平移到对应袋子。
 STAGE_BAG_UNCLEARED_OFFSET = (-300, -180, 800, 140)
+# 叶盾关卡的暗星行 (336,266)-(445,304) 搜索范围落在 [36,126]-[1245,504] 内。
+STAGE_WALKER_UNCLEARED_OFFSET = (-300, -140, 800, 200)
 # 已三星袋子的金星行 (94,300)-(207,334) 同样会随分页/槽位平移，搜索范围
 # [54,120]-[1257,534] 覆盖整块袋子区，button 落在金星上方的袋身。
 STAGE_BAG_CLEARED_OFFSET = (-40, -180, 1050, 200)
@@ -134,6 +150,30 @@ def _area_button(area, name):
     return Button(area=area, color=(0, 0, 0), button=area, name=name)
 
 
+def _find_gold_three_star_stage(image):
+    """Locate a 3-gold-star cleared node on the walker stage map and target its shield body."""
+    x0, y0, x1, y1 = 40, 120, 1240, 540
+    roi = image[y0:y1, x0:x1]
+    gold = (roi[:, :, 0] > 205) & (roi[:, :, 1] > 170) & (roi[:, :, 2] < 105)
+    num, _, stats, _ = cv2.connectedComponentsWithStats(gold.astype(np.uint8))
+    stars = []
+    for idx in range(1, num):
+        x, y, w, h, area = stats[idx]
+        if 20 <= w <= 42 and 20 <= h <= 42 and 200 <= area <= 850:
+            stars.append((x0 + int(x), y0 + int(y), int(w), int(h)))
+    stars.sort(key=lambda s: (s[1], s[0]))
+    for i, first in enumerate(stars):
+        row = [first]
+        for cand in stars[i + 1:]:
+            if abs(cand[1] - first[1]) <= 6 and 28 <= cand[0] - row[-1][0] <= 46:
+                row.append(cand)
+                if len(row) == 3:
+                    mx, my, mw, mh = row[1]
+                    tap_area = (mx - 30, max(120, my - 65), mx + mw + 30, my + mh)
+                    return _area_button(tap_area, 'EVENT_STAGE_WALKER_CLEARED_TAP')
+    return None
+
+
 def _toggle_is_on(image, area):
     """Return True when the 快速战斗 / 开启自动 toggle circle is lit green."""
     patch = crop(image, area).astype(np.int16)
@@ -166,6 +206,7 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
         """
         logger.hr('Trickcal Event', level=1)
         self._out_of_stamina = False
+        self._event_hub = page_event
         self.ui_ensure(page_main)
         if not self.event_open():
             logger.warning('Could not open theme theater event, return to lobby')
@@ -258,7 +299,12 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
 
         for _ in self.loop(timeout=EVENT_OPEN_TIMEOUT):
             if self.ui_page_appear(page_event):
+                self._event_hub = page_event
                 logger.info('Page arrive: page_event')
+                return True
+            if self.ui_page_appear(page_event_walker):
+                self._event_hub = page_event_walker
+                logger.info('Page arrive: page_event_walker')
                 return True
             if self.ui_page_appear(page_event_stage):
                 logger.info('Page arrive: page_event_stage')
@@ -308,6 +354,22 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
             )
         return False
 
+    def _stage_walker_appear(self):
+        """Return True on the walker leaf-shield stage list skin (2027-01 「记忆中的行者」)."""
+        if self.ui_page_appear(page_event_stage):
+            if any(
+                self.appear(button, offset=EVENT_OFFSET)
+                for button in (
+                    EVENT_STAGE_WALKER_MILD_SELECTED,
+                    EVENT_DIFF_MEDIUM_LOCKED_WALKER,
+                    EVENT_DIFF_HARD_LOCKED_WALKER,
+                )
+            ):
+                return True
+            if EVENT_STAGE_WALKER_MILD_SELECTED.match_luma(self.device.image, offset=EVENT_OFFSET):
+                return True
+        return False
+
     def _diff_locked(self, button):
         if self._stage_carousel_appear():
             dx = 215 if button is EVENT_DIFF_HARD_LOCKED else 0
@@ -317,6 +379,11 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
                 button = EVENT_DIFF_MEDIUM_LOCKED_BAG
             elif button is EVENT_DIFF_HARD_LOCKED:
                 button = EVENT_DIFF_HARD_LOCKED_BAG
+        elif self._stage_walker_appear():
+            if button is EVENT_DIFF_MEDIUM_LOCKED:
+                button = EVENT_DIFF_MEDIUM_LOCKED_WALKER
+            elif button is EVENT_DIFF_HARD_LOCKED:
+                button = EVENT_DIFF_HARD_LOCKED_WALKER
         return (
             self.appear(button, offset=EVENT_OFFSET)
             and button.appear_on(self.device.image, threshold=DIFF_LOCKED_COLOR_THRESHOLD)
@@ -324,7 +391,7 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
 
     def _mild_selected(self):
         """
-        Whether the bright-green 微微辣 pepper is selected on the bag skin.
+        Whether the bright-green 微微辣 pill/tablet is selected on node stage skins.
 
         The template alone is not enough: on the 中辣/变态辣 pages the dark-green
         mild cone still scores 0.848~0.853, so `match()` at the default 0.85
@@ -332,6 +399,11 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
         tap entirely (live 2026-12-21 21:48 sweep stayed on 变态辣). Selected
         cone mean colour is (143,202,152); unselected is (117,152,135).
         """
+        if self._stage_walker_appear():
+            return (
+                self.appear(EVENT_STAGE_WALKER_MILD_SELECTED, offset=(8, 8))
+                and EVENT_STAGE_WALKER_MILD_SELECTED.appear_on(self.device.image, threshold=15)
+            )
         return (
             self.appear(EVENT_STAGE_BAG_MILD_SELECTED, offset=(8, 8))
             and EVENT_STAGE_BAG_MILD_SELECTED.appear_on(self.device.image, threshold=10)
@@ -345,8 +417,8 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
             if self._switch_carousel_difficulty(area, tap_name):
                 return True
         elif self.ui_page_appear(page_event_stage):
-            bag = self._stage_bag_appear()
-            if bag and label == '微微辣' and self._mild_selected():
+            node_skin = self._stage_bag_appear() or self._stage_walker_appear()
+            if node_skin and label == '微微辣' and self._mild_selected():
                 return True
             close_retry = Timer(1.0)
             tapped = False
@@ -363,7 +435,7 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
                     self.device.click(_area_button(area, tap_name))  # alas-lint: allow - caller checks the lock
                     settle = Timer(1.0).start()
                     continue
-                if bag and label == '微微辣' and self._mild_selected():
+                if node_skin and label == '微微辣' and self._mild_selected():
                     return True
                 if settle.reached() and self.ui_page_appear(page_event_stage):
                     return True
@@ -403,9 +475,21 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
         self.ui_ensure(page_event_stage)
         carousel = self._stage_carousel_appear()
         bag = self._stage_bag_appear()
-        mild_area = EVENT_DIFF_MILD_BAG_AREA if bag else EVENT_DIFF_MILD_AREA
-        medium_area = EVENT_DIFF_MEDIUM_BAG_AREA if bag else EVENT_DIFF_MEDIUM_AREA
-        hard_area = EVENT_DIFF_HARD_BAG_AREA if bag else EVENT_DIFF_HARD_AREA
+        walker = self._stage_walker_appear()
+        if walker:
+            self._event_hub = page_event_walker
+        if walker:
+            mild_area = EVENT_DIFF_MILD_WALKER_AREA
+            medium_area = EVENT_DIFF_MEDIUM_WALKER_AREA
+            hard_area = EVENT_DIFF_HARD_WALKER_AREA
+        elif bag:
+            mild_area = EVENT_DIFF_MILD_BAG_AREA
+            medium_area = EVENT_DIFF_MEDIUM_BAG_AREA
+            hard_area = EVENT_DIFF_HARD_BAG_AREA
+        else:
+            mild_area = EVENT_DIFF_MILD_AREA
+            medium_area = EVENT_DIFF_MEDIUM_AREA
+            hard_area = EVENT_DIFF_HARD_AREA
 
         if carousel or self._diff_locked(EVENT_DIFF_MEDIUM_LOCKED):
             if not self._switch_difficulty(mild_area, 'EVENT_DIFF_MILD_TAP', '微微辣', carousel):
@@ -477,7 +561,7 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
             if self.ui_page_appear(page_event_stage) and tap_retry.reached():
                 if uncleared:
                     stage = self._uncleared_stage()
-                elif self._stage_bag_appear():
+                elif self._stage_bag_appear() or self._stage_walker_appear():
                     stage = self._cleared_stage()
                 elif self._stage_carousel_appear():
                     stage = _area_button(EVENT_STAGE_CAROUSEL_AREA, 'EVENT_STAGE_CAROUSEL_TAP')
@@ -601,7 +685,13 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
             logger.info('Out of stamina, skip sweep')
             return False
         self.ui_ensure(page_event_stage)
-        mild_area = EVENT_DIFF_MILD_BAG_AREA if self._stage_bag_appear() else EVENT_DIFF_MILD_AREA
+        if self._stage_walker_appear():
+            self._event_hub = page_event_walker
+            mild_area = EVENT_DIFF_MILD_WALKER_AREA
+        elif self._stage_bag_appear():
+            mild_area = EVENT_DIFF_MILD_BAG_AREA
+        else:
+            mild_area = EVENT_DIFF_MILD_AREA
         if not self._switch_difficulty(
             mild_area, 'EVENT_DIFF_MILD_TAP', '微微辣', self._stage_carousel_appear()
         ):
@@ -684,13 +774,21 @@ class TrickcalEvent(TrickcalEventExtra, TrickcalUI):
         return False
 
     def _cleared_stage(self):
-        """Locate a 3-star cleared bag (gold stars) on the bag stage list."""
+        """Locate a 3-star cleared node (gold stars) on the bag or walker stage list."""
+        if self._stage_walker_appear():
+            return _find_gold_three_star_stage(self.device.image)
         if self.appear(EVENT_STAGE_BAG_CLEARED, offset=STAGE_BAG_CLEARED_OFFSET):
             return EVENT_STAGE_BAG_CLEARED
         return None
 
     def _uncleared_stage(self):
         """Locate the focused empty stars or the legacy uncleared ribbon."""
+        if self._stage_walker_appear():
+            if EVENT_STAGE_WALKER_UNCLEARED.match_luma(
+                self.device.image, offset=STAGE_WALKER_UNCLEARED_OFFSET, similarity=0.85
+            ):
+                return EVENT_STAGE_WALKER_UNCLEARED
+            return None
         if self._stage_bag_appear():
             if self.appear(EVENT_STAGE_BAG_UNCLEARED, offset=STAGE_BAG_UNCLEARED_OFFSET):
                 return EVENT_STAGE_BAG_UNCLEARED

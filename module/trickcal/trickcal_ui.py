@@ -59,7 +59,9 @@ from module.trickcal.assets import (COUNTDOWN_POPUP, DOWNLOAD_CONFIRM, DOWNLOAD_
                                     EVENT_NEW_STORY, EVENT_STORY_CONTINUE,
                                     EVENT_STORY_LEAVE, EVENT_STORY_MENU,
                                     EVENT_STORY_SKIP_CONFIRM, HOME,
-                                    SHOP_BUY_CANCEL, SHOP_BUY_CONFIRM)
+                                    SHOP_BUY_CANCEL, SHOP_BUY_CONFIRM,
+                                    SIGN_IN_EVENT_CLOSE, SIGN_IN_WINTER_CLAIM,
+                                    SIGN_IN_WINTER_CLOSE)
 from module.trickcal.page import (page_adventure, page_class,
                                   page_class_stage, page_costume_pass,
                                   page_doll, page_doll_stage,
@@ -73,7 +75,8 @@ from module.trickcal.page import (page_adventure, page_class,
                                   page_dungeon_gold_stage, page_event,
                                   page_event_pass, page_event_shop,
                                   page_event_stage, page_event_story,
-                                  page_event_task, page_friend, page_mail,
+                                  page_event_task, page_event_walker,
+                                  page_friend, page_mail,
                                   page_main, page_normal_shop, page_order,
                                   page_order_relic, page_pass, page_pvp,
                                   page_pvp_arena, page_pvp_deck, page_shop,
@@ -83,8 +86,14 @@ from module.ui.page import Page
 from module.ui.ui import UI
 
 OFFSET = (20, 20)
+# 「花田里的行者」一键领取相对 E_3_1 偏 (dx=+20, dy=+7)，放宽一点留出余量。
+SIGN_IN_OFFSET = (30, 25)
 # 「一键领取」点亮和置灰后的形状一模一样，luma 模板分不开，用按钮底色再判一次。
 SIGN_IN_COLOR_THRESHOLD = 40
+# 冬季狂欢签到页尚无实机灰态模板，按中性灰底色 + 低饱和度判已领（避开压暗的黄按钮）。
+SIGN_IN_GREY_COLOR = (150, 150, 150)
+SIGN_IN_GREY_THRESHOLD = 40
+SIGN_IN_GREY_MAX_CHROMA = 25
 HOME_OFFSET = (20, 20)
 HOME_INTERVAL = 3
 UI_GOTO_MAIN_TIMEOUT = 60
@@ -124,7 +133,7 @@ class TrickcalUI(RewardPopup, UI):
     # 少一个页面 `ui_get_current_page()` 就永远认不出，`ui_goto` 会静默死等 60 秒。
     pages = (page_main, page_mail, page_friend, page_task, page_task_weekly,
              page_shop, page_normal_shop, page_pass, page_costume_pass,
-             page_event,
+             page_event, page_event_walker,
              page_event_stage, page_event_task, page_event_story,
              page_event_shop, page_event_pass, page_adventure, page_dungeon,
              page_dungeon_gold, page_dungeon_gold_stage,
@@ -365,11 +374,24 @@ class TrickcalUI(RewardPopup, UI):
         Returns:
             bool: If the claim button was pressed.
         """
-        if self.match_template_color(E_3_1, offset=OFFSET, interval=2,
+        for button in (E_3_1, SIGN_IN_WINTER_CLAIM):
+            if self.match_template_color(button, offset=SIGN_IN_OFFSET, interval=2,  # alas-lint: allow - handler returns bool for caller continue, not a loop exit
+                                         threshold=SIGN_IN_COLOR_THRESHOLD):
+                logger.info(f'Sign-in page, claim via {button.name}')
+                self.device.click(button)  # alas-lint: allow - guarded by match_template_color(button) above
+                return True
+        return False
+
+    def _sign_in_claim_grey(self):
+        """Return True when the sign-in 「一键领取」 button is in its greyed-out claimed state."""
+        if self.match_template_color(E_5_1, offset=SIGN_IN_OFFSET,
                                      threshold=SIGN_IN_COLOR_THRESHOLD):
-            logger.info('Sign-in page, claim')
-            self.device.click(E_3_1)
             return True
+        if SIGN_IN_WINTER_CLAIM.match_luma(self.device.image, offset=SIGN_IN_OFFSET):
+            cur = get_color(self.device.image, SIGN_IN_WINTER_CLAIM.button)
+            if (color_similar(cur, SIGN_IN_GREY_COLOR, SIGN_IN_GREY_THRESHOLD)
+                    and max(cur) - min(cur) < SIGN_IN_GREY_MAX_CHROMA):
+                return True
         return False
 
     def handle_signed_in_page(self):
@@ -377,18 +399,18 @@ class TrickcalUI(RewardPopup, UI):
         Leave the sign-in page after claiming.
 
         `E_5_2` (page X) is redrawn in the event palette every season, so its
-        shape is matched by luma; only `E_5_1` (greyed-out button) proves the
+        shape is matched by luma; only the greyed-out claim button proves the
         claim is done (183).
 
         Returns:
             bool: If the page was closed.
         """
-        if self.match_template_color(E_5_1, offset=OFFSET,
-                                     threshold=SIGN_IN_COLOR_THRESHOLD) \
-                and self._appear_luma(E_5_2, offset=OFFSET, interval=2):
-            logger.info('Sign-in finished, close the page')
-            self.device.click(E_5_2)
-            return True
+        if self._sign_in_claim_grey():
+            for close_btn in (E_5_2, SIGN_IN_WINTER_CLOSE, SIGN_IN_EVENT_CLOSE):
+                if self._appear_luma(close_btn, offset=OFFSET, interval=2):
+                    logger.info(f'Sign-in finished, close the page via {close_btn.name}')
+                    self.device.click(close_btn)  # alas-lint: allow - guarded by _sign_in_claim_grey() and _appear_luma(close_btn)
+                    return True
         return False
 
     def ui_additional(self):
