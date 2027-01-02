@@ -10,7 +10,8 @@ import pytest
 from dev_tools.build_portable import _build_framework_upgrade
 
 
-def test_framework_archive_and_interrupted_upgrade(tmp_path):
+@pytest.mark.parametrize('target', ['instance', 'wrapper', 'nearby'])
+def test_framework_archive_and_interrupted_upgrade(tmp_path, target):
     stage = tmp_path / 'stage'
     for name in ('toolkit/python.exe', 'desktop/Alasio.exe', 'Aogs.exe', 'config/deploy.yaml'):
         path = stage / name
@@ -32,7 +33,8 @@ def test_framework_archive_and_interrupted_upgrade(tmp_path):
     if not powershell:
         return
 
-    instance = tmp_path / '旧实例'
+    wrapper = tmp_path / 'Aogs_Portable_v0.4.0_full'
+    instance = wrapper / 'Aogs'
     pending = instance / '.aogs-framework-upgrade' / 'pending'
     (pending / 'new').mkdir(parents=True)
     saved = pending / 'old' / 'desktop'
@@ -43,11 +45,11 @@ def test_framework_archive_and_interrupted_upgrade(tmp_path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'existing instance')
 
-    result = subprocess.run(
-        [powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-         str(package / 'upgrade_framework.ps1'), '-Instance', str(instance)],
-        capture_output=True, timeout=30,
-    )
+    args = [powershell, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+            str(package / 'upgrade_framework.ps1')]
+    if target != 'nearby':
+        args.extend(['-Instance', str(instance if target == 'instance' else wrapper)])
+    result = subprocess.run(args, input=b'\r\n', capture_output=True, timeout=30)
     # The incomplete test payload fails validation after the previous interrupted move is undone.
     assert result.returncode == 1
     assert (instance / 'desktop/Alasio.exe').read_bytes() == b'original desktop', result.stdout

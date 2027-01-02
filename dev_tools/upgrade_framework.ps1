@@ -8,6 +8,12 @@ function Test-Instance([string] $path) {
     (Test-Path -LiteralPath (Join-Path $path 'config') -PathType Container)
 }
 
+function Find-Instance([string] $path) {
+    if (Test-Instance $path) { return $path }
+    $child = Join-Path $path 'Aogs'
+    if (Test-Instance $child) { return $child }
+}
+
 function Assert-RegularPath([string] $path) {
     $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
     if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -74,12 +80,12 @@ try {
         if (-not $parent) { $parent = $PSScriptRoot }
         $nearby = @(@($PSScriptRoot, $parent) + @(
             Get-ChildItem -LiteralPath $parent -Directory -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
-        ) | Select-Object -Unique | Where-Object { Test-Instance $_ })
+        ) | ForEach-Object { Find-Instance $_ } | Select-Object -Unique)
         if ($nearby.Count -eq 1) {
             $Instance = Read-Host "找到实例 $($nearby[0])，按 Enter 使用它，或输入另一个目录"
             if (-not $Instance) { $Instance = $nearby[0] }
         } else {
-            $Instance = Read-Host '请输入运行 Aogs 的本机目录（包含 Aogs.exe）'
+            $Instance = Read-Host '请输入本机 Aogs 实例目录，或包含 Aogs 子目录的解压目录'
         }
     }
     if (-not $Instance) { throw '未指定实例目录。' }
@@ -88,7 +94,9 @@ try {
     if ($root.StartsWith('\\') -or ([IO.DriveInfo]::new($drive).DriveType -eq 'Network')) {
         throw '请到运行 Aogs 的那台 Windows 电脑上升级。映射盘无法确认远端进程是否已经退出。'
     }
-    if (-not (Test-Instance $root)) { throw "找不到便携版 Aogs 实例：$root" }
+    $found = Find-Instance $root
+    if (-not $found) { throw "找不到便携版 Aogs 实例：$root。请选择包含 Aogs.exe 的实例目录。" }
+    $root = (Get-Item -LiteralPath $found -Force).FullName
     for ($folder = Get-Item -LiteralPath $root; $folder; $folder = $folder.Parent) {
         Assert-RegularPath $folder.FullName
     }
