@@ -565,6 +565,7 @@ def _build_framework_upgrade(stage: Path, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     launcher = (
         '@echo off\r\nsetlocal\r\nchcp 65001 >nul\r\n'
+        'set "PSModulePath="\r\n'
         'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0upgrade_framework.ps1"\r\n'
         'set "EXIT_CODE=%ERRORLEVEL%"\r\npause\r\nexit /b %EXIT_CODE%\r\n'
     )

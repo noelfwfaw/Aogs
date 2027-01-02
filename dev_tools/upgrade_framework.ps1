@@ -1,6 +1,9 @@
-param([string] $Instance)
+﻿param([string] $Instance)
 
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    $env:PSModulePath = "$PSHOME\Modules"
+}
 $parts = @('toolkit', 'desktop', 'Aogs.exe')
 
 function Test-Instance([string] $path) {
