@@ -265,7 +265,7 @@ def test_resolve_pypi_mirrors_and_release_workflow_yaml():
     wf = yaml.safe_load(wf_path.read_text(encoding='utf-8'))
     assert wf['jobs']['release']['runs-on'] == 'windows-latest'
     step_names = [step.get('name', '') for step in wf['jobs']['release']['steps']]
-    assert any('portable full and lite' in name for name in step_names)
+    assert any('portable' in name and 'framework' in name for name in step_names)
 
 
 def test_git_manager_find_git_supports_cmd_and_ucrt64_layouts(tmp_path):
